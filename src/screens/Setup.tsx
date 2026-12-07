@@ -13,7 +13,7 @@ import { TimelineModel } from "@/components/Waveform";
 import { api, errorMessage, events } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { onFileDrop, pickAudioFiles } from "@/lib/platform";
-import { activeModel, useApp } from "@/lib/store";
+import { activeModel, useApp, workFactor } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
 import type { Project } from "@/lib/types";
 
@@ -260,13 +260,7 @@ export function Setup({ projectId }: { projectId: string }) {
     );
   }
 
-  const threads = Math.max(1, Math.min(8, info?.cpuThreads ?? 8));
-  // Measured: 3 times real time on eight processor cores; a dedicated graphics card is many
-  // times faster (56 times on a mid-range card), so a cautious 0.15 covers older cards too.
-  // Laptop graphics chips are reported at three to four times the processor: 0.3 is cautious.
-  const onGpu = !!info?.gpu && settings.useGpu;
-  const gpuFactor = info?.gpuIntegrated ? 0.3 : 0.15;
-  const factor = (onGpu ? gpuFactor : (0.55 * 8) / threads) * (settings.fastMode ? 0.7 : 1);
+  const factor = workFactor(info, settings);
   const estimate = (selected ?? selectedFromProject(project)) * factor;
 
   return (

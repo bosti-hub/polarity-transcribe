@@ -129,17 +129,29 @@ pub fn set_settings(app: tauri::AppHandle, state: State<'_, AppState>, settings:
 
 #[tauri::command]
 pub fn list_projects(state: State<'_, AppState>) -> CmdResult<Vec<ProjectView>> {
-    state.store.list().into_iter().map(|p| view(&state, p)).collect()
+    // The files of a batch run are not interviews: they are gone again once exported.
+    state.store.list().into_iter().filter(|p| !p.batch).map(|p| view(&state, p)).collect()
 }
 
 /// Create an interview. In a study it takes the study's defaults and gets a new participant code.
+/// `batch`: a file of a batch run, hidden from the library and deleted after its export.
 #[tauri::command]
-pub fn create_project(state: State<'_, AppState>, name: String, language: Language, study_id: Option<String>) -> CmdResult<ProjectView> {
+pub fn create_project(
+    state: State<'_, AppState>,
+    name: String,
+    language: Language,
+    study_id: Option<String>,
+    batch: Option<bool>,
+) -> CmdResult<ProjectView> {
     let study = match study_id.as_deref().filter(|s| !s.is_empty()) {
         Some(id) => Some(state.studies.load(id).map_err(err)?),
         None => None,
     };
     let mut p = state.store.create(&name, study.as_ref().map(|s| s.language).unwrap_or(language)).map_err(err)?;
+    if batch == Some(true) && study.is_none() {
+        p.batch = true;
+        state.store.save(&mut p).map_err(err)?;
+    }
     if let Some(study) = study {
         join_study(&state, &mut p, &study.id)?;
         p.pause_threshold = study.pause_threshold;

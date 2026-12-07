@@ -1,5 +1,6 @@
 //! Polarity Transcribe desktop shell: wires the engine (`pt-core`) to the web UI.
 
+mod batch;
 mod commands;
 mod diagnostics;
 mod jobs;
@@ -56,6 +57,9 @@ pub fn run() {
             commands::save_extras,
             commands::load_report,
             commands::write_file,
+            batch::list_media,
+            batch::media_duration,
+            batch::files_exist,
             commands::copy_original,
             commands::export_clip,
             commands::export_recording,

@@ -1,0 +1,436 @@
+// Batch runs: many recordings transcribed one after another with one set of options, each
+// written straight to a file. Every recording becomes a hidden project (`batch: true`) that is
+// deleted again once its transcript is written, unless the researcher chose to keep them as
+// interviews. The backend queue puts interviews ahead of batch files, and removes batch files
+// left over after a crash at the next start; re-running the same folder skips what is done.
+
+import { create } from "zustand";
+import { exportTranscript } from "../export";
+import { api, errorMessage, events, type MediaFile } from "./api";
+import { BATCH_FORMATS, comparePaths, numbered, outputPath, stemOf, type BatchFormat } from "./batchPaths";
+import { translate } from "./i18n";
+import { exportContext } from "./interviews";
+import { AUDIO_EXTENSIONS } from "./platform";
+import { useApp } from "./store";
+import type { JobProgress, Language, ProjectPatch } from "./types";
+
+export type BatchKind = "lecture" | "conversation";
+export type OnExists = "skip" | "overwrite" | "number";
+
+export interface BatchConfig {
+  kind: BatchKind;
+  language: Language;
+  glossary: string[];
+  formats: BatchFormat[];
+  /** Times at the start of every paragraph (txt, docx, md). */
+  timestamps: boolean;
+  destination: "source" | "folder";
+  folder: string | null;
+  /** When the output file is there already (from an earlier run). */
+  onExists: OnExists;
+  /** Also keep every recording as an interview in the library, to edit later. */
+  keep: boolean;
+  /** The study kept interviews go into (null = none). */
+  studyId: string | null;
+  /** Take recordings from subfolders of a chosen folder too. */
+  recursive: boolean;
+}
+
+export type ItemState = "waiting" | "importing" | "queued" | "transcribing" | "exporting" | "done" | "failed" | "stopped";
+
+export interface BatchItem {
+  path: string;
+  root: string | null;
+  name: string;
+  /** Seconds; undefined while still being measured, null when the file has no readable sound. */
+  duration: number | null | undefined;
+  /** Ticked to be transcribed. */
+  include: boolean;
+  /** Every output file exists already. */
+  existing: boolean;
+  state: ItemState;
+  /** Progress of the current step, 0..1. */
+  fraction: number;
+  projectId?: string;
+  error?: string;
+  /** The files written. */
+  outputs: string[];
+}
+
+export type Phase = "setup" | "running" | "finished";
+
+interface BatchState {
+  phase: Phase;
+  items: BatchItem[];
+  config: BatchConfig;
+  /** A stop was asked for: after the file being transcribed, or right now. */
+  stopping: "after" | "now" | null;
+  /** Adding files: scanning folders. */
+  scanning: boolean;
+
+  addPaths: (paths: string[]) => Promise<void>;
+  remove: (path: string) => void;
+  clear: () => void;
+  setInclude: (path: string, include: boolean) => void;
+  setAllIncluded: (include: boolean) => void;
+  setConfig: (patch: Partial<BatchConfig>) => void;
+  start: () => void;
+  stop: (mode: "after" | "now") => Promise<void>;
+  /** Run the files that failed or were stopped again. */
+  retry: () => void;
+  /** Back to an empty batch. */
+  reset: () => void;
+}
+
+/** States in which a file is being worked on. */
+export const ACTIVE: ItemState[] = ["importing", "queued", "transcribing", "exporting"];
+
+/** Whether a file takes part in a run: ticked, readable, and not skipped as done already. */
+export function runs(item: BatchItem, config: BatchConfig): boolean {
+  return item.include && item.duration !== null && !(item.existing && config.onExists === "skip");
+}
+
+const CONFIG_KEY = "pt.batch";
+
+function defaultConfig(): BatchConfig {
+  // This runs before the settings are loaded: the system language stands in for them.
+  let language: Language = navigator.language.toLowerCase().startsWith("nl") ? "nl" : "en";
+  try {
+    const last = localStorage.getItem("pt.interviewLanguage");
+    if (last === "nl" || last === "en") language = last;
+  } catch {
+    // Remembered choices are a convenience only.
+  }
+  const base: BatchConfig = {
+    kind: "lecture",
+    language,
+    glossary: [],
+    formats: ["txt"],
+    timestamps: true,
+    destination: "source",
+    folder: null,
+    onExists: "skip",
+    keep: false,
+    studyId: null,
+    recursive: true,
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}") as Partial<BatchConfig>;
+    const formats = (saved.formats ?? []).filter((f) => BATCH_FORMATS.includes(f));
+    // Interviews kept from a batch are a choice per run: it starts unticked every time.
+    return { ...base, ...saved, formats: formats.length > 0 ? formats : base.formats, keep: false, studyId: null };
+  } catch {
+    return base;
+  }
+}
+
+function saveConfig(config: BatchConfig) {
+  try {
+    const { keep: _keep, studyId: _study, ...rest } = config;
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(rest));
+  } catch {
+    // Remembered choices are a convenience only.
+  }
+}
+
+/** Resolves once `pred` holds for the batch state. */
+function waitFor(pred: (s: BatchState) => boolean): Promise<void> {
+  if (pred(useBatch.getState())) return Promise.resolve();
+  return new Promise((resolve) => {
+    const un = useBatch.subscribe((s) => {
+      if (pred(s)) {
+        un();
+        resolve();
+      }
+    });
+  });
+}
+
+/** Measure the length of new files, a few at a time (each starts FFmpeg). */
+async function measure(paths: string[]) {
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const path = paths[next++];
+      const duration = await api.mediaDuration(path).catch(() => null);
+      useBatch.setState((s) => ({
+        items: s.items.map((i) => (i.path === path ? { ...i, duration, include: duration === null ? false : i.include } : i)),
+      }));
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+/** Look up which files have all their outputs already. */
+async function refreshExisting() {
+  const { items, config } = useBatch.getState();
+  if (items.length === 0 || config.formats.length === 0) {
+    useBatch.setState((s) => ({ items: s.items.map((i) => ({ ...i, existing: false })) }));
+    return;
+  }
+  const wanted = items.map((i) => config.formats.map((f) => outputPath(i, f, config)));
+  const exists = await api.filesExist(wanted.flat()).catch(() => wanted.flat().map(() => false));
+  const done = new Map<string, boolean>();
+  let k = 0;
+  for (const [n, item] of items.entries()) {
+    done.set(item.path, wanted[n].every(() => exists[k++]));
+  }
+  // Only before a run: during a run, files written by it must not turn into "done before".
+  if (useBatch.getState().phase !== "setup") return;
+  useBatch.setState((s) => ({ items: s.items.map((i) => (done.has(i.path) ? { ...i, existing: done.get(i.path)! } : i)) }));
+}
+
+/** Output files written by the current run (lower case), to tell them from older ones. */
+const written = new Set<string>();
+
+/**
+ * Where to write an output: the path itself when free; for a file from before the run, as
+ * `onExists` says (null = leave it alone); for one this run wrote (two recordings with the same
+ * name, e.g. "a.mp4" and "a.mkv"), always a numbered name: " (2)", " (3)" …
+ */
+async function target(path: string, onExists: OnExists): Promise<string | null> {
+  const [exists] = await api.filesExist([path]);
+  if (!exists) return path;
+  if (!written.has(path.toLowerCase())) {
+    if (onExists === "overwrite") return path;
+    if (onExists === "skip") return null;
+  }
+  const candidates = Array.from({ length: 98 }, (_, i) => numbered(path, i + 2));
+  const taken = await api.filesExist(candidates);
+  const free = candidates.find((_, i) => !taken[i]);
+  if (!free) throw new Error(`no free file name for ${path}`);
+  return free;
+}
+
+/** Projects of this run that the backend accepted into its queue. */
+const enqueued = new Set<string>();
+
+function update(path: string, patch: Partial<BatchItem>) {
+  useBatch.setState((s) => ({ items: s.items.map((i) => (i.path === path ? { ...i, ...patch } : i)) }));
+}
+
+function itemOf(projectId: string): BatchItem | undefined {
+  return useBatch.getState().items.find((i) => i.projectId === projectId);
+}
+
+/** Delete a batch file's project, unless the researcher keeps them as interviews. */
+async function discard(projectId: string | undefined) {
+  if (!projectId || useBatch.getState().config.keep) return;
+  await api.deleteProject(projectId).catch(() => {});
+}
+
+/** Create the project for a file, import the recording and put it in the queue. */
+async function prepare(item: BatchItem) {
+  const { config } = useBatch.getState();
+  const stopped = () => useBatch.getState().stopping !== null;
+  update(item.path, { state: "importing", fraction: 0, error: undefined, outputs: [] });
+  let projectId: string | undefined;
+  try {
+    const study = config.keep ? config.studyId : null;
+    const project = await api.createProject(item.name, config.language, study, !config.keep);
+    projectId = project.id;
+    update(item.path, { projectId });
+    const patch: ProjectPatch = config.kind === "lecture" ? { speakerCount: 1, verbatim: false } : {};
+    if (config.glossary.length > 0) patch.glossary = config.glossary;
+    if (Object.keys(patch).length > 0) await api.updateProject(projectId, patch);
+    await api.importAudio(projectId, 0, item.path);
+    if (stopped()) throw new Error("stopped");
+    update(item.path, { state: "queued", fraction: 0 });
+    await api.queueJobs([projectId]);
+    enqueued.add(projectId);
+  } catch (e) {
+    await discard(projectId);
+    if (stopped()) update(item.path, { state: "stopped", fraction: 0 });
+    else update(item.path, { state: "failed", error: errorMessage(e) });
+  }
+}
+
+/** Write a transcribed file's outputs, then let its project go. */
+async function finish(item: BatchItem, projectId: string) {
+  const { config } = useBatch.getState();
+  const { settings, studies } = useApp.getState();
+  update(item.path, { state: "exporting", fraction: 1 });
+  try {
+    const project = await api.getProject(projectId);
+    const transcript = await api.loadTranscript(projectId);
+    const study = studies.find((s) => s.id === project.studyId);
+    const context = exportContext(project, study);
+    const outputs: string[] = [];
+    for (const format of config.formats) {
+      const result = await exportTranscript(transcript, {
+        ...context,
+        format,
+        timestamps: config.timestamps,
+        numbering: "none",
+        uiLanguage: settings.uiLanguage,
+      });
+      const path = await target(outputPath(item, format, config), config.onExists);
+      if (!path) continue;
+      await api.writeFile(path, result.bytes);
+      written.add(path.toLowerCase());
+      outputs.push(path);
+    }
+    await discard(projectId);
+    update(item.path, { state: "done", outputs });
+  } catch (e) {
+    await discard(projectId);
+    update(item.path, { state: "failed", error: errorMessage(e) });
+  }
+}
+
+function onJob(p: JobProgress) {
+  const item = itemOf(p.projectId);
+  if (!item || !ACTIVE.includes(item.state)) return;
+  if (p.state === "running") {
+    if (item.state === "queued" || item.state === "transcribing") update(item.path, { state: "transcribing", fraction: p.fraction });
+  } else if (p.state === "done") {
+    void finish(item, p.projectId);
+  } else if (p.state === "error") {
+    update(item.path, { state: "failed", error: p.error ?? "" });
+    void discard(p.projectId);
+  } else if (p.state === "cancelled") {
+    update(item.path, { state: "stopped", fraction: 0 });
+    void discard(p.projectId);
+  }
+}
+
+async function run() {
+  written.clear();
+  enqueued.clear();
+  const unJob = await events.jobProgress(onJob);
+  const unImport = await events.importProgress((p) => {
+    const item = itemOf(p.projectId);
+    if (item?.state === "importing") update(item.path, { fraction: p.fraction });
+  });
+  // A file that leaves the queue without starting was taken out by something else (the
+  // backend cancelling the queue): stop waiting for it.
+  const unQueue = await events.queueChanged((ids) => {
+    for (const item of useBatch.getState().items) {
+      const id = item.projectId;
+      if (item.state !== "queued" || !id || !enqueued.has(id) || ids.includes(id)) continue;
+      void api.jobStatus(id).then((job) => {
+        if (job || itemOf(id)?.state !== "queued") return;
+        update(item.path, { state: "stopped", fraction: 0 });
+        void discard(id);
+      });
+    }
+  });
+  try {
+    const { items, config } = useBatch.getState();
+    const todo = items.filter((i) => i.state === "waiting" && runs(i, config));
+    for (const item of todo) {
+      // One file waits ready in the queue while the one before it is transcribed: its import
+      // overlaps that work, and the decoded audio of only two files is on disk at a time.
+      await waitFor((s) => s.stopping !== null || !s.items.some((i) => i.state === "queued"));
+      if (useBatch.getState().stopping) break;
+      await prepare(item);
+    }
+    await waitFor((s) => !s.items.some((i) => ACTIVE.includes(i.state)));
+  } finally {
+    void unJob();
+    void unImport();
+    void unQueue();
+  }
+  const { items } = useBatch.getState();
+  useBatch.setState({ phase: "finished", stopping: null });
+  const done = items.filter((i) => i.state === "done").length;
+  const failed = items.filter((i) => i.state === "failed").length;
+  const { toast, route, go } = useApp.getState();
+  if (route.name !== "batch") {
+    const lang = useApp.getState().settings.uiLanguage;
+    toast(translate(lang, failed ? "batch.toastDoneFailed" : "batch.toastDone", { n: done, failed }), failed ? "error" : "ok", {
+      label: translate(lang, "batch.show"),
+      run: () => go({ name: "batch" }),
+    });
+  }
+}
+
+export const useBatch = create<BatchState>((set, get) => ({
+  phase: "setup",
+  items: [],
+  config: defaultConfig(),
+  stopping: null,
+  scanning: false,
+
+  addPaths: async (paths) => {
+    if (paths.length === 0 || get().phase !== "setup") return;
+    set({ scanning: true });
+    try {
+      const found: MediaFile[] = await api.listMedia(paths, get().config.recursive, AUDIO_EXTENSIONS);
+      const known = new Set(get().items.map((i) => i.path.toLowerCase()));
+      const fresh = found.filter((f) => !known.has(f.path.toLowerCase()));
+      const added: BatchItem[] = fresh.map((f) => ({
+        path: f.path,
+        root: f.root,
+        name: stemOf(f.path),
+        duration: undefined,
+        include: true,
+        existing: false,
+        state: "waiting",
+        fraction: 0,
+        outputs: [],
+      }));
+      set((s) => ({ items: [...s.items, ...added].sort((a, b) => comparePaths(a.path, b.path)) }));
+      void refreshExisting();
+      void measure(added.map((i) => i.path));
+      if (found.length === 0) {
+        useApp.getState().toast(translate(useApp.getState().settings.uiLanguage, "batch.noneFound"), "info");
+      }
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    } finally {
+      set({ scanning: false });
+    }
+  },
+
+  remove: (path) => set((s) => ({ items: s.items.filter((i) => i.path !== path) })),
+  clear: () => set({ items: [] }),
+  setInclude: (path, include) => update(path, { include }),
+  setAllIncluded: (include) => set((s) => ({ items: s.items.map((i) => ({ ...i, include: include && i.duration !== null })) })),
+
+  setConfig: (patch) => {
+    const config = { ...get().config, ...patch };
+    set({ config });
+    saveConfig(config);
+    if ("formats" in patch || "destination" in patch || "folder" in patch) void refreshExisting();
+  },
+
+  start: () => {
+    const { items, config, phase } = get();
+    if (phase === "running" || !items.some((i) => runs(i, config)) || config.formats.length === 0) return;
+    set({ phase: "running", stopping: null });
+    run().catch((e) => {
+      useApp.getState().toast(errorMessage(e), "error");
+      set({ phase: "finished", stopping: null });
+    });
+  },
+
+  stop: async (mode) => {
+    if (get().phase !== "running") return;
+    set({ stopping: mode });
+    for (const item of get().items) {
+      if (!item.projectId) continue;
+      if (item.state === "importing") await api.cancelImport(item.projectId, 0).catch(() => {});
+      if (item.state === "queued") {
+        // Out of the queue first, so stopping the running file does not start it.
+        await api.cancelJob(item.projectId).catch(() => {});
+        update(item.path, { state: "stopped", fraction: 0 });
+        await discard(item.projectId);
+      }
+    }
+    if (mode === "now") {
+      const running = get().items.find((i) => i.state === "transcribing");
+      if (running?.projectId) await api.cancelJob(running.projectId).catch(() => {});
+    }
+  },
+
+  retry: () => {
+    set((s) => ({
+      phase: "setup",
+      items: s.items.map((i) => (i.state === "failed" || i.state === "stopped" ? { ...i, state: "waiting", fraction: 0, error: undefined, projectId: undefined } : i)),
+    }));
+    get().start();
+  },
+
+  reset: () => set({ phase: "setup", items: [], stopping: null }),
+}));

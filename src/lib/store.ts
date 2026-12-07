@@ -11,7 +11,8 @@ export type Route =
   | { name: "progress"; id: string }
   | { name: "editor"; id: string; at?: number }
   | { name: "settings" }
-  | { name: "help" };
+  | { name: "help" }
+  | { name: "batch" };
 
 export interface Toast {
   id: number;
@@ -219,6 +220,19 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 }));
+
+/**
+ * Seconds of work per second of recording on this computer, cautiously. Measured: 3 times real
+ * time on eight processor cores; a dedicated graphics card is many times faster (56 times on a
+ * mid-range card), so a cautious 0.15 covers older cards too. Laptop graphics chips are
+ * reported at three to four times the processor: 0.3 is cautious.
+ */
+export function workFactor(info: AppInfo | null, settings: Settings): number {
+  const threads = Math.max(1, Math.min(8, info?.cpuThreads ?? 8));
+  const onGpu = !!info?.gpu && settings.useGpu;
+  const gpuFactor = info?.gpuIntegrated ? 0.3 : 0.15;
+  return (onGpu ? gpuFactor : (0.55 * 8) / threads) * (settings.fastMode ? 0.7 : 1);
+}
 
 /** The installed model that new transcriptions will use, if any. */
 export function activeModel(models: ModelInfo[], settings: Settings): ModelInfo | null {

@@ -7,6 +7,7 @@ import { translate } from "./lib/i18n";
 import type { TFn } from "./lib/i18n";
 import { useApp } from "./lib/store";
 import { learnText } from "./lib/voices";
+import { BatchScreen } from "./screens/Batch";
 import { Editor } from "./screens/Editor";
 import { Home } from "./screens/Home";
 import { ProgressScreen } from "./screens/Progress";
@@ -157,6 +158,9 @@ export function App() {
         break;
       case "help":
         screen = <HelpScreen />;
+        break;
+      case "batch":
+        screen = <BatchScreen />;
         break;
     }
   }

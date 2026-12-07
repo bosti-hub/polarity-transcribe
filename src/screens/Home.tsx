@@ -48,6 +48,7 @@ import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyD
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
 import type { ExportTab } from "@/editor/ExportDialog";
 import { MethodsDialog, StudyQuotes, StudySearch } from "./StudyTools";
+import { BatchPill } from "./Batch";
 
 const TAB_LABELS = {
   interviews: "library.tabInterviews",
@@ -294,6 +295,7 @@ export function Home() {
       actions={
         <>
           <OfflineBadge />
+          <BatchPill />
           {study && (
             <>
               <IconButton
@@ -430,6 +432,10 @@ export function Home() {
         onArchive={() => {
           setImporting(false);
           void importArchives();
+        }}
+        onBatch={() => {
+          setImporting(false);
+          go({ name: "batch" });
         }}
       />
       <TwoFilesDialog
@@ -819,6 +825,7 @@ function ImportDialog({
   onClose,
   onFiles,
   onArchive,
+  onBatch,
 }: {
   open: boolean;
   title: string;
@@ -828,6 +835,8 @@ function ImportDialog({
   onFiles: (paths: string[]) => void;
   /** Import a ZIP file shared by a colleague instead. */
   onArchive: () => void;
+  /** Many recordings straight to text files instead (batch). */
+  onBatch: () => void;
 }) {
   const t = useT();
   const browse = async () => {
@@ -889,6 +898,11 @@ function ImportDialog({
           <FileArchive className="size-3.5" />
           {t("share.import")}
           <span className="font-normal text-muted">{t("share.importHint")}</span>
+        </button>
+        <button type="button" onClick={onBatch} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
+          <Layers className="size-3.5" />
+          {t("batch.entry")}
+          <span className="font-normal text-muted">{t("batch.entryHint")}</span>
         </button>
       </div>
     </Dialog>

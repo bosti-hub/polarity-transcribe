@@ -45,8 +45,9 @@ export const api = {
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
 
   listProjects: () => invoke<Project[]>("list_projects"),
-  createProject: (name: string, language: Language, studyId: string | null = null) =>
-    invoke<Project>("create_project", { name, language, studyId }),
+  /** `batch`: a file of a batch run, hidden from the library (see lib/batch.ts). */
+  createProject: (name: string, language: Language, studyId: string | null = null, batch = false) =>
+    invoke<Project>("create_project", { name, language, studyId, batch }),
   getProject: (id: string) => invoke<Project>("get_project", { id }),
   updateProject: (id: string, patch: ProjectPatch) => invoke<Project>("update_project", { id, patch }),
   deleteProject: (id: string) => invoke<void>("delete_project", { id }),
@@ -100,6 +101,13 @@ export const api = {
   /** Write an exported file to a path the user picked in the save dialog. */
   writeFile: (path: string, bytes: Uint8Array) => invoke<void>("write_file", { path, bytes: Array.from(bytes) }),
   revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
+  /** The recordings among files and folders (subfolders too when `recursive`). */
+  listMedia: (paths: string[], recursive: boolean, extensions: string[]) =>
+    invoke<MediaFile[]>("list_media", { paths, recursive, extensions }),
+  /** Length of a recording in seconds, or null when it cannot be read. */
+  mediaDuration: (path: string) => invoke<number | null>("media_duration", { path }),
+  /** Whether each path is an existing file. */
+  filesExist: (paths: string[]) => invoke<boolean[]>("files_exist", { paths }),
   /** The folder a recording was imported from, or null when it is gone. */
   sourceFolder: (path: string) => invoke<string | null>("source_folder", { path }),
   /** Cut a passage into its own audio file; `bleeps` are spans (transcript timeline) to beep out. */
@@ -134,6 +142,12 @@ export function projectFileUrl(project: Pick<Project, "dir">, name: string, cach
   const sep = project.dir.includes("\\") ? "\\" : "/";
   const url = convertFileSrc(`${project.dir}${sep}${name}`);
   return cacheKey === undefined ? url : `${url}?v=${cacheKey}`;
+}
+
+/** A recording found by `listMedia`; `root` is the chosen folder it was found in. */
+export interface MediaFile {
+  path: string;
+  root: string | null;
 }
 
 export interface ImportProgress {

@@ -4,6 +4,7 @@ use crate::state::{AppState, JobHandle, JobProgress};
 use pt_core::models::{self, CATALOG};
 use pt_core::pipeline::{self, JobConfig, Outcome, Stage};
 use pt_core::project::Status;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -52,13 +53,30 @@ fn enqueue(app: &AppHandle, state: &AppState, ids: Vec<String>) -> CmdResult<()>
         }
         let running = state.job.lock().unwrap().is_some();
         if running {
-            state.queue.lock().unwrap().push_back(id);
+            let mut queue = state.queue.lock().unwrap();
+            put_in_line(&mut queue, id, |q| is_batch(state, q));
         } else if let Err(e) = launch(app, state, id) {
             first_error.get_or_insert(e);
         }
     }
     emit_queue(app, state);
     first_error.map_or(Ok(()), Err)
+}
+
+/// Add `id` to the waiting line. An interview goes ahead of the files of a batch run (but after
+/// other interviews): a batch can take all night, and the researcher's own work should not wait
+/// for it.
+fn put_in_line(queue: &mut VecDeque<String>, id: String, is_batch: impl Fn(&str) -> bool) {
+    let at = if is_batch(&id) { None } else { queue.iter().position(|q| is_batch(q)) };
+    match at {
+        Some(i) => queue.insert(i, id),
+        None => queue.push_back(id),
+    }
+}
+
+/// Whether a project is a file of a batch run.
+fn is_batch(state: &AppState, id: &str) -> bool {
+    state.store.load(id).is_ok_and(|p| p.batch)
 }
 
 fn emit_queue(app: &AppHandle, state: &AppState) {
@@ -209,15 +227,16 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
             // Clear the handle before the final event so the UI can start another job at once.
             *state.job.lock().unwrap() = None;
             let _ = app.emit("job-progress", last_event);
-            // An interruption by the user also stops the queue (they may need the computer);
-            // deleting the interview that was running does not.
+            // An interruption by the user also stops the interviews waiting (they may need the
+            // computer); deleting the interview that was running does not. Batch files stay: a
+            // batch run has its own stop buttons, and the UI waits for every file it queued.
+            // Stopping a batch file stops that file only.
             let deleted = !store.dir(&id).map(|d| d.exists()).unwrap_or(false);
-            if interrupted && !deleted {
-                state.queue.lock().unwrap().clear();
-                emit_queue(&app, &state);
-            } else {
-                start_next(&app);
+            let batch = store.load(&id).is_ok_and(|p| p.batch);
+            if interrupted && !deleted && !batch {
+                state.queue.lock().unwrap().retain(|q| is_batch(&state, q));
             }
+            start_next(&app);
         })
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -266,5 +285,20 @@ pub fn stop_all(state: &AppState) {
     state.queue.lock().unwrap().clear();
     if let Some(job) = state.job.lock().unwrap().as_ref() {
         job.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interviews_go_ahead_of_batch_files() {
+        let batch = |id: &str| id.starts_with('b');
+        let mut queue = VecDeque::new();
+        for id in ["i1", "b1", "b2", "i2", "b3", "i3"] {
+            put_in_line(&mut queue, id.to_string(), batch);
+        }
+        assert_eq!(queue, ["i1", "i2", "i3", "b1", "b2", "b3"]);
     }
 }

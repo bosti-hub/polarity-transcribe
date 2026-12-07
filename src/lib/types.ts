@@ -57,6 +57,8 @@ export interface Project {
   layout: Layout;
   /** The decoded recordings are here, so it can be transcribed again (not for an imported interview). */
   hasRecordings: boolean;
+  /** A file of a batch run: not in the library, deleted once its transcript is exported. */
+  batch?: boolean;
 
   // ---- interview details
   studyId: string | null;

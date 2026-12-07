@@ -107,6 +107,10 @@ pub struct Project {
     /// How far the researcher has got with the transcript.
     #[serde(default)]
     pub review: Review,
+    /// A file of a batch run: hidden from the library, exported and deleted as soon as its
+    /// transcript is written out. Left over after a crash, it is removed at the next start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub batch: bool,
 }
 
 /// Manual progress after transcription.
@@ -260,6 +264,7 @@ impl Store {
             tags: Vec::new(),
             notes: String::new(),
             review: Review::Todo,
+            batch: false,
         };
         write_json(&dir.join(files::PROJECT), &p)?;
         Ok(p)
@@ -308,6 +313,11 @@ impl Store {
                 let _ = fs::remove_dir_all(&dir);
                 continue;
             }
+            // A batch file whose run was cut short (the app closed): nobody will export it now.
+            if read_json::<Project>(&dir.join(files::PROJECT)).is_ok_and(|p| p.batch) {
+                let _ = fs::remove_dir_all(&dir);
+                continue;
+            }
             for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let p = f.path();
                 let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -343,6 +353,18 @@ mod tests {
         left.sort();
         assert_eq!(left, ["project.json", "source1.m4a", "transcript.json"]);
         assert!(!store.root().join("no-project-file").exists());
+    }
+
+    #[test]
+    fn sweep_removes_leftover_batch_files() {
+        let (store, dir) = temp_store();
+        let kept = store.create("Interview", Language::Nl).unwrap();
+        let mut left = store.create("Lecture 3", Language::Nl).unwrap();
+        left.batch = true;
+        store.save(&mut left).unwrap();
+        store.sweep();
+        let ids: Vec<String> = store.list().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, [kept.id]);
         let _ = fs::remove_dir_all(dir);
     }
 

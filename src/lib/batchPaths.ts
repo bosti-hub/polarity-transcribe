@@ -1,0 +1,69 @@
+// Where a batch run writes its files. Pure functions, so they can be tested without the app.
+
+/** The formats a batch can write: the reading and subtitle formats, not the QDA ones. */
+export type BatchFormat = "txt" | "srt" | "vtt" | "docx" | "md";
+export const BATCH_FORMATS: BatchFormat[] = ["txt", "srt", "vtt", "docx", "md"];
+
+export interface OutputPlace {
+  /** Next to each recording, or in one chosen folder. */
+  destination: "source" | "folder";
+  folder: string | null;
+}
+
+export interface SourceFile {
+  path: string;
+  /** The chosen folder the recording was found in; null for a file chosen on its own. */
+  root: string | null;
+}
+
+const sepOf = (path: string) => (path.includes("\\") ? "\\" : "/");
+
+/** File name without folder and extension: "D:\\a\\week 1.mp4" → "week 1". */
+export function stemOf(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/** The folder a file is in, without a trailing separator. */
+export function folderOf(path: string): string {
+  const i = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
+  return i > 0 ? path.slice(0, i) : path;
+}
+
+/** The subfolder path of a file below the folder it was found in ("" when directly in it). */
+export function subfolderOf(file: SourceFile): string {
+  if (!file.root) return "";
+  const parent = folderOf(file.path);
+  const root = file.root.replace(/[\\/]+$/, "");
+  if (parent.toLowerCase() === root.toLowerCase()) return "";
+  if (!parent.toLowerCase().startsWith(root.toLowerCase())) return "";
+  return parent.slice(root.length).replace(/^[\\/]+/, "");
+}
+
+/**
+ * Where the transcript of `file` goes in `format`: beside the recording, or in the chosen
+ * folder with the same subfolders as below the folder the recording was found in.
+ */
+export function outputPath(file: SourceFile, format: BatchFormat, place: OutputPlace): string {
+  const sep = sepOf(file.path);
+  const name = `${stemOf(file.path)}.${format}`;
+  if (place.destination === "folder" && place.folder) {
+    const base = place.folder.replace(/[\\/]+$/, "");
+    const sub = subfolderOf(file);
+    return sub ? `${base}${sep}${sub}${sep}${name}` : `${base}${sep}${name}`;
+  }
+  return `${folderOf(file.path)}${sep}${name}`;
+}
+
+/** "D:\\a\\week 1.txt" numbered: "D:\\a\\week 1 (2).txt". */
+export function numbered(path: string, n: number): string {
+  const dot = path.lastIndexOf(".");
+  const sep = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
+  return dot > sep ? `${path.slice(0, dot)} (${n})${path.slice(dot)}` : `${path} (${n})`;
+}
+
+/** Natural order for file paths: "week 2" before "week 10". */
+export function comparePaths(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}

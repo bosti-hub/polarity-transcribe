@@ -265,6 +265,8 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 let transcript = buildTranscript();
 let extras: ProjectExtras = { anonymize: [{ find: "Alex", replace: "[Respondent 1]" }], customTags: [] };
 const jobs = new Map<string, JobProgress>();
+/** Files "written" by exports, so a batch run on the same folder sees them as done. */
+const written = new Set<string>();
 
 function peaks(seed: number, seconds: number): ArrayBuffer {
   const n = Math.floor(seconds * 50);
@@ -306,7 +308,9 @@ async function runJob(id: string) {
     emit("job-progress", p);
     await sleep(350);
   }
-  find(id).status = "ready";
+  // A batch file is deleted as soon as it is exported, maybe before this line.
+  const done = projects.find((p) => p.id === id);
+  if (done) done.status = "ready";
   const next = queue.shift();
   emit("queue-changed", [...queue]);
   if (next) {
@@ -339,10 +343,11 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       settings = args.settings as Settings;
       return;
     case "list_projects":
-      return [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
+      return projects.filter((p) => !p.batch).sort((a, b) => b.updatedAt - a.updatedAt);
     case "create_project": {
       const p = project(`p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, args.name as string, "setup", [null, null], 0);
       p.language = args.language as Project["language"];
+      if (args.batch && !args.studyId) p.batch = true;
       const studyId = args.studyId as string | null;
       if (studyId) {
         const s = findStudy(studyId);
@@ -580,8 +585,31 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       await sleep(300);
       return { studyId: null, newStudy: false, interviews: 1 };
     case "write_file":
+      written.add(String(args.path).toLowerCase());
+      return;
     case "reveal_in_folder":
       return;
+    case "list_media": {
+      // A chosen folder holds a term of lectures, one of them in a subfolder and one broken.
+      const out: { path: string; root: string | null }[] = [];
+      for (const path of args.paths as string[]) {
+        if (/\.[a-z0-9]+$/i.test(path)) out.push({ path, root: null });
+        else {
+          for (let i = 1; i <= 7; i++) out.push({ path: `${path}/week ${i} - hoorcollege.mp4`, root: path });
+          out.push({ path: `${path}/week 8 - kapot.mp4`, root: path });
+          if (args.recursive) out.push({ path: `${path}/gastcolleges/gastcollege Jansen.mkv`, root: path });
+        }
+      }
+      return out;
+    }
+    case "media_duration": {
+      await sleep(150 + Math.random() * 300);
+      const path = String(args.path);
+      if (/kapot/.test(path)) return null;
+      return 2400 + ([...path].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) * 72;
+    }
+    case "files_exist":
+      return (args.paths as string[]).map((p) => written.has(p.toLowerCase()));
     default:
       throw new Error(`mock backend: unknown command ${cmd}`);
   }

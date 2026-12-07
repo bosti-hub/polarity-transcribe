@@ -122,6 +122,20 @@ date.
 - Retention date per study with a reminder, and a "finish" step that removes audio copies after
   export.
 
+## 8. Batch transcription (done, December 2026)
+
+An advanced side door next to the library, for lectures and other material nobody edits: a
+folder of recordings in, one text or subtitle file per recording out.
+
+- One set of options for all files (lecture or conversation, language, glossary); txt, srt, vtt,
+  docx and md, several at once; beside each recording or in one folder that keeps the subfolders.
+- Every file is a hidden project (`batch: true`) that is deleted as soon as its transcript is
+  written, unless "Also keep as interviews" is ticked. Leftovers after a crash go at the next
+  start; an existing output is skipped by default, so running the same folder again carries on.
+- Interviews queued meanwhile go ahead of batch files; stopping a batch file leaves them queued.
+- One file waits decoded in the queue while the one before it is transcribed, so imports overlap
+  the work and only two files' audio is on disk at a time.
+
 ## Later or not at all
 
 - Offline summaries with a local language model: possible, but opt-in; large download and
