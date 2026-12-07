@@ -110,6 +110,10 @@ pub struct JobReport {
     /// second try (see [`too_sparse`]): worth listening to. Transcript timeline, in order.
     #[serde(default)]
     pub sparse: Vec<SparseSpan>,
+    /// The interviewer looked for by voice, in a study with voice recognition switched on.
+    /// Set after the job (and by "apply to the study"), never by the pipeline itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_naming: Option<crate::voices::VoiceNaming>,
 }
 
 /// A passage that yielded suspiciously few words.
@@ -213,14 +217,14 @@ impl Reporter<'_> {
 
 /// Reads a source's cached PCM as one mono channel; positions outside the file are silent.
 #[derive(Clone)]
-struct SourceReader {
+pub(crate) struct SourceReader {
     left: PathBuf,
     right: Option<PathBuf>,
     channel: Channel,
 }
 
 impl SourceReader {
-    fn new(dir: &Path, spec: &TrackSpec, channels: u8) -> Self {
+    pub(crate) fn new(dir: &Path, spec: &TrackSpec, channels: u8) -> Self {
         let left = dir.join(files::pcm(spec.source, false));
         let right = (channels == 2).then(|| dir.join(files::pcm(spec.source, true)));
         Self { left, right, channel: spec.channel }
@@ -236,7 +240,8 @@ impl SourceReader {
         Ok(out)
     }
 
-    fn read(&self, start: i64, len: usize) -> Result<Vec<f32>> {
+    /// `len` samples from sample `start` of the source (16 kHz).
+    pub(crate) fn read(&self, start: i64, len: usize) -> Result<Vec<f32>> {
         match (&self.right, self.channel) {
             (Some(r), Channel::Right) => Self::read_one(r, start, len),
             (Some(r), Channel::Mix) => {
@@ -1089,6 +1094,7 @@ fn run_inner(
             device: device_used,
             language_switch,
             sparse,
+            voice_naming: None,
         },
     )?;
     // The job folder holds copies of the audio; it is no longer needed.

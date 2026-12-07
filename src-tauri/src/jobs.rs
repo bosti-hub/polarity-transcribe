@@ -93,24 +93,6 @@ fn start_next(app: &AppHandle) {
     emit_queue(app, &state);
 }
 
-/// Name the speakers of an interview in a study by role ("Interviewer" and the participant code).
-fn name_speakers(state: &AppState, id: &str) {
-    let Ok(project) = state.store.load(id) else { return };
-    let Some(study) = project.study_id.as_deref().and_then(|s| state.studies.load(s).ok()) else { return };
-    let respondent = match project.participant_ids.as_slice() {
-        [one] => study.participant(one).map(|p| p.code.clone()),
-        _ => None,
-    }
-    .filter(|c| !c.is_empty())
-    .unwrap_or_else(|| if study.language == pt_core::asr::Language::Nl { "Respondent".into() } else { "Participant".into() });
-    let Ok(dir) = state.store.dir(id) else { return };
-    let path = dir.join(pt_core::project::files::TRANSCRIPT);
-    let Ok(mut transcript) = pt_core::fsutil::read_json::<pt_core::transcript::Transcript>(&path) else { return };
-    if pt_core::transcript::name_by_role(&mut transcript, &study.interviewer_label, &respondent) {
-        let _ = pt_core::fsutil::write_json(&path, &transcript);
-    }
-}
-
 fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     let app = app.clone();
     let settings = state.settings.lock().unwrap().clone();
@@ -201,7 +183,8 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
             };
             let result = pipeline::run(&store, &id, &cfg, &cancel, &mut on_progress);
             if matches!(result, Ok(Outcome::Done)) {
-                name_speakers(&app.state::<AppState>(), &id);
+                // In a study: the interviewer by voice (if learned), otherwise by role.
+                crate::voices::name_after_job(&app.state::<AppState>(), &id);
             }
 
             let previous = last.lock().unwrap().clone();

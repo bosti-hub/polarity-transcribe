@@ -41,6 +41,9 @@ pub struct Study {
     pub pseudonyms: Vec<Pseudonym>,
     /// Terms checked and left as they are in every interview (not identifying).
     pub keep_terms: Vec<String>,
+    /// Recognise the interviewer by voice (proof of concept, off by default). The voice prints
+    /// themselves are kept apart from the study, in the `voices` folder (see [`crate::voices`]).
+    pub voice_recognition: bool,
 }
 
 /// One replacement: `find` (a name or other identifying detail) becomes `replace`.
@@ -70,6 +73,7 @@ impl Default for Study {
             notes: String::new(),
             pseudonyms: Vec::new(),
             keep_terms: Vec::new(),
+            voice_recognition: false,
         }
     }
 }

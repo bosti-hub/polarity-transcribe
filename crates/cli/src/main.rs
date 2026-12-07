@@ -124,6 +124,16 @@ enum Cmd {
         #[arg(long)]
         dump_chunks: Option<PathBuf>,
     },
+    /// Voice prints of the speakers in app project folders, and how alike they are (reads only).
+    Voices {
+        /// Project folders (each with project.json, transcript.json and the decoded audio).
+        #[arg(required = true)]
+        dirs: Vec<PathBuf>,
+        #[arg(long, default_value = "models/wespeaker_en_voxceleb_resnet34_LM.onnx")]
+        voice_model: PathBuf,
+        #[arg(long, default_value_t = 8)]
+        threads: usize,
+    },
 }
 
 fn main() -> Result<()> {
@@ -378,6 +388,38 @@ fn main() -> Result<()> {
             }
             if let Some(path) = json {
                 std::fs::write(&path, serde_json::to_vec_pretty(&all)?)?;
+            }
+        }
+        Cmd::Voices { dirs, voice_model, threads } => {
+            use pt_core::fsutil::read_json;
+            use pt_core::project::{files, Project};
+            use pt_core::transcript::Transcript;
+            let mut rows: Vec<(String, Vec<f32>)> = Vec::new();
+            for dir in &dirs {
+                let t = Instant::now();
+                let project: Project = read_json(&dir.join(files::PROJECT))?;
+                let transcript: Transcript = read_json(&dir.join(files::TRANSCRIPT))?;
+                let prints = pt_core::voices::project_prints(dir, &voice_model, threads, None).with_context(|| format!("{}", dir.display()))?;
+                let short: String = project.id.chars().take(8).collect();
+                for p in prints {
+                    let name = transcript.speakers.iter().find(|s| s.id == p.speaker).map(|s| s.name.as_str()).unwrap_or("");
+                    println!("{short}.{:<3} {:>5.0} s  halves {:.3}  {} / {name}", p.speaker, p.seconds, p.consistency, project.name);
+                    rows.push((format!("{short}.{}", p.speaker), p.vector));
+                }
+                eprintln!("  ({:.1} s)", t.elapsed().as_secs_f64());
+            }
+            println!();
+            print!("{:12}", "");
+            for (label, _) in &rows {
+                print!(" {:>11}", label);
+            }
+            println!();
+            for (label, a) in &rows {
+                print!("{label:12}");
+                for (_, b) in &rows {
+                    print!(" {:>11.2}", a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>());
+                }
+                println!();
             }
         }
     }

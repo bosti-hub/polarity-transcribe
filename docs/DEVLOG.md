@@ -3,6 +3,86 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: recognising the interviewer by voice (proof of concept)
+
+**Question.** MacWhisper 16 (27 November 2026) recognises people it has heard before. You name a
+speaker once, and the app then names that voice itself in new recordings, everything on the
+device. Can Polarity Transcribe do the same with public, offline parts?
+
+**How MacWhisper does it.**
+- MacWhisper names no library. Its speaker separation came from Argmax SpeakerKit (version 12,
+  pyannote style) and, from 15.2, from NVIDIA Nemotron 3 Diarization.
+- The method is the standard one. Each named speaker gets a set of voice prints, which are speaker
+  embeddings. A new speaker is compared with them by cosine similarity. A clear match is named
+  automatically ("Named by voice match"), a doubtful one is asked. A person's voice can be forgotten
+  in Settings > People.
+- Open parts that do exactly this:
+  - sherpa-onnx `SpeakerEmbeddingManager`, the source of the app's voice model;
+  - FluidAudio `SpeakerManager`;
+  - pyannoteAI voiceprints, which run in the cloud.
+- Their thresholds range from about 0.35 to 0.6, so the thresholds have to be calibrated on our
+  own data.
+
+**Measured with the model the app already has** (WeSpeaker ResNet34-LM, 26 MB, the same features
+and 1.5 s windows as `diarize.rs`). For each speaker in eight of the maintainer's recordings, one
+print was made from the stretches where only that person speaks for 1.5 s or more. The script
+`.tools/scripts/voiceprint_exp.py` (not in git) reproduces this, and so does `pt voices` with the
+Rust code:
+
+| | Similarity |
+|---|---|
+| The same interviewer: English interview with clip-on mics ↔ Dutch interview (2025) | 0.76 |
+| The same interviewer: English interview ↔ a 3.7-minute room recording (55 s of speech) | 0.61 |
+| The same lecturer, two lectures a year apart | 0.90 |
+| Known different people, all pairs | at most 0.36 |
+| One speaker, first against second half of a recording | 0.87–0.98 |
+
+- Another language and another microphone lower the score from about 0.95 to 0.6–0.8, but it
+  stays well above other people.
+- Short stretches are unreliable: with 10 s of speech, other people reached about 0.35 and the
+  interviewer fell to about 0.55. Naming automatically therefore needs 30 s of clean speech.
+- Two failure modes show up in the halves of a print:
+  - In one recording the app's own speaker labels cut across the voices, and those prints were
+    mixtures (halves 0.67–0.80).
+  - In another, the clip-on mics were taken off near the end, and the interviewer's channel then
+    held both voices (halves 0.71).
+  So a print is only learned from a checked interview, and only if its two halves agree (0.80 or
+  more).
+- Cost: about 15 ms per window on the processor, a few seconds per interview.
+
+**Privacy.** A voice print stored in order to recognise someone again is biometric data, and
+under Article 9 of the GDPR that is a special category. Participants would have to give explicit
+consent, because the research exemption (UAVG article 24) only applies when consent cannot be
+asked for. Otter.ai and Fireflies.ai were sued in the US in 2025 under Illinois' biometric law
+(BIPA) over voice profiles kept without consent. The proof of concept therefore only recognises
+the interviewer, works per study, is off by default and keeps the prints apart from the study
+file (see PRIVACY.md).
+
+**Proof of concept** (`crates/core/src/voices.rs`, `src-tauri/src/voices.rs`):
+- **Switch.** Off by default, per study.
+- **Learning.**
+  - When an interview is marked checked, the app makes a print of the speaker who carries the
+    interviewer's label or name.
+  - It needs at least 20 s of clean speech and halves that agree at 0.80 or more.
+  - Prints are kept in `voices/<study id>.json`, with the newest 30 per study.
+- **Recognising.**
+  - After each transcription, and with "apply to the unchecked interviews", the speakers are
+    compared with the prints learned from the other interviews.
+  - The app names the interviewer itself at 0.60 or more, with at least 30 s of speech and a lead
+    of 0.15 over the other speakers.
+  - From 0.45 the editor asks instead.
+  - Below that, or without a print, the question rule (`name_by_role`) names the speakers as
+    before.
+  - Names the researcher typed are never overwritten.
+- **Forgetting.** Prints are deleted with their interview or study, when the feature is switched
+  off, or by hand. A shared ZIP holds no prints and arrives with the feature off.
+
+**Open.** Whether it is worth it. For two-person interviews the question rule usually names the
+interviewer correctly already. The gain is certainty, conversations with three or more speakers,
+and knowing which microphone is the interviewer's. Recognising participants (follow-up interviews,
+focus groups) would save more time, but needs their consent. Seeding the clustering with a known
+voice could also improve speaker separation with one microphone; that is untested.
+
 ## November 2026: speaker turns with a microphone per speaker
 
 **Question.** On English interviews recorded with one clip-on microphone per speaker (synced to

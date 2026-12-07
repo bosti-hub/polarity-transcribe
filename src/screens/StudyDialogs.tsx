@@ -1,13 +1,14 @@
 // Creating a study, its settings, and deleting it.
 
-import { AlertTriangle, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, AudioLines, ShieldAlert, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Callout, Dialog, Field, Segmented, TextInput } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api";
+import { Button, Callout, Dialog, Field, IconButton, Segmented, Switch, TextInput } from "@/components/ui";
+import { api, errorMessage, events } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
-import type { Language, Study, StudyPatch } from "@/lib/types";
+import type { Language, Study, StudyPatch, VoiceOverview } from "@/lib/types";
+import { appliedText, formatScore, learnText } from "@/lib/voices";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 
@@ -248,9 +249,164 @@ export function StudySettingsDialog({ study, onClose, onDelete }: { study: Study
               className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </label>
+          {study && <VoiceSection study={study} label={draft.interviewerLabel.trim() || study.interviewerLabel} />}
         </form>
       )}
     </Dialog>
+  );
+}
+
+interface VoiceResults {
+  kind: "learn" | "apply";
+  lines: { name: string; text: string; ok: boolean }[];
+}
+
+/**
+ * Recognising the interviewer by voice (proof of concept). Its switch and buttons act at once,
+ * apart from the dialog's Save: they change voice prints, not the study's settings.
+ */
+function VoiceSection({ study, label }: { study: Study; label: string }) {
+  const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
+  const [on, setOn] = useState(study.voiceRecognition);
+  const [overview, setOverview] = useState<VoiceOverview | null>(null);
+  const [busy, setBusy] = useState<"toggle" | "learn" | "apply" | null>(null);
+  const [results, setResults] = useState<VoiceResults | null>(null);
+
+  const refresh = useCallback(() => {
+    api.voiceOverview(study.id).then(setOverview, fail);
+  }, [study.id]);
+  useEffect(() => {
+    setOn(study.voiceRecognition);
+    setResults(null);
+  }, [study]);
+  useEffect(() => {
+    if (on) refresh();
+    else setOverview(null);
+  }, [on, refresh]);
+  // A voice learned in the background (an interview marked checked) shows up here as well.
+  useEffect(() => {
+    const un = events.voicesChanged((c) => {
+      if (c.studyId === study.id) refresh();
+    });
+    return () => void un.then((f) => f());
+  }, [study.id, refresh]);
+
+  const toggle = async (value: boolean) => {
+    setBusy("toggle");
+    try {
+      useApp.getState().putStudy(await api.updateStudy(study.id, { voiceRecognition: value }));
+      setOn(value);
+      setResults(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const learn = async () => {
+    setBusy("learn");
+    try {
+      const rows = await api.learnVoices(study.id);
+      setResults({ kind: "learn", lines: rows.map((r) => ({ name: r.name, text: learnText(t, r, label, lang), ok: r.outcome === "learned" })) });
+      refresh();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const apply = async () => {
+    setBusy("apply");
+    try {
+      const rows = await api.applyVoices(study.id);
+      setResults({ kind: "apply", lines: rows.map((r) => ({ name: r.name, text: appliedText(t, r, lang), ok: r.outcome === "auto" })) });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const forget = async (projectId: string | null) => {
+    try {
+      setOverview(await api.forgetVoices(study.id, projectId));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const prints = overview?.prints ?? [];
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-3.5 sm:col-span-2">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium">
+            <AudioLines className="size-4 text-accent" />
+            {t("study.voice.title")}
+          </div>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("study.voice.hint")}</p>
+        </div>
+        <Switch checked={on} disabled={busy !== null} onChange={(v) => void toggle(v)} label={t("study.voice.title")} />
+      </div>
+      {on && (
+        <>
+          <Callout tone="warn" icon={<ShieldAlert />}>
+            {t("study.voice.privacy")}
+          </Callout>
+          {overview && !overview.modelInstalled && (
+            <Callout tone="danger" icon={<AlertTriangle />}>
+              {t("study.voice.noModel")}
+            </Callout>
+          )}
+          <div>
+            <div className="mb-1 text-xs font-medium text-fg-2">{t("study.voice.learnedFrom")}</div>
+            {prints.length > 0 ? (
+              <ul className="flex flex-col gap-1">
+                {prints.map((p) => (
+                  <li key={p.projectId} className="flex items-center gap-2 rounded-lg bg-surface-2 py-1 pr-1 pl-2.5 text-[13px]">
+                    <span className="min-w-0 flex-1 truncate">{p.projectName || p.projectId}</span>
+                    <span className="tabular text-xs text-muted">{t("study.voice.print", { seconds: Math.round(p.seconds), consistency: formatScore(p.consistency, lang) })}</span>
+                    <IconButton size="sm" label={t("study.voice.forget")} onClick={() => void forget(p.projectId)}>
+                      <Trash2 className="size-3.5" />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs leading-relaxed text-muted">
+                {t("study.voice.empty")} {t("study.voice.howToLearn", { label })}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" loading={busy === "learn"} disabled={busy !== null} onClick={() => void learn()}>
+              {t("study.voice.learn")}
+            </Button>
+            <Button type="button" size="sm" loading={busy === "apply"} disabled={busy !== null || prints.length === 0} onClick={() => void apply()}>
+              {t("study.voice.apply")}
+            </Button>
+            {prints.length > 0 && (
+              <Button type="button" size="sm" variant="ghost" className="ml-auto text-danger" disabled={busy !== null} onClick={() => void forget(null)}>
+                {t("study.voice.forgetAll")}
+              </Button>
+            )}
+          </div>
+          {results && (
+            <ul className="selectable flex flex-col gap-0.5 text-xs leading-relaxed">
+              {results.lines.length === 0 ? (
+                <li className="text-muted">{t(results.kind === "learn" ? "study.voice.learnNone" : "study.voice.applyNone")}</li>
+              ) : (
+                results.lines.map((l, i) => (
+                  <li key={i} className={l.ok ? "text-fg" : "text-muted"}>
+                    <span className="font-medium">{l.name}</span>: {l.text}
+                  </li>
+                ))
+              )}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

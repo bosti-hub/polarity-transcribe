@@ -196,8 +196,9 @@ pub struct ProjectPatch {
 }
 
 #[tauri::command]
-pub fn update_project(state: State<'_, AppState>, id: String, patch: ProjectPatch) -> CmdResult<ProjectView> {
+pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, patch: ProjectPatch) -> CmdResult<ProjectView> {
     let mut p = state.store.load(&id).map_err(err)?;
+    let was_unchecked = p.review == Review::Todo;
     if let Some(name) = patch.name {
         let name = name.trim();
         if !name.is_empty() {
@@ -245,6 +246,7 @@ pub fn update_project(state: State<'_, AppState>, id: String, patch: ProjectPatc
             if let Some(old) = p.study_id.take() {
                 let released = std::mem::take(&mut p.participant_ids);
                 crate::studies::release_participants(&state, &old, &released, &p.id);
+                crate::voices::forget_project(&state, &old, &p.id);
             }
             p.participant_ids.clear();
             if let Some(new) = target {
@@ -287,6 +289,11 @@ pub fn update_project(state: State<'_, AppState>, id: String, patch: ProjectPatc
         p.review = r;
     }
     state.store.save(&mut p).map_err(err)?;
+    // Checked: the speakers' names are right now, so the interviewer's voice can be learned
+    // (only in a study with voice recognition switched on).
+    if was_unchecked && p.review != Review::Todo && p.study_id.is_some() {
+        crate::voices::learn_later(&app, p.id.clone());
+    }
     view(&state, p)
 }
 
@@ -297,6 +304,8 @@ pub fn delete_project(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     if let Some(p) = project {
         if let Some(study) = p.study_id {
             crate::studies::release_participants(&state, &study, &p.participant_ids, &p.id);
+            // Everything derived from the recording goes with it, the voice print too.
+            crate::voices::forget_project(&state, &study, &p.id);
         }
     }
     Ok(())

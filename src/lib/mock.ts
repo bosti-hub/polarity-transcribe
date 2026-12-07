@@ -1,7 +1,23 @@
 // In-memory stand-in for the Rust backend, used only when the UI runs in a plain browser
 // (`npm run dev` without Tauri) so screens can be developed and reviewed quickly.
 
-import type { AppInfo, Item, JobProgress, ModelInfo, Paragraph, Participant, Project, ProjectExtras, Settings, Source, Study, Transcript } from "./types";
+import type {
+  AppInfo,
+  Item,
+  JobProgress,
+  ModelInfo,
+  Paragraph,
+  Participant,
+  Project,
+  ProjectExtras,
+  Settings,
+  Source,
+  Study,
+  Transcript,
+  VoiceApplied,
+  VoiceLearned,
+  VoicePrintInfo,
+} from "./types";
 
 type Listener = (payload: unknown) => void;
 const listeners = new Map<string, Set<Listener>>();
@@ -118,6 +134,7 @@ const studies: Study[] = [
     tags: ["Pilot", "Teamleider", "Avonddienst"],
     pseudonyms: [{ find: "Zuyderland", replace: "[ziekenhuis]" }],
     keepTerms: [],
+    voiceRecognition: true,
     participants: [
       participant("R01", { Functie: "Verpleegkundige", Leeftijd: "30-39", Locatie: "Heerlen" }),
       participant("R02", { Functie: "Teamleider", Leeftijd: "40-49", Locatie: "Sittard" }),
@@ -143,8 +160,16 @@ const studies: Study[] = [
     notes: "",
     pseudonyms: [],
     keepTerms: [],
+    voiceRecognition: false,
   },
 ];
+
+// Voice prints learned per study (proof of concept): what the overview shows, never the numbers.
+const voicePrints: Record<string, VoicePrintInfo[]> = {
+  "s-werkdruk": [
+    { person: "interviewer", projectId: "p-done", projectName: "Interview R03", seconds: 142.5, consistency: 0.94, createdAt: Date.now() - 5 * 86_400_000 },
+  ],
+};
 
 function inStudy(p: Project, studyId: string, code: string, extra: Partial<Project> = {}): Project {
   const study = studies.find((s) => s.id === studyId)!;
@@ -332,14 +357,51 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "list_studies":
       return [...studies].sort((a, b) => a.name.localeCompare(b.name));
     case "create_study": {
-      const s: Study = { ...studies[1], id: `s-${Date.now()}`, name: args.name as string, language: args.language as Study["language"], participants: [], attributes: [], tags: [], glossary: [], interviewer: "", interviewerLabel: "Interviewer", participantPrefix: "R", createdAt: Date.now(), updatedAt: Date.now() };
+      const s: Study = { ...studies[1], id: `s-${Date.now()}`, name: args.name as string, language: args.language as Study["language"], participants: [], attributes: [], tags: [], glossary: [], interviewer: "", interviewerLabel: "Interviewer", participantPrefix: "R", voiceRecognition: false, createdAt: Date.now(), updatedAt: Date.now() };
       studies.push(s);
       return s;
     }
     case "update_study": {
       const s = findStudy(id);
       Object.assign(s, args.patch as object, { updatedAt: Date.now() });
-      return s;
+      if (!s.voiceRecognition) delete voicePrints[id];
+      return { ...s };
+    }
+    case "voice_overview":
+      return { modelInstalled: true, prints: voicePrints[args.studyId as string] ?? [] };
+    case "learn_voices": {
+      await sleep(600);
+      const studyId = args.studyId as string;
+      const done = projects.filter((p) => p.studyId === studyId && p.review !== "todo" && p.status === "ready");
+      const out: VoiceLearned[] = done.map((p, i) =>
+        i % 2 === 0
+          ? { projectId: p.id, name: p.name, outcome: "learned", seconds: 96 + i * 20, consistency: 0.93 }
+          : { projectId: p.id, name: p.name, outcome: "mixed", seconds: 180, consistency: 0.71 },
+      );
+      const list = (voicePrints[studyId] ??= []);
+      for (const r of out.filter((r) => r.outcome === "learned")) {
+        const at = list.findIndex((x) => x.projectId === r.projectId);
+        const info = { person: "interviewer", projectId: r.projectId, projectName: r.name, seconds: r.seconds!, consistency: r.consistency!, createdAt: Date.now() };
+        if (at >= 0) list[at] = info;
+        else list.push(info);
+      }
+      return out;
+    }
+    case "apply_voices": {
+      await sleep(600);
+      const todo = projects.filter((p) => p.studyId === args.studyId && p.review === "todo" && p.status === "ready");
+      const outcomes: VoiceApplied["outcome"][] = ["auto", "ask", "unknown"];
+      return todo.map((p, i): VoiceApplied => {
+        const outcome = outcomes[i % outcomes.length];
+        return { projectId: p.id, name: p.name, outcome, speaker: "S1", speakerName: outcome === "auto" ? "Interviewer" : "Spreker 1", score: [0.81, 0.53, 0.17][i % 3], renamed: outcome === "auto" };
+      });
+    }
+    case "forget_voices": {
+      const studyId = args.studyId as string;
+      const projectId = args.projectId as string | null;
+      if (projectId) voicePrints[studyId] = (voicePrints[studyId] ?? []).filter((x) => x.projectId !== projectId);
+      else delete voicePrints[studyId];
+      return { modelInstalled: true, prints: voicePrints[studyId] ?? [] };
     }
     case "delete_study": {
       for (const p of projects.filter((p) => p.studyId === id)) {
@@ -490,6 +552,18 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         delay: { delaysMs: [-0.625, 0.016], separationMs: 0.64, separable: true },
         // One passage with suspiciously few words, so the notice can be seen in the browser.
         sparse: [{ start: 96.2, end: 111.9 }],
+        // A voice match the researcher is asked about (voice recognition, proof of concept).
+        voiceNaming: {
+          person: "interviewer",
+          speaker: "S1",
+          score: 0.53,
+          decision: "ask",
+          prints: 1,
+          scores: [
+            { speaker: "S1", score: 0.53, seconds: 96 },
+            { speaker: "S2", score: 0.14, seconds: 180 },
+          ],
+        },
       };
     case "copy_original":
       await sleep(300);

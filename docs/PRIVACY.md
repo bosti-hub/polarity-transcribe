@@ -37,6 +37,8 @@ The folder contains:
   including edits and annotations, and intermediate state that allows an interrupted transcription
   to resume.
 - **Application settings**, such as interface language and preferences.
+- **Voice prints**, only for a study where the optional "Recognise the interviewer by voice" is
+  switched on (see [Voice prints](#voice-prints)), in the `voices` folder.
 
 Data is stored unencrypted on disk, protected by the operating system's normal user account
 permissions. See [Recommendations](#recommendations).
@@ -148,4 +150,28 @@ Audio decoding uses FFmpeg, built without any network support. None of these com
 network connections in this application.
 
 Speaker embeddings ("voice prints") are computed in memory to group the speech of one recording by
-speaker. They are not stored, not compared across projects and not used to identify anyone.
+speaker. Unless the researcher switches on the optional feature below, they are not stored, not
+compared across projects and not used to identify anyone.
+
+## Voice prints
+
+A study can have **Recognise the interviewer by voice** switched on. This is a trial feature and it
+is off by default. Only then does the application do the following:
+
+- **What it keeps.** For each interview marked as checked, it keeps one voice print of the speaker
+  who carries the interviewer's name. A print is 256 numbers that summarise how that voice sounds.
+  It is not a recording, and the speech cannot be played back from it, but it does identify the
+  voice. No prints of participants are made.
+- **What it is used for.** The prints are compared with the speakers of other interviews in the
+  same study, to put the interviewer's name on the right speaker. They are not compared across
+  studies.
+- **Where it is stored.** One file per study in the `voices` folder of the local data folder.
+  Prints are never sent anywhere, and are not included when a study or interview is shared as a
+  ZIP file. A shared study arrives with the feature switched off.
+- **When it is deleted.** When the feature is switched off, when the interview a print came from
+  or the study is deleted, or when the researcher deletes it in the study settings.
+
+A voice print used to recognise a person is biometric data. Under the GDPR (Article 9) that is a
+special category of personal data. Use the feature only with the explicit consent of the
+interviewer, and mention it in the data management plan or ethics application where that is
+required.

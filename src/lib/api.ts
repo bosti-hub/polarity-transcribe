@@ -18,6 +18,10 @@ import type {
   StudyPatch,
   Participant,
   Transcript,
+  VoiceApplied,
+  VoiceLearned,
+  VoiceOverview,
+  VoicesChanged,
 } from "./types";
 
 /** False when the UI runs in a plain browser for development; a mock backend is used then. */
@@ -75,6 +79,15 @@ export const api = {
   /** Add (empty id) or replace a participant. */
   saveParticipant: (studyId: string, participant: Participant) => invoke<Study>("save_participant", { studyId, participant }),
   deleteParticipant: (studyId: string, participantId: string) => invoke<Study>("delete_participant", { studyId, participantId }),
+
+  /** What a study learned about the interviewer's voice (proof of concept). */
+  voiceOverview: (studyId: string) => invoke<VoiceOverview>("voice_overview", { studyId }),
+  /** Learn the interviewer's voice from every checked interview of the study. */
+  learnVoices: (studyId: string) => invoke<VoiceLearned[]>("learn_voices", { studyId }),
+  /** Look for the interviewer in every interview of the study that is not checked yet. */
+  applyVoices: (studyId: string) => invoke<VoiceApplied[]>("apply_voices", { studyId }),
+  /** Forget what was learned from one interview, or (null) everything the study learned. */
+  forgetVoices: (studyId: string, projectId: string | null) => invoke<VoiceOverview>("forget_voices", { studyId, projectId }),
   cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
   jobStatus: (id: string) => invoke<JobProgress | null>("job_status", { id }),
 
@@ -140,6 +153,8 @@ export const events = {
   queueChanged: (cb: (ids: string[]) => void): Promise<UnlistenFn> => listen<string[]>("queue-changed", (e) => cb(e.payload)),
   /** A choice in the macOS menu bar that the web UI handles ("help", "settings"). */
   menu: (cb: (id: string) => void): Promise<UnlistenFn> => listen<string>("menu", (e) => cb(e.payload)),
+  /** The app learned (or could not learn) the interviewer's voice from an interview marked checked. */
+  voicesChanged: (cb: (c: VoicesChanged) => void): Promise<UnlistenFn> => listen<VoicesChanged>("voices-changed", (e) => cb(e.payload)),
 };
 
 /** Human-readable message from whatever a failed command threw. */

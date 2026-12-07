@@ -9,6 +9,7 @@ mod models;
 mod share;
 mod state;
 mod studies;
+mod voices;
 
 use state::AppState;
 use tauri::Manager;
@@ -80,6 +81,10 @@ pub fn run() {
             studies::delete_participant,
             jobs::cancel_job,
             jobs::job_status,
+            voices::voice_overview,
+            voices::learn_voices,
+            voices::apply_voices,
+            voices::forget_voices,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Polarity Transcribe")

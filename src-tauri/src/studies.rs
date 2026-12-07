@@ -82,6 +82,7 @@ pub struct StudyPatch {
     notes: Option<String>,
     pseudonyms: Option<Vec<Pseudonym>>,
     keep_terms: Option<Vec<String>>,
+    voice_recognition: Option<bool>,
 }
 
 #[tauri::command]
@@ -132,7 +133,14 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         if let Some(list) = patch.keep_terms {
             s.keep_terms = clean_list(list, 2000);
         }
+        if let Some(on) = patch.voice_recognition {
+            s.voice_recognition = on;
+        }
     })?;
+    // Switched off: the prints learned so far are deleted, not kept for later.
+    if !study.voice_recognition {
+        crate::voices::forget_study(&state, &id);
+    }
     Ok(study)
 }
 
@@ -148,6 +156,7 @@ pub fn delete_study(state: State<'_, AppState>, id: String, delete_interviews: b
             state.store.save(&mut p).map_err(err)?;
         }
     }
+    crate::voices::forget_study(&state, &id);
     let _guard = state.study_lock.lock().unwrap();
     state.studies.delete(&id).map_err(err)
 }

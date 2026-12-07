@@ -1,12 +1,14 @@
 // The editor's side panels: speakers, annotations, anonymisation and info.
 
-import { ArrowUpToLine, ChevronLeft, ChevronRight, Download, Play, Plus, Quote as QuoteIcon, Replace, RotateCcw, ShieldAlert, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpToLine, AudioLines, ChevronLeft, ChevronRight, Download, Play, Plus, Quote as QuoteIcon, Replace, RotateCcw, ShieldAlert, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button, Callout, cx, IconButton, Kbd, Switch, TextInput } from "@/components/ui";
 import type { TagDrag } from "@/editor/tagDrag";
 import { useT } from "@/lib/i18n";
+import { useApp } from "@/lib/store";
 import { formatClock, formatDuration } from "@/lib/transcript";
-import type { AnonymizeRule, Quote, Speaker } from "@/lib/types";
+import type { AnonymizeRule, Quote, Speaker, VoiceNaming } from "@/lib/types";
+import { formatScore } from "@/lib/voices";
 
 export { MOD } from "@/lib/keys";
 import { MOD, orderKeys, shortcutLabel } from "@/lib/keys";
@@ -22,33 +24,93 @@ function PanelTitle({ children, hint }: { children: React.ReactNode; hint?: Reac
 
 // ------------------------------------------------------------------ speakers
 
+/** What the speakers panel shows about recognising the interviewer by voice (proof of concept). */
+export interface VoiceHint {
+  naming: VoiceNaming;
+  /** The interviewer's name in transcripts ("Interviewer"). */
+  label: string;
+  /** "Yes": give the suggested speaker the interviewer's name. */
+  onAccept: () => void;
+  onDismiss: () => void;
+  dismissed: boolean;
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export function SpeakersPanel({
   speakers,
   onRename,
   onAdd,
+  voice,
 }: {
   speakers: Speaker[];
   onRename: (id: string, name: string) => void;
   onAdd: () => void;
+  voice?: VoiceHint;
 }) {
   const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
   return (
     <div>
       <PanelTitle hint={t("editor.speakersHint")}>{t("editor.speakers")}</PanelTitle>
       <div className="flex flex-col gap-2">
         {speakers.map((sp, i) => (
-          <SpeakerRow key={sp.id} speaker={sp} index={i} onRename={onRename} />
+          <div key={sp.id}>
+            <SpeakerRow speaker={sp} index={i} onRename={onRename} />
+            {voice && voice.naming.speaker === sp.id && <VoiceLine hint={voice} speaker={sp} />}
+          </div>
         ))}
       </div>
       <Button variant="ghost" size="sm" className="mt-2 -ml-1.5" icon={<Plus className="size-3.5" />} onClick={onAdd}>
         {t("editor.newSpeaker")}
       </Button>
+      {voice?.naming.decision === "unknown" && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-muted">
+          <AudioLines className="mt-0.5 size-3.5 shrink-0" />
+          {t("editor.voice.unknown", { label: voice.label, score: formatScore(voice.naming.score, lang) })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Under the speaker who sounds like the interviewer: recognised, or a question. */
+function VoiceLine({ hint, speaker }: { hint: VoiceHint; speaker: Speaker }) {
+  const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
+  const score = formatScore(hint.naming.score, lang);
+  const named = sameName(speaker.name, hint.label);
+  if (hint.naming.decision === "auto" && named) {
+    return (
+      <p className="mt-1 ml-[18px] flex items-center gap-1 text-xs text-muted">
+        <AudioLines className="size-3.5" />
+        {t("editor.voice.recognised", { score })}
+      </p>
+    );
+  }
+  if (hint.naming.decision !== "ask" || named || hint.dismissed) return null;
+  return (
+    <div className="mt-1.5 ml-[18px] rounded-lg bg-accent-soft px-2.5 py-2 text-xs leading-relaxed">
+      <div className="flex items-start gap-1.5">
+        <AudioLines className="mt-0.5 size-3.5 shrink-0 text-accent" />
+        <span>{t("editor.voice.ask", { label: hint.label, score })}</span>
+      </div>
+      <div className="mt-1.5 flex gap-1.5 pl-5">
+        <Button size="sm" variant="secondary" onClick={hint.onAccept}>
+          {t("editor.voice.yes")}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={hint.onDismiss}>
+          {t("editor.voice.no")}
+        </Button>
+      </div>
     </div>
   );
 }
 
 function SpeakerRow({ speaker, index, onRename }: { speaker: Speaker; index: number; onRename: (id: string, name: string) => void }) {
   const [value, setValue] = useState(speaker.name);
+  // A name changed elsewhere (for example by confirming a voice match) shows here too.
+  useEffect(() => setValue(speaker.name), [speaker.name]);
   const commit = () => {
     const name = value.trim();
     if (name && name !== speaker.name) onRename(speaker.id, name);
@@ -414,6 +476,8 @@ export interface Report {
   languageSwitch?: { from: "nl" | "en"; to: "nl" | "en"; probability: number } | null;
   /** Passages with suspiciously few recognised words (transcript timeline). */
   sparse?: { start: number; end: number }[];
+  /** The study's interviewer looked for by voice (proof of concept). */
+  voiceNaming?: VoiceNaming | null;
 }
 
 /** "0:41–1:00" buttons that go to each passage with suspiciously few words. */

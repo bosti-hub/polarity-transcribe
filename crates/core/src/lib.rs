@@ -20,6 +20,7 @@ pub mod study;
 pub mod sync;
 pub mod transcript;
 pub mod vad;
+pub mod voices;
 
 pub use asr::Language;
 pub use vad::Span;

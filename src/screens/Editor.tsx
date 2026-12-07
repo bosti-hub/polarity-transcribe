@@ -612,6 +612,21 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     [scheduleSave],
   );
 
+  // Voice recognition (proof of concept): the interviewer suggested by voice, confirmed here.
+  const interviewerLabel = useApp((s) => s.studies.find((x) => x.id === project.studyId)?.interviewerLabel) ?? "Interviewer";
+  const naming = report?.voiceNaming ?? null;
+  const [voiceDismissed, setVoiceDismissed] = useState(false);
+  const acceptVoice = useCallback(() => {
+    if (!naming) return;
+    const target = speakersRef.current.find((s) => s.id === naming.speaker);
+    if (!target) return;
+    // Whoever carried the interviewer's name so far takes the suggested speaker's name: a swap.
+    const label = interviewerLabel.trim().toLowerCase();
+    const holder = speakersRef.current.find((s) => s.id !== target.id && s.name.trim().toLowerCase() === label);
+    if (holder) renameSpeaker(holder.id, target.name);
+    renameSpeaker(target.id, interviewerLabel);
+  }, [naming, interviewerLabel, renameSpeaker]);
+
   const addSpeaker = useCallback(() => {
     const n = speakersRef.current.length + 1;
     let id = `S${n}`;
@@ -1234,7 +1249,18 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {panel === "speakers" && <SpeakersPanel speakers={speakers} onRename={renameSpeaker} onAdd={addSpeaker} />}
+            {panel === "speakers" && (
+              <SpeakersPanel
+                speakers={speakers}
+                onRename={renameSpeaker}
+                onAdd={addSpeaker}
+                voice={
+                  naming && project.studyId
+                    ? { naming, label: interviewerLabel, dismissed: voiceDismissed, onAccept: acceptVoice, onDismiss: () => setVoiceDismissed(true) }
+                    : undefined
+                }
+              />
+            )}
             {panel === "tags" && (
               <TagsPanel
                 defaults={defaultTags}

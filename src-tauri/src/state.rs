@@ -2,6 +2,7 @@ use anyhow::Result;
 use pt_core::fsutil::{read_json, write_json};
 use pt_core::project::Store;
 use pt_core::study::StudyStore;
+use pt_core::voices::VoiceStore;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -91,6 +92,10 @@ pub struct AppState {
     pub studies: StudyStore,
     /// Held while a study file is read, changed and written, so changes never overwrite each other.
     pub study_lock: Mutex<()>,
+    /// Voice prints of studies with voice recognition switched on (proof of concept).
+    pub voices: VoiceStore,
+    /// Held while a study's voice prints are read, changed and written.
+    pub voice_lock: Mutex<()>,
     pub settings: Mutex<Settings>,
     /// Cancel flags of running imports, keyed by (project id, slot).
     pub imports: Mutex<HashMap<(String, usize), Arc<AtomicBool>>>,
@@ -109,6 +114,7 @@ impl AppState {
         std::fs::create_dir_all(&models_dir)?;
         let store = Store::new(data_dir.join("projects"))?;
         let studies = StudyStore::new(data_dir.join("studies"))?;
+        let voices = VoiceStore::new(data_dir.join("voices"));
         let settings = read_json(&data_dir.join("settings.json")).unwrap_or_default();
         Ok(Self {
             data_dir,
@@ -116,6 +122,8 @@ impl AppState {
             store,
             studies,
             study_lock: Mutex::new(()),
+            voices,
+            voice_lock: Mutex::new(()),
             settings: Mutex::new(settings),
             imports: Mutex::new(HashMap::new()),
             downloads: Mutex::new(HashMap::new()),

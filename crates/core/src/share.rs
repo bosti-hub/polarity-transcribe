@@ -84,6 +84,9 @@ pub fn export(store: &Store, kind: Kind, study: Option<&Study>, projects: &[Proj
     // A single interview takes along only the participants it refers to, not the whole list.
     let study = study.map(|s| {
         let mut s = s.clone();
+        // Voice prints never travel with a study, and a colleague's copy does not start making
+        // them on its own: that is their own choice.
+        s.voice_recognition = false;
         if kind == Kind::Interviews {
             s.participants.retain(|x| projects.iter().any(|p| p.participant_ids.contains(&x.id)));
         }
@@ -326,6 +329,7 @@ mod tests {
         study.add_participant();
         study.add_participant();
         study.pseudonyms.push(Pseudonym { find: "Jan".into(), replace: "[collega]".into() });
+        study.voice_recognition = true;
         a.studies.save(&mut study).unwrap();
         let one = interview(&a, "Interview 1", Some(&study));
         let mut waiting = a.store.create("Not transcribed", Language::Nl).unwrap();
@@ -343,6 +347,7 @@ mod tests {
         let there = b.studies.load(&study.id).unwrap();
         assert_eq!(there.participants.len(), 2);
         assert_eq!(there.pseudonyms.len(), 1);
+        assert!(!there.voice_recognition, "voice recognition is the recipient's own choice");
         let list = b.store.list();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, one.id);

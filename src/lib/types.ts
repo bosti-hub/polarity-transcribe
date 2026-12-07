@@ -129,6 +129,8 @@ export interface Study {
   pseudonyms: AnonymizeRule[];
   /** Terms checked and left as they are in every interview (not identifying). */
   keepTerms: string[];
+  /** Recognise the interviewer by voice (proof of concept, off by default). */
+  voiceRecognition: boolean;
 }
 
 export interface StudyPatch {
@@ -144,6 +146,70 @@ export interface StudyPatch {
   notes?: string;
   pseudonyms?: AnonymizeRule[];
   keepTerms?: string[];
+  voiceRecognition?: boolean;
+}
+
+// ---------------------------------------------------------------- voice recognition (proof of concept)
+
+/** auto: named without asking; ask: suggested, the researcher confirms; unknown: not found. */
+export type VoiceDecision = "auto" | "ask" | "unknown";
+
+/** Looking for the study's interviewer among the speakers of an interview (in report.json). */
+export interface VoiceNaming {
+  person: string;
+  /** The speaker who sounds most like the interviewer. */
+  speaker: string;
+  /** Similarity with the learned voice (1 = identical). */
+  score: number;
+  decision: VoiceDecision;
+  /** How many learned prints the speakers were compared with. */
+  prints: number;
+  scores: { speaker: string; score: number; seconds: number }[];
+}
+
+/** One learned voice print, without the numbers themselves. */
+export interface VoicePrintInfo {
+  person: string;
+  projectId: string;
+  /** The interview it was learned from. */
+  projectName: string;
+  /** Seconds of clean speech it was made from. */
+  seconds: number;
+  /** How alike the two halves of that speech sounded. */
+  consistency: number;
+  createdAt: number;
+}
+
+export interface VoiceOverview {
+  modelInstalled: boolean;
+  prints: VoicePrintInfo[];
+}
+
+export type VoiceLearnOutcome = "learned" | "no_speaker" | "too_little" | "mixed" | "no_audio" | "no_model" | "error";
+
+export interface VoiceLearned {
+  projectId: string;
+  name: string;
+  outcome: VoiceLearnOutcome;
+  seconds: number | null;
+  consistency: number | null;
+}
+
+export interface VoiceApplied {
+  projectId: string;
+  name: string;
+  /** "none": no speaker had enough clean speech to compare. */
+  outcome: VoiceDecision | "none";
+  speaker: string | null;
+  speakerName: string | null;
+  score: number | null;
+  renamed: boolean;
+}
+
+/** Sent after the app learned (or failed to learn) a voice from an interview marked checked. */
+export interface VoicesChanged {
+  studyId: string;
+  learned: VoiceLearned[];
 }
 
 export interface AppInfo {

@@ -3,7 +3,10 @@ import { useEffect, useRef } from "react";
 import { Tutorial } from "./components/Tutorial";
 import { cx, Spinner, TooltipProvider } from "./components/ui";
 import { errorMessage, events } from "./lib/api";
+import { translate } from "./lib/i18n";
+import type { TFn } from "./lib/i18n";
 import { useApp } from "./lib/store";
+import { learnText } from "./lib/voices";
 import { Editor } from "./screens/Editor";
 import { Home } from "./screens/Home";
 import { ProgressScreen } from "./screens/Progress";
@@ -95,6 +98,22 @@ export function App() {
       if (!settings.onboarded) return;
       if (id === "help") go({ name: "help" });
       else if (id === "settings") go({ name: "settings" });
+    });
+    return () => void un.then((f) => f());
+  }, []);
+
+  // Voice recognition (proof of concept): say whether marking an interview checked taught the
+  // app the interviewer's voice, and if not, why.
+  useEffect(() => {
+    const un = events.voicesChanged((c) => {
+      const { toast, settings, studies } = useApp.getState();
+      const lang = settings.uiLanguage;
+      const t: TFn = (key, params) => translate(lang, key, params);
+      const label = studies.find((s) => s.id === c.studyId)?.interviewerLabel ?? "Interviewer";
+      for (const r of c.learned) {
+        if (r.outcome === "learned") toast(t("study.voice.toastLearned", { name: r.name }), "ok");
+        else toast(t("study.voice.toastSkipped", { name: r.name, reason: learnText(t, r, label, lang) }), "info");
+      }
     });
     return () => void un.then((f) => f());
   }, []);
