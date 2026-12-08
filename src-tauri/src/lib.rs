@@ -61,6 +61,7 @@ pub fn run() {
             batch::list_media,
             batch::media_duration,
             batch::files_exist,
+            batch::file_sizes,
             commands::copy_original,
             commands::export_clip,
             commands::export_recording,

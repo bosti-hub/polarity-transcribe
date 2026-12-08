@@ -126,3 +126,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+/// The size of each file in bytes, `None` where it does not exist (any more). A watched folder
+/// takes a new recording once its size stops changing: a sync service may still be writing it.
+#[tauri::command]
+pub fn file_sizes(paths: Vec<String>) -> Vec<Option<u64>> {
+    paths.iter().map(|p| std::fs::metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len())).collect()
+}

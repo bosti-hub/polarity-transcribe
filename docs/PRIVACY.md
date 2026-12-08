@@ -75,6 +75,14 @@ that it is running. Nothing joins the call: there is no meeting bot, and nothing
 - Recording people requires their informed consent; the application reminds the user of this but
   cannot check it.
 
+## Watched folder
+
+If the user chooses a folder to watch (Settings), the application lists that folder every 15
+seconds while it is open and reads the size of new audio and video files in it. A new recording
+is imported as any recording is: read-only, and the original stays where it is. Nothing is
+uploaded; a folder synchronised by a cloud service (OneDrive, iCloud, Google Drive) is synchronised
+by that service, not by the application.
+
 ## Temporary files
 
 Audio decoding is performed by a bundled copy of FFmpeg running as a child process. Decoded audio

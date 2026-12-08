@@ -7,6 +7,7 @@ import { translate } from "./lib/i18n";
 import type { TFn } from "./lib/i18n";
 import { useApp } from "./lib/store";
 import { learnText } from "./lib/voices";
+import { watchFolder } from "./lib/watch";
 import { BatchScreen } from "./screens/Batch";
 import { Editor } from "./screens/Editor";
 import { Home } from "./screens/Home";
@@ -92,6 +93,11 @@ export function App() {
     const { settings, setTutorialOpen } = useApp.getState();
     if (settings.showTutorial) setTutorialOpen(true);
   }, [ready, onboarded]);
+
+  // New recordings in a watched folder become interviews (Settings).
+  useEffect(() => {
+    if (ready) watchFolder();
+  }, [ready]);
 
   // A recording cut short (the app closed or crashed while recording) becomes an interview.
   useEffect(() => {

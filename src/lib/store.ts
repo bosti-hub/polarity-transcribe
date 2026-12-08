@@ -40,6 +40,9 @@ export const DEFAULT_SETTINGS: Settings = {
   spellcheck: false,
   showTutorial: true,
   glossary: [],
+  watchFolder: "",
+  watchStudy: "",
+  watchTranscribe: false,
 };
 
 interface AppState {
@@ -83,7 +86,7 @@ interface AppState {
   /** Replace one study in the list after a change. */
   putStudy: (study: Study) => void;
   /** Import recordings into interviews one after another, in the background. */
-  importInBackground: (jobs: { projectId: string; path: string }[]) => void;
+  importInBackground: (jobs: { projectId: string; path: string; after?: () => void }[]) => void;
   setTutorialOpen: (open: boolean) => void;
 }
 
@@ -215,6 +218,7 @@ export const useApp = create<AppState>((set, get) => ({
       importChain = importChain.then(async () => {
         try {
           await api.importAudio(job.projectId, 0, job.path);
+          job.after?.();
         } catch (e) {
           get().toast(errorMessage(e), "error");
         } finally {

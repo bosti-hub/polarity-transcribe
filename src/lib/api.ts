@@ -109,6 +109,8 @@ export const api = {
     invoke<MediaFile[]>("list_media", { paths, recursive, extensions }),
   /** Length of a recording in seconds, or null when it cannot be read. */
   mediaDuration: (path: string) => invoke<number | null>("media_duration", { path }),
+  /** The size of each file in bytes; null where it does not exist. */
+  fileSizes: (paths: string[]) => invoke<(number | null)[]>("file_sizes", { paths }),
   /** Whether each path is an existing file. */
   filesExist: (paths: string[]) => invoke<boolean[]>("files_exist", { paths }),
   /** The folder a recording was imported from, or null when it is gone. */

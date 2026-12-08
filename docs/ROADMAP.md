@@ -217,6 +217,11 @@ From the same comparison (Amberscript has a custom dictionary in every plan).
   PDF on both systems. No PDF library or embedded fonts, so every interview language prints with
   the system's fonts. Needs the `core:webview:allow-print` permission on macOS. Not yet tried in
   a packaged build. A CSV per turn already existed; RTF is left out (Word opens DOCX).
+- **Watch a folder** (instead of Amberscript's Zapier and cloud-drive links): while the app is
+  open it looks at a chosen folder every 15 seconds; a new recording whose size has stopped
+  changing (a sync may still be writing it) becomes an interview in the chosen study, and goes in
+  the transcription queue if asked. What was in the folder when it was chosen stays put; taken
+  files are remembered, so a deleted interview does not come back.
 - The terms given to the recogniser now fit its prompt: Whisper reads at most 224 prompt tokens
   and silently drops the start of a longer prompt, which is where the terms were. The most
   specific terms (interview, then study, then personal) are kept, up to about 330 characters.

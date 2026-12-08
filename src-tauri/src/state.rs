@@ -39,6 +39,12 @@ pub struct Settings {
     /// Names and terms for every transcription (the researcher's own word list), after those of
     /// the interview and its study.
     pub glossary: Vec<String>,
+    /// A folder whose new recordings become interviews while the app runs; "" = none.
+    pub watch_folder: String,
+    /// The study those interviews go into; "" = the library.
+    pub watch_study: String,
+    /// Transcribe them straight away.
+    pub watch_transcribe: bool,
 }
 
 impl Default for Settings {
@@ -63,6 +69,9 @@ impl Default for Settings {
             spellcheck: false,
             show_tutorial: true,
             glossary: Vec::new(),
+            watch_folder: String::new(),
+            watch_study: String::new(),
+            watch_transcribe: false,
         }
     }
 }

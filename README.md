@@ -70,6 +70,9 @@ For a precise statement you can give to an ethics committee or supervisor, see
 - In a study the speakers are named automatically: whoever asks the questions becomes the
   interviewer, the other speaker gets the participant code.
 - A single recording works without a study too.
+- **Watch a folder** (Settings): recordings that arrive in a folder, for example from your phone
+  through OneDrive, iCloud or Google Drive, become interviews by themselves while the app is
+  open, in the study you choose, and are transcribed straight away if you like.
 - Share a study or an interview with a fellow student as one ZIP file (transcript, recording,
   quotes, participants and pseudonymisation rules), named after it with the date and time.
   **Import ZIP** adds it on the other computer; what is already there arrives as a copy next to it.

@@ -11,6 +11,8 @@ import { comboLabel, isModifierOnly, isTypingKey, keyCombo, keyName } from "@/li
 import { useApp } from "@/lib/store";
 import type { Language, Settings } from "@/lib/types";
 import { useUpdates } from "@/lib/updates";
+import { pickFolder } from "@/lib/platform";
+import { startWatching } from "@/lib/watch";
 import { LogoMark } from "./Welcome";
 
 const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
@@ -148,6 +150,10 @@ export function SettingsScreen() {
               <span>{t("settings.doubtHigh")}</span>
             </div>
           </Row>
+        </Section>
+
+        <Section title={t("watch.title")}>
+          <WatchedFolder />
         </Section>
 
         <Section title={t("settings.privacy")}>
@@ -311,6 +317,62 @@ function WordList({ value, onChange }: { value: string[]; onChange: (words: stri
         className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
       />
     </div>
+  );
+}
+
+/** A folder whose new recordings become interviews by themselves (lib/watch.ts). */
+function WatchedFolder() {
+  const t = useT();
+  const settings = useApp((s) => s.settings);
+  const studies = useApp((s) => s.studies);
+  const update = useApp((s) => s.updateSettings);
+  const choose = async () => {
+    const folder = await pickFolder(settings.watchFolder || null);
+    if (!folder) return;
+    try {
+      // What is in the folder now stays put: only recordings that arrive from now on count.
+      await startWatching(folder);
+      update({ watchFolder: folder });
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    }
+  };
+  return (
+    <>
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <p className="text-xs leading-relaxed text-muted">{t("watch.hint")}</p>
+        <div className="flex items-center gap-2">
+          <code className="selectable min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs break-all text-fg-2">
+            {settings.watchFolder || t("watch.none")}
+          </code>
+          <Button size="sm" onClick={() => void choose()} icon={<FolderOpen className="size-4" />}>
+            {settings.watchFolder ? t("watch.change") : t("watch.choose")}
+          </Button>
+          {settings.watchFolder && (
+            <IconButton label={t("watch.stop")} onClick={() => update({ watchFolder: "" })}>
+              <X className="size-4" />
+            </IconButton>
+          )}
+        </div>
+      </div>
+      {settings.watchFolder && (
+        <>
+          <Row label={t("watch.study")}>
+            <Select aria-label={t("watch.study")} value={settings.watchStudy} onChange={(e) => update({ watchStudy: e.target.value })} className="min-w-48">
+              <option value="">{t("watch.library")}</option>
+              {studies.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Row>
+          <Row label={t("watch.transcribe")} hint={t("watch.transcribeHint")}>
+            <Switch checked={settings.watchTranscribe} onChange={(v) => update({ watchTranscribe: v })} label={t("watch.transcribe")} />
+          </Row>
+        </>
+      )}
+    </>
   );
 }
 

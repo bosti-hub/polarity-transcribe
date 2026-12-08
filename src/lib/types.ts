@@ -419,6 +419,12 @@ export interface Settings {
   showTutorial: boolean;
   /** The researcher's own word list: names and terms for every transcription. */
   glossary: string[];
+  /** A folder whose new recordings become interviews while the app runs (lib/watch.ts); "" = none. */
+  watchFolder: string;
+  /** The study they go into; "" = the library. */
+  watchStudy: string;
+  /** Transcribe them straight away. */
+  watchTranscribe: boolean;
 }
 
 /** What an imported ZIP file brought in. */

@@ -52,6 +52,9 @@ let settings: Settings = {
   spellcheck: false,
   showTutorial: true,
   glossary: ["Zorgpunt", "ambulantisering"],
+  watchFolder: "",
+  watchStudy: "",
+  watchTranscribe: false,
 };
 
 const models: ModelInfo[] = [
@@ -656,6 +659,8 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       if (/kapot/.test(path)) return null;
       return 2400 + ([...path].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) * 72;
     }
+    case "file_sizes":
+      return (args.paths as string[]).map(() => 1_000_000);
     case "files_exist":
       return (args.paths as string[]).map((p) => written.has(p.toLowerCase()));
     default:

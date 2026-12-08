@@ -89,3 +89,22 @@ export function bcp47(code: InterviewLanguage): string {
 export function dutchOrEnglish(code: InterviewLanguage, ui: Language): Language {
   return code === "nl" || code === "en" ? code : ui;
 }
+
+/** Remember the language of the interview just set up: the next one is usually the same. */
+export function rememberInterviewLanguage(language: InterviewLanguage) {
+  try {
+    localStorage.setItem("pt.interviewLanguage", language);
+  } catch {
+    // Remembering the choice is a convenience only.
+  }
+}
+
+/** The interview language chosen last time: people usually transcribe a series in one language. */
+export function lastInterviewLanguage(): InterviewLanguage | null {
+  try {
+    const v = localStorage.getItem("pt.interviewLanguage");
+    return isInterviewLanguage(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
