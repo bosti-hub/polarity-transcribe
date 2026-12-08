@@ -4,6 +4,14 @@ import { strFromU8, unzipSync } from "fflate";
 import type { Item, Transcript } from "../lib/types";
 import { exportTranscript, type ExportOptions } from "./index";
 import { sanitizeFileName } from "./common";
+import {
+  breakLines,
+  MAX_CHARS_PER_SECOND,
+  MAX_CUE_SECONDS,
+  MAX_LINE_CHARS,
+  MAX_LINES,
+  MIN_GAP_MS,
+} from "./srt";
 
 const NUMBERS = [
   "een", "twee", "drie", "vier", "vijf", "zes", "zeven",
@@ -220,30 +228,31 @@ describe("srt", () => {
       });
   }
 
-  it("splits at pauses and after 12 words, prefixing each turn with its speaker", async () => {
+  it("splits at pauses and at two lines, prefixing each turn with its speaker", async () => {
     expect(await text(nl, { format: "srt" })).toBe(
       [
         "1",
-        "00:00:03,200 --> 00:00:04,300",
+        "00:00:03,200 --> 00:00:04,550",
         "Anna: Dus [uhm], ik [lacht]",
         "",
         "2",
-        "00:00:08,000 --> 00:00:08,900",
+        "00:00:08,000 --> 00:00:09,000",
         "ja. [Bram: hm-hm]",
         "",
         "3",
-        "00:01:15,000 --> 00:01:20,900",
-        `Bram: ${NUMBERS.slice(0, 12).join(" ")}`,
+        "00:01:15,000 --> 00:01:21,400",
+        "Bram: een twee drie vier vijf zes",
+        "zeven acht negen tien elf twaalf dertien",
         "",
         "4",
-        "00:01:21,000 --> 00:01:21,900",
-        "dertien veertien [zucht]",
+        "00:01:21,500 --> 00:01:22,500",
+        "veertien [zucht]",
         "",
       ].join("\n"),
     );
   });
 
-  it("caps cue length at 6 s and keeps cues monotonic and non-overlapping", async () => {
+  it("keeps cues within 7 s, monotonic and non-overlapping", async () => {
     const list = cues(await text(en, { format: "srt" }));
     expect(list.map((c) => c.text)).toEqual([
       "Interviewer: One two three",
@@ -255,12 +264,145 @@ describe("srt", () => {
     expect(list.map((c) => c.index)).toEqual([1, 2, 3, 4, 5]);
     list.forEach((c, i) => {
       expect(c.end).toBeGreaterThan(c.start);
-      expect(c.end - c.start).toBeLessThanOrEqual(6000);
+      expect(c.end - c.start).toBeLessThanOrEqual(MAX_CUE_SECONDS * 1000);
       if (i > 0) expect(c.start).toBeGreaterThanOrEqual(list[i - 1].end);
     });
     // The overlapping turn is pushed to start where the previous cue ends.
     expect(list[2].start).toBe(8000);
-    expect(list[4]).toMatchObject({ start: 12000, end: 13000 });
+    expect(list[4].start).toBe(12000);
+  });
+
+  /** One speaker; each word is [text, start, end] in seconds. */
+  function speech(words: [string, number, number][], speaker = "S1"): Transcript {
+    return {
+      version: 1,
+      language: "en",
+      duration: 60,
+      speakers: [
+        { id: "S1", name: "Ann" },
+        { id: "S2", name: "Bo" },
+      ],
+      paragraphs: [
+        {
+          id: "p",
+          speaker,
+          start: words[0][1],
+          end: words[words.length - 1][2],
+          items: words.map(([t, s, e]): Item => ({ k: "w", t, s, e, c: 1 })),
+        },
+      ],
+    };
+  }
+  /** Words spread evenly: `n` words of `chars` letters, one per `step` seconds. */
+  const evenly = (n: number, chars: number, step: number, from = 0) =>
+    Array.from({ length: n }, (_, i): [string, number, number] => ["a".repeat(chars), from + i * step, from + (i + 1) * step - 0.05]);
+  const lineLengths = (c: { text: string }) => c.text.split("\n").map((l) => Array.from(l).length);
+
+  it("never writes more than two lines of 42 characters", async () => {
+    const list = cues(await text(speech(evenly(40, 7, 0.4), "S1"), { format: "srt" }));
+    expect(list.length).toBeGreaterThan(1);
+    for (const c of list) {
+      expect(c.text.split("\n").length).toBeLessThanOrEqual(MAX_LINES);
+      for (const n of lineLengths(c)) expect(n).toBeLessThanOrEqual(MAX_LINE_CHARS);
+    }
+  });
+
+  it("counts characters, not bytes", async () => {
+    // "Ann: " plus 18 + 1 + 18 Cyrillic letters is 42 characters but 79 bytes: one full line.
+    const t = speech([["приветприветпривет", 0, 1], ["приветприветпривет", 1, 2]]);
+    const [only] = cues(await text(t, { format: "srt" }));
+    expect(only.text.split("\n")).toHaveLength(1);
+    expect(new TextEncoder().encode(only.text).length).toBeGreaterThan(MAX_LINE_CHARS);
+  });
+
+  it("breaks balanced at a word, after punctuation when possible", () => {
+    const even = breakLines("one two three four five six seven eight nine ten eleven")!;
+    expect(even).toHaveLength(2);
+    expect(Math.abs(even[0].length - even[1].length)).toBeLessThanOrEqual(8);
+    expect(breakLines("short enough")).toEqual(["short enough"]);
+    const punctuated = breakLines("When we got home, nobody was there to greet us")!;
+    expect(punctuated[0]).toBe("When we got home,");
+    // Too long for two lines.
+    expect(breakLines("x".repeat(30) + " " + "y".repeat(30) + " " + "z".repeat(30))).toBeNull();
+  });
+
+  it("stretches short cues to a second where there is silence, but not into the next cue", async () => {
+    // A pause ends a cue, so these are two cues.
+    const apart = (gap: number) => {
+      const t = speech([["Hi.", 0, 0.3], ["Ok.", gap, gap + 0.2]]);
+      t.paragraphs[0].items.splice(1, 0, { k: "p", s: 0.3, e: gap });
+      return text(t, { format: "srt" }).then(cues);
+    };
+    expect((await apart(5))[0]).toMatchObject({ start: 0, end: 1000 });
+    const close = await apart(0.5);
+    // The next cue starts at 0.5 s: stay MIN_GAP_MS short of it, never below the speech itself.
+    expect(close[0].end).toBe(Math.max(300, 500 - MIN_GAP_MS));
+    expect(close[1].start).toBeGreaterThanOrEqual(close[0].end);
+  });
+
+  it("cuts long speech at 7 s", async () => {
+    const list = cues(await text(speech(evenly(30, 2, 0.5)), { format: "srt" }));
+    expect(list.length).toBeGreaterThan(1);
+    for (const c of list) expect(c.end - c.start).toBeLessThanOrEqual(MAX_CUE_SECONDS * 1000);
+  });
+
+  it("extends a fast cue into silence and splits one that is still too fast", async () => {
+    const chars = (c: { text: string }) => c.text.replace(/\n/g, " ").length;
+    // 45 characters in 1.5 s is 30 per second; 1.5 s of silence follows, so it is simply stretched.
+    const stretch = speech([...evenly(5, 8, 0.3), ["next", 4, 4.5]]);
+    const [first] = cues(await text(stretch, { format: "srt" }));
+    expect(chars(first) / ((first.end - first.start) / 1000)).toBeLessThanOrEqual(MAX_CHARS_PER_SECOND);
+    // Fast first half, slow second half, no silence to borrow: split so the slow half is readable.
+    const fast = speech([...evenly(3, 9, 0.17), ...evenly(3, 9, 0.7, 0.51), ["next", 2.7, 3.2]]);
+    fast.paragraphs[0].items.splice(6, 0, { k: "p", s: 2.56, e: 2.7 });
+    const list = cues(await text(fast, { format: "srt" }));
+    expect(list.length).toBeGreaterThan(2);
+    expect(list.some((c) => chars(c) / ((c.end - c.start) / 1000) <= MAX_CHARS_PER_SECOND)).toBe(true);
+  });
+
+  it("starts a new cue for every speaker and names the speaker in SRT and VTT", async () => {
+    const t = speech([["Hello", 0, 0.5], ["there.", 0.5, 1.2]]);
+    t.paragraphs.push({ id: "q", speaker: "S2", start: 1.3, end: 2, items: [{ k: "w", t: "Hi.", s: 1.3, e: 2, c: 1 }] });
+    const srt = cues(await text(t, { format: "srt" }));
+    expect(srt.map((c) => c.text)).toEqual(["Ann: Hello there.", "Bo: Hi."]);
+    const vtt = await text(t, { format: "vtt" });
+    expect(vtt).toContain("<v Ann>Hello there.");
+    expect(vtt).toContain("<v Bo>Hi.");
+  });
+
+  it("ends a cue at a pause and keeps long output free of overlaps", async () => {
+    const t = speech(evenly(60, 5, 0.3));
+    t.paragraphs[0].items.splice(10, 0, { k: "p", s: 3, e: 3.2 });
+    for (const format of ["srt", "vtt"] as const) {
+      const out = await text(t, { format });
+      const times = [...out.matchAll(/(\d\d):(\d\d):(\d\d)[,.](\d{3}) --> (\d\d):(\d\d):(\d\d)[,.](\d{3})/g)].map((m) => {
+        const n = m.slice(1).map(Number);
+        return [n[0] * 3_600_000 + n[1] * 60_000 + n[2] * 1000 + n[3], n[4] * 3_600_000 + n[5] * 60_000 + n[6] * 1000 + n[7]];
+      });
+      expect(times.length).toBeGreaterThan(3);
+      times.forEach(([start, end], i) => {
+        expect(end).toBeGreaterThan(start);
+        if (i > 0) expect(start).toBeGreaterThanOrEqual(times[i - 1][1]);
+      });
+      // The pause after the tenth word is a cue boundary.
+      expect(times.some(([, end]) => end >= 2950 && end <= 3050 + MIN_GAP_MS)).toBe(true);
+    }
+  });
+});
+
+describe("pdf (print view)", () => {
+  it("renders an escaped, printable page with header, turns, timestamps and numbering", async () => {
+    const html = await text(nl, { format: "pdf", projectName: "A <b> & B", timestamps: true, numbering: "paragraph", meta: { participant: "R01" } });
+    expect(html).toContain("<h1>A &lt;b&gt; &amp; B</h1>");
+    for (const s of ["Deelnemer", "R01", "Anna", "Bram", "1:15", 'class="num">2.', "[lacht]"]) expect(html).toContain(s);
+    expect(html).not.toContain("<b>");
+    expect(await text(nl, { format: "pdf", timestamps: false, numbering: "none" })).not.toContain('class="time"');
+  });
+
+  it("applies pseudonyms", async () => {
+    const html = await text(nl, { format: "pdf", anonymize: [{ find: "Anna", replace: "Persoon A" }] });
+    expect(html).toContain("Persoon A");
+    expect(html).not.toContain("Anna");
   });
 });
 

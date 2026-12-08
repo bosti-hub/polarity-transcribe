@@ -37,7 +37,8 @@ not resumed by itself, but "Transcribe all" picks up every interview that is not
 
 Done: MAXQDA/ATLAS.ti timestamps, NVivo table, study export (files, participants CSV, original
 recordings), REFI-QDA `.qdpx` (validated against the official schema and read back with
-pyrefiqda), WebVTT, clean reading version, quote list. Still open: PDF, and testing the
+pyrefiqda), WebVTT, clean reading version, quote list, PDF through the print dialog (December
+2026). Still open: testing the
 imports in the analysis programs themselves.
 
 - MAXQDA and ATLAS.ti: timestamps in the `#hh:mm:ss-x#` format (f4 style) at the end of each
@@ -207,6 +208,15 @@ From the same comparison (Amberscript has a custom dictionary in every plan).
   transcription after those of the interview and the study. "Add to word list" next to "Said
   by…" for a selected name or term puts it in the study's names and terms (or the personal list
   outside a study).
+- **Subtitles** follow common broadcast rules (Netflix-style): at most two lines of 42 characters,
+  balanced line breaks preferring punctuation, 1 to 7 seconds per cue, at most about 20
+  characters a second (a cue is lengthened into the silence after it, or split), and 80 ms
+  between cues. Burning subtitles into a video is left out: the bundled FFmpeg has no video codecs.
+- **Print / PDF**: the transcript as a printable page (header, turns, timestamps, numbering,
+  pseudonymised and clean versions as for Word) through the system's print dialog, which saves a
+  PDF on both systems. No PDF library or embedded fonts, so every interview language prints with
+  the system's fonts. Needs the `core:webview:allow-print` permission on macOS. Not yet tried in
+  a packaged build. A CSV per turn already existed; RTF is left out (Word opens DOCX).
 - The terms given to the recogniser now fit its prompt: Whisper reads at most 224 prompt tokens
   and silently drops the start of a longer prompt, which is where the terms were. The most
   specific terms (interview, then study, then personal) are kept, up to about 330 characters.

@@ -173,7 +173,11 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - A whole study at once: one file per interview, the participants table, copies of the original
   recordings and a REFI-QDA project (`.qdpx`) that opens the study in ATLAS.ti, MAXQDA, NVivo and
   other programs (interviews, participants with attributes, tags as groups, annotations as codes).
-- Subtitles (SRT, WebVTT) and the raw data (JSON).
+- Print or save as PDF (**Print / PDF** opens the system's print dialog, where you choose "Save as
+  PDF" or "Microsoft Print to PDF"), with the same header, timestamps and numbering as Word.
+- Subtitles (SRT, WebVTT) that follow common broadcast rules: at most two lines of 42 characters,
+  balanced line breaks, between about one and seven seconds per subtitle, and no more than about
+  20 characters a second to read. And the raw data (JSON).
 
 **Languages**
 - Interviews in Dutch and English, and in 28 other languages written from left to right with

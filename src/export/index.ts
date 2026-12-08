@@ -4,11 +4,12 @@ import { cleanTranscript } from "./clean";
 import { applyNotation, type PauseNotation } from "./notation";
 import { isoDate, sanitizeFileName, type InterviewMeta } from "./common";
 import { toDocx } from "./docx";
+import { toPrintHtml } from "./print";
 import { toNvivoDocx, toQdaDocx } from "./qda";
 import { toSrt, toVtt } from "./srt";
 import { toMarkdown, toTxt, toCsv } from "./text";
 
-export type ExportFormat = "docx" | "maxqda" | "nvivo" | "txt" | "md" | "csv" | "srt" | "vtt" | "json";
+export type ExportFormat = "docx" | "maxqda" | "nvivo" | "txt" | "md" | "csv" | "srt" | "vtt" | "json" | "pdf";
 
 /** File extension per format. */
 export const EXTENSION: Record<ExportFormat, string> = {
@@ -21,10 +22,12 @@ export const EXTENSION: Record<ExportFormat, string> = {
   srt: "srt",
   vtt: "vtt",
   json: "json",
+  // Not a file of its own: the printable page goes to the print dialog, where the user saves a PDF.
+  pdf: "html",
 };
 
 /** Formats with a header, timestamps and numbering options (the reading formats). */
-export const HAS_LAYOUT: ExportFormat[] = ["docx", "txt", "md"];
+export const HAS_LAYOUT: ExportFormat[] = ["docx", "txt", "md", "pdf"];
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -118,6 +121,8 @@ async function render(source: Transcript, options: ExportOptions): Promise<Uint8
       return encoder.encode(toTxt(transcript, options));
     case "md":
       return encoder.encode(toMarkdown(transcript, options));
+    case "pdf":
+      return encoder.encode(toPrintHtml(transcript, options));
     case "csv":
       return encoder.encode(toCsv(transcript, options));
     case "srt":

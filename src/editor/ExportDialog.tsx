@@ -1,7 +1,8 @@
-import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Sheet, Subtitles, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Sheet, Subtitles, Table2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, cx, Dialog, Segmented, Select, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
+import { printHtml } from "@/export/print";
 import { exportTranscript, HAS_LAYOUT, type ExportFormat, type ExportOptions } from "@/export";
 import type { PauseNotation } from "@/export/notation";
 import { api, errorMessage, sourceFolderOf } from "@/lib/api";
@@ -26,6 +27,7 @@ export const FORMAT_GROUPS: { label: TKey; formats: FormatInfo[] }[] = [
       { id: "docx", label: "export.docx", hint: "export.docxHint", icon: <FileType2 className="size-4" /> },
       { id: "txt", label: "export.txt", icon: <FileText className="size-4" /> },
       { id: "md", label: "export.md", icon: <BookOpen className="size-4" /> },
+      { id: "pdf", label: "export.pdf", hint: "export.pdfHint", icon: <Printer className="size-4" /> },
     ],
   },
   {
@@ -247,6 +249,12 @@ export function ExportDialog({
         anonymize: anonymize ? rules : undefined,
         notation,
       });
+      if (format === "pdf") {
+        // The printable page goes to the system print dialog, which saves a PDF; nothing is written here.
+        await printHtml(new TextDecoder().decode(result.bytes));
+        onOpenChange(false);
+        return;
+      }
       // Next to the recording: a lecture's notes usually belong with its video.
       const path = await pickSavePath(result.fileName, result.extension, await sourceFolderOf(project));
       if (!path) return;
@@ -281,7 +289,7 @@ export function ExportDialog({
             </Button>
           ) : (
             <Button variant="primary" loading={busy} onClick={run}>
-              {t("export.saveAs")}
+              {t(format === "pdf" ? "export.print" : "export.saveAs")}
             </Button>
           )}
         </>
