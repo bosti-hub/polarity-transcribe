@@ -35,4 +35,10 @@ describe("batch output paths", () => {
     expect(stemOf("C:\\x\\.hidden")).toBe(".hidden");
     expect(["week 10.mp4", "week 2.mp4", "Week 1.mp4"].sort(comparePaths)).toEqual(["Week 1.mp4", "week 2.mp4", "week 10.mp4"]);
   });
+
+  it("handles root-level files and sibling folders with shared prefixes", () => {
+    expect(outputPath({ path: "/foo.mp4", root: null }, "txt", beside)).toBe("/foo.txt");
+    expect(subfolderOf({ path: "/ab/c.mp4", root: "/a" })).toBe("");
+    expect(subfolderOf({ path: "/a/b/c.mp4", root: "/a" })).toBe("b");
+  });
 });

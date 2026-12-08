@@ -9,15 +9,22 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use pt_core::project::Status;
-use tauri::State;
+use tauri::Manager;
 
+use crate::commands::CmdResult;
 use crate::state::AppState;
 
 #[tauri::command]
-pub fn system_info(app: tauri::AppHandle, state: State<'_, AppState>) -> String {
-    let mut out = String::new();
-    let _ = write_report(&mut out, &app, &state);
-    scrub(&out, &state)
+pub async fn system_info(app: tauri::AppHandle) -> CmdResult<String> {
+    // Runs FFmpeg and probes hardware/GPU devices: keep off the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut out = String::new();
+        let _ = write_report(&mut out, &app, &state);
+        out
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 fn write_report(out: &mut String, app: &tauri::AppHandle, state: &AppState) -> std::fmt::Result {
@@ -154,6 +161,7 @@ fn write_report(out: &mut String, app: &tauri::AppHandle, state: &AppState) -> s
 
     // The most recent interviews: how transcription went, and any error.
     writeln!(out)?;
+    let secrets = collect_secrets(state);
     let mut projects = state.store.list();
     projects.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     writeln!(out, "Interviews: {} in total; the most recent:", projects.len())?;
@@ -182,7 +190,12 @@ fn write_report(out: &mut String, app: &tauri::AppHandle, state: &AppState) -> s
         }
         writeln!(out)?;
         if p.status == Status::Failed || p.error.is_some() {
-            writeln!(out, "     error: {}", p.error.as_deref().unwrap_or("(no message)"))?;
+            let msg = p
+                .error
+                .as_deref()
+                .map(|m| scrub_with(m, &secrets))
+                .unwrap_or_else(|| "(no message)".into());
+            writeln!(out, "     error: {msg}")?;
         }
     }
     Ok(())
@@ -192,27 +205,56 @@ fn read_report(path: &Path) -> Option<pt_core::pipeline::JobReport> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// Replace what could identify the research or the person: interview names, the names and
-/// folders of the imported recordings, the app's data folder and the home folder.
-fn scrub(text: &str, state: &AppState) -> String {
-    let mut secrets: Vec<(String, &str)> = Vec::new();
+fn push_path_secret(secrets: &mut Vec<(String, &'static str)>, raw: &str, with: &'static str) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    secrets.push((trimmed.to_string(), with));
+    // FFmpeg and Rust on Windows can print either separator for the same path.
+    if trimmed.contains('\\') {
+        secrets.push((trimmed.replace('\\', "/"), with));
+    }
+    if trimmed.contains('/') {
+        secrets.push((trimmed.replace('/', "\\"), with));
+    }
+}
+
+/// Collect everything that could identify the research or the person: interview names, study
+/// names, the names and folders of imported recordings, watched folder, app data and home folder.
+fn collect_secrets(state: &AppState) -> Vec<(String, &'static str)> {
+    let mut secrets: Vec<(String, &'static str)> = Vec::new();
     for p in state.store.list() {
         secrets.push((p.name.clone(), "<interview>"));
         for s in p.sources.iter().flatten() {
             let path = Path::new(&s.original_path);
             if let Some(parent) = path.parent() {
-                secrets.push((parent.to_string_lossy().into_owned(), "<folder>"));
+                push_path_secret(&mut secrets, &parent.to_string_lossy(), "<folder>");
             }
-            secrets.push((s.original_path.clone(), "<recording>"));
+            push_path_secret(&mut secrets, &s.original_path, "<recording>");
             secrets.push((s.file_name.clone(), "<recording>"));
             if let Some(stem) = path.file_stem() {
                 secrets.push((stem.to_string_lossy().into_owned(), "<recording>"));
             }
         }
     }
-    secrets.push((state.data_dir.to_string_lossy().into_owned(), "<app data>"));
+    for study in state.studies.list() {
+        secrets.push((study.name, "<study>"));
+        if !study.interviewer.trim().is_empty() {
+            secrets.push((study.interviewer, "<interviewer>"));
+        }
+    }
+    if let Ok(settings) = state.settings.lock() {
+        if !settings.watch_folder.trim().is_empty() {
+            push_path_secret(&mut secrets, &settings.watch_folder, "<folder>");
+        }
+        if !settings.coder_name.trim().is_empty() {
+            secrets.push((settings.coder_name.clone(), "<user>"));
+        }
+    }
+    push_path_secret(&mut secrets, &state.data_dir.to_string_lossy(), "<app data>");
     if let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) {
-        secrets.push((home.to_string_lossy().into_owned(), "~"));
+        push_path_secret(&mut secrets, &home.to_string_lossy(), "~");
     }
     if let Ok(user) = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }) {
         secrets.push((user, "<user>"));
@@ -220,10 +262,54 @@ fn scrub(text: &str, state: &AppState) -> String {
     // Longest first, so a full path is replaced before the folder or name inside it.
     secrets.retain(|(s, _)| s.trim().chars().count() >= 3);
     secrets.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
-    secrets.dedup_by(|a, b| a.0 == b.0);
+    secrets.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+    secrets
+}
+
+fn scrub_with(text: &str, secrets: &[(String, &'static str)]) -> String {
     let mut out = text.to_string();
     for (secret, with) in secrets {
-        out = replace_ignoring_case(&out, &secret, with);
+        out = replace_ignoring_case(&out, secret, with);
+    }
+    redact_user_home_prefixes(&out)
+}
+
+/// Redact any remaining `/Users/<name>`, `/home/<name>`, or `<drive>:\Users\<name>` prefix that
+/// might appear in an error from a file no longer in the store.
+fn redact_user_home_prefixes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let rest = &text[i..];
+        let lower = rest.to_ascii_lowercase();
+        let prefix_len = if lower.starts_with("/users/") {
+            Some("/users/".len())
+        } else if lower.starts_with("/home/") {
+            Some("/home/".len())
+        } else if bytes.len() - i >= 9
+            && bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == b':'
+            && (lower[2..].starts_with("\\users\\") || lower[2..].starts_with("/users/"))
+        {
+            Some(9)
+        } else {
+            None
+        };
+        if let Some(plen) = prefix_len {
+            let after = &rest[plen..];
+            let user_len = after
+                .find(|c: char| matches!(c, '/' | '\\' | ':' | '"' | '\'' | ' ' | '\t' | '\n' | '\r' | ',' | ';'))
+                .unwrap_or(after.len());
+            if user_len > 0 {
+                out.push('~');
+                i += plen + user_len;
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
     }
     out
 }
@@ -248,7 +334,8 @@ fn replace_ignoring_case(text: &str, find: &str, with: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::replace_ignoring_case;
+    use super::*;
+    use pt_core::asr::Language;
 
     #[test]
     fn replaces_paths_whatever_their_case() {
@@ -257,5 +344,55 @@ mod tests {
             "could not read <recording>: denied"
         );
         assert_eq!(replace_ignoring_case("Piet en piet", "piet", "<x>"), "<x> en <x>");
+    }
+
+    #[test]
+    fn scrubs_error_variants_without_touching_hardware_lines() {
+        let root = std::env::temp_dir().join(format!("pt-diag-test-{}", pt_core::fsutil::now_ms()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut study = state.studies.create("Kliniek Zuid", Language::Nl).unwrap();
+        study.interviewer = "Dr. Bakker".into();
+        state.studies.save(&mut study).unwrap();
+        {
+            let mut s = state.settings.lock().unwrap();
+            s.watch_folder = r"D:\Opnames\Veldwerk".into();
+        }
+        let mut p = state.store.create("Mac", Language::Nl).unwrap();
+        p.sources[0] = Some(pt_core::project::Source {
+            file_name: "gesprek_jan.wav".into(),
+            original_path: r"C:\Users\Sanne\Interviews\gesprek_jan.wav".into(),
+            duration: 10.0,
+            channels: 1,
+            gain: 1.0,
+            preview_gain: 1.0,
+            stereo: pt_core::stereo::StereoVerdict {
+                kind: pt_core::stereo::StereoKind::Mono,
+                confidence: 1.0,
+                correlation: 1.0,
+                level_diff_db: 0.0,
+                left_dominant: 0.0,
+                right_dominant: 0.0,
+                clipped_left: 0.0,
+                clipped_right: 0.0,
+                mono_channel: pt_core::ffmpeg::Channel::Mix,
+            },
+            trim_start: 0.0,
+            trim_end: 0.0,
+            modified_ms: None,
+        });
+        state.store.save(&mut p).unwrap();
+
+        let secrets = collect_secrets(&state);
+        // Mixed-slash path, study name, watch folder, and unknown user home path are scrubbed.
+        let err = r"FFmpeg failed on C:/Users/Sanne/Interviews/gesprek_jan.wav in D:/Opnames/Veldwerk for Kliniek Zuid (tmp /Users/unknown/file.wav)";
+        let scrubbed = scrub_with(err, &secrets);
+        assert!(!scrubbed.contains("Sanne"), "scrubbed: {scrubbed}");
+        assert!(!scrubbed.contains("gesprek_jan"), "scrubbed: {scrubbed}");
+        assert!(!scrubbed.contains("Veldwerk"), "scrubbed: {scrubbed}");
+        assert!(!scrubbed.contains("Kliniek Zuid"), "scrubbed: {scrubbed}");
+        assert!(!scrubbed.contains("unknown"), "scrubbed: {scrubbed}");
+        assert!(scrubbed.contains("~/file.wav"), "scrubbed: {scrubbed}");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -3,7 +3,7 @@
 // an interview by itself, in the chosen study, and is transcribed straight away if asked. Only
 // recordings that arrive after the folder was chosen count: what was already there stays put.
 
-import { api } from "./api";
+import { api, errorMessage } from "./api";
 import { translate } from "./i18n";
 import { lastInterviewLanguage } from "./languages";
 import { AUDIO_EXTENSIONS } from "./platform";
@@ -12,8 +12,9 @@ import { activeModel, useApp } from "./store";
 const INTERVAL_MS = 15_000;
 /** Remembered paths per folder; more than this and the oldest are forgotten. */
 const MAX_SEEN = 5000;
+const SEEN_PREFIX = "pt.watch.seen:";
 
-const seenKey = (folder: string) => `pt.watch.seen:${folder}`;
+const seenKey = (folder: string) => `${SEEN_PREFIX}${folder}`;
 
 function loadSeen(folder: string): Set<string> {
   try {
@@ -39,12 +40,36 @@ function nameOf(path: string): string {
 
 /** Remember everything in `folder` now, so only recordings that arrive later become interviews. */
 export async function startWatching(folder: string): Promise<void> {
+  lastSize.clear();
+  failedOnce.clear();
   const files = await api.listMedia([folder], false, AUDIO_EXTENSIONS);
   saveSeen(folder, new Set(files.map((f) => f.path)));
 }
 
+/** Forget remembered file paths of a stopped or replaced watched folder. */
+export function stopWatching(folder?: string): void {
+  lastSize.clear();
+  failedOnce.clear();
+  try {
+    if (folder) {
+      localStorage.removeItem(seenKey(folder));
+      return;
+    }
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(SEEN_PREFIX)) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 /** Size at the previous look, for files not taken yet: one that still grows is being written. */
 const lastSize = new Map<string, number>();
+/** Paths whose creation error was already shown once, so polling does not spam toasts. */
+const failedOnce = new Set<string>();
 let looking = false;
 
 /** One look at the watched folder; new recordings whose size stayed the same become interviews. */
@@ -55,8 +80,14 @@ export async function lookAtFolder(): Promise<void> {
   try {
     const seen = loadSeen(folder);
     const fresh = (await api.listMedia([folder], false, AUDIO_EXTENSIONS)).map((f) => f.path).filter((p) => !seen.has(p));
+    if (useApp.getState().settings.watchFolder !== folder) return;
+    const freshSet = new Set(fresh);
+    for (const p of lastSize.keys()) {
+      if (!freshSet.has(p)) lastSize.delete(p);
+    }
     if (fresh.length === 0) return;
     const sizes = await api.fileSizes(fresh);
+    if (useApp.getState().settings.watchFolder !== folder) return;
     const ready: string[] = [];
     fresh.forEach((path, i) => {
       const size = sizes[i];
@@ -65,12 +96,7 @@ export async function lookAtFolder(): Promise<void> {
       else lastSize.set(path, size);
     });
     if (ready.length === 0) return;
-    for (const path of ready) {
-      seen.add(path);
-      lastSize.delete(path);
-    }
-    saveSeen(folder, seen);
-    await addInterviews(ready);
+    await addInterviews(folder, ready, seen);
   } catch {
     // The folder is gone or cannot be read (a disconnected drive): try again next time.
   } finally {
@@ -78,21 +104,38 @@ export async function lookAtFolder(): Promise<void> {
   }
 }
 
-async function addInterviews(paths: string[]) {
+async function addInterviews(folder: string, paths: string[], seen: Set<string>) {
   const app = useApp.getState();
   const { settings } = app;
   const studyId = settings.watchStudy && app.studies.some((s) => s.id === settings.watchStudy) ? settings.watchStudy : null;
   const transcribe = settings.watchTranscribe && activeModel(app.models, settings) !== null;
   const jobs: { projectId: string; path: string; after?: () => void }[] = [];
+  const added: string[] = [];
   for (const path of paths) {
-    const p = await api.createProject(nameOf(path) || translate(settings.uiLanguage, "watch.untitled"), lastInterviewLanguage() ?? settings.uiLanguage, studyId);
-    jobs.push({ projectId: p.id, path, after: transcribe ? () => void api.queueJobs([p.id]).catch(() => {}) : undefined });
+    if (useApp.getState().settings.watchFolder !== folder) break;
+    try {
+      const p = await api.createProject(nameOf(path) || translate(settings.uiLanguage, "watch.untitled"), lastInterviewLanguage() ?? settings.uiLanguage, studyId);
+      seen.add(path);
+      lastSize.delete(path);
+      failedOnce.delete(path);
+      saveSeen(folder, seen);
+      added.push(path);
+      jobs.push({ projectId: p.id, path, after: transcribe ? () => void api.queueJobs([p.id]).catch(() => {}) : undefined });
+    } catch (e) {
+      // Keep the file out of `seen` so it can be retried on a future tick, and surface the error once.
+      lastSize.delete(path);
+      if (!failedOnce.has(path)) {
+        failedOnce.add(path);
+        app.toast(errorMessage(e), "error");
+      }
+    }
   }
+  if (jobs.length === 0) return;
   if (studyId) void app.refreshStudies();
   app.importInBackground(jobs);
   app.bumpLibrary();
-  const key = paths.length === 1 ? "watch.added" : "watch.addedMany";
-  app.toast(translate(settings.uiLanguage, key, { name: nameOf(paths[0]), n: paths.length }), "ok");
+  const key = added.length === 1 ? "watch.added" : "watch.addedMany";
+  app.toast(translate(settings.uiLanguage, key, { name: nameOf(added[0]), n: added.length }), "ok");
 }
 
 let timer: number | undefined;

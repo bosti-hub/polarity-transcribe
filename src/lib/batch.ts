@@ -183,6 +183,16 @@ async function refreshExisting() {
 
 /** Output files written by the current run (lower case), to tell them from older ones. */
 const written = new Set<string>();
+/** Serializes target-check + writeFile across concurrent `finish()` calls so two files never pick the same name. */
+let writeChain: Promise<unknown> = Promise.resolve();
+function serializedWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const next = writeChain.then(fn, fn);
+  writeChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
 
 /**
  * Where to write an output: the path itself when free; for a file from before the run, as
@@ -214,16 +224,23 @@ function itemOf(projectId: string): BatchItem | undefined {
   return useBatch.getState().items.find((i) => i.projectId === projectId);
 }
 
-/** Delete a batch file's project, unless the researcher keeps them as interviews. */
-async function discard(projectId: string | undefined) {
-  if (!projectId || useBatch.getState().config.keep) return;
+/** Delete a batch file's project, unless the researcher keeps completed interviews (`force` removes failed/stopped ones too). */
+async function discard(projectId: string | undefined, force = false) {
+  if (!projectId || (!force && useBatch.getState().config.keep)) return;
   await api.deleteProject(projectId).catch(() => {});
+  if (force && useBatch.getState().config.keep && useBatch.getState().config.studyId) {
+    void useApp.getState().refreshStudies();
+  }
 }
 
 /** Create the project for a file, import the recording and put it in the queue. */
 async function prepare(item: BatchItem) {
   const { config } = useBatch.getState();
   const stopped = () => useBatch.getState().stopping !== null;
+  if (stopped()) {
+    update(item.path, { state: "stopped", fraction: 0 });
+    return;
+  }
   update(item.path, { state: "importing", fraction: 0, error: undefined, outputs: [] });
   let projectId: string | undefined;
   try {
@@ -231,29 +248,33 @@ async function prepare(item: BatchItem) {
     const project = await api.createProject(item.name, config.language, study, !config.keep);
     projectId = project.id;
     update(item.path, { projectId });
+    if (stopped()) throw new Error("stopped");
     const patch: ProjectPatch = config.kind === "lecture" ? { speakerCount: 1, verbatim: false } : {};
     if (config.glossary.length > 0) patch.glossary = config.glossary;
     if (Object.keys(patch).length > 0) await api.updateProject(projectId, patch);
+    if (stopped()) throw new Error("stopped");
     await api.importAudio(projectId, 0, item.path);
     if (stopped()) throw new Error("stopped");
     update(item.path, { state: "queued", fraction: 0 });
     await api.queueJobs([projectId]);
     enqueued.add(projectId);
   } catch (e) {
-    await discard(projectId);
-    if (stopped()) update(item.path, { state: "stopped", fraction: 0 });
-    else update(item.path, { state: "failed", error: errorMessage(e) });
+    await discard(projectId, true);
+    if (stopped()) update(item.path, { state: "stopped", fraction: 0, projectId: undefined });
+    else update(item.path, { state: "failed", error: errorMessage(e), projectId: undefined });
   }
 }
 
 /** Write a transcribed file's outputs, then let its project go. */
 async function finish(item: BatchItem, projectId: string) {
   const { config } = useBatch.getState();
-  const { settings, studies } = useApp.getState();
   update(item.path, { state: "exporting", fraction: 1 });
   try {
     const project = await api.getProject(projectId);
     const transcript = await api.loadTranscript(projectId);
+    // Refresh studies so any participant code reserved during createProject is present in exportContext.
+    if (project.studyId) await useApp.getState().refreshStudies();
+    const { settings, studies } = useApp.getState();
     const study = studies.find((s) => s.id === project.studyId);
     const context = exportContext(project, study);
     const outputs: string[] = [];
@@ -265,16 +286,21 @@ async function finish(item: BatchItem, projectId: string) {
         numbering: "none",
         uiLanguage: settings.uiLanguage,
       });
-      const path = await target(outputPath(item, format, config), config.onExists);
-      if (!path) continue;
-      await api.writeFile(path, result.bytes);
-      written.add(path.toLowerCase());
-      outputs.push(path);
+      const path = await serializedWrite(async () => {
+        const dest = await target(outputPath(item, format, config), config.onExists);
+        if (!dest) return null;
+        await api.writeFile(dest, result.bytes);
+        written.add(dest.toLowerCase());
+        return dest;
+      });
+      if (path) outputs.push(path);
     }
     await discard(projectId);
+    if (config.keep) useApp.getState().bumpLibrary();
     update(item.path, { state: "done", outputs });
   } catch (e) {
     await discard(projectId);
+    if (config.keep) useApp.getState().bumpLibrary();
     update(item.path, { state: "failed", error: errorMessage(e) });
   }
 }
@@ -285,18 +311,23 @@ function onJob(p: JobProgress) {
   if (p.state === "running") {
     if (item.state === "queued" || item.state === "transcribing") update(item.path, { state: "transcribing", fraction: p.fraction });
   } else if (p.state === "done") {
-    void finish(item, p.projectId);
+    if (item.state !== "exporting") void finish(item, p.projectId);
   } else if (p.state === "error") {
     update(item.path, { state: "failed", error: p.error ?? "" });
-    void discard(p.projectId);
+    void discard(p.projectId, true);
   } else if (p.state === "cancelled") {
     update(item.path, { state: "stopped", fraction: 0 });
-    void discard(p.projectId);
+    void discard(p.projectId, true);
   }
 }
 
 async function run() {
   written.clear();
+  for (const item of useBatch.getState().items) {
+    if (item.state === "done") {
+      for (const out of item.outputs) written.add(out.toLowerCase());
+    }
+  }
   enqueued.clear();
   const unJob = await events.jobProgress(onJob);
   const unImport = await events.importProgress((p) => {
@@ -312,7 +343,7 @@ async function run() {
       void api.jobStatus(id).then((job) => {
         if (job || itemOf(id)?.state !== "queued") return;
         update(item.path, { state: "stopped", fraction: 0 });
-        void discard(id);
+        void discard(id, true);
       });
     }
   });
@@ -385,7 +416,10 @@ export const useBatch = create<BatchState>((set, get) => ({
   },
 
   remove: (path) => set((s) => ({ items: s.items.filter((i) => i.path !== path) })),
-  clear: () => set({ items: [] }),
+  clear: () => {
+    written.clear();
+    set({ items: [] });
+  },
   setInclude: (path, include) => update(path, { include }),
   setAllIncluded: (include) => set((s) => ({ items: s.items.map((i) => ({ ...i, include: include && i.duration !== null })) })),
 
@@ -416,7 +450,7 @@ export const useBatch = create<BatchState>((set, get) => ({
         // Out of the queue first, so stopping the running file does not start it.
         await api.cancelJob(item.projectId).catch(() => {});
         update(item.path, { state: "stopped", fraction: 0 });
-        await discard(item.projectId);
+        await discard(item.projectId, true);
       }
     }
     if (mode === "now") {
@@ -433,5 +467,8 @@ export const useBatch = create<BatchState>((set, get) => ({
     get().start();
   },
 
-  reset: () => set({ phase: "setup", items: [], stopping: null }),
+  reset: () => {
+    written.clear();
+    set({ phase: "setup", items: [], stopping: null });
+  },
 }));

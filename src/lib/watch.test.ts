@@ -11,6 +11,7 @@ vi.mock("./api", () => ({
     createProject: (...a: unknown[]) => createProject(...a),
     queueJobs: (...a: unknown[]) => queueJobs(...a),
   },
+  errorMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
   isTauri: false,
 }));
 
@@ -35,11 +36,13 @@ globalThis.localStorage = {
   setItem: (k: string, v: string) => void stored.set(k, v),
   removeItem: (k: string) => void stored.delete(k),
   clear: () => stored.clear(),
-  key: () => null,
-  length: 0,
+  key: (i: number) => [...stored.keys()][i] ?? null,
+  get length() {
+    return stored.size;
+  },
 } as Storage;
 
-import { lookAtFolder, startWatching } from "./watch";
+import { lookAtFolder, startWatching, stopWatching } from "./watch";
 
 const files = (...paths: string[]) => paths.map((path) => ({ path, root: "/in" }));
 
@@ -85,5 +88,32 @@ describe("a watched folder", () => {
     expect(createProject).not.toHaveBeenCalled();
     await lookAtFolder();
     expect(createProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a file whose project creation fails instead of permanently skipping it", async () => {
+    listMedia.mockResolvedValue([]);
+    await startWatching("/in");
+
+    listMedia.mockResolvedValue(files("/in/retry.wav"));
+    fileSizes.mockResolvedValue([2048]);
+    await lookAtFolder();
+    createProject.mockRejectedValueOnce(new Error("disk full"));
+    await lookAtFolder();
+    expect(state.toast).toHaveBeenCalledWith("disk full", "error");
+    expect(state.importInBackground).not.toHaveBeenCalled();
+
+    // Next two ticks: file re-stabilizes and succeeds.
+    await lookAtFolder();
+    await lookAtFolder();
+    expect(createProject).toHaveBeenCalledTimes(2);
+    expect(state.importInBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears remembered file paths from storage when stopping", async () => {
+    listMedia.mockResolvedValue(files("/in/secret_participant.m4a"));
+    await startWatching("/in");
+    expect(stored.size).toBe(1);
+    stopWatching();
+    expect(stored.size).toBe(0);
   });
 });

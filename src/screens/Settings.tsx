@@ -12,7 +12,7 @@ import { useApp } from "@/lib/store";
 import type { Language, Settings } from "@/lib/types";
 import { useUpdates } from "@/lib/updates";
 import { pickFolder } from "@/lib/platform";
-import { startWatching } from "@/lib/watch";
+import { startWatching, stopWatching } from "@/lib/watch";
 import { LogoMark } from "./Welcome";
 
 const LANGUAGE_OPTIONS: { value: Language; label: string }[] = [
@@ -287,14 +287,29 @@ function WordList({ value, onChange }: { value: string[]; onChange: (words: stri
   const t = useT();
   const [text, setText] = useState(value.join(", "));
   const timer = useRef<number | undefined>(undefined);
+  const pending = useRef<string[] | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const parse = (s: string) =>
     s
       .split(/[,;\n]/)
       .map((x) => x.trim())
       .filter(Boolean);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const flush = () => {
+    if (timer.current !== undefined) {
+      window.clearTimeout(timer.current);
+      timer.current = undefined;
+    }
+    if (pending.current !== null) {
+      const words = pending.current;
+      pending.current = null;
+      onChangeRef.current(words);
+    }
+  };
+  useEffect(() => () => flush(), []);
   // Words added elsewhere (from the editor) show up here.
   useEffect(() => {
+    if (pending.current !== null) return;
     if (parse(text).join("\u0000") !== value.join("\u0000")) setText(value.join(", "));
     // Only when the saved list changes, not while typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,9 +326,11 @@ function WordList({ value, onChange }: { value: string[]; onChange: (words: stri
         onChange={(e) => {
           setText(e.target.value);
           const words = parse(e.target.value);
+          pending.current = words;
           window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => onChange(words), 600);
+          timer.current = window.setTimeout(flush, 600);
         }}
+        onBlur={flush}
         className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
       />
     </div>
@@ -329,9 +346,11 @@ function WatchedFolder() {
   const choose = async () => {
     const folder = await pickFolder(settings.watchFolder || null);
     if (!folder) return;
+    const previous = settings.watchFolder;
     try {
       // What is in the folder now stays put: only recordings that arrive from now on count.
       await startWatching(folder);
+      if (previous && previous !== folder) stopWatching(previous);
       update({ watchFolder: folder });
     } catch (e) {
       useApp.getState().toast(errorMessage(e), "error");
@@ -349,7 +368,13 @@ function WatchedFolder() {
             {settings.watchFolder ? t("watch.change") : t("watch.choose")}
           </Button>
           {settings.watchFolder && (
-            <IconButton label={t("watch.stop")} onClick={() => update({ watchFolder: "" })}>
+            <IconButton
+              label={t("watch.stop")}
+              onClick={() => {
+                stopWatching();
+                update({ watchFolder: "" });
+              }}
+            >
               <X className="size-4" />
             </IconButton>
           )}

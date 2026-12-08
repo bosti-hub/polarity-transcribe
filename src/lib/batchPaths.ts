@@ -25,10 +25,12 @@ export function stemOf(path: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** The folder a file is in, without a trailing separator. */
+/** The folder a file is in, without a trailing separator (except the POSIX root "/"). */
 export function folderOf(path: string): string {
   const i = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
-  return i > 0 ? path.slice(0, i) : path;
+  if (i < 0) return "";
+  if (i === 0) return path[0];
+  return path.slice(0, i);
 }
 
 /** The subfolder path of a file below the folder it was found in ("" when directly in it). */
@@ -38,6 +40,7 @@ export function subfolderOf(file: SourceFile): string {
   const root = file.root.replace(/[\\/]+$/, "");
   if (parent.toLowerCase() === root.toLowerCase()) return "";
   if (!parent.toLowerCase().startsWith(root.toLowerCase())) return "";
+  if (root && !/^[/\\]/.test(parent.slice(root.length))) return "";
   return parent.slice(root.length).replace(/^[\\/]+/, "");
 }
 
@@ -53,7 +56,9 @@ export function outputPath(file: SourceFile, format: BatchFormat, place: OutputP
     const sub = subfolderOf(file);
     return sub ? `${base}${sep}${sub}${sep}${name}` : `${base}${sep}${name}`;
   }
-  return `${folderOf(file.path)}${sep}${name}`;
+  const folder = folderOf(file.path);
+  if (!folder) return name;
+  return folder.endsWith(sep) ? `${folder}${name}` : `${folder}${sep}${name}`;
 }
 
 /** "D:\\a\\week 1.txt" numbered: "D:\\a\\week 1 (2).txt". */
