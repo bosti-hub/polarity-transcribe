@@ -168,4 +168,33 @@ describe("reading a REFI-QDA project back", () => {
   it("leaves out-of-range numeric XML entities intact instead of throwing", () => {
     expect(unescapeXml("a &#38; &#x2014; &#xFFFFFF; &#99999999; &#xD800;")).toBe("a & — &#xFFFFFF; &#99999999; &#xD800;");
   });
+
+  it("handles sources/ prefixes, percent-encoded paths, CRLF line endings, and deduplicates self codings when coderName is set", () => {
+    const qde =
+      '<?xml version="1.0" encoding="utf-8"?>\r\n' +
+      '<Project xmlns="urn:QDA-XML:project:1.0" name="Test">\r\n' +
+      '  <CodeBook><Codes><Code guid="g1" name="Thema" isCodable="true"/></Codes></CodeBook>\r\n' +
+      '  <Users><User guid="u1" name="Anna"/></Users>\r\n' +
+      '  <Sources>\r\n' +
+      '    <TextSource guid="t1" name="Interview 1" plainTextPath="internal://sources/My%20Interview.txt">\r\n' +
+      '      <PlainTextSelection guid="x" startPosition="0" endPosition="5" creatingUser="u1"><Coding guid="y"><CodeRef targetGUID="g1"/></Coding></PlainTextSelection>\r\n' +
+      '    </TextSource>\r\n' +
+      '  </Sources>\r\n' +
+      '</Project>\r\n';
+    const bytes = zipSync({
+      "project.qde": strToU8(qde),
+      "sources/My Interview.txt": strToU8("Hallo wereld\r\ntweede regel"),
+      // Unreferenced binary asset should be skipped without issue.
+      "sources/huge.mp4": new Uint8Array([0, 1, 2, 3]),
+    });
+    const qda = readQdpx(bytes);
+    expect(qda.sources).toHaveLength(1);
+    expect(qda.sources[0].text).toBe("Hallo wereld\ntweede regel");
+    const merged = mergeCodebook([], qda.codes);
+    const id = merged.idFor.get("g1")!;
+    // Existing coding has coder: "Anna", imported coding maps to undefined (or "Anna") with me = "Anna": no duplicate.
+    const existing = [{ id: "e1", code: id, s: 1.0, e: 1.02, speaker: "S1", memo: "", createdAt: 0, coder: "Anna" }];
+    const { codings } = codingsFrom(qda.sources[0].selections, [{ s: 1.0, e: 1.02, speaker: "S1" }], merged.idFor, existing, () => undefined, "Anna");
+    expect(codings).toEqual([]);
+  });
 });

@@ -104,6 +104,8 @@ export interface ManualTurn {
   text: string;
   /** Time written at the turn, in seconds, if any. */
   time?: number;
+  /** True when `time` came from a trailing f4/MAXQDA marker (#hh:mm:ss-x#), which marks the turn's end. */
+  trailingTime?: boolean;
 }
 
 export interface ManualDoc {
@@ -129,38 +131,74 @@ const BRACKET_TIME = String.raw`(?:[\[(#]\s*(${TIME})\s*[\])#]|(${TIME}))`;
 
 /** "R02: text", "[00:01:23] I: text", "Speaker 1 [0:22]: text", "I: text #00:01:23-4#". */
 const LABELLED = new RegExp(String.raw`^(?:${BRACKET_TIME}\s+)?(${LABEL})\s*(?:${BRACKET_TIME}\s*)?:\s*(.*)$`, "u");
+/** Markdown export format: "**Anna** *(0:03)*: text" or "**Anna**: text". */
+const MD_LABELLED = new RegExp(String.raw`^\*\*([^*]{1,40})\*\*\s*(?:[*_(]*\(?(${TIME})\)?[*_)]*\s*)?:\s*(.*)$`, "u");
 /** A time on its own at the end of a turn (f4, MAXQDA). */
 const TRAILING_TIME = new RegExp(String.raw`\s*#\s*(${TIME})\s*#\s*$`);
+/** A timespan cell like "00:00:03 - 00:00:12" (NVivo docx export). */
+const TIMESPAN_CELL = new RegExp(String.raw`^[\[(#]?\s*(${TIME})\s*[-–—]\s*${TIME}\s*[\])#]?$`);
 
 interface Candidate {
   label: string;
   text: string;
   time?: number;
+  trailingTime?: boolean;
+}
+
+function parseCellTime(cell: string): number | null {
+  const span = cell.match(TIMESPAN_CELL);
+  if (span) return parseTime(span[1]);
+  return parseTime(cell.replace(/^[\[(#]|[\])#]$/g, ""));
 }
 
 function candidate(line: string): Candidate | null {
-  // A table row or tab-separated line: [time,] speaker, text.
+  // A table row or tab-separated line: [turn#,] [time/timespan,] speaker, text.
   if (line.includes("\t")) {
-    const cells = line.split("\t").map((c) => c.trim());
-    const time = cells.length >= 3 ? parseTime(cells[0].replace(/^[\[(#]|[\])#]$/g, "")) : null;
+    let cells = line.split("\t").map((c) => c.trim());
+    if (cells.length >= 3 && /^\d+\.?$/.test(cells[0])) cells = cells.slice(1);
+    const time = cells.length >= 3 ? parseCellTime(cells[0]) : null;
     const rest = time !== null ? cells.slice(1) : cells;
     if (rest.length >= 2 && rest[0] && rest[0].length <= 32 && !/[.?!]$/.test(rest[0])) {
       return { label: rest[0].replace(/:$/, ""), text: rest.slice(1).join(" ").trim(), ...(time !== null ? { time } : {}) };
     }
   }
-  const m = line.match(LABELLED);
+  // Optional turn number prefix ("1. Anna [0:03]: …" or "1. **Anna** *(0:03)*: …").
+  const stripped = line.replace(/^\d+\.\s+/, "");
+  const md = stripped.match(MD_LABELLED);
+  if (md) {
+    const label = md[1].trim();
+    if (label.split(/\s+/).length <= 4) {
+      let text = md[3];
+      let time = md[2] ? parseTime(md[2]) : null;
+      let trailingTime = false;
+      const trailing = text.match(TRAILING_TIME);
+      if (trailing) {
+        text = text.slice(0, trailing.index);
+        if (time === null) {
+          time = parseTime(trailing[1]);
+          trailingTime = time !== null;
+        }
+      }
+      return { label, text: text.trim(), ...(time !== null ? { time } : {}), ...(trailingTime ? { trailingTime: true } : {}) };
+    }
+  }
+  const m = stripped.match(LABELLED);
   if (!m) return null;
   const label = m[3].trim();
   if (label.split(/\s+/).length > 4) return null;
   const at = m[1] ?? m[2] ?? m[4] ?? m[5];
   let text = m[6];
   let time = at ? parseTime(at) : null;
+  let trailingTime = false;
   const trailing = text.match(TRAILING_TIME);
   if (trailing) {
     text = text.slice(0, trailing.index);
-    time ??= parseTime(trailing[1]);
+    if (time === null) {
+      time = parseTime(trailing[1]);
+      trailingTime = time !== null;
+    }
   }
-  return { label, text: text.trim(), ...(time !== null ? { time } : {}) };
+  return { label, text: text.trim(), ...(time !== null ? { time } : {}), ...(trailingTime ? { trailingTime: true } : {}) };
 }
 
 /** Labels that look like a speaker code ("I", "R02", "P3", "Interviewer", "Spreker 2"). */
@@ -183,7 +221,13 @@ export function parseTurns(lines: string[]): ManualDoc {
     for (const c of found) if (c && CODE_LIKE.test(c.label)) accepted.add(c.label.toLowerCase());
   }
   const first = found.findIndex((c) => c && accepted.has(c.label.toLowerCase()));
-  if (first >= 0) found.forEach((c, i) => i > first && c && CODE_LIKE.test(c.label) && accepted.size < 12 && accepted.add(c.label.toLowerCase()));
+  if (first >= 0) {
+    found.forEach((c, i) => {
+      if (i > first && c && (CODE_LIKE.test(c.label) || c.time !== undefined) && accepted.size < 12) {
+        accepted.add(c.label.toLowerCase());
+      }
+    });
+  }
 
   const header: string[] = [];
   const turns: ManualTurn[] = [];
@@ -197,7 +241,12 @@ export function parseTurns(lines: string[]): ManualDoc {
         names.set(key, c.label);
         labels.push(c.label);
       }
-      turns.push({ label: names.get(key)!, text: c.text, ...(c.time !== undefined ? { time: c.time } : {}) });
+      turns.push({
+        label: names.get(key)!,
+        text: c.text,
+        ...(c.time !== undefined ? { time: c.time } : {}),
+        ...(c.trailingTime ? { trailingTime: true } : {}),
+      });
       return;
     }
     if (!line) return;
@@ -237,17 +286,21 @@ const ANNOTATIONS = new Set([
   "crosstalk", "pause", "cries", "coughs",
 ]);
 
+/** Hesitation fillers in brackets (e.g. "[uhm]", "[eh]", "[u-huh]", "[mm-hmm]", "[ähm]"). */
+const FILLER_RE = /^(?:[euäöa]+h*m*|[hm]+(?:-[hm]+)?|u-?h[au]h?|m-?hm+|er+m?|euhm?|ähm?)$/i;
+
 function pieces(text: string, speakerOf: (label: string) => string | null): Piece[] {
   const out: Piece[] = [];
   for (const m of text.matchAll(/\[[^\]]*\][^\s[]*|\S+/g)) {
     const token = m[0];
     // Times written in the text ("#00:01:23-4#", "[12:31]", "00:12:31") are not words; "12:30" in a sentence is.
     if (/^(?:[#[(]\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,-]\d{1,3})?\s*[#\])]|\d{1,2}:\d{2}:\d{2}(?:[.,-]\d{1,3})?)[.,]?$/.test(token)) continue;
-    if (!token.startsWith("[")) {
+    const closeIdx = token.indexOf("]");
+    if (!token.startsWith("[") || closeIdx < 0) {
       out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1 }, word: true });
       continue;
     }
-    const inner = token.slice(1, token.indexOf("]")).trim();
+    const inner = token.slice(1, closeIdx).trim();
     const pause = `[${inner}]`.match(PAUSE_RE);
     if (pause) {
       out.push({ item: { k: "p", s: 0, e: Number(pause[1]) }, word: false });
@@ -265,8 +318,13 @@ function pieces(text: string, speakerOf: (label: string) => string | null): Piec
       out.push({ item: { k: "n", t: `[${inner}]` }, word: false });
       continue;
     }
-    // Anything else in brackets is a filler or a short sound by the speaker ("[uhm]", "[u-huh]").
-    out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1, f: true }, word: true });
+    // Only mark genuine hesitation fillers as `f: true` so pseudonym placeholders like "[naam 1]"
+    // or "[ziekenhuis]" stay ordinary words and are never stripped by Clean Reading export.
+    if (FILLER_RE.test(lower)) {
+      out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1, f: true }, word: true });
+      continue;
+    }
+    out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1 }, word: true });
   }
   return out;
 }
@@ -290,11 +348,15 @@ export function manualTranscript(doc: ManualDoc, language: string, tagLanguage?:
   doc.turns.forEach((turn, i) => {
     const items = pieces(turn.text, speakerOf);
     if (items.length === 0) return;
-    let at = timed && turn.time !== undefined ? Math.max(turn.time, clock) : clock;
-    const next = timed ? doc.turns.slice(i + 1).find((t) => t.time !== undefined)?.time : undefined;
+    // A trailing #hh:mm:ss-x# marker (f4/MAXQDA) gives the turn's end, not its start.
+    const startTime = !turn.trailingTime ? turn.time : undefined;
+    const endTime = turn.trailingTime ? turn.time : undefined;
+    let at = timed && startTime !== undefined ? Math.max(startTime, clock) : clock;
+    const nextStart = timed ? doc.turns.slice(i + 1).find((t) => t.time !== undefined && !t.trailingTime)?.time : undefined;
+    const targetEnd = timed ? (endTime ?? nextStart) : undefined;
     const words = items.filter((p) => p.word).length || 1;
-    // With times in the text, the words fill the turn up to the next time (at most at a slow pace).
-    const pace = next !== undefined && next > at ? Math.min(PACE * 2, Math.max(0.1, (next - at - TURN_GAP) / words)) : PACE;
+    // With times in the text, the words fill the turn up to the end/next time (at most at a slow pace).
+    const pace = targetEnd !== undefined && targetEnd > at ? Math.min(PACE * 2, Math.max(0.1, (targetEnd - at - (endTime !== undefined ? 0 : TURN_GAP)) / words)) : PACE;
     const start = at;
     for (const { item } of items) {
       if (item.k === "w" || item.k === "b") {
@@ -310,8 +372,9 @@ export function manualTranscript(doc: ManualDoc, language: string, tagLanguage?:
         item.s = at;
       }
     }
-    paragraphs.push({ id: `m${paragraphs.length + 1}`, speaker: speakerOf(turn.label) ?? speakers[0].id, start, end: Math.max(start, at - pace * 0.1), items: items.map((p) => p.item) });
-    clock = at + (timed ? 0 : TURN_GAP);
+    const end = Math.max(start, endTime !== undefined && timed ? Math.max(at - pace * 0.1, endTime) : at - pace * 0.1);
+    paragraphs.push({ id: `m${paragraphs.length + 1}`, speaker: speakerOf(turn.label) ?? speakers[0].id, start, end, items: items.map((p) => p.item) });
+    clock = timed ? (endTime !== undefined ? Math.max(at, endTime) : at) : at + TURN_GAP;
   });
   return {
     version: 1,
@@ -395,18 +458,24 @@ export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
     it.s = round(times[k].s);
     it.e = round(Math.max(times[k].s, times[k].e));
   });
-  // Everything else sits between the words around it.
+  const remap = clockMap(
+    mine.map((w) => ({ s: w.s, e: w.e })),
+    times,
+  );
+  // Everything else sits between the words around it (or on the remapped clock for word-less turns).
   for (const p of next) {
+    const mappedStart = round(remap(p.start));
     p.items.forEach((it, i) => {
       if (it.k === "w") return;
       const before = lastTime(p.items, i);
       const after = nextTime(p.items, i);
-      if (it.k === "n") it.s = before ?? after ?? p.start;
+      if (it.k === "n") it.s = before ?? after ?? mappedStart;
       else if (it.k === "p") {
-        it.s = before ?? after ?? p.start;
-        it.e = Math.max(it.s, after ?? it.s + (it.e - it.s));
+        const origDur = Math.max(0, it.e - it.s);
+        it.s = before ?? after ?? mappedStart;
+        it.e = Math.max(it.s, after ?? it.s + origDur);
       } else {
-        const at = before ?? after ?? p.start;
+        const at = before ?? after ?? mappedStart;
         it.s = at;
         it.e = at + 0.3;
       }
@@ -415,12 +484,11 @@ export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
     if (timedItems.length) {
       p.start = round(Math.min(...timedItems.map((x) => x.s)));
       p.end = round(Math.max(...timedItems.map((x) => ("e" in x && typeof x.e === "number" ? x.e : x.s))));
+    } else {
+      p.start = mappedStart;
+      p.end = Math.max(mappedStart, round(remap(p.end)));
     }
   }
-  const remap = clockMap(
-    mine.map((w) => ({ s: w.s, e: w.e })),
-    times,
-  );
   let matched = 0;
   for (const j of match) if (j >= 0) matched++;
   return {

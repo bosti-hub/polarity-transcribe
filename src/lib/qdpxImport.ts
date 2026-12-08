@@ -78,14 +78,56 @@ function flattenCodes(el: XmlElement | undefined, main: string | undefined, path
   }
 }
 
+/** Normalise an internal REFI-QDA path or zip entry key to a lowercase relative path. */
+function normalizeInternalPath(raw: string): string {
+  let s = raw.replace(/^internal:\/\//i, "").replace(/\\/g, "/");
+  try {
+    s = decodeURIComponent(s);
+  } catch {
+    // Keep raw path if percent-encoding is malformed.
+  }
+  return s.replace(/^\/+/, "").replace(/^sources\//i, "").toLowerCase();
+}
+
 /** The codebook and the text sources with their coded passages. */
 export function readQdpx(bytes: Uint8Array): QdaProject {
-  const files = unzipSync(bytes);
-  const qdeName = Object.keys(files).find((f) => f.toLowerCase().endsWith(".qde"));
+  // Pass 1: unzip only the project XML so huge embedded audio/video/PDF sources are never unpacked into RAM.
+  const qdeFiles = unzipSync(bytes, { filter: (f) => f.name.toLowerCase().endsWith(".qde") });
+  const qdeName = Object.keys(qdeFiles)[0];
   if (!qdeName) throw new Error("project.qde not found: not a REFI-QDA project");
-  const project = parseXml(decode(files[qdeName]));
+  const project = parseXml(decode(qdeFiles[qdeName]));
   if (project.name !== "Project") throw new Error("not a REFI-QDA project");
-  const byPath = new Map(Object.keys(files).map((f) => [f.split("/").pop()!.toLowerCase(), f]));
+
+  const sourceEls = child(project, "Sources")?.children ?? [];
+  const wanted = new Set<string>();
+  for (const s of sourceEls) {
+    if (s.name !== "TextSource" || child(s, "PlainTextContent") !== undefined) continue;
+    const p = s.attrs.plainTextPath ?? "";
+    if (!p.toLowerCase().startsWith("internal://")) continue;
+    const norm = normalizeInternalPath(p);
+    wanted.add(norm);
+    const base = norm.split("/").pop();
+    if (base) wanted.add(base);
+  }
+  // Pass 2: unzip only the referenced plain-text files.
+  const textFiles =
+    wanted.size > 0
+      ? unzipSync(bytes, {
+          filter: (f) => {
+            const norm = normalizeInternalPath(f.name);
+            const base = norm.split("/").pop() ?? "";
+            return wanted.has(norm) || wanted.has(base);
+          },
+        })
+      : {};
+  const byNorm = new Map<string, Uint8Array>();
+  const byBase = new Map<string, Uint8Array>();
+  for (const [entry, data] of Object.entries(textFiles)) {
+    const norm = normalizeInternalPath(entry);
+    byNorm.set(norm, data);
+    const base = norm.split("/").pop();
+    if (base && !byBase.has(base)) byBase.set(base, data);
+  }
 
   const codes: QdaCode[] = [];
   flattenCodes(child(child(project, "CodeBook"), "Codes"), undefined, "", codes);
@@ -94,16 +136,18 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
 
   const sources: QdaSource[] = [];
   let skipped = 0;
-  for (const s of child(project, "Sources")?.children ?? []) {
+  for (const s of sourceEls) {
     if (s.name !== "TextSource") {
       skipped++;
       continue;
     }
     let text = child(s, "PlainTextContent")?.text;
     const path = s.attrs.plainTextPath ?? "";
-    if (text === undefined && path.startsWith("internal://")) {
-      const file = byPath.get(path.slice("internal://".length).toLowerCase());
-      if (file) text = decode(files[file]);
+    if (text === undefined && path.toLowerCase().startsWith("internal://")) {
+      const norm = normalizeInternalPath(path);
+      const base = norm.split("/").pop() ?? "";
+      const raw = byNorm.get(norm) ?? byBase.get(base);
+      if (raw) text = decode(raw).replace(/\r\n?/g, "\n");
     }
     if (text === undefined) {
       skipped++;
@@ -309,9 +353,18 @@ export function codingsFrom(
   idFor: Map<string, string>,
   existing: Coding[],
   coderFor: (name?: string) => string | undefined = () => undefined,
+  me?: string,
 ): { codings: Coding[]; unplaced: number } {
   const out: Coding[] = [];
   let unplaced = 0;
+  const selfName = me?.trim() || "";
+  const sameCoder = (a?: string, b?: string) => {
+    const na = a?.trim() || "";
+    const nb = b?.trim() || "";
+    const fa = selfName && na === selfName ? "" : na;
+    const fb = selfName && nb === selfName ? "" : nb;
+    return fa === fb;
+  };
   selections.forEach((sel, i) => {
     const at = places[i];
     if (!at) {
@@ -323,7 +376,11 @@ export function codingsFrom(
       if (!code) continue;
       const coder = coderFor(ref.coder);
       const clash = [...existing, ...out].some(
-        (c) => c.code === code && (c.coder || undefined) === coder && Math.min(c.e, at.e) - Math.max(c.s, at.s) > 0.05 && Math.abs(c.s - at.s) < 1,
+        (c) =>
+          c.code === code &&
+          sameCoder(c.coder, coder) &&
+          ((Math.abs(c.s - at.s) < 0.5 && Math.abs(c.e - at.e) < 0.5) ||
+            (Math.min(c.e, at.e) - Math.max(c.s, at.s) > 0.05 && Math.abs(c.s - at.s) < 1)),
       );
       if (clash) continue;
       out.push({ id: crypto.randomUUID(), code, s: at.s, e: at.e, speaker: at.speaker, memo: sel.memo, createdAt: Date.now(), ...(coder ? { coder } : {}) });

@@ -184,4 +184,42 @@ describe("linking to the recording", () => {
     const old = manual.paragraphs[1].items[0] as Extract<Item, { k: "w" }>;
     expect(synced.remap(old.s)).toBeCloseTo(34);
   });
+
+  it("imports Markdown, NVivo timespans, turn-numbered lines, keeps [naam 1] placeholders non-filler, and preserves pause durations on sync", () => {
+    const md = parseTurns(["1. **Anna** *(0:03)*: Hallo [naam 1] en [uhm] welkom.", "2. **Bram** *(0:08)*: Hoi [ziekenhuis].", "3. **Anna** *(0:12)*: Bedankt [oops."]);
+    expect(md.labels).toEqual(["Anna", "Bram"]);
+    expect(md.turns.map((t) => [t.label, t.time])).toEqual([
+      ["Anna", 3],
+      ["Bram", 8],
+      ["Anna", 12],
+    ]);
+    const t = manualTranscript(md, "nl");
+    const p0 = t.paragraphs[0].items;
+    expect(p0.find((x) => x.k === "w" && x.t === "[naam 1]")).toMatchObject({ k: "w", t: "[naam 1]" });
+    expect((p0.find((x) => x.k === "w" && x.t === "[naam 1]") as Extract<Item, { k: "w" }>).f).toBeUndefined();
+    expect((p0.find((x) => x.k === "w" && x.t === "[uhm]") as Extract<Item, { k: "w" }>).f).toBe(true);
+
+    const nvivo = parseTurns(["00:00:03 - 00:00:08\tAnna\tHallo.", "00:00:09 - 00:00:12\tBram\tHoi.", "00:00:13 - 00:00:15\tAnna\tDag."]);
+    expect(nvivo.labels).toEqual(["Anna", "Bram"]);
+    expect(nvivo.turns.map((x) => [x.label, x.time])).toEqual([
+      ["Anna", 3],
+      ["Bram", 9],
+      ["Anna", 13],
+    ]);
+
+    // MAXQDA trailing timestamps mark the end of a turn, not its start.
+    const maxqda = parseTurns(["I: Eerste vraag #00:00:05-0#", "R01: Tweede beurt #00:00:12-0#"]);
+    const mt = manualTranscript(maxqda, "nl");
+    expect(mt.paragraphs[0].start).toBe(0);
+    expect(mt.paragraphs[0].end).toBeCloseTo(5);
+    expect(mt.paragraphs[1].start).toBeCloseTo(5);
+    expect(mt.paragraphs[1].end).toBeCloseTo(12);
+
+    // Sync preserves pause duration when no word follows the pause, and remaps word-less turns.
+    const manualWithPause = manualTranscript(parseTurns(["I: So do you remember? [stilte 4.5s]", "R02: [lacht]", "I: First time, like videos?"]), "en");
+    const synced = syncTranscript(manualWithPause, asr);
+    const pauseItem = synced.transcript.paragraphs[0].items.find((x) => x.k === "p") as Extract<Item, { k: "p" }>;
+    expect(pauseItem.e - pauseItem.s).toBeCloseTo(4.5, 1);
+    expect(synced.transcript.paragraphs[1].start).toBeGreaterThanOrEqual(31.5);
+  });
 });

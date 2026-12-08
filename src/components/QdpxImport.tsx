@@ -27,9 +27,13 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
   const [busy, setBusy] = useState(false);
   // Codings by someone else (a fellow coder) are kept apart, to compare; the researcher's own are not.
   const [apart, setApart] = useState(false);
+  const looksLikeDefaultSelf = (name?: string) => {
+    const me = useApp.getState().settings.coderName.trim();
+    return !name || (!!me && name === me) || name === "Polarity Transcribe" || (!!study?.interviewer && name === study.interviewer);
+  };
   const isMe = (name?: string) => {
-    const me = useApp.getState().settings.coderName;
-    return !name || name === me || name === "Polarity Transcribe" || (!!study?.interviewer && name === study.interviewer);
+    const me = useApp.getState().settings.coderName.trim();
+    return !name || (!!me && name === me);
   };
 
   const inStudy = useMemo(() => projects.filter((p) => p.status === "ready" && (!study || p.studyId === study.id)), [projects, study]);
@@ -55,7 +59,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
       const project = withoutAnnotations(readQdpx(await api.readFileBytes(picked)));
       if (project.sources.length === 0) throw new Error(t("qdpxImport.noText"));
       setQda(project);
-      setApart(project.coders.some((c) => !isMe(c)));
+      setApart(project.coders.some((c) => !looksLikeDefaultSelf(c)));
       const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await api.loadTranscript(p.id) }))) : [];
       setCandidates(loaded);
       const next: Record<string, string> = {};
@@ -105,7 +109,15 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
         }
         const { places } = placeSelections(source.text, source.selections, transcript);
         const extras = await api.loadExtras(id);
-        const result = codingsFrom(source.selections, places, merged.idFor, extras.codings ?? [], (name) => (apart && !isMe(name) ? name : undefined));
+        const me = settings.coderName.trim() || undefined;
+        const result = codingsFrom(
+          source.selections,
+          places,
+          merged.idFor,
+          extras.codings ?? [],
+          (name) => (apart && !isMe(name) ? name : me),
+          me,
+        );
         codings += result.codings.length;
         unplaced += result.unplaced;
         if (result.codings.length) await api.saveExtras(id, { ...extras, codings: [...(extras.codings ?? []), ...result.codings].sort((a, b) => a.s - b.s) });
@@ -126,13 +138,14 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && !busy && onClose()}
       title={t("qdpxImport.title")}
       description={t("qdpxImport.description")}
       width={600}
+      dismissable={!busy}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>
           <Button onClick={() => void run()} disabled={!qda || !candidates} loading={busy}>
@@ -178,7 +191,17 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
                   </div>
                   <Select
                     value={choice[s.guid] ?? NEW}
-                    onChange={(e) => setChoice({ ...choice, [s.guid]: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setChoice({ ...choice, [s.guid]: val });
+                      const cand = candidates.find((c) => c.id === val);
+                      setFound((prev) => {
+                        const next = { ...prev };
+                        if (cand) next[s.guid] = placeSelections(s.text, [], cand.transcript).found;
+                        else delete next[s.guid];
+                        return next;
+                      });
+                    }}
                     className="h-8 w-56 text-xs"
                     aria-label={t("qdpxImport.target")}
                   >

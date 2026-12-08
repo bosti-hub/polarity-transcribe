@@ -27,10 +27,12 @@ const local = (name: string) => name.slice(name.indexOf(":") + 1);
 
 /** The document's root element. Throws on text that is not XML. */
 export function parseXml(text: string): XmlElement {
+  // XML 1.0 §2.11: normalise CR / CRLF to LF so character offsets match across OSes.
+  const src = text.replace(/\r\n?/g, "\n");
   const root: XmlElement = { name: "#document", attrs: {}, children: [], text: "" };
   const stack: XmlElement[] = [root];
   const re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
-  for (const m of text.matchAll(re)) {
+  for (const m of src.matchAll(re)) {
     const [whole, cdata, close, tag, attrText, selfClose, chars] = m;
     const top = stack[stack.length - 1];
     if (cdata !== undefined) {

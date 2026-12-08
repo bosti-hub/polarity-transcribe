@@ -73,7 +73,8 @@ export function TranscriptImportDialog({ open, studyId, onClose }: { open: boole
     setBusy(true);
     try {
       rememberInterviewLanguage(language);
-      const transcript = manualTranscript(doc, language);
+      const tagLang = language === "nl" || language === "en" ? undefined : settings.uiLanguage;
+      const transcript = manualTranscript(doc, language, tagLang);
       const notes = doc.header.join("\n");
       const title = name.trim() || fileName(path ?? "");
       if (mode === "text") {
@@ -103,13 +104,14 @@ export function TranscriptImportDialog({ open, studyId, onClose }: { open: boole
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && close()}
+      onOpenChange={(o) => !o && !busy && close()}
       title={t("transcriptImport.title")}
       description={t("transcriptImport.description")}
       width={560}
+      dismissable={!busy}
       footer={
         <>
-          <Button variant="ghost" onClick={close}>
+          <Button variant="ghost" onClick={close} disabled={busy}>
             {t("common.cancel")}
           </Button>
           <Button onClick={() => void run()} disabled={!ready} loading={busy}>

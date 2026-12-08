@@ -176,6 +176,9 @@ describe("times", () => {
     expect(f(0.4)).toBeCloseTo(5.3);
     expect(f(5.4)).toBeCloseTo(5.9 + ((5.4 - 0.8) / (10 - 0.8)) * (20 - 5.9));
     expect(f(11)).toBeCloseTo(21.1);
+    // Extrapolating before the first anchor never yields a negative timestamp.
+    const clamped = clockMap([{ s: 10, e: 11 }], [{ s: 2, e: 3 }]);
+    expect(clamped(0)).toBe(0);
   });
 });
 

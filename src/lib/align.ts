@@ -294,8 +294,8 @@ export function clockMap(before: Span[], after: Span[]): (t: number) => number {
     ys.push(Math.max(y, ys.length ? ys[ys.length - 1] : -Infinity));
   }
   return (t: number) => {
-    if (xs.length === 0) return t;
-    if (t <= xs[0]) return ys[0] - (xs[0] - t);
+    if (xs.length === 0) return Math.max(0, t);
+    if (t <= xs[0]) return Math.max(0, ys[0] - (xs[0] - t));
     if (t >= xs[xs.length - 1]) return ys[ys.length - 1] + (t - xs[xs.length - 1]);
     let lo = 0;
     let hi = xs.length - 1;
