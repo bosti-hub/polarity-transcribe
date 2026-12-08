@@ -1980,7 +1980,7 @@ function PlayerBar({
   const speeds = SPEEDS.includes(state.rate) ? SPEEDS : [...SPEEDS, state.rate].sort((a, b) => a - b);
   return (
     <div className="flex h-16 shrink-0 items-center gap-2 border-t border-line bg-surface px-4">
-      <IconButton label={t("editor.back5")} shortcut="Alt+←" onClick={() => player.skip(-5)}>
+      <IconButton label={t("editor.back5")} onClick={() => player.skip(-5)}>
         <RotateCcw className="size-[18px]" />
       </IconButton>
       <Tooltip label={state.playing ? t("editor.pause") : t("editor.play")} shortcut="Esc / ⏯">
@@ -1992,7 +1992,7 @@ function PlayerBar({
           {state.playing ? <Pause className="size-[18px] fill-current" /> : <Play className="ml-0.5 size-[18px] fill-current" />}
         </button>
       </Tooltip>
-      <IconButton label={t("editor.forward5")} shortcut="Alt+→" onClick={() => player.skip(5)}>
+      <IconButton label={t("editor.forward5")} onClick={() => player.skip(5)}>
         <RotateCw className="size-[18px]" />
       </IconButton>
 
