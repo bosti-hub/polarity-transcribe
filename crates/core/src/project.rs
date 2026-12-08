@@ -74,7 +74,7 @@ pub struct Project {
     /// Manual override for one two-channel file: `Some(true)` = one speaker per channel.
     pub split_stereo: Option<bool>,
     /// Expected speakers for a single recording: 1 (a lecture or presentation: voices are not
-    /// told apart), 2 or 3. 0 is treated as 2.
+    /// told apart), 2, or up to 8 for a focus group. 0 is treated as 2.
     pub speaker_count: u8,
     /// Pauses longer than this get a pause tag (seconds).
     pub pause_threshold: f64,

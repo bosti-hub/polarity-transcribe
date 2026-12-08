@@ -243,7 +243,7 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
         };
     }
     if let Some(n) = patch.speaker_count {
-        p.speaker_count = n.min(6);
+        p.speaker_count = n.min(pt_core::diarize::MAX_VOICES as u8);
     }
     if let Some(t) = patch.pause_threshold {
         p.pause_threshold = t.clamp(0.5, 60.0);

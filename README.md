@@ -111,7 +111,8 @@ The app chooses the most reliable method the recording allows, and tells you whi
   microphone.
 - *Two microphones that both hear everyone* (for example two phones on the same table): speakers
   are told apart by which microphone the sound reaches first.
-- *One recording:* speakers (two or three) are told apart by the sound of their voice.
+- *One recording:* speakers are told apart by the sound of their voice: two or three, or a focus
+  group of up to eight (choose **Group** and the number of people, the moderator included).
 
 **Transcription**
 - The spoken language is checked at the start of every transcription. If the interview was set to
@@ -304,7 +305,9 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 ## Known limitations
 
 - With a single microphone, telling speakers apart is less reliable than with two microphones.
-  Very short turns ("ja", "nee") are the most likely to be given to the wrong speaker.
+  Very short turns ("ja", "nee") are the most likely to be given to the wrong speaker. In a focus
+  group, people with similar voices can end up as one speaker; check the speaker names while you
+  read and correct them where needed.
 - Transcribe one conversation at a time (use the start and end markers). If a long recording
   holds several conversations, the app follows the change of seats, but "Speaker 2" is then a
   different person in each, and up to a few minutes around a change can be attributed wrongly.

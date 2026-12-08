@@ -119,7 +119,7 @@ function SpeakerRow({ speaker, index, onRename }: { speaker: Speaker; index: num
   };
   return (
     <div className="flex items-center gap-2">
-      <span className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--sp${(index % 4) + 1})` }} />
+      <span className="size-2.5 shrink-0 rounded-full" style={{ background: `var(--sp${(index % 8) + 1})` }} />
       <TextInput
         value={value}
         onChange={(e) => setValue(e.target.value)}

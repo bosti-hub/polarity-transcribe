@@ -1492,7 +1492,7 @@ function SpeakerMenu({
     >
       {speakers.map((sp, i) => sp.id === exclude ? null : (
         <button key={sp.id} role="menuitem" onClick={() => onPick(sp.id)} className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm hover:bg-surface-3">
-          <span className="size-2.5 rounded-full" style={{ background: `var(--sp${(i % 4) + 1})` }} />
+          <span className="size-2.5 rounded-full" style={{ background: `var(--sp${(i % 8) + 1})` }} />
           {sp.name}
         </button>
       ))}

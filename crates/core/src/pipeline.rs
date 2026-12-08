@@ -665,7 +665,7 @@ fn run_inner(
         Ok(a) => a,
         Err(_) => {
             let n_frames = probs[0].len();
-            let wanted = if project.speaker_count >= 2 { project.speaker_count as usize } else { 2 };
+            let wanted = (project.speaker_count as usize).clamp(2, diarize::MAX_VOICES);
             // One speaker chosen for a single recording (a lecture or presentation): nothing to
             // tell apart, so everything stays with that speaker.
             let one_speaker = n_tracks == 1 && project.speaker_count == 1;
@@ -707,8 +707,9 @@ fn run_inner(
                     }
                     result.delay = Some(report);
                 }
-            } else if channels_of(&master) == 2 {
-                // One stereo recording of a room: try the direction of the sound.
+            } else if channels_of(&master) == 2 && (2..=3).contains(&wanted) {
+                // One stereo recording of a room: try the direction of the sound. Not for a
+                // group: seats around a table are too many directions for two microphones.
                 let first = (master.start * RATE).round() as i64;
                 let side = |channel| SourceReader::new(dir, &TrackSpec { channel, ..master }, 2);
                 let (left, right) = (side(Channel::Left), side(Channel::Right));

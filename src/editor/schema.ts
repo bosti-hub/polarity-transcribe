@@ -133,7 +133,7 @@ export function createTurn(host: TurnViewHost) {
         const refresh = () => {
           const id = current.attrs.speaker as string;
           name.textContent = host.speakerName(id);
-          dom.dataset.sp = String((host.speakerIndex(id) % 4) + 1);
+          dom.dataset.sp = String((host.speakerIndex(id) % 8) + 1);
           const t = firstTime(current);
           time.textContent = t === null ? "" : host.formatTime(t);
           time.dataset.t = t === null ? "" : String(t);

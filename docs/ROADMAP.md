@@ -182,6 +182,23 @@ of by voice.
   on one side of the call (the track with several voices is not split by voice yet), and a
   pause button.
 
+## 11. Focus groups (done, December 2026)
+
+Amberscript does not limit the number of speakers (although reviews say it puts four or more under
+one label). The app told at most three apart on one recording.
+
+- "Group" next to 1, 2 and 3 speakers in the setup, with 4 to 8 people; the editor has eight
+  speaker colours.
+- Voice clustering takes up to eight speakers. The attribution is only refused when no two of the
+  voices differ (one person's voice split up); two participants who sound alike no longer make
+  the whole attribution fail.
+- The direction of the sound (a stereo recorder) is only used for two or three speakers.
+- Counting the speakers automatically was built and dropped: on a real two-person interview it
+  counted four, because one person's voice falls into "modes" as different as two people. The
+  researcher knows how many people took part. See DEVLOG.md.
+- Still open: testing on a real focus group recording (only synthetic voices were available), and
+  several people on one side of a recorded online call.
+
 ## Later or not at all
 
 - Offline summaries with a local language model: possible, but opt-in; large download and

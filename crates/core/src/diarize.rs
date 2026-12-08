@@ -27,6 +27,12 @@ const N_MELS: usize = 80;
 const WINDOW: usize = 24_000;
 const HOP: usize = 12_000;
 
+/// The most speakers told apart by voice: a focus group. The researcher says how many there
+/// are; counting them from the voices was tried and is not reliable (see DEVLOG.md).
+pub const MAX_VOICES: usize = 8;
+/// Two clusters of windows whose average voices are at least this alike are one person.
+const SAME_VOICE: f32 = 0.7;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceReport {
@@ -240,7 +246,7 @@ fn cluster(embs: &[Vec<f32>], k: usize) -> Vec<Vec<f32>> {
     centroids
 }
 
-/// Attribute speech to `k` speakers by voice.
+/// Attribute speech to `k` speakers (2 to [`MAX_VOICES`]) by voice.
 ///
 /// `speech` are the voice-activity spans; `read(start, len)` returns 16 kHz samples.
 pub fn attribute_by_voice(
@@ -251,7 +257,7 @@ pub fn attribute_by_voice(
     k: usize,
     mut progress: impl FnMut(f32) -> bool,
 ) -> Result<Option<(Vec<Vec<Span>>, VoiceReport)>> {
-    let k = k.clamp(2, 4);
+    let k = k.clamp(2, MAX_VOICES);
     // Window positions (in samples) inside speech.
     let mut starts: Vec<usize> = Vec::new();
     let mut merged: Vec<Span> = Vec::new();
@@ -298,11 +304,18 @@ pub fn attribute_by_voice(
         }
     }
 
+    // For tuning: the windows and their voice prints, to study the clustering outside the app.
+    if let Some(path) = std::env::var_os("PT_DUMP_VOICES") {
+        let dump = serde_json::json!({ "starts": starts, "rate": RATE, "embs": embs });
+        let _ = std::fs::write(path, dump.to_string());
+    }
     let centroids = cluster(&embs, k);
-    let mut similarity = f32::MIN;
+    let (mut similarity, mut least) = (f32::MIN, f32::MAX);
     for i in 0..k {
         for j in i + 1..k {
-            similarity = similarity.max(dot(&centroids[i], &centroids[j]));
+            let s = dot(&centroids[i], &centroids[j]);
+            similarity = similarity.max(s);
+            least = least.min(s);
         }
     }
 
@@ -348,8 +361,9 @@ pub fn attribute_by_voice(
     let (spans, _) = spans_in_order(&label, k);
     let report = VoiceReport {
         similarity,
-        // Two clusters of one and the same voice are much more alike than two people.
-        separable: similarity < 0.7,
+        // Two clusters of one and the same voice are much more alike than two people. In a group
+        // two participants can sound alike; it is enough that there are different voices at all.
+        separable: least < SAME_VOICE,
         speaker_sec: spans.iter().map(|s| s.iter().map(|x| x.len()).sum()).collect(),
     };
     Ok(Some((spans, report)))

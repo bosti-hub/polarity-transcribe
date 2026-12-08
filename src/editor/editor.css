@@ -29,6 +29,18 @@
 .transcript .turn[data-sp="4"] {
   --sp: var(--sp4);
 }
+.transcript .turn[data-sp="5"] {
+  --sp: var(--sp5);
+}
+.transcript .turn[data-sp="6"] {
+  --sp: var(--sp6);
+}
+.transcript .turn[data-sp="7"] {
+  --sp: var(--sp7);
+}
+.transcript .turn[data-sp="8"] {
+  --sp: var(--sp8);
+}
 
 .transcript .turn-head {
   display: flex;

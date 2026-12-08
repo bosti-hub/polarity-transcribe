@@ -3,6 +3,43 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: focus groups (up to eight speakers on one recording)
+
+Voice attribution clustered at most four voices (three in the interface). It now takes two to
+eight, chosen by the researcher.
+
+Test material: five and eight macOS voices reading turns of a group discussion (3.5 and 5.5
+minutes), and for regressions the real two-person interview (mic1.wav, minutes 10 to 40) scored
+against the attribution by the two microphones of the same recording. Score: share of words
+whose speaker matches, after the best one-to-one mapping of speakers.
+
+| Test | Speakers chosen | Words right |
+| --- | --- | --- |
+| 5 synthetic voices | 5 | 100% (522/522) |
+| 8 synthetic voices | 8 | 86.8% (697/803): two high voices become one speaker, a small group of stray windows takes the eighth place |
+| real interview, 2 people | 2 | 95.0% (same as before the change) |
+
+**Counting the speakers automatically (dropped).** Cluster into more groups than there can be
+people, fold away small groups, join groups whose average voices are more than 0.7 alike. On the
+synthetic five voices it counted five and got every word right. On the real two-person interview
+it counted four (875, 352, 125 and 103 seconds). With the microphones as the truth, one person's
+windows fall into groups that are as unlike each other (cosine 0.2 to 0.3) as the two people are
+(0.38): voice "modes" (laughing, leaning back, a different way of speaking) that no threshold
+separates from another person. A researcher always knows how many people were in a focus group,
+so the number is asked instead.
+
+**Folding away stray windows (dropped).** Windows that straddle two speakers form small groups of
+their own. Clustering into k+3 groups and folding small groups into their nearest voice gave 87.2%
+on eight voices, 99.4% on five and 94.9% on the real interview: no real gain for the code.
+
+`PT_DUMP_VOICES=<file>` writes the windows and voice prints of a run as JSON, for this kind of
+study outside the app.
+
+**The separability check.** The attribution by voice was refused when the two most alike voices
+were more than 0.7 alike (one voice split in two). With a group, two participants can sound alike;
+the check now asks for at least one pair of clearly different voices. For two speakers nothing
+changes.
+
 ## December 2026: recording online interviews
 
 Recording a Teams, Zoom or Meet call on the researcher's own computer, with the microphone and

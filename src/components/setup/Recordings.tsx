@@ -2,7 +2,7 @@
 // import), the "add a second recording" card, the stereo choice and the speaker count.
 
 import { AlertTriangle, Ellipsis, FileAudio, Plus, Replace, Trash2, Upload, X } from "lucide-react";
-import { Badge, Callout, IconButton, Menu, MenuItem, Progress, Segmented, cx } from "@/components/ui";
+import { Badge, Callout, IconButton, Menu, MenuItem, Progress, Segmented, Select, cx } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 import { formatClock } from "@/lib/transcript";
 import type { Project, Source } from "@/lib/types";
@@ -121,15 +121,27 @@ export function Recordings({
             <div className="text-sm font-medium text-fg">{t("setup.speakers")}</div>
             <p className="mt-1 text-[13px] leading-relaxed text-fg-2">{t("setup.speakersHint")}</p>
           </div>
-          <Segmented
-            value={String(project.speakerCount === 1 ? 1 : project.speakerCount >= 3 ? 3 : 2) as "1" | "2" | "3"}
-            onChange={(v) => onSpeakers(Number(v))}
-            options={[
-              { value: "1", label: "1" },
-              { value: "2", label: "2" },
-              { value: "3", label: "3" },
-            ]}
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            <Segmented
+              value={project.speakerCount === 1 ? "1" : project.speakerCount >= 4 ? "group" : project.speakerCount === 3 ? "3" : "2"}
+              onChange={(v) => onSpeakers(v === "group" ? 5 : Number(v))}
+              options={[
+                { value: "1", label: "1" },
+                { value: "2", label: "2" },
+                { value: "3", label: "3" },
+                { value: "group", label: t("setup.group") },
+              ]}
+            />
+            {project.speakerCount >= 4 && (
+              <Select aria-label={t("setup.groupSize")} value={String(project.speakerCount)} onChange={(e) => onSpeakers(Number(e.target.value))}>
+                {[4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {t("setup.groupCount", { n })}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
         </div>
       )}
     </div>
