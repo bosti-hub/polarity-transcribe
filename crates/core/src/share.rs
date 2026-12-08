@@ -34,10 +34,12 @@ pub const MANIFEST: &str = "polarity-transcribe.json";
 pub const FORMAT: u32 = 1;
 
 /// Files of an interview folder that go into the archive. The first two are required.
-const SHARED: [&str; 5] = [files::PROJECT, files::TRANSCRIPT, files::EXTRAS, REPORT_FILE, PLAYBACK_FILE];
+const SHARED: [&str; 6] = [files::PROJECT, files::TRANSCRIPT, files::EXTRAS, REPORT_FILE, "manual.json", PLAYBACK_FILE];
 /// Most a single file may unpack to: guards against damaged or hostile archives.
 const MAX_JSON: u64 = 256 << 20;
 const MAX_AUDIO: u64 = 8 << 30;
+/// Cap on unique interviews in one archive to guard against manifest amplification.
+const MAX_INTERVIEWS: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -115,13 +117,21 @@ pub fn export(store: &Store, kind: Kind, study: Option<&Study>, projects: &[Proj
         zip.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
         for (p, folder) in projects.iter().zip(&manifest.interviews) {
             let dir = store.dir(&p.id)?;
-            for name in SHARED {
+            // Strip local filesystem paths before packing project.json so sender folders and
+            // usernames never leak to a colleague.
+            let mut clean_project = (*p).clone();
+            for s in clean_project.sources.iter_mut().flatten() {
+                s.original_path.clear();
+            }
+            zip.start_file(format!("{folder}/{}", files::PROJECT), deflated)?;
+            zip.write_all(&serde_json::to_vec_pretty(&clean_project)?)?;
+            for name in SHARED.iter().filter(|n| **n != files::PROJECT) {
                 let path = dir.join(name);
                 if !path.is_file() {
                     continue;
                 }
                 let size = fs::metadata(&path)?.len();
-                let options = if name == PLAYBACK_FILE { stored } else { deflated };
+                let options = if *name == PLAYBACK_FILE { stored } else { deflated };
                 zip.start_file(format!("{folder}/{name}"), options.large_file(size >= u32::MAX as u64))?;
                 let mut f = File::open(&path).with_context(|| format!("could not read {}", path.display()))?;
                 std::io::copy(&mut f, &mut zip)?;
@@ -180,9 +190,16 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
     let mut zip = open(src)?;
     let m = manifest(&mut zip)?;
 
-    // Read and check every interview before anything is written.
+    // Read and check every unique interview folder before anything is written.
+    let mut seen_folders = std::collections::HashSet::new();
     let mut interviews: Vec<(String, Project)> = Vec::new();
     for folder in &m.interviews {
+        if !seen_folders.insert(folder.as_str()) {
+            continue;
+        }
+        if interviews.len() >= MAX_INTERVIEWS {
+            bail!("the export holds too many interviews");
+        }
         let project: Project = match zip.by_name(&format!("{folder}/{}", files::PROJECT)) {
             Ok(entry) => serde_json::from_slice(&read_limited(entry, MAX_JSON)?).context("an interview in the export is damaged")?,
             Err(_) => bail!("an interview in the export is incomplete"),
@@ -207,6 +224,8 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                     (Some(here.id), false)
                 }
                 (_, existing) => {
+                    // Never accept biometric opt-in from an external archive.
+                    s.voice_recognition = false;
                     if existing.is_some() || s.id.is_empty() {
                         s.id = new_id();
                         s.name = format!("{}{copy_suffix}", s.name);
@@ -231,6 +250,10 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
         }
         p.status = Status::Ready;
         p.error = None;
+        p.batch = false;
+        for s in p.sources.iter_mut().flatten() {
+            s.original_path.clear();
+        }
         let dir = store.dir(&p.id)?;
         fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
         let unpacked = (|| -> Result<()> {
@@ -287,6 +310,21 @@ fn merge_study(here: &mut Study, theirs: &Study) {
     add(&mut here.keep_terms, &theirs.keep_terms);
     add(&mut here.attributes, &theirs.attributes);
     add(&mut here.glossary, &theirs.glossary);
+    // Merge codes added by the colleague (main codes first so subcode parents resolve cleanly).
+    for c in theirs.codes.iter().filter(|c| c.parent.is_empty()) {
+        if !c.id.is_empty() && !here.codes.iter().any(|x| x.id == c.id) {
+            here.codes.push(c.clone());
+        }
+    }
+    for c in theirs.codes.iter().filter(|c| !c.parent.is_empty()) {
+        if !c.id.is_empty() && !here.codes.iter().any(|x| x.id == c.id) {
+            let mut copy = c.clone();
+            if !here.codes.iter().any(|x| x.id == copy.parent && x.parent.is_empty()) {
+                copy.parent.clear();
+            }
+            here.codes.push(copy);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -402,6 +440,101 @@ mod tests {
         assert_eq!(merged.participants[0].id, study.participants[1].id);
         assert_eq!(merged.pseudonyms.len(), 1, "rules already there are kept");
         assert_eq!(b.store.load(&p.id).unwrap().participant_ids, p.participant_ids);
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
+    }
+
+    #[test]
+    fn share_merges_codes_strips_paths_and_resets_untrusted_flags() {
+        use crate::project::Source;
+        use crate::stereo::{StereoKind, StereoVerdict};
+        use crate::study::Code;
+
+        let (a, b) = (place(), place());
+        let mut study = a.studies.create("Studie", Language::Nl).unwrap();
+        study.add_participant();
+        study.codes.push(Code { id: "m1".into(), name: "Emoties".into(), ..Default::default() });
+        study.codes.push(Code { id: "s1".into(), name: "Boosheid".into(), parent: "m1".into(), ..Default::default() });
+        a.studies.save(&mut study).unwrap();
+
+        // Recipient already has the study without the new codes.
+        let mut existing = study.clone();
+        existing.codes.clear();
+        b.studies.save(&mut existing).unwrap();
+
+        let mut p = interview(&a, "R01", Some(&study));
+        p.sources = vec![Some(Source {
+            original_path: "/Users/secret/PatientRealName/rec.m4a".into(),
+            file_name: "rec.m4a".into(),
+            duration: 60.0,
+            channels: 1,
+            gain: 1.0,
+            preview_gain: 1.0,
+            stereo: StereoVerdict {
+                kind: StereoKind::Mono,
+                confidence: 1.0,
+                correlation: 1.0,
+                level_diff_db: 0.0,
+                left_dominant: 0.0,
+                right_dominant: 0.0,
+                clipped_left: 0.0,
+                clipped_right: 0.0,
+                mono_channel: crate::ffmpeg::Channel::Mix,
+            },
+            trim_start: 0.0,
+            trim_end: 60.0,
+            modified_ms: None,
+        })];
+        a.store.save(&mut p).unwrap();
+
+        let zip_path = a.root.join("R01.zip");
+        export(&a.store, Kind::Interviews, Some(&study), &[p.clone()], &zip_path).unwrap();
+
+        // Export must not contain the sender's local filesystem path.
+        let mut archive = open(&zip_path).unwrap();
+        let exported_proj: Project = serde_json::from_slice(&read_limited(archive.by_name("interviews/1/project.json").unwrap(), MAX_JSON).unwrap()).unwrap();
+        assert_eq!(exported_proj.sources[0].as_ref().unwrap().original_path, "");
+
+        // Single-interview import merges the colleague's codes (main + subcode) into the existing study.
+        import(&b.store, &b.studies, &zip_path, " (copy)").unwrap();
+        let merged = b.studies.load(&study.id).unwrap();
+        assert_eq!(merged.codes.len(), 2);
+        assert_eq!(merged.codes[1].parent, "m1");
+
+        // Untrusted archive with voice_recognition = true, batch = true, original_path, and duplicate folders.
+        let hostile = a.root.join("hostile.zip");
+        {
+            let mut z = ZipWriter::new(File::create(&hostile).unwrap());
+            let opts = SimpleFileOptions::default();
+            let mut hs = study.clone();
+            hs.id = "new-study-id".into();
+            hs.voice_recognition = true;
+            let hm = Manifest {
+                format: FORMAT,
+                app_version: "0.1.4".into(),
+                exported_at: 1,
+                kind: Kind::Study,
+                study: Some(hs),
+                interviews: vec!["interviews/1".into(), "interviews/1".into()],
+            };
+            z.start_file(MANIFEST, opts).unwrap();
+            z.write_all(&serde_json::to_vec(&hm).unwrap()).unwrap();
+            let mut hp = p.clone();
+            hp.id = "new-project-id".into();
+            hp.batch = true;
+            z.start_file("interviews/1/project.json", opts).unwrap();
+            z.write_all(&serde_json::to_vec(&hp).unwrap()).unwrap();
+            z.start_file("interviews/1/transcript.json", opts).unwrap();
+            z.write_all(br#"{"words":[]}"#).unwrap();
+            z.finish().unwrap();
+        }
+        let got = import(&b.store, &b.studies, &hostile, " (copy)").unwrap();
+        assert_eq!(got.interviews, 1, "duplicate manifest folders are deduplicated");
+        assert!(!b.studies.load("new-study-id").unwrap().voice_recognition);
+        let imported_p = b.store.load("new-project-id").unwrap();
+        assert!(!imported_p.batch);
+        assert_eq!(imported_p.sources[0].as_ref().unwrap().original_path, "");
 
         let _ = fs::remove_dir_all(&a.root);
         let _ = fs::remove_dir_all(&b.root);
