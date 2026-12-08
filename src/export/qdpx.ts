@@ -7,20 +7,33 @@
 //   document variables (participant, date, interviewer, duration);
 // - every participant as a case with the participant attributes as case variables;
 // - every interview tag as a set (document group) of the interviews that carry it;
-// - annotations in the text such as [lacht] as codes, coded at the exact spot.
+// - annotations in the text such as [lacht] as codes, coded at the exact spot;
+// - the study's codebook (codes with their description and memo) and the passages coded with
+//   them, each from its first to its last word.
 //
 // The transcripts are text only: the analysis programs do not reliably keep the link between
 // a transcript and its audio through this format. For that, export with timestamps instead.
 
 import { strToU8, zipSync } from "fflate";
-import type { Language, Project, Study, Transcript } from "../lib/types";
+import type { Code, Language, Project, Study, Transcript } from "../lib/types";
 import { itemText, speakerName } from "../lib/transcript";
+import { codeColor } from "../lib/coding";
 
 export interface QdpxInterview {
   project: Project;
   transcript: Transcript;
   /** Interview date as YYYY-MM-DD. */
   date: string;
+  /** Passages coded with codes of the codebook (transcript time). */
+  codings?: QdpxCoding[];
+}
+
+export interface QdpxCoding {
+  /** Id of the code. */
+  code: string;
+  s: number;
+  e: number;
+  memo?: string;
 }
 
 const LABELS: Record<Language, { participant: string; date: string; interviewer: string; duration: string }> = {
@@ -53,10 +66,18 @@ interface Selection {
   code: string;
 }
 
-/** The transcript as plain text ("Speaker: text" per turn) and where each annotation is. */
-export function transcriptText(t: Transcript): { text: string; selections: Selection[] } {
+/** Where a spoken word is in the text, and the middle of its time. */
+interface Placed {
+  start: number;
+  end: number;
+  mid: number;
+}
+
+/** The transcript as plain text ("Speaker: text" per turn), where each annotation is, and where each word is. */
+export function transcriptText(t: Transcript): { text: string; selections: Selection[]; words: Placed[] } {
   let text = "";
   const selections: Selection[] = [];
+  const words: Placed[] = [];
   t.paragraphs.forEach((p, i) => {
     if (i > 0) text += "\n\n";
     text += `${speakerName(t, p.speaker)}: `;
@@ -67,10 +88,18 @@ export function transcriptText(t: Transcript): { text: string; selections: Selec
         const name = piece.replace(/^\[|\]$/g, "").trim();
         if (name) selections.push({ start: len(text), end: len(text) + len(piece), code: name });
       }
+      if (item.k === "w" || item.k === "b") words.push({ start: len(text), end: len(text) + len(piece), mid: (item.s + item.e) / 2 });
       text += piece;
     });
   });
-  return { text: text + "\n", selections };
+  return { text: text + "\n", selections, words };
+}
+
+/** A coded passage as a text selection: from its first word to its last (by time). */
+export function codedRange(words: Placed[], s: number, e: number): { start: number; end: number } | null {
+  const inside = words.filter((w) => w.mid >= s - 0.01 && w.mid <= e + 0.01);
+  if (inside.length === 0) return null;
+  return { start: Math.min(...inside.map((w) => w.start)), end: Math.max(...inside.map((w) => w.end)) };
 }
 
 export function buildQdpx(study: Study | null, interviews: QdpxInterview[], options: { uiLanguage: Language; projectName: string; version: string }): Uint8Array {
@@ -79,17 +108,23 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
   const user = guid();
   const files: Record<string, Uint8Array> = {};
 
-  // ---- texts, and the codes used in them
+  // ---- the codebook, the texts, and the annotation codes used in them
+  const book: Code[] = study?.codes ?? [];
+  const bookGuids = new Map(book.map((c) => [c.id, guid()]));
   const codeGuids = new Map<string, string>();
   const prepared = interviews.map((iv) => {
-    const { text, selections } = transcriptText(iv.transcript);
+    const { text, selections, words } = transcriptText(iv.transcript);
     for (const s of selections) {
       const key = s.code.toLowerCase();
       if (!codeGuids.has(key)) codeGuids.set(key, guid());
     }
+    const coded = (iv.codings ?? [])
+      .filter((c) => bookGuids.has(c.code))
+      .map((c) => ({ ...c, range: codedRange(words, c.s, c.e) }))
+      .filter((c): c is QdpxCoding & { range: { start: number; end: number } } => c.range !== null);
     const sourceGuid = guid();
     files[`sources/${sourceGuid}.txt`] = strToU8(text);
-    return { iv, sourceGuid, selections };
+    return { iv, sourceGuid, selections, coded };
   });
   const codeNames = new Map<string, string>();
   for (const p of prepared) for (const s of p.selections) if (!codeNames.has(s.code.toLowerCase())) codeNames.set(s.code.toLowerCase(), s.code);
@@ -105,8 +140,17 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
   );
   out.push(`<Users><User guid="${user}" name="${esc(study?.interviewer || "Polarity Transcribe")}"/></Users>`);
 
-  if (codeGuids.size > 0) {
+  if (codeGuids.size > 0 || book.length > 0) {
     out.push("<CodeBook><Codes>");
+    for (const c of book) {
+      const about = [c.description.trim(), c.memo.trim() && `Memo: ${c.memo.trim()}`].filter(Boolean).join("\n\n");
+      const color = codeColor(c);
+      out.push(
+        about
+          ? `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${color}"><Description>${esc(about)}</Description></Code>`
+          : `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${color}"/>`,
+      );
+    }
     [...codeGuids].forEach(([key, g], i) => {
       out.push(`<Code guid="${g}" name="${esc(codeNames.get(key) ?? key)}" isCodable="true" color="${CODE_COLORS[i % CODE_COLORS.length]}"/>`);
     });
@@ -141,7 +185,7 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
   // ---- sources
   if (prepared.length > 0) {
     out.push("<Sources>");
-    for (const { iv, sourceGuid, selections } of prepared) {
+    for (const { iv, sourceGuid, selections, coded } of prepared) {
       const project = iv.project;
       out.push(
         `<TextSource guid="${sourceGuid}" name="${esc(project.name)}" plainTextPath="internal://${sourceGuid}.txt" creatingUser="${user}" creationDateTime="${now}">`,
@@ -151,6 +195,15 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
         out.push(
           `<PlainTextSelection guid="${guid()}" name="${esc(s.code)}" startPosition="${s.start}" endPosition="${s.end}" creatingUser="${user}" creationDateTime="${now}">` +
             `<Coding guid="${guid()}" creatingUser="${user}" creationDateTime="${now}"><CodeRef targetGUID="${codeGuids.get(s.code.toLowerCase())}"/></Coding>` +
+            "</PlainTextSelection>",
+        );
+      }
+      for (const c of coded) {
+        const name = book.find((b) => b.id === c.code)?.name ?? "";
+        out.push(
+          `<PlainTextSelection guid="${guid()}" name="${esc(name)}" startPosition="${c.range.start}" endPosition="${c.range.end}" creatingUser="${user}" creationDateTime="${now}">` +
+            (c.memo?.trim() ? `<Description>${esc(c.memo.trim())}</Description>` : "") +
+            `<Coding guid="${guid()}" creatingUser="${user}" creationDateTime="${now}"><CodeRef targetGUID="${bookGuids.get(c.code)}"/></Coding>` +
             "</PlainTextSelection>",
         );
       }

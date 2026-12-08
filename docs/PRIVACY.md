@@ -9,7 +9,11 @@ release builds of the application; the source code is public and can be inspecte
 - All processing of recordings and transcripts takes place locally on the user's computer.
 - The application makes only two kinds of network connection: downloading speech recognition
   models, which the user initiates on first use, and a check for a newer version at startup, which
-  the user can turn off. No recordings, transcripts or other user data are transmitted.
+  the user can turn off. No recordings, transcripts or other user data are transmitted by the
+  application.
+- Coding with a language model does not change this: the application prepares a pseudonymised
+  package that the user copies or saves and gives to a chat service of their own choosing. The
+  application never connects to that service.
 - The application contains no telemetry, analytics or crash reporting.
 - Original recordings are read but never modified, moved or copied.
 
@@ -144,6 +148,27 @@ researcher chooses "Apply permanently". The pseudonym key (which real name becam
 pseudonym) is exported only on request, as a separate file; it should be stored apart from the
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
 and the audio is not altered.
+
+## Coding with a language model
+
+The coding feature can prepare a package for a chat-based language model (for example Microsoft
+Copilot with a university account, ChatGPT or Claude). The application does not contact any
+language model service; the user copies the package to the clipboard or saves it as a text file
+and passes it on themselves. Before anything can be copied or saved:
+
+- the study's and the interview's pseudonymisation rules are always applied (this cannot be
+  switched off for this package), also to speaker names and to the research context the user
+  types;
+- the application shows how many possible names or other identifying details its check still
+  finds, with a link to the check;
+- the user has to confirm that the transcript is pseudonymised and checked.
+
+The package holds the instructions, the codebook, the speaker labels and the transcript text cut
+into numbered fragments; no audio, interview title, participant attributes or notes. What a chat
+service does with the text is governed by that service's terms and the user's institution: a
+pseudonymised transcript is still personal data under the GDPR (article 4(5)), so the consent
+form and ethics application should mention this processing. The answer that is pasted back is
+stored locally with the interview as proposals; nothing is coded until the user accepts it.
 
 ## Exports
 

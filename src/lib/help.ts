@@ -63,7 +63,15 @@ export function helpSections(lang: Language): HelpSection[] {
         ],
       },
       {
-        title: "6. Exporteren",
+        title: "6. Coderen",
+        points: [
+          "Paneel Codes: maak een codeboek, selecteer tekst en klik op + bij een code. In een studie gebruiken alle interviews hetzelfde codeboek.",
+          "Coderen met een taalmodel: de app maakt een gepseudonimiseerd pakket voor een chatmodel naar keuze (zoals de Copilot van je universiteit). Je plakt het antwoord terug en beslist per voorstel.",
+          "In de studie, tabblad Codes: alle fragmenten per code en een matrix per interview, ook als CSV. REFI-QDA (.qdpx) neemt codes en gecodeerde fragmenten mee.",
+        ],
+      },
+      {
+        title: "7. Exporteren",
         points: [
           "Exporteren (rechtsboven): Word, tekst, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx) of ondertitels.",
           "Met Audio meeleveren komt het bijgesneden en gesynchroniseerde geluid ernaast; de tijden in het transcript lopen daar gelijk mee.",
@@ -71,7 +79,7 @@ export function helpSections(lang: Language): HelpSection[] {
         ],
       },
       {
-        title: "7. Delen met een medestudent",
+        title: "8. Delen met een medestudent",
         points: [
           "Kies bij een interview of studie ⋯ > Delen als ZIP. Het bestand heet naar het interview of de studie, met datum en tijd erachter.",
           "Er gaan transcript, opname, citaten en pseudonimiseringsregels mee. Stuur het alleen via een kanaal dat je instelling toestaat voor onderzoeksdata.",
@@ -82,7 +90,7 @@ export function helpSections(lang: Language): HelpSection[] {
       {
         title: "Privacy",
         points: [
-          "Opnames en transcripten verlaten je computer nooit.",
+          "De app verstuurt zelf nooit opnames of transcripten. Alleen wat jij exporteert, deelt of kopieert verlaat je computer, zoals een pakket voor een taalmodel.",
           "Internet wordt alleen gebruikt om spraakmodellen te downloaden en om op updates te controleren (uit te zetten in Instellingen).",
         ],
       },
@@ -141,7 +149,15 @@ export function helpSections(lang: Language): HelpSection[] {
       ],
     },
     {
-      title: "6. Export",
+      title: "6. Coding",
+      points: [
+        "Codes panel: make a codebook, select text and click + next to a code. In a study all interviews share one codebook.",
+        "Code with a language model: the app makes a pseudonymised package for a chat model of your choice (such as your university's Copilot). You paste the answer back and decide on each proposal.",
+        "In the study, Codes tab: every passage per code and a matrix per interview, also as CSV. REFI-QDA (.qdpx) takes codes and coded passages along.",
+      ],
+    },
+    {
+      title: "7. Export",
       points: [
         "Export (top right): Word, text, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx) or subtitles.",
         "Include audio puts the trimmed and aligned sound next to it; the times in the transcript match it.",
@@ -149,7 +165,7 @@ export function helpSections(lang: Language): HelpSection[] {
       ],
     },
     {
-      title: "7. Share with a fellow student",
+      title: "8. Share with a fellow student",
       points: [
         "On an interview or study choose ⋯ > Share as ZIP. The file is named after the interview or study, followed by the date and time.",
         "It holds the transcript, recording, quotes and pseudonymisation rules. Only send it through a channel your institution allows for research data.",
@@ -160,7 +176,7 @@ export function helpSections(lang: Language): HelpSection[] {
     {
       title: "Privacy",
       points: [
-        "Recordings and transcripts never leave your computer.",
+        "The app itself never sends recordings or transcripts. Only what you export, share or copy leaves your computer, such as a package for a language model.",
         "The internet is only used to download speech models and to check for updates (can be turned off in Settings).",
       ],
     },

@@ -48,6 +48,22 @@ pub struct Study {
     /// Recognise the interviewer by voice (proof of concept, off by default). The voice prints
     /// themselves are kept apart from the study, in the `voices` folder (see [`crate::voices`]).
     pub voice_recognition: bool,
+    /// The study's codebook: the codes passages are coded with, in their order.
+    pub codes: Vec<Code>,
+}
+
+/// A code of the codebook. Codings refer to it by id, so renaming a code keeps its passages.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Code {
+    pub id: String,
+    pub name: String,
+    /// When the code applies, in the researcher's words (also given to a language model).
+    pub description: String,
+    /// Index into the app's palette of code colours.
+    pub color: u32,
+    /// Notes about the code made while analysing (a memo).
+    pub memo: String,
 }
 
 /// One replacement: `find` (a name or other identifying detail) becomes `replace`.
@@ -79,6 +95,7 @@ impl Default for Study {
             pseudonyms: Vec::new(),
             keep_terms: Vec::new(),
             voice_recognition: false,
+            codes: Vec::new(),
         }
     }
 }

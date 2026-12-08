@@ -49,13 +49,14 @@ import { ParticipantsTable } from "./Participants";
 import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyDialogs";
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
 import type { ExportTab } from "@/editor/ExportDialog";
-import { MethodsDialog, StudyQuotes, StudySearch } from "./StudyTools";
+import { MethodsDialog, StudyCodes, StudyQuotes, StudySearch } from "./StudyTools";
 import { BatchPill } from "./Batch";
 
 const TAB_LABELS = {
   interviews: "library.tabInterviews",
   participants: "library.tabParticipants",
   quotes: "library.tabQuotes",
+  codes: "library.tabCodes",
   search: "library.tabSearch",
 } as const;
 
@@ -181,7 +182,7 @@ export function Home() {
 
   const study = studies.find((s) => s.id === library);
   const studyId = study?.id ?? null;
-  const [tab, setTab] = useState<"interviews" | "participants" | "quotes" | "search">("interviews");
+  const [tab, setTab] = useState<"interviews" | "participants" | "quotes" | "codes" | "search">("interviews");
   const [methodsOf, setMethodsOf] = useState<Study | null>(null);
   const [dragging, setDragging] = useState(false);
   const [twoFiles, setTwoFiles] = useState<string[] | null>(null);
@@ -361,7 +362,7 @@ export function Home() {
             <div className="flex flex-wrap items-center gap-3">
               {study && (
                 <div className="inline-flex rounded-lg bg-surface-3 p-0.5" role="tablist">
-                  {(["interviews", "participants", "quotes", "search"] as const).map((id) => (
+                  {(["interviews", "participants", "quotes", "codes", "search"] as const).map((id) => (
                     <button
                       key={id}
                       role="tab"
@@ -406,6 +407,8 @@ export function Home() {
                 setExportingStudy(study);
               }}
             />
+          ) : study && tab === "codes" ? (
+            <StudyCodes study={study} projects={inView} />
           ) : study && tab === "search" ? (
             <StudySearch study={study} projects={inView} />
           ) : inView.length === 0 ? (

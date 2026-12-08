@@ -3,6 +3,29 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: coding with any language model, by copy and paste
+
+Built (ROADMAP.md, section 13). Choices that are not obvious from the code:
+
+- **No connection to a model.** A direct link with KU Leuven's Copilot needs the Microsoft Graph
+  Copilot API, a paid Microsoft 365 Copilot licence per user and admin consent from the
+  university; students only have Copilot Chat. Copying a package works with every chat service
+  and leaves the choice (and the institution's rules) with the researcher.
+- **Fragment numbers, not quotes.** Asked for quotes, models paraphrase (the local-model test
+  below put a paraphrase in quotation marks). Asked for numbers, none of three models invented
+  one (docs/research/2026-12-coding-editor-copilot.md, section 5). Turns are cut at sentence
+  ends into pieces of about 60 words so a code lands on what it is about.
+- **Code names, not short keys.** The tested prompt used keys such as EMO; the app uses the code
+  names the researcher gave, matched loosely (case, accents, "NIEUW:", a key in brackets), so no
+  second set of labels has to be kept.
+- **Parts of 15 minutes.** Microsoft's own guidance says Copilot may focus on the start of a long
+  document. 15 minutes (about 3,000 words) is the size that was tested. The package and its parts
+  are remembered (the last three), so an answer is read against the package it belongs to.
+- **Prompt under 2,000 characters** with a codebook of a handful of codes, because older reports
+  give that as Copilot's limit for a typed message; the transcript can go as an attachment.
+- **Codings in audio time**, not text positions, like quotes: they survive corrections. The
+  REFI-QDA export turns them into text positions from the first to the last word.
+
 ## December 2026: a local language model for quotes and summaries (looked into, not built)
 
 The last item of the Amberscript comparison: translating quotes and writing summaries, offline

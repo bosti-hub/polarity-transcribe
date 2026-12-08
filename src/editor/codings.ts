@@ -1,0 +1,137 @@
+// Coded passages shown in the transcript: a tint and a line under the words, in the code's
+// colour (a dashed line for a language model's proposals). Codings are anchored in audio time,
+// so they are drawn on the words spoken in their span and survive edits to the text.
+
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { Node as PMNode } from "@tiptap/pm/model";
+
+export interface CodedSpan {
+  id: string;
+  s: number;
+  e: number;
+  color: string;
+  /** A proposal waiting for the researcher. */
+  proposed?: boolean;
+  /** The code's name. */
+  label: string;
+}
+
+interface CodingState {
+  on: boolean;
+  spans: CodedSpan[];
+  decos: DecorationSet;
+}
+
+export const codingKey = new PluginKey<CodingState>("codings");
+
+/** Text with a word's timing, in document order. */
+function timedWords(doc: PMNode): { from: number; to: number; mid: number; turn: number }[] {
+  const out: { from: number; to: number; mid: number; turn: number }[] = [];
+  doc.forEach((turn, offset, index) => {
+    turn.descendants((node, pos) => {
+      if (!node.isText) return;
+      const mark = node.marks.find((m) => m.type.name === "timing");
+      if (!mark) return;
+      const { s, e, k } = mark.attrs as { s: number; e: number; k: string };
+      if (k !== "w" && k !== "f" && k !== "b") return;
+      const from = offset + 1 + pos;
+      out.push({ from, to: from + node.nodeSize, mid: (s + e) / 2, turn: index });
+    });
+  });
+  return out;
+}
+
+/** One decoration per run of words a span covers within a turn, so the spaces between are tinted too. */
+export function buildCodings(doc: PMNode, spans: CodedSpan[]): DecorationSet {
+  if (spans.length === 0) return DecorationSet.empty;
+  const words = timedWords(doc);
+  const decos: Decoration[] = [];
+  // Codings first, so they sit under the proposals.
+  const ordered = [...spans].sort((a, b) => Number(!!a.proposed) - Number(!!b.proposed));
+  for (const span of ordered) {
+    let run: { from: number; to: number; turn: number } | null = null;
+    const flush = () => {
+      if (!run) return;
+      decos.push(
+        Decoration.inline(run.from, run.to, {
+          class: span.proposed ? "coded proposed" : "coded",
+          style: `--code: ${span.color}`,
+          // Not a title: a screen reader would read the code's name instead of the words.
+          "data-code": span.label,
+        }),
+      );
+      run = null;
+    };
+    for (const w of words) {
+      const inside = w.mid >= span.s - 0.01 && w.mid <= span.e + 0.01;
+      if (!inside) {
+        if (run) flush();
+        continue;
+      }
+      if (run && run.turn === w.turn) run.to = w.to;
+      else {
+        flush();
+        run = { from: w.from, to: w.to, turn: w.turn };
+      }
+    }
+    flush();
+  }
+  return DecorationSet.create(doc, decos);
+}
+
+function codingPlugin() {
+  return new Plugin<CodingState>({
+    key: codingKey,
+    state: {
+      init: () => ({ on: true, spans: [], decos: DecorationSet.empty }),
+      apply(tr, prev, _old, state: EditorState) {
+        const meta = tr.getMeta(codingKey) as Partial<Pick<CodingState, "on" | "spans">> | undefined;
+        if (!meta && !tr.docChanged) return prev;
+        const next = { ...prev, ...meta };
+        if (!next.on) return { ...next, decos: DecorationSet.empty };
+        // Typing keeps the decorations in place; a new list of spans rebuilds them.
+        if (!meta) return { ...next, decos: prev.decos.map(tr.mapping, tr.doc) };
+        return { ...next, decos: buildCodings(state.doc, next.spans) };
+      },
+    },
+    props: {
+      decorations: (state) => codingKey.getState(state)?.decos ?? null,
+    },
+  });
+}
+
+export const Codings = Extension.create({
+  name: "codings",
+  addProseMirrorPlugins() {
+    return [codingPlugin()];
+  },
+});
+
+/** The words of the document with the middle of their audio time, sorted by time. */
+export function wordIndex(doc: PMNode): { mid: number; text: string }[] {
+  const out: { mid: number; text: string }[] = [];
+  doc.descendants((node) => {
+    if (!node.isText) return;
+    const mark = node.marks.find((m) => m.type.name === "timing");
+    if (!mark) return;
+    const { s, e, k } = mark.attrs as { s: number; e: number; k: string };
+    if (k === "w" || k === "f" || k === "b") out.push({ mid: (s + e) / 2, text: node.text ?? "" });
+  });
+  return out.sort((a, b) => a.mid - b.mid);
+}
+
+/** The words spoken between `s` and `e`, from a word index. */
+export function passageFrom(index: { mid: number; text: string }[], s: number, e: number): string {
+  let lo = 0;
+  let hi = index.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (index[m].mid < s - 0.01) lo = m + 1;
+    else hi = m;
+  }
+  const out: string[] = [];
+  for (let i = lo; i < index.length && index[i].mid <= e + 0.01; i++) out.push(index[i].text.trim());
+  return out.filter(Boolean).join(" ");
+}

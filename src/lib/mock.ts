@@ -139,6 +139,11 @@ const studies: Study[] = [
     pseudonyms: [{ find: "Zuyderland", replace: "[ziekenhuis]" }],
     keepTerms: [],
     voiceRecognition: true,
+    codes: [
+      { id: "c-druk", name: "Werkdruk", description: "Te veel werk, tijdsdruk, overuren.", color: 0, memo: "" },
+      { id: "c-steun", name: "Steun van collega's", description: "Collega's helpen of laten de deelnemer in de steek.", color: 1, memo: "" },
+      { id: "c-emo", name: "Emotionele last", description: "Stress, piekeren, boosheid, machteloosheid.", color: 2, memo: "" },
+    ],
     participants: [
       participant("R01", { Functie: "Verpleegkundige", Leeftijd: "30-39", Locatie: "Heerlen" }),
       participant("R02", { Functie: "Teamleider", Leeftijd: "40-49", Locatie: "Sittard" }),
@@ -269,7 +274,14 @@ function buildTranscript(): Transcript {
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
 let transcript = buildTranscript();
-let extras: ProjectExtras = { anonymize: [{ find: "Alex", replace: "[Respondent 1]" }], customTags: [] };
+let extras: ProjectExtras = {
+  anonymize: [{ find: "Alex", replace: "[Respondent 1]" }],
+  customTags: [],
+  codings: [
+    { id: "cd-1", code: "c-druk", s: 44, e: 69, speaker: "S2", memo: "", createdAt: 0 },
+    { id: "cd-2", code: "c-steun", s: 92, e: 99, speaker: "S2", memo: "collega pakt het op", createdAt: 0, origin: "model" },
+  ],
+};
 const jobs = new Map<string, JobProgress>();
 /** Files "written" by exports, so a batch run on the same folder sees them as done. */
 const written = new Set<string>();

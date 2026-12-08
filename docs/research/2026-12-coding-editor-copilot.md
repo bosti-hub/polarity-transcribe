@@ -1,5 +1,9 @@
 # Onderzoek: een codeereditor en een koppeling met Copilot van de KU Leuven (december 2026)
 
+**Stand 8 december 2026:** de kopieer-en-plakroute (sectie 4, stap 4) is gebouwd, samen met een
+lichte codeerkern (codeboek, coderen, fragmenten per code, matrix, codes in de QDPX-export); zie
+ROADMAP.md, sectie 13. Wat hieronder staat, is de verkenning die daaraan voorafging.
+
 Verkenning, nog geen besluit. Uitgevoerd door een onderzoeksagent op 8 december 2026; de bronnen
 staan onderaan. **[V]** = gelezen op een officiële pagina, **[Z]** = uit een zoekresultaat (pagina
 niet volledig gelezen), **[A]** = eigen inschatting, niet geverifieerd.

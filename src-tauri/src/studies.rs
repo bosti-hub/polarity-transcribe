@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use pt_core::asr::Language;
-use pt_core::study::{Participant, Pseudonym, Study};
+use pt_core::study::{Code, Participant, Pseudonym, Study};
 use serde::Deserialize;
 use tauri::State;
 
@@ -84,6 +84,21 @@ pub struct StudyPatch {
     pseudonyms: Option<Vec<Pseudonym>>,
     keep_terms: Option<Vec<String>>,
     voice_recognition: Option<bool>,
+    codes: Option<Vec<Code>>,
+}
+
+/// Codes with a name and an id, one per id, at most 500.
+pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
+    let mut out: Vec<Code> = Vec::new();
+    for mut c in codes {
+        c.name = c.name.trim().chars().take(120).collect();
+        if c.name.is_empty() || c.id.is_empty() || out.iter().any(|o| o.id == c.id) {
+            continue;
+        }
+        out.push(c);
+    }
+    out.truncate(500);
+    out
 }
 
 #[tauri::command]
@@ -140,6 +155,9 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         }
         if let Some(on) = patch.voice_recognition {
             s.voice_recognition = on;
+        }
+        if let Some(codes) = patch.codes {
+            s.codes = clean_codes(codes);
         }
     })?;
     // Switched off: the prints learned so far are deleted, not kept for later.

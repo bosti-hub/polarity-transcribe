@@ -141,6 +141,8 @@ export interface Study {
   keepTerms: string[];
   /** Recognise the interviewer by voice (proof of concept, off by default). */
   voiceRecognition: boolean;
+  /** The study's codebook (missing in studies saved by older versions). */
+  codes?: Code[];
 }
 
 export interface StudyPatch {
@@ -157,6 +159,7 @@ export interface StudyPatch {
   pseudonyms?: AnonymizeRule[];
   keepTerms?: string[];
   voiceRecognition?: boolean;
+  codes?: Code[];
 }
 
 // ---------------------------------------------------------------- voice recognition (proof of concept)
@@ -374,6 +377,75 @@ export interface ProjectExtras {
   quotes?: Quote[];
   /** Terms checked and left as they are in this interview (not identifying). */
   keepTerms?: string[];
+  /** The codebook of an interview outside a study (an interview in a study uses the study's). */
+  codes?: Code[];
+  /** Passages coded with a code. */
+  codings?: Coding[];
+  /** Codes a language model suggested, waiting to be accepted or rejected. */
+  proposals?: Proposal[];
+  /** The last packages made for a language model (newest last), to read its answers back. */
+  rounds?: Round[];
+}
+
+// ---------------------------------------------------------------- coding
+
+/** A code of the codebook. Codings refer to it by id, so renaming keeps its passages. */
+export interface Code {
+  id: string;
+  name: string;
+  /** When the code applies (also given to a language model). */
+  description: string;
+  /** Index into the palette of code colours. */
+  color: number;
+  /** Notes made while analysing. */
+  memo: string;
+}
+
+/** A passage coded with a code, anchored in transcript time so it survives editing. */
+export interface Coding {
+  id: string;
+  /** Id of the code. */
+  code: string;
+  s: number;
+  e: number;
+  speaker: string;
+  memo: string;
+  createdAt: number;
+  /** "model" when it came from a language model's suggestion that was accepted. */
+  origin?: "model";
+}
+
+/** A code a language model suggested for one fragment of a package. */
+export interface Proposal {
+  id: string;
+  round: string;
+  /** The fragment's number in the package. */
+  n: number;
+  /** Id of an existing code; empty for a new code the model proposed (`newCode`). */
+  code: string;
+  newCode?: string;
+  reason: string;
+  s: number;
+  e: number;
+  speaker: string;
+}
+
+/** A package for a language model: which numbered fragment is which passage. */
+export interface Round {
+  id: string;
+  createdAt: number;
+  fragments: RoundFragment[];
+  /** The parts it was sent in: first and last fragment number of each. */
+  parts: [number, number][];
+  /** The speakers whose words were to be coded. */
+  speakers: string[];
+}
+
+export interface RoundFragment {
+  n: number;
+  s: number;
+  e: number;
+  speaker: string;
 }
 
 /** A saved passage: its text when saved, where it is in the audio, and a note. */

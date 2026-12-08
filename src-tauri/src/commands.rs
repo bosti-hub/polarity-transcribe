@@ -516,6 +516,73 @@ pub struct ProjectExtras {
     /// Terms the researcher checked and decided to leave as they are (not identifying), so the
     /// pseudonymisation check does not ask about them again.
     keep_terms: Vec<String>,
+    /// The codebook of an interview outside a study (an interview in a study uses the study's).
+    codes: Vec<pt_core::study::Code>,
+    /// Passages coded with a code.
+    codings: Vec<Coding>,
+    /// Codes a language model suggested, waiting for the researcher to accept or reject them.
+    proposals: Vec<Proposal>,
+    /// The numbered fragments of the last packages made for a language model, to read its
+    /// answers back (the newest last).
+    rounds: Vec<Round>,
+}
+
+/// A passage coded with a code, anchored in transcript time so it survives editing.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Coding {
+    id: String,
+    /// Id of the code.
+    code: String,
+    s: f64,
+    e: f64,
+    speaker: String,
+    memo: String,
+    created_at: u64,
+    /// "model" when it came from a language model's suggestion the researcher accepted.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    origin: String,
+}
+
+/// A code a language model suggested for a fragment.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Proposal {
+    id: String,
+    round: String,
+    /// The fragment's number in the package.
+    n: u32,
+    /// Id of an existing code, or empty for a new code the model proposed.
+    code: String,
+    /// The name of a proposed new code.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    new_code: String,
+    reason: String,
+    s: f64,
+    e: f64,
+    speaker: String,
+}
+
+/// A package for a language model: which numbered fragment is which passage.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Round {
+    id: String,
+    created_at: u64,
+    fragments: Vec<RoundFragment>,
+    /// The parts it was sent in: the first and last fragment number of each.
+    parts: Vec<(u32, u32)>,
+    /// The speakers whose words were to be coded.
+    speakers: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoundFragment {
+    n: u32,
+    s: f64,
+    e: f64,
+    speaker: String,
 }
 
 /// A saved passage: its text as it was when saved, where it is in the audio, and a note.

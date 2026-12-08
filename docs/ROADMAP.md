@@ -109,7 +109,8 @@ recording with several conversations.
   still recognised by the speech model) or an irreversible whisper (about 60%), and a beep over
   pseudonymised names, placed by the word timings (done, November 2026).
 - Search across all interviews of a study, with the hit in context and a click to the audio.
-- Deliberately not: coding schemes and analysis; that belongs in QDA software.
+- Coding came later (section 13): a light version for small studies. Full qualitative analysis
+  (inter-coder agreement, networks, large teams) still belongs in QDA software.
 
 ## 7. Credibility (partly done, November 2026)
 
@@ -226,15 +227,37 @@ From the same comparison (Amberscript has a custom dictionary in every plan).
   and silently drops the start of a longer prompt, which is where the terms were. The most
   specific terms (interview, then study, then personal) are kept, up to about 330 characters.
 
+## 13. Coding for small studies, with any language model (done, December 2026)
+
+For master's theses and other small studies (5 to 20 interviews, one coder), so the work from
+recording to coded passages can stay in one app. It reverses the old principle "coding belongs in
+QDA software" on purpose, with a fixed limit on what comes (see "Deliberately not" below).
+
+- A codebook per study (or per interview outside a study): name, description, colour, memo.
+- Coding the selected text; coded passages are anchored in audio time, so they survive edits.
+- Per code, its passages in the interview, with a click to the audio.
+- Coding with a language model of the researcher's choice, by copy and paste: a pseudonymised
+  package (instructions, codebook, numbered fragments; whole or in parts of 15 minutes, since
+  some Copilot versions mainly read the start of a long text), and the answer read back as
+  proposals. Pseudonymisation is applied always and confirmed before copying. The answer names
+  fragments by number, so a model cannot misquote; a lenient reader takes tables, bullets,
+  semicolons and ranges, and says which parts have no answer yet. Tested with three models of
+  different size (docs/research/2026-12-coding-editor-copilot.md, section 5).
+- In the study: every passage per code, a code × interview matrix (with a note that a count is no
+  evidence), both as CSV; the REFI-QDA export carries the codebook and the coded passages.
+- Deliberately not: inter-coder agreement and kappa, networks, word clouds, automatic coding
+  without review, team work.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December
   2026 (DEVLOG.md). Feasible as an opt-in download (a 4B model, about 3 GB) with llama.cpp as a
   separate program next to the app; quote translation first. Every quoted phrase in a summary
   must be checked against the transcript.
-- A coding editor for small studies (codebook, coding, retrieval, memos, REFI-QDA round trip) and
-  a link with KU Leuven's Copilot: looked into in December 2026, see
-  docs/research/2026-12-coding-editor-copilot.md. It would change the principle in section 6.
+- Coding, further steps after section 13: importing a codebook (.qdc) or a .qdpx back, memos on
+  an interview and on a coded passage, subcodes, exporting coded passages to Word, and
+  inter-coder comparison. A direct link with the Copilot API is not planned: it needs a paid
+  licence per user and the university's IT department (docs/research/2026-12-coding-editor-copilot.md).
 - Translation to English, encryption per study. (Sharing a study or
   interview as one ZIP file came in 0.1.2.)
 - A second recogniser as a cross-check (Cohere Transcribe next to Whisper), tested in November

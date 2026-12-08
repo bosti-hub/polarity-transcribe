@@ -39,7 +39,8 @@ your computer:
 - All processing (decoding, speech recognition, editing, export) happens on your device.
 - The only network use is the one-time download of the speech recognition models, which you
   start yourself, and a check for a newer version at startup, which you can turn off in Settings.
-  No audio, text or other user data is ever sent anywhere.
+  No audio, text or other user data is ever sent anywhere by the app. (Coding with a language
+  model works by copying a pseudonymised package yourself; the app does not connect to it.)
 - No telemetry, analytics or crash reporting. Updates are only installed when you click
   "Update now", and only if they carry the project's digital signature.
 - Projects are stored in the local, non-roaming application data folder, so they do not sync to a
@@ -163,6 +164,23 @@ The app chooses the most reliable method the recording allows, and tells you whi
   app is pseudonymised (text, speaker names, titles, notes).
 - A separate pseudonym key (CSV) to store apart from the transcripts.
 
+**Coding (for small studies)**
+- A codebook per study (name, description, colour, memo). Select text and click + next to a code;
+  coded passages are tinted in the transcript and stay anchored to the audio when you edit the
+  text.
+- **Code with a language model** of your choice, without the app connecting to it: it makes a
+  package (instructions, codebook and the transcript in numbered fragments, whole or in parts of
+  15 minutes) to paste or attach in a chat your institution allows, such as KU Leuven's Copilot.
+  The package is always pseudonymised, and you confirm the transcript is checked before you can
+  copy it. Paste the answer back: the model names fragments by number, never by quoting, so the
+  app looks the text up itself. Every code comes back as a proposal you accept or reject; with an
+  empty codebook the model proposes codes (open coding).
+- In the study, the **Codes** tab shows every passage per code across the interviews (click to
+  open it at that moment) and a code × interview matrix, both also as CSV. The REFI-QDA export
+  takes the codebook and the coded passages along to ATLAS.ti, MAXQDA or NVivo.
+- Deliberately small: no inter-coder agreement, networks or word clouds; for that, continue in
+  QDA software.
+
 **Export**
 - Word, plain text and Markdown, with optional timestamps, numbering per turn or per line, and a
   clean reading version without filler words, silences and listening sounds.
@@ -175,7 +193,8 @@ The app chooses the most reliable method the recording allows, and tells you whi
   transcript; the times then match that file.
 - A whole study at once: one file per interview, the participants table, copies of the original
   recordings and a REFI-QDA project (`.qdpx`) that opens the study in ATLAS.ti, MAXQDA, NVivo and
-  other programs (interviews, participants with attributes, tags as groups, annotations as codes).
+  other programs (interviews, participants with attributes, tags as groups, annotations as codes,
+  and the codebook with its coded passages).
 - Print or save as PDF (**Print / PDF** opens the system's print dialog, where you choose "Save as
   PDF" or "Microsoft Print to PDF"), with the same header, timestamps and numbering as Word.
 - Subtitles (SRT, WebVTT) that follow common broadcast rules: at most two lines of 42 characters,
@@ -329,6 +348,10 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 - Recording an online interview records everything the chosen output plays, notification sounds
   included. Several people on the other side of the call share one track: they are not told apart
   yet. Recording the computer's sound has not been tested on Windows yet.
+- A language model's coding suggestions depend on the model: in a test a small model coded about
+  half as many passages as a large one, and two good models agreed on only about two thirds of
+  the codes. Treat them as a second opinion, not a result. Passages coded in typed text that has
+  no word timings cannot be coded precisely.
 - Filler words are captured well but not perfectly; some will be missed or misheard.
 - Automatic transcription makes mistakes, especially with names, jargon, accents, overlapping
   speech and poor recordings. **Always proofread the transcript against the audio** before you use

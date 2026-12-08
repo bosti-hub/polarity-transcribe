@@ -1,0 +1,317 @@
+import { describe, expect, it } from "vitest";
+import type { Code, Item, Paragraph, Round, Transcript } from "./types";
+import {
+  acceptProposals,
+  adoptCodes,
+  buildFragments,
+  buildPrompt,
+  fragmentLabel,
+  matchCode,
+  parseAnswer,
+  partText,
+  passageText,
+  readAnswer,
+  roundFor,
+  splitParts,
+  tidyName,
+} from "./coding";
+
+const words = (text: string, start: number, step = 0.4): Item[] =>
+  text.split(" ").map((t, i) => ({ k: "w" as const, t, s: start + i * step, e: start + i * step + step * 0.8, c: 1 }));
+
+function turn(id: string, speaker: string, text: string, start: number): Paragraph {
+  const items = words(text, start);
+  const last = items[items.length - 1] as { e: number };
+  return { id, speaker, start, end: last.e, items };
+}
+
+const transcript: Transcript = {
+  version: 1,
+  language: "nl",
+  duration: 120,
+  speakers: [
+    { id: "S1", name: "Interviewer" },
+    { id: "S2", name: "P03" },
+  ],
+  paragraphs: [
+    turn("p1", "S1", "Hoe voel je je daarbij?", 0),
+    turn("p2", "S2", "Ik word boos en voel me machteloos.", 3),
+    turn("p3", "S1", "En je collega's?", 8),
+    turn("p4", "S2", "Die schuiven alles op mij af.", 11),
+  ],
+};
+
+const code = (id: string, name: string, color = 0): Code => ({ id, name, description: "", color, memo: "" });
+const codes = [code("emo", "Emotionele last"), code("taak", "Taken afgeschoven", 1)];
+
+function roundOf(t: Transcript, speakers = ["S2"], minutes: number | null = null): Round {
+  const fragments = buildFragments(t);
+  return roundFor(fragments, splitParts(fragments, minutes), speakers, []).round;
+}
+
+describe("fragments", () => {
+  it("numbers every turn and keeps its time and speaker", () => {
+    const f = buildFragments(transcript);
+    expect(f.map((x) => x.n)).toEqual([1, 2, 3, 4]);
+    expect(f[1]).toMatchObject({ speaker: "S2", text: "Ik word boos en voel me machteloos.", s: 3 });
+    expect(f[1].e).toBeCloseTo(3 + 6 * 0.4 + 0.32);
+  });
+
+  it("cuts a long turn at sentence ends into pieces of about sixty words", () => {
+    const sentence = "dit is een zin van precies tien woorden lang hier.";
+    const long = Array.from({ length: 15 }, () => sentence).join(" ");
+    const f = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", long, 0)] });
+    expect(f.length).toBe(3);
+    expect(f.every((x) => x.text.endsWith("hier."))).toBe(true);
+    expect(f.map((x) => x.text.split(" ").length)).toEqual([60, 60, 30]);
+    // Pieces follow each other in time.
+    expect(f[1].s).toBeGreaterThan(f[0].e);
+  });
+
+  it("cuts a long turn without sentence ends after 130 words", () => {
+    const long = Array.from({ length: 300 }, (_, i) => `woord${i}`).join(" ");
+    const f = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", long, 0)] });
+    expect(f.map((x) => x.text.split(" ").length)).toEqual([130, 130, 40]);
+  });
+
+  it("labels numbers as wide as the highest", () => {
+    expect(fragmentLabel(7, 81)).toBe("F07");
+    expect(fragmentLabel(7, 312)).toBe("F007");
+    expect(fragmentLabel(7, 5)).toBe("F07");
+  });
+});
+
+describe("parts", () => {
+  // A turn every 30 seconds for 40 minutes.
+  const many: Transcript = {
+    ...transcript,
+    paragraphs: Array.from({ length: 80 }, (_, i) => turn(`p${i}`, i % 2 ? "S2" : "S1", "een paar woorden hier", i * 30)),
+  };
+  const fragments = buildFragments(many);
+
+  it("cuts into parts of about fifteen minutes", () => {
+    const parts = splitParts(fragments, 15);
+    expect(parts).toEqual([
+      [1, 30],
+      [31, 60],
+      [61, 80],
+    ]);
+  });
+
+  it("joins a short last part to the one before", () => {
+    const parts = splitParts(fragments.slice(0, 64), 15);
+    expect(parts).toEqual([
+      [1, 30],
+      [31, 64],
+    ]);
+  });
+
+  it("sends the whole transcript as one part when asked", () => {
+    expect(splitParts(fragments, null)).toEqual([[1, 80]]);
+  });
+
+  it("writes a part with a header and one numbered line per fragment", () => {
+    const parts = splitParts(fragments, 15);
+    const text = partText(fragments, parts[1], 1, 3, (id) => (id === "S1" ? "Interviewer" : "P03"), "nl");
+    const lines = text.trim().split("\n");
+    expect(lines[0]).toBe("Transcript (gepseudonimiseerd)");
+    expect(lines[1]).toBe("Deel 2 van 3: fragmenten F31 tot en met F60 (15:00 tot 29:31)");
+    expect(lines[3]).toBe("F31 [15:00] Interviewer: een paar woorden hier");
+    expect(lines.length).toBe(3 + 30);
+  });
+});
+
+describe("prompt", () => {
+  it("names who to code, lists the codebook and shows the answer format with a real code", () => {
+    const p = buildPrompt({ lang: "nl", codes: [{ ...codes[0], description: "boosheid, stress" }, codes[1]], coded: ["P03"], others: ["Interviewer"], context: "", parts: 1 });
+    expect(p).toContain("aan de uitspraken van P03. Codeer geen uitspraken van Interviewer.");
+    expect(p).toContain("Emotionele last – boosheid, stress");
+    expect(p).toContain("Taken afgeschoven – (geen beschrijving)");
+    expect(p).toContain("F012 | Emotionele last | reden in hoogstens 12 woorden");
+    expect(p).toContain("Sluit af met de regel: EINDE");
+    expect(p).not.toContain("delen");
+    // Short enough for chats that limit a message to 2,000 characters.
+    expect(p.length).toBeLessThan(2000);
+  });
+
+  it("mentions the parts and the research question when there are any", () => {
+    const p = buildPrompt({ lang: "nl", codes, coded: ["P03", "P04"], others: [], context: "Hoe ervaren case managers   werkdruk?", parts: 3 });
+    expect(p).toContain("Over het onderzoek: Hoe ervaren case managers werkdruk?");
+    expect(p).toContain("Het transcript komt in 3 delen.");
+    expect(p).toContain("uitspraken van P03 en P04.");
+  });
+
+  it("asks for open coding without a codebook", () => {
+    const p = buildPrompt({ lang: "en", codes: [], coded: ["P03"], others: ["Interviewer"], context: "", parts: 1 });
+    expect(p).toContain("propose codes for what P03 says (open coding)");
+    expect(p).toContain("F012 | code name | reason");
+    expect(p).not.toContain("Codebook");
+  });
+
+  it("keeps a bar in a code name from breaking the answer format", () => {
+    const p = buildPrompt({ lang: "nl", codes: [code("x", "Werk | privé")], coded: ["P03"], others: [], context: "", parts: 1 });
+    expect(p).toContain("F012 | Werk / privé | reden");
+  });
+});
+
+describe("reading the answer", () => {
+  it("reads the format asked for, inside a code block", () => {
+    const r = parseAnswer("```\nF02 | Emotionele last | boos en machteloos\nF04 | Taken afgeschoven | collega's schuiven werk af\nEINDE\n```");
+    expect(r.lines.map((l) => [l.n, l.code, l.reason])).toEqual([
+      [2, "Emotionele last", "boos en machteloos"],
+      [4, "Taken afgeschoven", "collega's schuiven werk af"],
+    ]);
+    expect(r.unread).toEqual([]);
+    expect(r.ended).toBe(true);
+  });
+
+  it("reads a markdown table, bullets, semicolons and several fragments in one line", () => {
+    const text = [
+      "Hier zijn de codes:",
+      "| Fragment | Code | Reden |",
+      "|---|---|---|",
+      "| F2 | EMOTIONELE LAST | boos |",
+      "- F04; Taken afgeschoven; werk afgeschoven",
+      "F02, F04 | NIEUW: Machteloosheid | terugkerend gevoel",
+      "F2–F4 | Emotionele last | hele passage",
+    ].join("\n");
+    const r = parseAnswer(text);
+    expect(r.lines.map((l) => [l.n, l.code])).toEqual([
+      [2, "EMOTIONELE LAST"],
+      [4, "Taken afgeschoven"],
+      [2, "NIEUW: Machteloosheid"],
+      [4, "NIEUW: Machteloosheid"],
+      [2, "Emotionele last"],
+      [3, "Emotionele last"],
+      [4, "Emotionele last"],
+    ]);
+    expect(r.unread).toEqual(["Hier zijn de codes:", "| Fragment | Code | Reden |"]);
+    expect(r.ended).toBe(false);
+  });
+
+  it("matches code names loosely", () => {
+    expect(matchCode("EMOTIONELE LAST", codes)?.id).toBe("emo");
+    expect(matchCode("emotionele-last", codes)?.id).toBe("emo");
+    expect(matchCode("Emotionele last (EMO)", codes)?.id).toBe("emo");
+    expect(matchCode("Émotionele last", codes)?.id).toBe("emo");
+    expect(matchCode("Last", codes)).toBeNull();
+    expect(tidyName("NIEUW: CLIENTBELANG")).toBe("Clientbelang");
+    expect(tidyName("NIEUW:dubbele_binding")).toBe("dubbele binding");
+  });
+
+  it("checks fragments and codes against the round, and finds new codes", () => {
+    const round = roundOf(transcript);
+    const answer = [
+      "F02 | Emotionele last | boos",
+      "F02 | emotionele last | dubbel, wordt overgeslagen",
+      "F01 | Emotionele last | de vraag van de interviewer",
+      "F09 | Taken afgeschoven | bestaat niet",
+      "F04 | NIEUW: Machteloosheid | voelt zich machteloos",
+      "F04 | Taken afgeschoven | schuiven af",
+      "EINDE",
+    ].join("\n");
+    const r = readAnswer(answer, round, codes, { codings: [], proposals: [] });
+    expect(r.proposals.map((p) => [p.n, p.code, p.newCode ?? ""])).toEqual([
+      [2, "emo", ""],
+      [4, "", "Machteloosheid"],
+      [4, "taak", ""],
+    ]);
+    expect(r.proposals[0]).toMatchObject({ s: 3, speaker: "S2", reason: "boos", round: round.id });
+    expect(r.problems.map((p) => p.kind)).toEqual(["notCoded", "unknownFragment"]);
+    expect(r.newCodes).toEqual([{ name: "Machteloosheid", count: 1 }]);
+    expect(r.covered).toEqual([true]);
+    expect(r.ended).toBe(true);
+  });
+
+  it("skips what is already proposed or coded", () => {
+    const round = roundOf(transcript);
+    const first = readAnswer("F02 | Emotionele last | boos", round, codes, { codings: [], proposals: [] });
+    const again = readAnswer("F02 | Emotionele last | boos\nF04 | Taken afgeschoven | x", round, codes, { codings: [], proposals: first.proposals });
+    expect(again.known).toBe(1);
+    expect(again.proposals.map((p) => p.n)).toEqual([4]);
+    const coded = [{ id: "c", code: "taak", s: 11, e: 13, speaker: "S2", memo: "", createdAt: 0 }];
+    const third = readAnswer("F04 | Taken afgeschoven | x", round, codes, { codings: coded, proposals: [] });
+    expect(third.known).toBe(1);
+    expect(third.proposals).toEqual([]);
+  });
+
+  it("tells which parts the answer covers", () => {
+    const many: Transcript = { ...transcript, paragraphs: Array.from({ length: 80 }, (_, i) => turn(`p${i}`, "S2", "woorden", i * 30)) };
+    const round = roundOf(many, ["S2"], 15);
+    const r = readAnswer("F05 | Emotionele last | x\nF70 | Emotionele last | y", round, codes, { codings: [], proposals: [] });
+    expect(r.covered).toEqual([true, false, true]);
+  });
+
+  it("reads the answers models gave in the December 2026 test", () => {
+    // A small local model ignored the code block and END but kept the line format.
+    const small = "F01 | TAAK | Afdelingshoofd schuift verantwoordelijkheid op P03 af.\nF03 | EMO | P03 voelt zich geïrriteerd.";
+    expect(parseAnswer(small).lines.map((l) => [l.n, l.code])).toEqual([
+      [1, "TAAK"],
+      [3, "EMO"],
+    ]);
+    const large = "```\nF64 | NIEUW:CLIENTBELANG | cliënt lijdt onder het niet uitgevoerde werk\nEINDE\n```";
+    expect(parseAnswer(large).lines[0]).toMatchObject({ n: 64, code: "NIEUW:CLIENTBELANG" });
+  });
+});
+
+describe("accepting proposals", () => {
+  it("turns proposals into codings and a new code into one code", () => {
+    const round = roundOf({ ...transcript, paragraphs: [...transcript.paragraphs, turn("p5", "S2", "Ik kan het niet loslaten.", 20)] });
+    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF05 | Nieuw: machteloosheid | b\nF04 | Taken afgeschoven | c", round, codes, { codings: [], proposals: [] });
+    const all = new Set(r.proposals.map((p) => p.id));
+    const next = acceptProposals(all, { codes, codings: [], proposals: r.proposals });
+    expect(next.codes.map((c) => c.name)).toEqual(["Emotionele last", "Taken afgeschoven", "Machteloosheid"]);
+    const made = next.codes[2];
+    expect(made.color).toBe(2);
+    expect(next.codings.map((c) => [c.code, c.s, c.memo, c.origin])).toEqual([
+      [made.id, 3, "a", "model"],
+      ["taak", 11, "c", "model"],
+      [made.id, 20, "b", "model"],
+    ]);
+    expect(next.proposals).toEqual([]);
+  });
+
+  it("keeps the others waiting, pointing at a code made meanwhile", () => {
+    const round = roundOf(transcript);
+    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Machteloosheid | b", round, codes, { codings: [], proposals: [] });
+    const next = acceptProposals(new Set([r.proposals[0].id]), { codes, codings: [], proposals: r.proposals });
+    expect(next.codings.length).toBe(1);
+    expect(next.proposals.length).toBe(1);
+    expect(next.proposals[0].code).toBe(next.codes[2].id);
+    expect(next.proposals[0].newCode).toBeUndefined();
+  });
+
+  it("does not code the same passage with the same code twice", () => {
+    const coded = [{ id: "c", code: "emo", s: 3, e: 5.7, speaker: "S2", memo: "", createdAt: 0 }];
+    const p = { id: "p", round: "r", n: 2, code: "emo", reason: "", s: 3, e: 5.7, speaker: "S2" };
+    expect(acceptProposals(new Set(["p"]), { codes, codings: coded, proposals: [p] }).codings.length).toBe(1);
+  });
+});
+
+describe("rounds and passages", () => {
+  it("reuses the last round when the fragments are the same", () => {
+    const fragments = buildFragments(transcript);
+    const parts = splitParts(fragments, null);
+    const first = roundFor(fragments, parts, ["S2"], []);
+    expect(first.isNew).toBe(true);
+    expect(roundFor(fragments, parts, ["S2"], [first.round]).isNew).toBe(false);
+    expect(roundFor(fragments, parts, ["S1", "S2"], [first.round]).isNew).toBe(true);
+  });
+
+  it("finds the words of a passage by time", () => {
+    expect(passageText(transcript, 3, 5.7)).toBe("Ik word boos en voel me machteloos.");
+    expect(passageText(transcript, 3.9, 4.8)).toBe("boos en voel");
+  });
+
+  it("takes an interview's own codes into its study's codebook", () => {
+    const own = [code("own1", "emotionele last"), code("own2", "Steun", 0)];
+    const codings = [
+      { id: "a", code: "own1", s: 1, e: 2, speaker: "S2", memo: "", createdAt: 0 },
+      { id: "b", code: "own2", s: 3, e: 4, speaker: "S2", memo: "", createdAt: 0 },
+    ];
+    const r = adoptCodes(own, codes, codings, []);
+    expect(r.codes.map((c) => c.name)).toEqual(["Emotionele last", "Taken afgeschoven", "Steun"]);
+    expect(r.codes[2].color).toBe(2);
+    expect(r.codings.map((c) => c.code)).toEqual(["emo", "own2"]);
+  });
+});

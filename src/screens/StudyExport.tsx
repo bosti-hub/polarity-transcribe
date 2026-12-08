@@ -99,7 +99,8 @@ export function StudyExportDialog({
 
       for (const [i, project] of selected.entries()) {
         const transcript = await api.loadTranscript(project.id);
-        const rules = anonymize ? mergeRules((await api.loadExtras(project.id)).anonymize ?? [], study.pseudonyms) : [];
+        const extras = await api.loadExtras(project.id);
+        const rules = anonymize ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
         const context = exportContext(project, study);
         const codes = participantCodes(project, study);
         const name = anonymizeText(project.name, rules);
@@ -119,7 +120,12 @@ export function StudyExportDialog({
           notes: anonymizeText(project.notes, rules),
           interviewer: anonymizeText(project.interviewer, rules),
         };
-        forQdpx.push({ project: safeProject, transcript: prepare(transcript, { clean, anonymize: rules, notation }), date: isoDay(interviewDate(project)) });
+        forQdpx.push({
+          project: safeProject,
+          transcript: prepare(transcript, { clean, anonymize: rules, notation }),
+          date: isoDay(interviewDate(project)),
+          codings: (extras.codings ?? []).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules) })),
+        });
         setProgress({ done: i + 1, total: selected.length });
       }
 

@@ -39,6 +39,7 @@ import {
   Redo2,
   Undo2,
   Loader2,
+  Highlighter,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
@@ -49,6 +50,10 @@ import { ExportDialog, type ExportTab } from "@/editor/ExportDialog";
 import { AnonymizePanel, InfoPanel, MOD, QuotesPanel, SparseLinks, SpeakersPanel, TagsPanel, type Report } from "@/editor/panels";
 import { useTagDrag } from "@/editor/tagDrag";
 import { DetailCheck, type CheckSession } from "@/editor/DetailCheck";
+import { CodesPanel } from "@/editor/CodesPanel";
+import { ModelDialog } from "@/editor/ModelDialog";
+import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
+import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName } from "@/lib/coding";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
   doubts as findDoubts,
@@ -79,7 +84,7 @@ import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AnonymizeRule, Project, ProjectExtras, Speaker, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, Project, ProjectExtras, Proposal, Round, Speaker, Transcript } from "@/lib/types";
 import { bcp47, tagLanguage } from "@/lib/languages";
 
 interface Loaded {
@@ -132,7 +137,7 @@ export function Editor({ projectId, at }: { projectId: string; at?: number }) {
   return <EditorScreen {...data} />;
 }
 
-type PanelId = "speakers" | "tags" | "anonymize" | "quotes" | "details" | "info";
+type PanelId = "speakers" | "tags" | "anonymize" | "quotes" | "codes" | "details" | "info";
 
 
 function EditorScreen({ project, transcript, extras: initialExtras, report, at }: Loaded) {
@@ -199,6 +204,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       UndoRedo.configure({ depth: 300 }),
       Highlights.configure({ showDoubts: settings.showDoubts, threshold: settings.doubtThreshold }),
       Pseudonyms,
+      Codings,
     ],
     // Extensions are created once; later setting changes reach the plugin through metas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -913,6 +919,123 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   );
   useEffect(() => () => window.clearTimeout(studySaveTimer.current), []);
 
+  // ---------------------------------------------------------------- coding
+  // The codebook is the study's when the interview is in one, else the interview's own.
+  const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
+  const extrasRef = useRef(extras);
+  extrasRef.current = extras;
+  const [modelOpen, setModelOpen] = useState(false);
+  const [showCodes, setShowCodes] = useState(true);
+
+  const saveStudyCodes = useCallback(
+    (codes: Code[]) => {
+      const current = study && useApp.getState().studies.find((x) => x.id === study.id);
+      if (!current) return;
+      useApp.getState().putStudy({ ...current, codes });
+      api.updateStudy(current.id, { codes }).catch((e) => toast(errorMessage(e), "error"));
+    },
+    [study, toast],
+  );
+  /** Save a change to the codebook, codings, proposals or packages where each belongs. */
+  const commitCoding = useCallback(
+    (change: { codes?: Code[]; codings?: Coding[]; proposals?: Proposal[]; rounds?: Round[] }) => {
+      const { codes, ...rest } = change;
+      if (codes && study) saveStudyCodes(codes);
+      setExtras((current) => {
+        const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}) };
+        api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
+        return next;
+      });
+    },
+    [study, saveStudyCodes, project.id, toast],
+  );
+  // An interview coded before it joined a study: its own codes move into the study's codebook.
+  useEffect(() => {
+    if (!study || !(extras.codes?.length ?? 0)) return;
+    const merged = adoptCodes(extras.codes ?? [], study.codes ?? [], extras.codings ?? [], extras.proposals ?? []);
+    saveStudyCodes(merged.codes);
+    saveExtras({ ...extras, codes: [], codings: merged.codings, proposals: merged.proposals });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [study?.id]);
+
+  const addCode = useCallback(
+    (name: string) => {
+      if (codebook.some((c) => normalizeName(c.name) === normalizeName(name))) {
+        toast(t("coding.exists", { name }), "info");
+        return;
+      }
+      commitCoding({ codes: [...codebook, newCode(name, codebook)] });
+    },
+    [codebook, commitCoding, toast, t],
+  );
+  const applyCode = useCallback(
+    (code: Code) => {
+      const ed = editorRef.current;
+      if (!ed) return;
+      let { state } = ed;
+      if (!state.selection.empty) {
+        const r = wholeWords(state.doc, state.selection.from, state.selection.to);
+        ed.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, r.from, r.to)));
+        state = ed.state;
+      }
+      const span = state.selection.empty ? null : selectionSpan(state);
+      if (!span) {
+        toast(t("coding.selectFirst"), "info");
+        return;
+      }
+      const codings = extrasRef.current.codings ?? [];
+      if (codings.some((c) => c.code === code.id && Math.abs(c.s - span.s) < 0.05 && Math.abs(c.e - span.e) < 0.05)) {
+        toast(t("coding.already", { name: code.name }), "info");
+        return;
+      }
+      const speaker = (state.doc.resolve(state.selection.from).node(1)?.attrs.speaker as string | undefined) ?? "";
+      const coding: Coding = { id: crypto.randomUUID(), code: code.id, s: span.s, e: span.e, speaker, memo: "", createdAt: Date.now() };
+      commitCoding({ codings: [...codings, coding].sort((a, b) => a.s - b.s) });
+      toast(t("coding.applied", { name: code.name }), "ok");
+    },
+    [commitCoding, toast, t],
+  );
+  const decideProposals = useCallback(
+    (ids: string[], accept: boolean) => {
+      const current = extrasRef.current;
+      const proposals = current.proposals ?? [];
+      if (!accept) {
+        const drop = new Set(ids);
+        commitCoding({ proposals: proposals.filter((p) => !drop.has(p.id)) });
+        if (ids.length > 1) toast(t("coding.rejected", { n: ids.length }), "ok");
+        return;
+      }
+      const next = acceptProposals(new Set(ids), { codes: codebook, codings: current.codings ?? [], proposals });
+      commitCoding({ ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}), codings: next.codings, proposals: next.proposals });
+      if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
+    },
+    [codebook, commitCoding, toast, t],
+  );
+  // The coded passages (and, with the panel open, the proposals) drawn in the text.
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || ed.isDestroyed) return;
+    const byId = new Map(codebook.map((c) => [c.id, c]));
+    const spans: CodedSpan[] = [];
+    for (const c of extras.codings ?? []) {
+      const code = byId.get(c.code);
+      if (code) spans.push({ id: c.id, s: c.s, e: c.e, color: codeColor(code), label: code.name });
+    }
+    if (panel === "codes") {
+      for (const p of extras.proposals ?? []) {
+        const code = p.code ? byId.get(p.code) : undefined;
+        spans.push({ id: p.id, s: p.s, e: p.e, color: code ? codeColor(code) : "var(--muted)", label: code?.name ?? p.newCode ?? "", proposed: true });
+      }
+    }
+    ed.view.dispatch(ed.state.tr.setMeta(codingKey, { on: showCodes, spans }).setMeta("addToHistory", false));
+  }, [editor, extras.codings, extras.proposals, codebook, showCodes, panel]);
+  // The words with their times, to show the text of a passage (rebuilt as the text changes).
+  const words = useMemo(
+    () => (panel === "codes" && editorRef.current ? wordIndex(editorRef.current.state.doc) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [panel, stats, editor],
+  );
+
   // ---------------------------------------------------------------- pseudonymisation check
   const [check, setCheck] = useState<CheckSession | null>(null);
   const keepTerms = useMemo(() => [...(extras.keepTerms ?? []), ...(study?.keepTerms ?? [])], [extras.keepTerms, study]);
@@ -1092,6 +1215,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     { id: "tags", label: t("editor.tags"), icon: <Tags className="size-4" /> },
     { id: "anonymize", label: t("editor.anonymize"), icon: <ShieldCheck className="size-4" /> },
     { id: "quotes", label: t("quotes.title"), icon: <QuoteIcon className="size-4" /> },
+    { id: "codes", label: t("coding.title"), icon: <Highlighter className="size-4" /> },
     { id: "details", label: t("interview.title"), icon: <ClipboardList className="size-4" /> },
     { id: "info", label: t("editor.info"), icon: <Info className="size-4" /> },
   ];
@@ -1365,6 +1489,33 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 })}
               />
             )}
+            {panel === "codes" && (
+              <CodesPanel
+                codes={codebook}
+                inStudy={!!study}
+                codings={(extras.codings ?? []).filter((c) => codebook.some((x) => x.id === c.code))}
+                proposals={extras.proposals ?? []}
+                show={showCodes}
+                onShow={setShowCodes}
+                passage={(s, e) => passageFrom(words, s, e)}
+                meta={(speaker, s) => `${speakers.find((x) => x.id === speaker)?.name ?? speaker} · ${formatClock(s + recordingOffset(details))}`}
+                onPlay={(s) => player.seek(s, true)}
+                onApply={applyCode}
+                onAddCode={addCode}
+                onChangeCode={(code) => commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) })}
+                onDeleteCode={(id) =>
+                  commitCoding({
+                    codes: codebook.filter((c) => c.id !== id),
+                    codings: (extras.codings ?? []).filter((c) => c.code !== id),
+                    proposals: (extras.proposals ?? []).filter((p) => p.code !== id),
+                  })
+                }
+                onRemoveCoding={(id) => commitCoding({ codings: (extras.codings ?? []).filter((c) => c.id !== id) })}
+                onAccept={(ids) => decideProposals(ids, true)}
+                onReject={(ids) => decideProposals(ids, false)}
+                onModel={() => void flush().then(() => setModelOpen(true))}
+              />
+            )}
             {panel === "details" && <InterviewDetails project={details} onChange={setDetails} compact />}
             {panel === "info" && <InfoPanel words={stats.words} duration={transcript.duration} doubts={stats.doubts} report={report} onJump={jumpTo} />}
           </div>
@@ -1405,6 +1556,30 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         quotes={quoteSource}
         tab={exportTab}
         onTab={setExportTab}
+      />
+      <ModelDialog
+        open={modelOpen}
+        onOpenChange={setModelOpen}
+        lang={settings.uiLanguage}
+        codes={codebook}
+        getTranscript={getTranscript}
+        rules={previewRules}
+        keep={keepTerms}
+        glossary={[...(study?.glossary ?? []), ...(details.glossary ?? [])]}
+        study={study}
+        project={details}
+        rounds={extras.rounds ?? []}
+        codings={extras.codings ?? []}
+        proposals={extras.proposals ?? []}
+        onRounds={(rounds) => commitCoding({ rounds })}
+        onProposals={(added) => {
+          commitCoding({ proposals: [...(extrasRef.current.proposals ?? []), ...added] });
+          setPanel("codes");
+        }}
+        onCheck={() => {
+          setModelOpen(false);
+          setPanel("anonymize");
+        }}
       />
     </Frame>
   );

@@ -3,18 +3,20 @@
 
 import { Copy, Download, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
+import { Button, Dialog, Segmented, Select, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
-import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
+import { anonymizeText, anonymizeTranscript, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
+import { codeColor, codedRowsCsv, codeMatrix, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
+import { pickSavePath } from "@/lib/platform";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
-import { interviewDate, participantCodes, recordingOffset } from "@/lib/interviews";
+import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
 import { formatClock, itemText, speakerName } from "@/lib/transcript";
 import { dutchOrEnglish } from "@/lib/languages";
-import type { Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
+import type { Code, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 
@@ -112,6 +114,186 @@ export function StudyQuotes({ study, projects, onExport }: { study: Study; proje
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ codes
+
+/** Every coded passage of a study with a code of its codebook, in codebook order; pseudonymised or not. */
+export function studyCodedRows(data: { project: Project; transcript?: Transcript; extras?: ProjectExtras }[], study: Study, pseudo: boolean): CodedRow[] {
+  const order = new Map((study.codes ?? []).map((c, i) => [c.id, i]));
+  const out: (CodedRow & { order: number; when: number })[] = [];
+  for (const { project, transcript, extras } of data) {
+    if (!transcript || !extras?.codings?.length) continue;
+    const rules = pseudo ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
+    const shown = rules.length ? anonymizeTranscript(transcript, rules).transcript : transcript;
+    const offset = recordingOffset(project);
+    for (const c of extras.codings) {
+      const order_ = order.get(c.code);
+      if (order_ === undefined) continue;
+      out.push({
+        projectId: project.id,
+        code: c.code,
+        participant: participantCodes(project, study),
+        interview: anonymizeText(project.name, rules),
+        date: isoDay(interviewDate(project)),
+        s: c.s,
+        time: formatClock(c.s + offset),
+        speaker: speakerName(shown, c.speaker),
+        text: passageText(shown, c.s, c.e),
+        memo: anonymizeText(c.memo, rules),
+        order: order_,
+        when: interviewDate(project).getTime(),
+      });
+    }
+  }
+  out.sort((a, b) => a.order - b.order || a.participant.localeCompare(b.participant) || a.when - b.when || a.s - b.s);
+  return out.map(({ order: _o, when: _w, ...row }) => row);
+}
+
+export function StudyCodes({ study, projects }: { study: Study; projects: Project[] }) {
+  const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
+  const data = useStudyData(projects, { transcripts: true, extras: true });
+  const [pseudonymise, setPseudonymise] = useState(true);
+  const [view, setView] = useState<"passages" | "matrix">("passages");
+  const [only, setOnly] = useState("");
+  const codes = useMemo(() => study.codes ?? [], [study.codes]);
+  const rows = useMemo(() => (data ? studyCodedRows(data, study, pseudonymise) : null), [data, study, pseudonymise]);
+  const columns = useMemo(
+    () =>
+      (data ?? [])
+        .filter((d) => rows?.some((r) => r.projectId === d.project.id))
+        .map((d) => ({ id: d.project.id, label: participantCodes(d.project, study) || anonymizeText(d.project.name, pseudonymise ? study.pseudonyms : []) })),
+    [data, rows, study, pseudonymise],
+  );
+
+  const save = async (kind: "rows" | "matrix") => {
+    if (!rows) return;
+    const text =
+      kind === "rows"
+        ? codedRowsCsv(rows, codes, lang)
+        : matrixCsv(codes, columns.map((c) => c.label), codeMatrix(rows, codes, columns.map((c) => c.id)), t("coding.total"), lang);
+    const path = await pickSavePath(`${study.name} - ${t(kind === "rows" ? "coding.fileRows" : "coding.fileMatrix")}.csv`, "csv");
+    if (!path) return;
+    try {
+      await api.writeFile(path, new TextEncoder().encode(text));
+      useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  if (!rows) return <Loading />;
+  const shown = only ? rows.filter((r) => r.code === only) : rows;
+  const byId = new Map(codes.map((c) => [c.id, c]));
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          size="sm"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "passages", label: t("coding.viewPassages") },
+            { value: "matrix", label: t("coding.viewMatrix") },
+          ]}
+        />
+        {view === "passages" && codes.length > 0 && (
+          <Select value={only} onChange={(e) => setOnly(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("coding.allCodes")}>
+            <option value="">{t("coding.allCodes")}</option>
+            {codes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        )}
+        <div className="flex-1" />
+        {study.pseudonyms.length > 0 && (
+          <label className="flex items-center gap-2 text-[13px]">
+            {t("export.anonymize")}
+            <Switch checked={pseudonymise} onChange={setPseudonymise} label={t("export.anonymize")} />
+          </label>
+        )}
+        <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!rows.length} onClick={() => void save(view === "passages" ? "rows" : "matrix")}>
+          {t(view === "passages" ? "coding.exportRows" : "coding.exportMatrix")}
+        </Button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("coding.studyEmpty")}</p>
+      ) : view === "matrix" ? (
+        <Matrix rows={rows} codes={codes} columns={columns} />
+      ) : (
+        <>
+          <p className="text-[13px] text-fg-2">{t("coding.studyHint")}</p>
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+            {shown.map((r, i) => {
+              const code = byId.get(r.code);
+              const first = i === 0 || shown[i - 1].code !== r.code;
+              return (
+                <li key={i}>
+                  {first && !only && (
+                    <div className="flex items-center gap-2 bg-surface-2 px-4 py-2 text-[13px] font-semibold">
+                      <span className="size-2.5 rounded-full" style={{ background: codeColor(code) }} />
+                      {code?.name}
+                      <span className="font-normal text-muted">({rows.filter((x) => x.code === r.code).length})</span>
+                    </div>
+                  )}
+                  <button onClick={() => openAt(r.projectId, r.s)} className="w-full border-l-2 px-4 py-3 text-left hover:bg-surface-2" style={{ borderColor: codeColor(code) }}>
+                    <p className="text-[13px] leading-relaxed">{r.text}</p>
+                    <p className="mt-1 text-xs text-muted">{[r.participant, r.interview, r.time, r.speaker].filter(Boolean).join(" · ")}</p>
+                    {r.memo && <p className="mt-1 text-xs text-fg-2 italic">{r.memo}</p>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Matrix({ rows, codes, columns }: { rows: CodedRow[]; codes: Code[]; columns: { id: string; label: string }[] }) {
+  const t = useT();
+  const { counts, totals } = codeMatrix(rows, codes, columns.map((c) => c.id));
+  const max = Math.max(1, ...counts.flat());
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[13px] text-fg-2">{t("coding.matrixHint")}</p>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line bg-surface-2 text-xs text-fg-2">
+              <th className="px-3 py-2 text-left font-medium" />
+              {columns.map((c) => (
+                <th key={c.id} className="px-3 py-2 text-right font-medium whitespace-nowrap">
+                  {c.label}
+                </th>
+              ))}
+              <th className="px-3 py-2 text-right font-semibold">{t("coding.total")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map((code, i) => (
+              <tr key={code.id} className="border-b border-line last:border-0">
+                <td className="px-3 py-1.5 whitespace-nowrap">
+                  <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: codeColor(code) }} />
+                  {code.name}
+                </td>
+                {counts[i].map((n, k) => (
+                  <td key={k} className="px-3 py-1.5 text-right tabular-nums" style={{ background: n ? `color-mix(in srgb, ${codeColor(code)} ${Math.round((n / max) * 28) + 6}%, transparent)` : undefined }}>
+                    {n || ""}
+                  </td>
+                ))}
+                <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{totals[i]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
