@@ -64,12 +64,15 @@ function Inlines({ nodes, ctx }: { nodes: Inline[]; ctx: ArticleContext }) {
             );
           case "key":
             return <ShortcutKeys key={i} keys={n.keys} />;
-          case "ui":
+          case "ui": {
+            const raw = lookupKey(ctx.lang, n.key);
+            const label = raw ? raw.replace(/\{n\}/g, "…") : n.key;
             return (
               <span key={i} className="rounded bg-surface-3 px-1 py-px text-[0.95em] font-medium text-fg">
-                {lookupKey(ctx.lang, n.key) ?? n.key}
+                {label}
               </span>
             );
+          }
           case "link": {
             const target = ctx.registry.byId.get(n.topic);
             return (

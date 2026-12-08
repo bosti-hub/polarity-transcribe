@@ -1,0 +1,39 @@
+---
+title: Notaties
+category: check
+order: 50
+summary: Gedrags- en klanknotaties zoals [lacht] of [onverstaanbaar] invoegen, slepen, snel kiezen en aanpassen.
+keywords: notaties, labels, tags, lacht, zucht, stilte, onverstaanbaar, slepen, sneltoetsen, taal
+related: check-editor, check-doubts, record-languages, export-formats
+---
+
+Met notaties tussen vierkante haken leg je vast wat er naast de woorden gebeurt, zoals `[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]` of `[onverstaanbaar]`.
+
+## Stappen
+
+1. Zet de cursor in de tekst op de plek waar de notatie hoort.
+2. Voeg de notatie op één van deze manieren in:
+   - Klik op een notatie links in de werkbalk (daar staan de eerste negen) of in het zijpaneel {ui:editor.tags}.
+   - Sleep een notatie vanuit de werkbalk of {ui:editor.tags} precies naar de plek in de tekst waar je hem wilt hebben.
+   - Druk op {Mod+1} tot {Mod+9} (of {F1} tot {F6}) voor de eerste negen (of zes) notaties in je lijst.
+3. Je kunt ook zelf een notatie typen tussen vierkante haken, zoals `[klopt op tafel]`. De editor herkent en markeert die automatisch als notatie.
+
+## De lijst aanpassen en taal van notaties
+
+- **Eigen notatie toevoegen.** Open het zijpaneel {ui:editor.tags}, typ onderaan een woord of korte beschrijving (haakjes zet de app er zelf omheen) en klik op {ui:editor.addTag} of druk op {Enter}.
+- **Verwijderen en terugzetten.** Klik naast een notatie op {ui:common.remove} om hem uit de lijst te halen. Heb je standaardnotaties verwijderd, dan verschijnt onderaan {ui:editor.restoreTags}.
+- **Taal van notaties.** Bij een Nederlands interview zijn de standaardnotaties Nederlands (`[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]`, `[onverstaanbaar]`). Bij een Engels interview zijn ze Engels (`[laughs]`, `[sighs]`, `[emotional]`, `[silence]`, `[inaudible]`). Bij interviews in een van de andere 28 talen volgen ze de taal van de app die gekozen was bij het opzetten.
+
+::: beginner Waarom notaties tussen haken staan
+In kwalitatief onderzoek kan een zucht, lach of lange stilte de betekenis van een uitspraak veranderen. Doordat notaties tussen vierkante haken staan, blijven ze duidelijk gescheiden van de gesproken woorden. Bij een REFI-QDA-export worden notaties zelfs als aparte codes meegenomen.
+:::
+
+::: expert Bijzondere regels voor [onverstaanbaar] en hoorcolleges
+- Alle gewone notaties worden *achter* een eventuele selectie gezet, zodat je tekst niet per ongeluk verdwijnt. Alleen `[onverstaanbaar]` (of `[inaudible]`) vervangt de geselecteerde tekst en voegt automatisch de tijd in de opname toe, bijvoorbeeld `[onverstaanbaar 12:31]`.
+- Bij een hoorcollege of een niet-woordelijk transcript staan de standaardnotaties eerst verborgen; met {ui:editor.restoreTags} zet je ze zo nodig terug.
+- Eigen notaties worden per interview bewaard.
+:::
+
+::: tip Schone leesversie bij exporteren
+Wil je later een vloeiende tekst voor een rapport of deelnemer zonder opvulwoorden en stiltes, kies dan bij het exporteren voor {ui:export.clean}.
+:::

@@ -4,6 +4,7 @@ category: start
 order: 10
 summary: A free program that writes up recorded interviews on your own computer, lets you check them and prepares them for analysis.
 keywords: introduction, overview, what can the app do, offline, free, open source, windows, mac
+related: start-first-interview, start-workflow, privacy-overview, coding-what-is
 ---
 
 Polarity Transcribe turns a recording of an interview, a focus group or a lecture into a **verbatim transcript**. You check it next to the recording, remove names, code a few interviews if you like, and export the result to Word or to analysis software. Everything happens on your own computer.

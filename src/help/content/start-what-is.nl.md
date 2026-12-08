@@ -4,6 +4,7 @@ category: start
 order: 10
 summary: Een gratis programma dat opgenomen interviews op je eigen computer uitschrijft, laat nakijken en klaarmaakt voor analyse.
 keywords: introductie, overzicht, wat kan de app, offline, gratis, open source, windows, mac
+related: start-first-interview, start-workflow, privacy-overview, coding-what-is
 ---
 
 Polarity Transcribe maakt van een opname van een interview, een focusgroep of een college een **letterlijk transcript** (verbatim). Je controleert dat naast de opname, verwijdert namen, codeert desgewenst een paar interviews en exporteert het resultaat naar Word of naar analyseprogramma's. Alles gebeurt op je eigen computer.
