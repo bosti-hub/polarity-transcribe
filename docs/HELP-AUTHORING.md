@@ -77,7 +77,8 @@ Put in an expert block what someone who has used MAXQDA or ATLAS.ti wants to kno
 | `\*`, `\{`, `\[` | the character itself |
 
 The interface label keys are the dot paths in `src/lib/i18n.ts` (`home.new`, `library.newInterview`,
-`common.settings`, …). A key that does not exist fails the tests.
+`common.settings`, …). A key that does not exist (or contains a placeholder other than `{n}`, which
+is shown as `…`) fails the tests.
 
 ## Style
 
@@ -98,5 +99,6 @@ A new feature or a renamed button means the manual changes in the same commit:
 1. Is there a topic for it? Update it, or add one.
 2. Did a label change? `{ui:…}` follows by itself, but read the sentence around it.
 3. Is there a new shortcut? Add it to `src/help/shortcuts.ts`.
-4. Does the quick tour (`src/lib/tutorial.ts`) still tell the truth about what the app can do?
-5. Run `npm test`.
+4. Does a new screen or dialog need a contextual `?` or "More help" link (`src/help/HelpLink.tsx`)?
+5. Does the quick tour (`src/lib/tutorial.ts`) still tell the truth about what the app can do?
+6. Run `npm test`.

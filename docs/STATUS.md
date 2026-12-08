@@ -29,6 +29,10 @@ release build (`.github/workflows/release.yml`); every other push starts CI
 - A hardening pass on 8 December 2026 (21 commits, see DEVLOG): privacy across exports and
   shares, voice prints, atomic writes and the job queue, recording races, the editor, and the
   coding and import code.
+- A modular bilingual manual (`src/help/content/*.{nl,en}.md`, 45 topics with search,
+  Beginner/Experienced level switch, student starter path, generated shortcuts and contextual
+  `?` / "More help" links) and a six-slide first-start tour covering everything the app can do.
+  See [HELP-AUTHORING.md](HELP-AUTHORING.md).
 
 ## Not yet tested by hand (do before tagging v0.1.4)
 
