@@ -363,6 +363,7 @@ mod tests {
         left.sort();
         assert_eq!(left, ["project.json", "source1.m4a", "transcript.json"]);
         assert!(!store.root().join("no-project-file").exists());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
