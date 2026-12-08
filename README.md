@@ -28,8 +28,9 @@ they can check, correct, anonymise and export for qualitative analysis.
 > **Hulp nodig?** In de app: **Instellingen > Over > Systeeminformatie**. Kopieer die tekst en
 > stuur hem mee met je vraag; er staan geen opnames, transcripten of namen in.
 
-> **Status.** Version 0.1 is an early release. It has been tested end to end on Windows 11. The
-> macOS build and the release pipeline have not been run yet; expect rough edges there.
+> **Status.** Version 0.1 is an early release. It has been tested end to end on Windows 11 and
+> Apple Silicon macOS (Metal). Newer 0.1.4 features such as Windows system-audio recording, real
+> focus-group recordings and packaged Print/PDF still have limited field testing; expect rough edges.
 
 ## Privacy
 

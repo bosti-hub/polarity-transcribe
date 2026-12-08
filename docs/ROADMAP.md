@@ -109,8 +109,9 @@ recording with several conversations.
   still recognised by the speech model) or an irreversible whisper (about 60%), and a beep over
   pseudonymised names, placed by the word timings (done, November 2026).
 - Search across all interviews of a study, with the hit in context and a click to the audio.
-- Coding came later (section 13): a light version for small studies. Full qualitative analysis
-  (inter-coder agreement, networks, large teams) still belongs in QDA software.
+- Coding came later (sections 13 and 15): a light version for small studies, including two-coder
+  comparison. Full qualitative analysis (networks, word clouds, large teams) still belongs in QDA
+  software.
 
 ## 7. Credibility (partly done, November 2026)
 
@@ -245,28 +246,8 @@ QDA software" on purpose, with a fixed limit on what comes (see "Deliberately no
   different size (docs/research/2026-12-coding-editor-copilot.md, section 5).
 - In the study: every passage per code, a code × interview matrix (with a note that a count is no
   evidence), both as CSV; the REFI-QDA export carries the codebook and the coded passages.
-- Deliberately not: inter-coder agreement and kappa, networks, word clouds, automatic coding
-  without review, team work.
-
-## 15. Coding essentials: subcodes, queries, two coders (done, December 2026)
-
-What a small study cannot do without, kept small:
-
-- Subcodes: one level under a main code (deeper levels from other programs go under the main code
-  with the levels in between in front of the name). In the prompt for a language model as
-  "Main / Sub"; in REFI-QDA nested both ways.
-- Analysis in the study's Codes tab: a matrix per interview or per participant attribute, codes
-  that occur together (code × code), queries (code with or without another code, by participant
-  attribute, by word), and an overview of how often and in how many interviews each code occurs.
-  Two coders' overlapping passages of the same code count once.
-- Two coders: a coder's name with every coding; REFI-QDA carries it both ways (one user per coder),
-  so coding work is exchanged as a .qdpx file. Compare per fragment (the same turn pieces as in a
-  package for a language model): agreement, Cohen's kappa and positive agreement, per code and
-  overall; settle each difference (keep for both, or remove), then merge into one coding.
-- A language model as second coder, or as a third opinion on the differences (YES/NO with a
-  reason per fragment and code), both by copy and paste and always pseudonymised.
-- Not: networks, word clouds, Krippendorff's alpha or more than two coders at once (compare two
-  at a time), team servers.
+- Deliberately not: networks, word clouds, automatic coding without review, team servers.
+  (Two-coder comparison and Cohen's kappa were added in section 15.)
 
 ## 14. Transcripts and projects made elsewhere (done, December 2026)
 
@@ -288,16 +269,37 @@ software.
 - Not yet: PDF or picture sources, memos (NoteRef) beyond a passage's description, and a .qdc
   codebook on its own.
 
+## 15. Coding essentials: subcodes, queries, two coders (done, December 2026)
+
+What a small study cannot do without, kept small:
+
+- Subcodes: one level under a main code (deeper levels from other programs go under the main code
+  with the levels in between in front of the name). In the prompt for a language model as
+  "Main / Sub"; in REFI-QDA nested both ways.
+- Analysis in the study's Codes tab: a matrix per interview or per participant attribute, codes
+  that occur together (code × code), queries (code with or without another code, by participant
+  attribute, by word), and an overview of how often and in how many interviews each code occurs.
+  Two coders' overlapping passages of the same code count once.
+- Two coders: a coder's name with every coding; REFI-QDA carries it both ways (one user per coder),
+  so coding work is exchanged as a .qdpx file. Compare per fragment (the same turn pieces as in a
+  package for a language model): agreement, Cohen's kappa and positive agreement, per code and
+  overall; settle each difference (keep for both, or remove), then merge into one coding.
+- A language model as second coder, or as a third opinion on the differences (YES/NO with a
+  reason per fragment and code), both by copy and paste and always pseudonymised.
+- Not: networks, word clouds, Krippendorff's alpha or more than two coders at once (compare two
+  at a time), team servers.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December
   2026 (DEVLOG.md). Feasible as an opt-in download (a 4B model, about 3 GB) with llama.cpp as a
   separate program next to the app; quote translation first. Every quoted phrase in a summary
   must be checked against the transcript.
-- Coding, further steps after section 13: importing a codebook (.qdc) or a .qdpx back, memos on
-  an interview and on a coded passage, subcodes, exporting coded passages to Word, and
-  inter-coder comparison. A direct link with the Copilot API is not planned: it needs a paid
-  licence per user and the university's IT department (docs/research/2026-12-coding-editor-copilot.md).
+- Coding, further steps after sections 13–15: importing a standalone codebook (.qdc), memos on
+  an interview, and exporting coded passages to Word. (Importing .qdpx back, subcodes, passage
+  memos and two-coder comparison were built in sections 14 and 15.) A direct link with the Copilot
+  API is not planned: it needs a paid licence per user and the university's IT department
+  (docs/research/2026-12-coding-editor-copilot.md).
 - Translation to English, encryption per study. (Sharing a study or
   interview as one ZIP file came in 0.1.2.)
 - A second recogniser as a cross-check (Cohere Transcribe next to Whisper), tested in November
