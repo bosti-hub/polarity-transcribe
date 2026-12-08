@@ -193,7 +193,7 @@ export interface PackageOptions {
 const P = {
   nl: {
     intro:
-      "Je helpt bij een kwalitatieve analyse van een interview voor een masterproef. Je krijgt een gepseudonimiseerd transcript. Elk fragment begint met een nummer, zoals F012.",
+      "Je helpt bij een kwalitatieve analyse van een onderzoeksinterview. Je krijgt een gepseudonimiseerd transcript. Elk fragment begint met een nummer, zoals F012.",
     context: "Over het onderzoek:",
     task: (coded: string, others: string) =>
       `Taak: ken codes uit het codeboek hieronder toe aan de uitspraken van ${coded}.${others ? ` Codeer geen uitspraken van ${others}.` : ""}`,
@@ -220,7 +220,7 @@ const P = {
   },
   en: {
     intro:
-      "You are helping with a qualitative analysis of an interview for a master's thesis. You get a pseudonymised transcript. Each fragment starts with a number, such as F012.",
+      "You are helping with a qualitative analysis of a research interview. You get a pseudonymised transcript. Each fragment starts with a number, such as F012.",
     context: "About the research:",
     task: (coded: string, others: string) =>
       `Task: assign codes from the codebook below to what ${coded} says.${others ? ` Do not code what ${others} says.` : ""}`,

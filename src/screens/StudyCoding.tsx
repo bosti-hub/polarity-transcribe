@@ -929,8 +929,8 @@ function tiePrompt(lang: Language, codes: Code[], context: string): string {
   const nl = lang === "nl";
   const lines = [
     nl
-      ? "Je helpt bij een kwalitatieve analyse voor een masterproef. Twee codeurs codeerden dezelfde gepseudonimiseerde interviews en zijn het oneens over de fragmenten hieronder: de een gaf het fragment de genoemde code, de ander niet."
-      : "You are helping with a qualitative analysis for a master's thesis. Two coders coded the same pseudonymised interviews and disagree about the fragments below: one gave the fragment the code named, the other did not.",
+      ? "Je helpt bij een kwalitatieve analyse van onderzoeksinterviews. Twee codeurs codeerden dezelfde gepseudonimiseerde interviews en zijn het oneens over de fragmenten hieronder: de een gaf het fragment de genoemde code, de ander niet."
+      : "You are helping with a qualitative analysis of research interviews. Two coders coded the same pseudonymised interviews and disagree about the fragments below: one gave the fragment the code named, the other did not.",
     "",
   ];
   if (context.trim()) lines.push(`${nl ? "Over het onderzoek:" : "About the research:"} ${context.trim().replace(/\s+/g, " ")}`, "");
