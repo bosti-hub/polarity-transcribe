@@ -405,6 +405,8 @@ export interface Code {
   color: number;
   /** Notes made while analysing. */
   memo: string;
+  /** Id of the main code this is a subcode of; empty or missing for a main code. */
+  parent?: string;
 }
 
 /** A passage coded with a code, anchored in transcript time so it survives editing. */
@@ -419,6 +421,8 @@ export interface Coding {
   createdAt: number;
   /** "model" when it came from a language model's suggestion that was accepted. */
   origin?: "model";
+  /** Who coded it (a coder's name); missing = the researcher using this copy of the app. */
+  coder?: string;
 }
 
 /** A code a language model suggested for one fragment of a package. */
@@ -503,6 +507,8 @@ export interface Settings {
   watchStudy: string;
   /** Transcribe them straight away. */
   watchTranscribe: boolean;
+  /** The researcher's name as a coder, stored with each coding; "" = not given. */
+  coderName: string;
 }
 
 /** What an imported ZIP file brought in. */

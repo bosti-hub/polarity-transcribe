@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { codersIn, compare, cooccurrence, covers, measures, mergeCoders, settle, together } from "./agreement";
+import type { Code, Coding, Item, Paragraph, Transcript } from "./types";
+
+const words = (text: string, start: number): Item[] => text.split(" ").map((t, i) => ({ k: "w" as const, t, s: start + i, e: start + i + 0.8, c: 1 }));
+function turn(id: string, speaker: string, text: string, start: number): Paragraph {
+  const items = words(text, start);
+  return { id, speaker, start, end: start + items.length, items };
+}
+// Four turns of four words: fragments 0-4, 10-14, 20-24, 30-34 seconds.
+const transcript: Transcript = {
+  version: 1,
+  language: "nl",
+  duration: 40,
+  speakers: [
+    { id: "S1", name: "I" },
+    { id: "S2", name: "R" },
+  ],
+  paragraphs: [turn("a", "S2", "een twee drie vier", 0), turn("b", "S2", "vijf zes zeven acht", 10), turn("c", "S2", "negen tien elf twaalf", 20), turn("d", "S2", "dertien veertien vijftien zestien", 30)],
+};
+const codes: Code[] = [
+  { id: "x", name: "X", description: "", color: 0, memo: "" },
+  { id: "y", name: "Y", description: "", color: 1, memo: "" },
+];
+let n = 0;
+const coding = (code: string, s: number, e: number, coder?: string): Coding => ({ id: `c${n++}`, code, s, e, speaker: "S2", memo: "", createdAt: 0, ...(coder ? { coder } : {}) });
+
+describe("comparing two coders", () => {
+  it("counts a coding for a fragment it covers well", () => {
+    expect(covers({ s: 0, e: 4 }, { s: 0, e: 4 })).toBe(true);
+    expect(covers({ s: 1, e: 2 }, { s: 0, e: 4 })).toBe(true);
+    expect(covers({ s: 3.5, e: 12 }, { s: 0, e: 4 })).toBe(false);
+    expect(covers({ s: 4.5, e: 6 }, { s: 0, e: 4 })).toBe(false);
+  });
+
+  it("computes agreement, Cohen's kappa and positive agreement", () => {
+    // 10 fragments: both 4, only A 1, only B 1, neither 4.
+    const m = measures({ both: 4, onlyA: 1, onlyB: 1, neither: 4 });
+    expect(m.agreement).toBeCloseTo(0.8);
+    expect(m.kappa).toBeCloseTo(0.6);
+    expect(m.positive).toBeCloseTo(0.8);
+    expect(measures({ both: 0, onlyA: 0, onlyB: 0, neither: 5 }).kappa).toBeNull();
+    expect(measures({ both: 0, onlyA: 0, onlyB: 0, neither: 5 }).positive).toBeNull();
+  });
+
+  it("compares per fragment and lists the differences", () => {
+    const codings = [
+      // Anna (the researcher, no name stored) and Bram both code X in the first turn, selecting differently.
+      coding("x", 0, 4),
+      coding("x", 1, 3, "Bram"),
+      // Only Anna: Y in the second turn. Only Bram: X in the fourth.
+      coding("y", 10, 14),
+      coding("x", 30, 34, "Bram"),
+    ];
+    const c = compare([{ projectId: "p", transcript, codings }], codes, "Anna", "Bram", "Anna");
+    expect(c.interviews).toEqual(["p"]);
+    expect(c.fragments).toBe(4);
+    const x = c.perCode.find((p) => p.code === "x")!.m;
+    expect([x.both, x.onlyA, x.onlyB, x.neither]).toEqual([1, 0, 1, 2]);
+    const y = c.perCode.find((p) => p.code === "y")!.m;
+    expect([y.both, y.onlyA, y.onlyB, y.neither]).toEqual([0, 1, 0, 3]);
+    expect([c.total.both, c.total.onlyA, c.total.onlyB, c.total.neither]).toEqual([1, 1, 1, 5]);
+    expect(c.differences.map((d) => [d.code, d.coder, d.fragment.n])).toEqual([
+      ["y", "Anna", 2],
+      ["x", "Bram", 4],
+    ]);
+  });
+
+  it("leaves out interviews only one coder coded", () => {
+    const c = compare([{ projectId: "p", transcript, codings: [coding("x", 0, 4)] }], codes, "Anna", "Bram", "Anna");
+    expect(c.interviews).toEqual([]);
+    expect(c.total.agreement).toBe(1);
+  });
+
+  it("settles a difference by keeping or dropping the code", () => {
+    const codings = [coding("y", 10, 14), coding("x", 30, 34, "Bram")];
+    const c = compare([{ projectId: "p", transcript, codings: [...codings, coding("x", 0, 4), coding("x", 0, 4, "Bram")] }], codes, "Anna", "Bram", "Anna");
+    // Keep Anna's Y: Bram gets it too.
+    const kept = settle(codings, c.differences[0], true, "Bram", "Anna");
+    expect(kept.filter((k) => k.code === "y").map((k) => k.coder)).toEqual([undefined, "Bram"]);
+    // Drop Bram's X in the fourth turn.
+    const dropped = settle(codings, c.differences[1], false, "Anna", "Anna");
+    expect(dropped.map((k) => k.code)).toEqual(["y"]);
+  });
+
+  it("merges two coders into one, joining overlapping passages of the same code", () => {
+    const codings = [coding("x", 0, 4), coding("x", 2, 6, "Bram"), coding("y", 10, 14, "Bram"), coding("x", 30, 34, "Carla")];
+    const merged = mergeCoders(codings, "Anna", "Bram", "Anna + Bram", "Anna");
+    expect(merged.map((c) => [c.code, c.s, c.e, c.coder])).toEqual([
+      ["x", 0, 6, "Anna + Bram"],
+      ["y", 10, 14, "Anna + Bram"],
+      ["x", 30, 34, "Carla"],
+    ]);
+    expect(codersIn(merged, "Anna")).toEqual(["Anna + Bram", "Carla"]);
+    expect(codersIn(codings, "Anna")).toEqual(["Anna", "Bram", "Carla"]);
+  });
+
+  it("counts two coders' overlapping passages once in analysis", () => {
+    expect(together([coding("x", 0, 4), coding("x", 2, 6, "Bram"), coding("y", 2, 3)]).map((c) => [c.code, c.s, c.e])).toEqual([
+      ["x", 0, 6],
+      ["y", 2, 3],
+    ]);
+  });
+
+  it("counts codes that occur on the same passages", () => {
+    const m = cooccurrence([{ codings: [coding("x", 0, 4), coding("y", 2, 3), coding("x", 10, 14), coding("y", 20, 24)] }], codes);
+    expect(m).toEqual([
+      [2, 1],
+      [1, 2],
+    ]);
+  });
+});

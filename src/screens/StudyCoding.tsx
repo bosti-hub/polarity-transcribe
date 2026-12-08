@@ -1,0 +1,1046 @@
+// The study's Codes tab: every coded passage per code, a code × interview (or × attribute)
+// matrix, codes that occur together, queries, an overview of how often and how widely each code
+// is used, and comparing and merging the work of two coders (one of them may be a language
+// model, which can also be asked for a third opinion on the differences).
+
+import { Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button, Callout, cx, Dialog, Field, Segmented, Select, Switch, TextInput } from "@/components/ui";
+import { anonymizeText, mergeRules } from "@/lib/anonymize";
+import { coderOf, codersIn, compare, cooccurrence, mergeCoders, settle, together, type Comparison, type Difference } from "@/lib/agreement";
+import { api, errorMessage } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
+import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, parseAnswer, passageText, type CodedRow } from "@/lib/coding";
+import { prepare } from "@/export/index";
+import { buildQdpx } from "@/export/qdpx";
+import { useT } from "@/lib/i18n";
+import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/interviews";
+import { pickSavePath } from "@/lib/platform";
+import { useApp } from "@/lib/store";
+import { formatClock, speakerName } from "@/lib/transcript";
+import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
+import { Loading, openAt, useStudyData } from "./StudyTools";
+
+type View = "passages" | "matrix" | "together" | "query" | "overview" | "compare";
+const ALL = "";
+
+interface Item {
+  project: Project;
+  transcript: Transcript;
+  extras: ProjectExtras;
+}
+
+const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
+
+/** The study's pseudonymisation rules for one interview. */
+const rulesOf = (study: Study, extras: ProjectExtras) => mergeRules(extras.anonymize ?? [], study.pseudonyms);
+
+/** An interview's value of a participant attribute (its first participant that has one). */
+function attributeOf(study: Study, project: Project, attribute: string): string {
+  for (const id of project.participantIds) {
+    const v = study.participants.find((p) => p.id === id)?.attributes[attribute]?.trim();
+    if (v) return v;
+  }
+  return "";
+}
+
+/** The coded passages as rows, in codebook order, then participant, date and time. */
+function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes: Code[], pseudo: boolean): CodedRow[] {
+  const order = new Map(codeTree(codes).map(({ code }, i) => [code.id, i]));
+  const out: (CodedRow & { order: number; when: number })[] = [];
+  for (const { item, codings } of items) {
+    const rules = pseudo ? rulesOf(study, item.extras) : [];
+    const offset = recordingOffset(item.project);
+    for (const c of codings) {
+      const o = order.get(c.code);
+      if (o === undefined) continue;
+      out.push({
+        projectId: item.project.id,
+        code: c.code,
+        participant: participantCodes(item.project, study),
+        interview: anonymizeText(item.project.name, rules),
+        date: isoDay(interviewDate(item.project)),
+        s: c.s,
+        time: formatClock(c.s + offset),
+        speaker: anonymizeText(speakerName(item.transcript, c.speaker), rules),
+        text: anonymizeText(passageText(item.transcript, c.s, c.e), rules),
+        memo: anonymizeText(c.memo, rules),
+        order: o,
+        when: interviewDate(item.project).getTime(),
+      });
+    }
+  }
+  out.sort((a, b) => a.order - b.order || a.participant.localeCompare(b.participant) || a.when - b.when || a.s - b.s);
+  return out.map(({ order: _o, when: _w, ...row }) => row);
+}
+
+export function StudyCodes({ study, projects, onImport }: { study: Study; projects: Project[]; onImport: () => void }) {
+  const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
+  const me = useApp((s) => s.settings.coderName) || t("coding.me");
+  const data = useStudyData(projects, { transcripts: true, extras: true });
+  const [view, setView] = useState<View>("passages");
+  const [pseudo, setPseudo] = useState(true);
+  const [coder, setCoder] = useState(ALL);
+  const [only, setOnly] = useState("");
+  const [query, setQuery] = useState<Query>({ a: "", relation: "with", b: "", attribute: "", value: "", text: "" });
+  const codes = useMemo(() => codeTree(study.codes ?? []).map((x) => x.code), [study.codes]);
+  const ids = useMemo(() => new Set(codes.map((c) => c.id)), [codes]);
+
+  const items = useMemo(
+    () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
+    [data],
+  );
+  const coders = useMemo(() => codersIn(items.flatMap((i) => (i.extras.codings ?? []).filter((c) => ids.has(c.code))), me), [items, ids, me]);
+  const coded = useMemo(
+    () =>
+      items.map((item) => {
+        const all = (item.extras.codings ?? []).filter((c) => ids.has(c.code));
+        return { item, codings: coder === ALL ? together(all) : all.filter((c) => coderOf(c, me) === coder) };
+      }),
+    [items, ids, coder, me],
+  );
+  const rows = useMemo(() => rowsOf(coded, study, codes, pseudo), [coded, study, codes, pseudo]);
+
+  const saveCsv = async (text: string, file: string) => {
+    const path = await pickSavePath(`${study.name} - ${file}.csv`, "csv");
+    if (!path) return;
+    try {
+      await api.writeFile(path, new TextEncoder().encode(text));
+      useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  // Everyone's codings, with who coded them, as a REFI-QDA file for a fellow coder or a QDA program.
+  const exportWork = async () => {
+    const { settings, info } = useApp.getState();
+    const path = await pickSavePath(`${study.name} - ${t("studyCoding.workFile")}.qdpx`, "qdpx");
+    if (!path) return;
+    try {
+      const list = items.map((item) => {
+        const rules = pseudo ? rulesOf(study, item.extras) : [];
+        return {
+          project: { ...item.project, name: anonymizeText(item.project.name, rules), notes: anonymizeText(item.project.notes, rules), interviewer: anonymizeText(item.project.interviewer, rules) },
+          transcript: prepare(item.transcript, { anonymize: rules }),
+          date: isoDay(interviewDate(item.project)),
+          codings: (item.extras.codings ?? []).filter((c) => ids.has(c.code)).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules), coder: c.coder })),
+        };
+      });
+      const bytes = buildQdpx(study, list, { uiLanguage: lang, projectName: study.name, version: info?.version ?? "", coderName: settings.coderName });
+      await api.writeFile(path, bytes);
+      useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  if (!data) return <Loading />;
+  const views: { value: View; label: string }[] = [
+    { value: "passages", label: t("coding.viewPassages") },
+    { value: "matrix", label: t("coding.viewMatrix") },
+    { value: "together", label: t("studyCoding.together") },
+    { value: "query", label: t("studyCoding.query") },
+    { value: "overview", label: t("studyCoding.overview") },
+    { value: "compare", label: t("studyCoding.compare") },
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Segmented size="sm" value={view} onChange={setView} options={views} />
+        <div className="flex-1" />
+        {view !== "compare" && coders.length > 1 && (
+          <Select value={coder} onChange={(e) => setCoder(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("coding.coder")}>
+            <option value={ALL}>{t("studyCoding.allCoders")}</option>
+            {coders.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+        )}
+        {study.pseudonyms.length > 0 && (
+          <label className="flex items-center gap-2 text-[13px]">
+            {t("export.anonymize")}
+            <Switch checked={pseudo} onChange={setPseudo} label={t("export.anonymize")} />
+          </label>
+        )}
+        <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
+          {t("qdpxImport.button")}
+        </Button>
+        <Button size="sm" variant="ghost" icon={<FileOutput className="size-3.5" />} disabled={!items.some((i) => i.extras.codings?.length)} onClick={() => void exportWork()}>
+          {t("studyCoding.exportWork")}
+        </Button>
+      </div>
+
+      {codes.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("coding.studyEmpty")}</p>
+      ) : view === "passages" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Select value={only} onChange={(e) => setOnly(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("coding.allCodes")}>
+              <option value="">{t("coding.allCodes")}</option>
+              {codes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {codeLabel(c, codes)}
+                </option>
+              ))}
+            </Select>
+            <p className="flex-1 text-[13px] text-fg-2">{t("coding.studyHint")}</p>
+            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!rows.length} onClick={() => void saveCsv(codedRowsCsv(rows, codes, lang), t("coding.fileRows"))}>
+              {t("coding.exportRows")}
+            </Button>
+          </div>
+          <Passages rows={only ? rows.filter((r) => r.code === only) : rows} codes={codes} grouped={!only} />
+        </>
+      ) : view === "matrix" ? (
+        <MatrixView rows={rows} codes={codes} items={items} study={study} pseudo={pseudo} lang={lang} onSave={saveCsv} />
+      ) : view === "together" ? (
+        <Together
+          coded={coded}
+          codes={codes}
+          onPick={(a, b) => {
+            setQuery({ ...query, a, relation: "with", b });
+            setView("query");
+          }}
+        />
+      ) : view === "query" ? (
+        <QueryView query={query} onQuery={setQuery} coded={coded} rows={rows} codes={codes} study={study} lang={lang} onSave={saveCsv} />
+      ) : view === "overview" ? (
+        <Overview rows={rows} codes={codes} items={items} study={study} />
+      ) : (
+        <CompareView items={items} codes={codes} coders={coders} me={me} study={study} lang={lang} />
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ passages
+
+function Passages({ rows, codes, grouped }: { rows: CodedRow[]; codes: Code[]; grouped: boolean }) {
+  const t = useT();
+  const byId = new Map(codes.map((c) => [c.id, c]));
+  if (rows.length === 0) return <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("studyCoding.noRows")}</p>;
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      {rows.map((r, i) => {
+        const code = byId.get(r.code);
+        const first = i === 0 || rows[i - 1].code !== r.code;
+        return (
+          <li key={i}>
+            {first && grouped && code && (
+              <div className={cx("flex items-center gap-2 bg-surface-2 px-4 py-2 text-[13px] font-semibold", code.parent && "pl-8")}>
+                <span className="size-2.5 rounded-full" style={{ background: codeColor(code) }} />
+                {codeLabel(code, codes)}
+                <span className="font-normal text-muted">({rows.filter((x) => x.code === r.code).length})</span>
+              </div>
+            )}
+            <button onClick={() => openAt(r.projectId, r.s)} className="w-full border-l-2 px-4 py-3 text-left hover:bg-surface-2" style={{ borderColor: codeColor(code) }}>
+              {!grouped && code && <p className="mb-1 text-[11px] font-medium text-fg-2">{codeLabel(code, codes)}</p>}
+              <p className="text-[13px] leading-relaxed">{r.text}</p>
+              <p className="mt-1 text-xs text-muted">{[r.participant, r.interview, r.time, r.speaker].filter(Boolean).join(" · ")}</p>
+              {r.memo && <p className="mt-1 text-xs text-fg-2 italic">{r.memo}</p>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ------------------------------------------------------------------ matrix
+
+function MatrixView({
+  rows,
+  codes,
+  items,
+  study,
+  pseudo,
+  lang,
+  onSave,
+}: {
+  rows: CodedRow[];
+  codes: Code[];
+  items: Item[];
+  study: Study;
+  pseudo: boolean;
+  lang: Language;
+  onSave: (text: string, file: string) => void;
+}) {
+  const t = useT();
+  const [by, setBy] = useState("");
+  const columns = useMemo(() => {
+    const used = items.filter((i) => rows.some((r) => r.projectId === i.project.id));
+    if (!by) return used.map((i) => ({ label: participantCodes(i.project, study) || anonymizeText(i.project.name, pseudo ? rulesOf(study, i.extras) : []), ids: [i.project.id] }));
+    const groups = new Map<string, string[]>();
+    for (const i of items) {
+      const v = attributeOf(study, i.project, by) || t("studyCoding.unknown");
+      groups.set(v, [...(groups.get(v) ?? []), i.project.id]);
+    }
+    return [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([label, ids]) => ({ label: `${label} (${ids.length})`, ids }));
+  }, [items, rows, by, study, pseudo, t]);
+  const matrix = codeMatrix(
+    rows,
+    codes,
+    columns.map((c) => c.ids),
+  );
+  const max = Math.max(1, ...matrix.counts.flat());
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <p className="flex-1 text-[13px] text-fg-2">{t("coding.matrixHint")}</p>
+        {study.attributes.length > 0 && (
+          <Select value={by} onChange={(e) => setBy(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("studyCoding.columns")}>
+            <option value="">{t("studyCoding.perInterview")}</option>
+            {study.attributes.map((a) => (
+              <option key={a} value={a}>
+                {t("studyCoding.perAttribute", { name: a })}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<Download className="size-3.5" />}
+          disabled={!rows.length}
+          onClick={() => onSave(matrixCsv(codes, columns.map((c) => c.label), matrix, t("coding.total"), lang), t("coding.fileMatrix"))}
+        >
+          {t("coding.exportMatrix")}
+        </Button>
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line bg-surface-2 text-xs text-fg-2">
+              <th className="px-3 py-2 text-left font-medium" />
+              {columns.map((c) => (
+                <th key={c.label} className="px-3 py-2 text-right font-medium whitespace-nowrap">
+                  {c.label}
+                </th>
+              ))}
+              <th className="px-3 py-2 text-right font-semibold">{t("coding.total")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map((code, i) => (
+              <tr key={code.id} className="border-b border-line last:border-0">
+                <td className={cx("px-3 py-1.5 whitespace-nowrap", code.parent && "pl-7 text-fg-2")}>
+                  <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: codeColor(code) }} />
+                  {code.name}
+                </td>
+                {matrix.counts[i].map((n, k) => (
+                  <td key={k} className="px-3 py-1.5 text-right tabular-nums" style={{ background: n ? `color-mix(in srgb, ${codeColor(code)} ${Math.round((n / max) * 28) + 6}%, transparent)` : undefined }}>
+                    {n || ""}
+                  </td>
+                ))}
+                <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{matrix.totals[i]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ codes that occur together
+
+function Together({ coded, codes, onPick }: { coded: { codings: Coding[] }[]; codes: Code[]; onPick: (a: string, b: string) => void }) {
+  const t = useT();
+  const m = useMemo(() => cooccurrence(coded, codes), [coded, codes]);
+  const max = Math.max(1, ...m.flatMap((row, i) => row.filter((_, j) => j !== i)));
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[13px] text-fg-2">{t("studyCoding.togetherHint")}</p>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+        <table className="border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line bg-surface-2 text-xs text-fg-2">
+              <th className="px-3 py-2" />
+              {codes.map((c) => (
+                <th key={c.id} className="h-28 px-1 align-bottom font-medium">
+                  <span className="inline-block max-w-24 origin-bottom-left translate-x-3 -rotate-45 truncate whitespace-nowrap" title={codeLabel(c, codes)}>
+                    {c.name}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {codes.map((row, i) => (
+              <tr key={row.id} className="border-b border-line last:border-0">
+                <td className={cx("px-3 py-1.5 whitespace-nowrap", row.parent && "pl-7 text-fg-2")}>
+                  <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: codeColor(row) }} />
+                  {row.name}
+                </td>
+                {codes.map((col, j) => {
+                  const n = m[i][j];
+                  if (i === j)
+                    return (
+                      <td key={col.id} className="bg-surface-2 px-2 py-1.5 text-center text-xs text-muted tabular-nums">
+                        {n}
+                      </td>
+                    );
+                  return (
+                    <td key={col.id} className="p-0 text-center tabular-nums">
+                      {n > 0 ? (
+                        <button
+                          onClick={() => onPick(row.id, col.id)}
+                          title={t("studyCoding.togetherCell", { a: codeLabel(row, codes), b: codeLabel(col, codes), n })}
+                          className="h-full w-full px-2 py-1.5 hover:ring-2 hover:ring-accent/40"
+                          style={{ background: `color-mix(in srgb, var(--accent) ${Math.round((n / max) * 30) + 6}%, transparent)` }}
+                        >
+                          {n}
+                        </button>
+                      ) : (
+                        <span className="text-muted/40">·</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ queries
+
+interface Query {
+  a: string;
+  relation: "with" | "without";
+  b: string;
+  attribute: string;
+  value: string;
+  text: string;
+}
+
+function QueryView({
+  query,
+  onQuery,
+  coded,
+  rows,
+  codes,
+  study,
+  lang,
+  onSave,
+}: {
+  query: Query;
+  onQuery: (q: Query) => void;
+  coded: { item: Item; codings: Coding[] }[];
+  rows: CodedRow[];
+  codes: Code[];
+  study: Study;
+  lang: Language;
+  onSave: (text: string, file: string) => void;
+}) {
+  const t = useT();
+  const set = (patch: Partial<Query>) => onQuery({ ...query, ...patch });
+  const values = useMemo(() => {
+    if (!query.attribute) return [];
+    return [...new Set(study.participants.map((p) => p.attributes[query.attribute]?.trim()).filter((v): v is string => !!v))].sort();
+  }, [study, query.attribute]);
+  const results = useMemo(() => {
+    if (!query.a) return [];
+    const byProject = new Map(coded.map((c) => [c.item.project.id, c]));
+    const needle = query.text.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (r.code !== query.a) return false;
+      const c = byProject.get(r.projectId);
+      if (!c) return false;
+      if (query.attribute && query.value && attributeOf(study, c.item.project, query.attribute) !== query.value) return false;
+      if (needle && !r.text.toLowerCase().includes(needle) && !r.memo.toLowerCase().includes(needle)) return false;
+      if (query.b) {
+        const own = c.codings.find((x) => x.code === query.a && Math.abs(x.s - r.s) < 0.001);
+        const overlap = !!own && c.codings.some((x) => x.code === query.b && Math.min(x.e, own.e) - Math.max(x.s, own.s) > 0.05);
+        if (query.relation === "with" ? !overlap : overlap) return false;
+      }
+      return true;
+    });
+  }, [query, coded, rows, study]);
+
+  const codeOptions = codes.map((c) => (
+    <option key={c.id} value={c.id}>
+      {codeLabel(c, codes)}
+    </option>
+  ));
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card md:grid-cols-2">
+        <Field label={t("studyCoding.passagesWith")}>
+          <Select value={query.a} onChange={(e) => set({ a: e.target.value })} className="h-8 text-xs">
+            <option value="">{t("studyCoding.chooseCode")}</option>
+            {codeOptions}
+          </Select>
+        </Field>
+        <Field label={t("studyCoding.andCode")}>
+          <div className="flex gap-2">
+            <Select value={query.relation} onChange={(e) => set({ relation: e.target.value as Query["relation"] })} className="h-8 w-auto text-xs">
+              <option value="with">{t("studyCoding.with")}</option>
+              <option value="without">{t("studyCoding.without")}</option>
+            </Select>
+            <Select value={query.b} onChange={(e) => set({ b: e.target.value })} className="h-8 text-xs">
+              <option value="">{t("studyCoding.anyCode")}</option>
+              {codeOptions}
+            </Select>
+          </div>
+        </Field>
+        {study.attributes.length > 0 && (
+          <Field label={t("studyCoding.participants")}>
+            <div className="flex gap-2">
+              <Select value={query.attribute} onChange={(e) => set({ attribute: e.target.value, value: "" })} className="h-8 w-auto text-xs">
+                <option value="">{t("studyCoding.allParticipants")}</option>
+                {study.attributes.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </Select>
+              {query.attribute && (
+                <Select value={query.value} onChange={(e) => set({ value: e.target.value })} className="h-8 text-xs">
+                  <option value="">{t("studyCoding.anyValue")}</option>
+                  {values.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
+          </Field>
+        )}
+        <Field label={t("studyCoding.containing")}>
+          <TextInput value={query.text} onChange={(e) => set({ text: e.target.value })} placeholder={t("studyCoding.containingPlaceholder")} className="h-8 text-xs" />
+        </Field>
+      </div>
+      {query.a ? (
+        <>
+          <div className="flex items-center gap-3">
+            <p className="flex-1 text-[13px] font-medium">{t("studyCoding.results", { n: results.length })}</p>
+            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!results.length} onClick={() => onSave(codedRowsCsv(results, codes, lang), t("studyCoding.fileQuery"))}>
+              {t("coding.exportRows")}
+            </Button>
+          </div>
+          <Passages rows={results} codes={codes} grouped={false} />
+        </>
+      ) : (
+        <p className="text-[13px] text-fg-2">{t("studyCoding.queryHint")}</p>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ overview
+
+function Overview({ rows, codes, items, study }: { rows: CodedRow[]; codes: Code[]; items: Item[]; study: Study }) {
+  const t = useT();
+  const [by, setBy] = useState("");
+  const total = items.length;
+  const max = Math.max(1, ...codes.map((c) => rows.filter((r) => r.code === c.id).length));
+  const groups = useMemo(() => {
+    if (!by) return [];
+    const g = new Map<string, string[]>();
+    for (const i of items) {
+      const v = attributeOf(study, i.project, by) || t("studyCoding.unknown");
+      g.set(v, [...(g.get(v) ?? []), i.project.id]);
+    }
+    return [...g].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [items, by, study, t]);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <p className="flex-1 text-[13px] text-fg-2">{t("studyCoding.overviewHint")}</p>
+        {study.attributes.length > 0 && (
+          <Select value={by} onChange={(e) => setBy(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("studyCoding.splitBy")}>
+            <option value="">{t("studyCoding.noSplit")}</option>
+            {study.attributes.map((a) => (
+              <option key={a} value={a}>
+                {t("studyCoding.splitByName", { name: a })}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+      <ul className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4 shadow-card">
+        {codes.map((code) => {
+          const mine = rows.filter((r) => r.code === code.id);
+          const inIv = new Set(mine.map((r) => r.projectId));
+          return (
+            <li key={code.id} className={cx("grid grid-cols-[minmax(8rem,14rem)_1fr] items-center gap-3", code.parent && "pl-4")}>
+              <span className="truncate text-[13px]" title={codeLabel(code, codes)}>
+                {code.name}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <div className="h-3.5 rounded-sm" style={{ width: `${Math.max(2, (mine.length / max) * 100)}%`, background: codeColor(code), opacity: mine.length ? 0.85 : 0.2 }} />
+                  <span className="shrink-0 text-xs text-fg-2 tabular-nums">{t("studyCoding.bar", { n: mine.length, k: inIv.size, m: total })}</span>
+                </div>
+                {groups.length > 0 && (
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-muted">
+                    {groups.map(([v, ids]) => (
+                      <span key={v}>
+                        {v}: {ids.filter((id) => inIv.has(id)).length}/{ids.length}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ comparing two coders
+
+/** A share as a percentage: whole numbers, but never "100%" for less than all of it. */
+function pct(x: number | null, lang: Language): string {
+  if (x === null) return "–";
+  const digits = x < 1 && x >= 0.995 ? 1 : 0;
+  return `${(Math.floor(x * 100 * 10 ** digits) / 10 ** digits).toLocaleString(lang === "nl" ? "nl-NL" : "en-GB")}%`;
+}
+const kap = (x: number | null, lang: Language) => (x === null ? "–" : x.toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+function CompareView({ items, codes, coders, me, study, lang }: { items: Item[]; codes: Code[]; coders: string[]; me: string; study: Study; lang: Language }) {
+  const t = useT();
+  const [a, setA] = useState(coders[0] ?? "");
+  const [b, setB] = useState(coders[1] ?? "");
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(40);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const opinions = useOpinions(study.id);
+
+  const comparison = useMemo(
+    () =>
+      a && b && a !== b
+        ? compare(
+            items.map((i) => ({ projectId: i.project.id, transcript: i.transcript, codings: i.extras.codings ?? [] })),
+            codes,
+            a,
+            b,
+            me,
+          )
+        : null,
+    [items, codes, a, b, me],
+  );
+
+  const byProject = useMemo(() => new Map(items.map((i) => [i.project.id, i])), [items]);
+  const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
+
+  /** Write one interview's codings and reload. */
+  const write = async (projectId: string, codings: Coding[]) => {
+    const item = byProject.get(projectId);
+    if (!item) return;
+    await api.saveExtras(projectId, { ...item.extras, codings });
+  };
+
+  const decide = async (d: Difference, keep: boolean) => {
+    setBusy(true);
+    try {
+      const item = byProject.get(d.projectId)!;
+      const other = d.coder === a ? b : a;
+      await write(d.projectId, settle(item.extras.codings ?? [], d, keep, other, me));
+      useApp.getState().bumpLibrary();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const merge = async (into: string) => {
+    setBusy(true);
+    try {
+      for (const id of comparison?.interviews ?? []) {
+        const item = byProject.get(id)!;
+        await write(id, mergeCoders(item.extras.codings ?? [], a, b, into, me));
+      }
+      useApp.getState().bumpLibrary();
+      useApp.getState().toast(t("studyCoding.merged", { name: into }), "ok");
+      setMergeOpen(false);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (coders.length < 2) {
+    return (
+      <Callout>
+        <p className="font-medium">{t("studyCoding.twoCodersTitle")}</p>
+        <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[13px] text-fg-2">
+          <li>{t("studyCoding.step1")}</li>
+          <li>{t("studyCoding.step2")}</li>
+          <li>{t("studyCoding.step3")}</li>
+          <li>{t("studyCoding.step4")}</li>
+        </ol>
+        <p className="mt-2 text-[13px] text-fg-2">{t("studyCoding.modelCoder")}</p>
+      </Callout>
+    );
+  }
+
+  const coderSelect = (value: string, onChange: (v: string) => void, label: string) => (
+    <Select value={value} onChange={(e) => onChange(e.target.value)} className="h-8 w-auto text-xs" aria-label={label}>
+      {coders.map((c) => (
+        <option key={c} value={c}>
+          {c}
+        </option>
+      ))}
+    </Select>
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        {coderSelect(a, setA, t("studyCoding.coderA"))}
+        <span className="text-muted">{t("studyCoding.versus")}</span>
+        {coderSelect(b, setB, t("studyCoding.coderB"))}
+      </div>
+      {comparison && comparison.interviews.length === 0 && <Callout tone="warn">{t("studyCoding.noOverlap")}</Callout>}
+      {comparison && comparison.interviews.length > 0 && (
+        <>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Stat label={t("studyCoding.agreement")} value={pct(comparison.total.agreement, lang)} hint={t("studyCoding.agreementHint")} />
+            <Stat label={t("studyCoding.kappa")} value={kap(comparison.total.kappa, lang)} hint={t("studyCoding.kappaHint")} />
+            <Stat label={t("studyCoding.positive")} value={pct(comparison.total.positive, lang)} hint={t("studyCoding.positiveHint")} />
+          </div>
+          <p className="text-xs text-muted">{t("studyCoding.basis", { n: comparison.interviews.length, f: comparison.fragments })}</p>
+          <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-line bg-surface-2 text-xs text-fg-2">
+                  <th className="px-3 py-2 text-left font-medium">Code</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("studyCoding.both")}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("studyCoding.onlyOf", { name: a })}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("studyCoding.onlyOf", { name: b })}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("studyCoding.agreement")}</th>
+                  <th className="px-3 py-2 text-right font-medium">κ</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("studyCoding.positiveShort")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.perCode.map(({ code, m }) => {
+                  const c = byId.get(code)!;
+                  return (
+                    <tr key={code} className="border-b border-line last:border-0">
+                      <td className={cx("px-3 py-1.5 whitespace-nowrap", c.parent && "pl-7 text-fg-2")}>
+                        <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: codeColor(c) }} />
+                        {c.name}
+                      </td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{m.both}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{m.onlyA}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{m.onlyB}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{pct(m.agreement, lang)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{kap(m.kappa, lang)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{pct(m.positive, lang)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <h4 className="flex-1 text-[13px] font-semibold">{t("studyCoding.differences", { n: comparison.differences.length })}</h4>
+            {comparison.differences.length > 0 && (
+              <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} onClick={() => setAskOpen(true)}>
+                {t("studyCoding.askModel")}
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" icon={<Merge className="size-3.5" />} onClick={() => setMergeOpen(true)}>
+              {t("studyCoding.mergeButton")}
+            </Button>
+          </div>
+          {comparison.differences.length === 0 ? (
+            <p className="text-[13px] text-fg-2">{t("studyCoding.noDifferences")}</p>
+          ) : (
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+              {comparison.differences.slice(0, shown).map((d, i) => {
+                const item = byProject.get(d.projectId)!;
+                const code = byId.get(d.code)!;
+                const opinion = opinions.get(opinionKey(d));
+                return (
+                  <li key={`${d.projectId}-${d.fragment.n}-${d.code}-${i}`} className="flex gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-fg-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium" style={{ borderColor: codeColor(code) }}>
+                          <span className="size-2 rounded-full" style={{ background: codeColor(code) }} />
+                          {codeLabel(code, codes)}
+                        </span>
+                        <span>{t("studyCoding.onlyBy", { name: d.coder })}</span>
+                      </p>
+                      <button onClick={() => openAt(d.projectId, d.fragment.s)} className="mt-1 text-left text-[13px] leading-relaxed hover:text-accent">
+                        {d.fragment.text}
+                      </button>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {[participantCodes(item.project, study), item.project.name, formatClock(d.fragment.s + recordingOffset(item.project)), speakerName(item.transcript, d.fragment.speaker)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      {opinion && (
+                        <p className={cx("mt-1 flex items-start gap-1.5 text-xs", opinion.fits ? "text-ok" : "text-fg-2")}>
+                          <Sparkles className="mt-0.5 size-3 shrink-0" />
+                          {opinion.fits ? t("studyCoding.modelYes") : t("studyCoding.modelNo")}
+                          {opinion.reason && <span className="text-muted italic">— {opinion.reason}</span>}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-1">
+                      <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} disabled={busy} onClick={() => void decide(d, true)}>
+                        {t("studyCoding.keep")}
+                      </Button>
+                      <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} disabled={busy} onClick={() => void decide(d, false)}>
+                        {t("studyCoding.drop")}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+              {comparison.differences.length > shown && (
+                <li className="px-4 py-2 text-center">
+                  <Button size="sm" variant="ghost" onClick={() => setShown(shown + 40)}>
+                    {t("studyCoding.more", { n: comparison.differences.length - shown })}
+                  </Button>
+                </li>
+              )}
+            </ul>
+          )}
+          <MergeDialog open={mergeOpen} a={a} b={b} busy={busy} onClose={() => setMergeOpen(false)} onMerge={(name) => void merge(name)} />
+          <AskModelDialog
+            open={askOpen}
+            onClose={() => setAskOpen(false)}
+            comparison={comparison}
+            items={byProject}
+            codes={codes}
+            study={study}
+            lang={lang}
+            onOpinions={opinions.set}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3 shadow-card" title={hint}>
+      <p className="text-xs text-fg-2">{label}</p>
+      <p className="mt-0.5 text-xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-[11px] leading-snug text-muted">{hint}</p>
+    </div>
+  );
+}
+
+function MergeDialog({ open, a, b, busy, onClose, onMerge }: { open: boolean; a: string; b: string; busy: boolean; onClose: () => void; onMerge: (name: string) => void }) {
+  const t = useT();
+  const [name, setName] = useState(`${a} + ${b}`);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("studyCoding.mergeTitle")}
+      description={t("studyCoding.mergeBody", { a, b })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button onClick={() => onMerge(name.trim() || `${a} + ${b}`)} loading={busy}>
+            {t("studyCoding.mergeRun")}
+          </Button>
+        </>
+      }
+    >
+      <Field label={t("studyCoding.mergeName")}>
+        <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ a language model's opinion on the differences
+
+interface Opinion {
+  fits: boolean;
+  reason: string;
+}
+
+const opinionKey = (d: { projectId: string; fragment: { s: number }; code: string }) => `${d.projectId}|${d.fragment.s.toFixed(2)}|${d.code}`;
+
+/** A language model's verdicts on differences, kept per study in this browser profile. */
+function useOpinions(studyId: string) {
+  const key = `pt.opinions:${studyId}`;
+  const [map, setMap] = useState<Map<string, Opinion>>(() => {
+    try {
+      return new Map(JSON.parse(localStorage.getItem(key) ?? "[]") as [string, Opinion][]);
+    } catch {
+      return new Map();
+    }
+  });
+  const set = (next: Map<string, Opinion>) => {
+    const merged = new Map([...map, ...next]);
+    setMap(merged);
+    try {
+      localStorage.setItem(key, JSON.stringify([...merged]));
+    } catch {
+      // Remembering is a convenience.
+    }
+  };
+  return { get: (k: string) => map.get(k), set };
+}
+
+function tiePrompt(lang: Language, codes: Code[], context: string): string {
+  const nl = lang === "nl";
+  const lines = [
+    nl
+      ? "Je helpt bij een kwalitatieve analyse voor een masterproef. Twee codeurs codeerden dezelfde gepseudonimiseerde interviews en zijn het oneens over de fragmenten hieronder: de een gaf het fragment de genoemde code, de ander niet."
+      : "You are helping with a qualitative analysis for a master's thesis. Two coders coded the same pseudonymised interviews and disagree about the fragments below: one gave the fragment the code named, the other did not.",
+    "",
+  ];
+  if (context.trim()) lines.push(`${nl ? "Over het onderzoek:" : "About the research:"} ${context.trim().replace(/\s+/g, " ")}`, "");
+  lines.push(nl ? "Codeboek:" : "Codebook:");
+  for (const c of codes) lines.push(`${codeLabel(c, codes)} – ${c.description.trim().replace(/\s+/g, " ") || (nl ? "(geen beschrijving)" : "(no description)")}`);
+  lines.push(
+    "",
+    nl ? "Regels:" : "Rules:",
+    nl ? "1. Beoordeel per regel of de genoemde code bij het fragment past, volgens het codeboek." : "1. Judge for each line whether the code named fits the fragment, according to the codebook.",
+    nl ? "2. Citeer of herschrijf geen tekst uit de fragmenten." : "2. Do not quote or rewrite text from the fragments.",
+    nl ? "3. Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:" : "3. Answer with one code block and nothing else. Every line has exactly this form:",
+    nl ? "F012 | Codenaam | JA of NEE | reden in hoogstens 15 woorden" : "F012 | Code name | YES or NO | reason in at most 15 words",
+    nl ? "4. Sluit af met de regel: EINDE" : "4. End with the line: END",
+  );
+  return lines.join("\n");
+}
+
+function AskModelDialog({
+  open,
+  onClose,
+  comparison,
+  items,
+  codes,
+  study,
+  lang,
+  onOpinions,
+}: {
+  open: boolean;
+  onClose: () => void;
+  comparison: Comparison;
+  items: Map<string, Item>;
+  codes: Code[];
+  study: Study;
+  lang: Language;
+  onOpinions: (m: Map<string, Opinion>) => void;
+}) {
+  const t = useT();
+  const [confirmed, setConfirmed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const [context, setContext] = useState(() => localStorage.getItem(`pt.coding.context:${study.id}`) ?? "");
+  const diffs = comparison.differences.slice(0, 150);
+  const byId = new Map(codes.map((c) => [c.id, c]));
+
+  const text = useMemo(() => {
+    const total = diffs.length;
+    const lines = diffs.map((d, i) => {
+      const item = items.get(d.projectId)!;
+      const rules = rulesOf(study, item.extras);
+      const who = anonymizeText(speakerName(item.transcript, d.fragment.speaker), rules);
+      return `${fragmentLabel(i + 1, total)} (${codeLabel(byId.get(d.code)!, codes)}) ${who}: ${anonymizeText(d.fragment.text, rules)}`;
+    });
+    const rulesAll = study.pseudonyms.length > 0 ? study.pseudonyms : [];
+    return `${tiePrompt(lang, codes, anonymizeText(context, rulesAll))}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diffs, context, lang, codes, study]);
+
+  const read = useMemo(() => {
+    if (!answer.trim()) return null;
+    const parsed = parseAnswer(answer);
+    const out = new Map<string, Opinion>();
+    for (const l of parsed.lines) {
+      const d = diffs[l.n - 1];
+      if (!d) continue;
+      const verdict = l.reason.match(/^\s*(ja|nee|yes|no)\b\s*\|?\s*(.*)$/i);
+      if (!verdict) continue;
+      out.set(opinionKey(d), { fits: /^(ja|yes)$/i.test(verdict[1]), reason: verdict[2].trim().slice(0, 200) });
+    }
+    return out;
+  }, [answer, diffs]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("studyCoding.askTitle")}
+      description={t("studyCoding.askBody", { n: diffs.length })}
+      width={600}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.close")}
+          </Button>
+          <Button
+            disabled={!read || read.size === 0}
+            onClick={() => {
+              if (read) onOpinions(read);
+              useApp.getState().toast(t("studyCoding.opinionsRead", { n: read?.size ?? 0 }), "ok");
+              setAnswer("");
+              onClose();
+            }}
+          >
+            {t("studyCoding.useAnswers", { n: read?.size ?? 0 })}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 pb-2">
+        <Callout>{t("model.which")}</Callout>
+        <Field label={t("model.context")}>
+          <TextInput value={context} onChange={(e) => setContext(e.target.value)} placeholder={t("model.contextPlaceholder")} />
+        </Field>
+        <label className="flex items-start gap-2 rounded-xl border border-line bg-surface-2 p-3 text-sm">
+          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+          <span>
+            {t("studyCoding.askPseudo")} {t("model.confirm")}
+          </span>
+        </label>
+        <div className={cx("flex items-center gap-2", !confirmed && "pointer-events-none opacity-50")}>
+          <Button
+            variant={copied ? "soft" : "secondary"}
+            icon={copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />}
+            onClick={() =>
+              void copyText(text).then(
+                () => {
+                  setCopied(true);
+                  localStorage.setItem(`pt.coding.context:${study.id}`, context);
+                },
+                fail,
+              )
+            }
+          >
+            {copied ? t("model.copied") : t("model.copy")}
+          </Button>
+          <span className="text-xs text-muted">{t("studyCoding.askHint")}</span>
+        </div>
+        <textarea
+          value={answer}
+          rows={7}
+          spellCheck={false}
+          onChange={(e) => setAnswer(e.target.value)}
+          placeholder="F012 | … | JA | …"
+          className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
+        />
+        {read && <p className="text-xs text-fg-2">{t("studyCoding.opinionsFound", { n: read.size, m: diffs.length })}</p>}
+      </div>
+    </Dialog>
+  );
+}

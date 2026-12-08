@@ -124,7 +124,7 @@ export function StudyExportDialog({
           project: safeProject,
           transcript: prepare(transcript, { clean, anonymize: rules, notation }),
           date: isoDay(interviewDate(project)),
-          codings: (extras.codings ?? []).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules) })),
+          codings: (extras.codings ?? []).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules), coder: c.coder })),
         });
         setProgress({ done: i + 1, total: selected.length });
       }
@@ -134,7 +134,7 @@ export function StudyExportDialog({
         await api.writeFile(join(dir, uniqueName(t("library.tabParticipants"), "csv", used)), new TextEncoder().encode(text));
       }
       if (qdpx) {
-        const bytes = buildQdpx(study, forQdpx, { uiLanguage, projectName: study.name, version });
+        const bytes = buildQdpx(study, forQdpx, { uiLanguage, projectName: study.name, version, coderName: useApp.getState().settings.coderName });
         await api.writeFile(join(dir, uniqueName(study.name, "qdpx", used)), bytes);
       }
 

@@ -41,18 +41,31 @@ export function normalizeName(name: string): string {
     .trim();
 }
 
-/** The code a name from a model's answer means, if any. */
+/** A code's name as shown with its main code in front ("Emoties / Boosheid") for a subcode. */
+export function codeLabel(code: Code, codes: Code[]): string {
+  const parent = code.parent ? codes.find((c) => c.id === code.parent) : undefined;
+  return parent ? `${parent.name} / ${code.name}` : code.name;
+}
+
+/** The codebook in display order: each main code followed by its subcodes. */
+export function codeTree(codes: Code[]): { code: Code; sub: boolean }[] {
+  const ids = new Set(codes.map((c) => c.id));
+  const main = codes.filter((c) => !c.parent || !ids.has(c.parent));
+  return main.flatMap((m) => [{ code: m, sub: false }, ...codes.filter((c) => c.parent === m.id).map((code) => ({ code, sub: true }))]);
+}
+
+/** The code a name from a model's answer means, if any (a subcode by its own name or with its main code). */
 export function matchCode(name: string, codes: Code[]): Code | null {
   const key = normalizeName(name);
   if (!key) return null;
-  const exact = codes.find((c) => normalizeName(c.name) === key);
-  if (exact) return exact;
+  const keys = codes.map((c) => ({ c, label: normalizeName(codeLabel(c, codes)), own: normalizeName(c.name) }));
+  const byLabel = keys.find((k) => k.label === key);
+  if (byLabel) return byLabel.c;
+  const byName = keys.filter((k) => k.own === key);
+  if (byName.length === 1) return byName[0].c;
   // "Emotionele last (EMO)" or "Emotionele": one code that the name starts with, or the reverse.
-  const near = codes.filter((c) => {
-    const k = normalizeName(c.name);
-    return k && (key.startsWith(`${k} `) || k.startsWith(`${key} `));
-  });
-  return near.length === 1 ? near[0] : null;
+  const near = keys.filter(({ label: k }) => k && (key.startsWith(`${k} `) || k.startsWith(`${key} `)));
+  return near.length === 1 ? near[0].c : null;
 }
 
 /** A name as a model wrote it, tidied up for a new code: no "NIEUW:", no shouting. */
@@ -253,8 +266,9 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push(L.task(coded, others));
     if (o.parts > 1) lines.push(L.parts(o.parts));
     lines.push("", L.codebook);
-    for (const c of o.codes) lines.push(`${safe(c.name)} – ${c.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r4}`, `5. ${L.r5}`, L.example(safe(o.codes[0].name)), `6. ${L.r6}`);
+    // Subcodes with their main code in front, so the model can tell them apart.
+    for (const { code } of codeTree(o.codes)) lines.push(`${safe(codeLabel(code, o.codes))} – ${code.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
+    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r4}`, `5. ${L.r5}`, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))), `6. ${L.r6}`);
   } else {
     lines.push(L.open(coded, others));
     if (o.parts > 1) lines.push(L.parts(o.parts));
@@ -604,18 +618,18 @@ function csv(rows: string[][], lang: Language): string {
   return "﻿" + rows.map((r) => r.map(cell).join(sep)).join("\r\n") + "\r\n";
 }
 
-/** Every coded passage, in codebook order. */
+/** Every coded passage, in codebook order (a subcode with its main code in front). */
 export function codedRowsCsv(rows: CodedRow[], codes: Code[], lang: Language): string {
-  const name = new Map(codes.map((c) => [c.id, c.name]));
+  const name = new Map(codes.map((c) => [c.id, codeLabel(c, codes)]));
   return csv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, r.time, r.speaker, r.text, r.memo])], lang);
 }
 
-/** How often each code (row) is used in each column (an interview), and in all. */
-export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[]): { counts: number[][]; totals: number[] } {
-  const counts = codes.map((c) => columns.map((col) => rows.filter((r) => r.code === c.id && r.projectId === col).length));
+/** How often each code (row) is used in each column (the interviews in it: one, or a group), and in all. */
+export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[][]): { counts: number[][]; totals: number[] } {
+  const counts = codes.map((c) => columns.map((col) => rows.filter((r) => r.code === c.id && col.includes(r.projectId)).length));
   return { counts, totals: counts.map((r) => r.reduce((a, b) => a + b, 0)) };
 }
 
 export function matrixCsv(codes: Code[], labels: string[], matrix: { counts: number[][]; totals: number[] }, total: string, lang: Language): string {
-  return csv([["Code", ...labels, total], ...codes.map((c, i) => [c.name, ...matrix.counts[i].map(String), String(matrix.totals[i])])], lang);
+  return csv([["Code", ...labels, total], ...codes.map((c, i) => [codeLabel(c, codes), ...matrix.counts[i].map(String), String(matrix.totals[i])])], lang);
 }

@@ -7,14 +7,16 @@
 
 import { strFromU8, unzipSync } from "fflate";
 import { alignWords, wordKey } from "./align";
-import { CODE_COLORS, matchCode, newCode, normalizeName } from "./coding";
+import { CODE_COLORS, newCode, normalizeName } from "./coding";
 import type { Code, Coding, Transcript } from "./types";
 import { child, children, parseXml, type XmlElement } from "./xml";
 
 export interface QdaCode {
   guid: string;
-  /** With its parents in front for a subcode ("Emoties / Boosheid"): the app's codebook is flat. */
+  /** The code's name; below a subcode, the levels the app does not have go in front ("B / C"). */
   name: string;
+  /** Guid of its main code, for a subcode (the app keeps one level of subcodes). */
+  parent?: string;
   description: string;
   /** "#RRGGBB", if given. */
   color?: string;
@@ -24,8 +26,8 @@ export interface QdaSelection {
   /** Character positions in the source text (Unicode code points). */
   start: number;
   end: number;
-  /** Guids of the codes applied to it. */
-  codes: string[];
+  /** The codes applied to it, and by whom (a user's name), when known. */
+  codes: { guid: string; coder?: string }[];
   memo: string;
 }
 
@@ -44,20 +46,35 @@ export interface QdaProject {
   sources: QdaSource[];
   /** Sources that are not text (PDF, audio, video, pictures): not imported. */
   skipped: number;
+  /** Names of the users who coded, in the order they appear. */
+  coders: string[];
 }
 
 function decode(bytes: Uint8Array): string {
   return strFromU8(bytes).replace(/^﻿/, "");
 }
 
-function flattenCodes(el: XmlElement | undefined, parent: string, out: QdaCode[]) {
+/**
+ * The codebook as main codes and subcodes. Deeper levels go under their main code, with the
+ * levels in between in front of the name ("B / C" under "A").
+ */
+function flattenCodes(el: XmlElement | undefined, main: string | undefined, path: string, out: QdaCode[]) {
   for (const c of children(el, "Code")) {
-    const name = (c.attrs.name ?? "").trim();
-    const full = parent && name ? `${parent} / ${name}` : name || parent;
-    if (c.attrs.guid && full) {
-      out.push({ guid: c.attrs.guid, name: full, description: (child(c, "Description")?.text ?? "").trim(), ...(c.attrs.color ? { color: c.attrs.color } : {}) });
+    const own = (c.attrs.name ?? "").trim();
+    const name = path && own ? `${path} / ${own}` : own || path;
+    const guid = c.attrs.guid;
+    if (guid && name) {
+      out.push({
+        guid,
+        name,
+        ...(main ? { parent: main } : {}),
+        description: (child(c, "Description")?.text ?? "").trim(),
+        ...(c.attrs.color ? { color: c.attrs.color } : {}),
+      });
     }
-    flattenCodes(c, full, out);
+    // Children of a main code are its subcodes; deeper ones stay under the same main code.
+    if (main) flattenCodes(c, main, name, out);
+    else flattenCodes(c, guid, "", out);
   }
 }
 
@@ -71,7 +88,9 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
   const byPath = new Map(Object.keys(files).map((f) => [f.split("/").pop()!.toLowerCase(), f]));
 
   const codes: QdaCode[] = [];
-  flattenCodes(child(child(project, "CodeBook"), "Codes"), "", codes);
+  flattenCodes(child(child(project, "CodeBook"), "Codes"), undefined, "", codes);
+  const users = new Map(children(child(project, "Users"), "User").map((u) => [u.attrs.guid ?? "", (u.attrs.name ?? "").trim()]));
+  const coders: string[] = [];
 
   const sources: QdaSource[] = [];
   let skipped = 0;
@@ -94,15 +113,20 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
     for (const sel of children(s, "PlainTextSelection")) {
       const start = Number(sel.attrs.startPosition);
       const end = Number(sel.attrs.endPosition);
-      const refs = children(sel, "Coding")
-        .map((c) => child(c, "CodeRef")?.attrs.targetGUID)
-        .filter((g): g is string => !!g);
+      const refs: { guid: string; coder?: string }[] = [];
+      for (const coding of children(sel, "Coding")) {
+        const target = child(coding, "CodeRef")?.attrs.targetGUID;
+        if (!target) continue;
+        const coder = users.get(coding.attrs.creatingUser ?? "") || users.get(sel.attrs.creatingUser ?? "") || undefined;
+        if (coder && !coders.includes(coder)) coders.push(coder);
+        refs.push({ guid: target, ...(coder ? { coder } : {}) });
+      }
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || refs.length === 0) continue;
       selections.push({ start, end, codes: refs, memo: (child(sel, "Description")?.text ?? "").trim() });
     }
     sources.push({ guid: s.attrs.guid ?? "", name: s.attrs.name ?? "", text, selections });
   }
-  return { name: project.attrs.name ?? "", origin: project.attrs.origin ?? "", codes, sources, skipped };
+  return { name: project.attrs.name ?? "", origin: project.attrs.origin ?? "", codes, sources, skipped, coders };
 }
 
 /**
@@ -116,7 +140,7 @@ export function withoutAnnotations(project: QdaProject): QdaProject {
     const chars = Array.from(s.text);
     for (const sel of s.selections) {
       const picked = chars.slice(sel.start, sel.end).join("").trim().toLowerCase();
-      for (const g of sel.codes) {
+      for (const { guid: g } of sel.codes) {
         const isAnnotation = picked === `[${name.get(g)}]`;
         used.set(g, (used.get(g) ?? true) && isAnnotation);
       }
@@ -129,7 +153,7 @@ export function withoutAnnotations(project: QdaProject): QdaProject {
     codes: project.codes.filter((c) => !drop.has(c.guid)),
     sources: project.sources.map((s) => ({
       ...s,
-      selections: s.selections.map((sel) => ({ ...sel, codes: sel.codes.filter((g) => !drop.has(g)) })).filter((sel) => sel.codes.length > 0),
+      selections: s.selections.map((sel) => ({ ...sel, codes: sel.codes.filter((c) => !drop.has(c.guid)) })).filter((sel) => sel.codes.length > 0),
     })),
   };
 }
@@ -246,14 +270,19 @@ export function nearestColor(hex: string | undefined, fallback: number): number 
   return best;
 }
 
-/** The project's codes taken into a codebook: a code with the same name is the same code. */
+/**
+ * The project's codes taken into a codebook: a code with the same name (under the same main
+ * code) is the same code. Main codes first, so subcodes can find theirs.
+ */
 export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: Code[]; idFor: Map<string, string>; added: number } {
   const codes = [...existing];
   const idFor = new Map<string, string>();
   let added = 0;
-  for (const q of incoming) {
-    const same = matchCode(q.name, codes);
-    if (same && normalizeName(same.name) === normalizeName(q.name)) {
+  const ordered = [...incoming.filter((q) => !q.parent), ...incoming.filter((q) => q.parent)];
+  for (const q of ordered) {
+    const parent = q.parent ? idFor.get(q.parent) : undefined;
+    const same = codes.find((c) => normalizeName(c.name) === normalizeName(q.name) && (c.parent || undefined) === parent);
+    if (same) {
       idFor.set(q.guid, same.id);
       if (!same.description && q.description) codes[codes.indexOf(same)] = { ...same, description: q.description };
       continue;
@@ -261,6 +290,7 @@ export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: C
     const made = newCode(q.name, codes);
     made.description = q.description;
     made.color = nearestColor(q.color, made.color);
+    if (parent) made.parent = parent;
     codes.push(made);
     idFor.set(q.guid, made.id);
     added++;
@@ -268,8 +298,18 @@ export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: C
   return { codes, idFor, added };
 }
 
-/** The selections as codings, leaving out what is already coded with the same code there. */
-export function codingsFrom(selections: QdaSelection[], places: (Placed | null)[], idFor: Map<string, string>, existing: Coding[]): { codings: Coding[]; unplaced: number } {
+/**
+ * The selections as codings, leaving out what the same coder already coded with the same code
+ * there. `coderFor` turns a user's name from the file into the coder to store (undefined = the
+ * researcher using this copy of the app).
+ */
+export function codingsFrom(
+  selections: QdaSelection[],
+  places: (Placed | null)[],
+  idFor: Map<string, string>,
+  existing: Coding[],
+  coderFor: (name?: string) => string | undefined = () => undefined,
+): { codings: Coding[]; unplaced: number } {
   const out: Coding[] = [];
   let unplaced = 0;
   selections.forEach((sel, i) => {
@@ -278,12 +318,15 @@ export function codingsFrom(selections: QdaSelection[], places: (Placed | null)[
       unplaced += sel.codes.length;
       return;
     }
-    for (const guid of sel.codes) {
-      const code = idFor.get(guid);
+    for (const ref of sel.codes) {
+      const code = idFor.get(ref.guid);
       if (!code) continue;
-      const clash = [...existing, ...out].some((c) => c.code === code && Math.min(c.e, at.e) - Math.max(c.s, at.s) > 0.05 && Math.abs(c.s - at.s) < 1);
+      const coder = coderFor(ref.coder);
+      const clash = [...existing, ...out].some(
+        (c) => c.code === code && (c.coder || undefined) === coder && Math.min(c.e, at.e) - Math.max(c.s, at.s) > 0.05 && Math.abs(c.s - at.s) < 1,
+      );
       if (clash) continue;
-      out.push({ id: crypto.randomUUID(), code, s: at.s, e: at.e, speaker: at.speaker, memo: sel.memo, createdAt: Date.now() });
+      out.push({ id: crypto.randomUUID(), code, s: at.s, e: at.e, speaker: at.speaker, memo: sel.memo, createdAt: Date.now(), ...(coder ? { coder } : {}) });
     }
   });
   return { codings: out, unplaced };

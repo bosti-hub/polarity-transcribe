@@ -53,7 +53,8 @@ import { TranscriptImportDialog } from "@/components/TranscriptImport";
 import { QdpxImportDialog } from "@/components/QdpxImport";
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
 import type { ExportTab } from "@/editor/ExportDialog";
-import { MethodsDialog, StudyCodes, StudyQuotes, StudySearch } from "./StudyTools";
+import { MethodsDialog, StudyQuotes, StudySearch } from "./StudyTools";
+import { StudyCodes } from "./StudyCoding";
 import { BatchPill } from "./Batch";
 
 const TAB_LABELS = {

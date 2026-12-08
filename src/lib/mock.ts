@@ -56,6 +56,7 @@ let settings: Settings = {
   watchFolder: "",
   watchStudy: "",
   watchTranscribe: false,
+  coderName: "",
 };
 
 const models: ModelInfo[] = [
@@ -144,6 +145,7 @@ const studies: Study[] = [
       { id: "c-druk", name: "Werkdruk", description: "Te veel werk, tijdsdruk, overuren.", color: 0, memo: "" },
       { id: "c-steun", name: "Steun van collega's", description: "Collega's helpen of laten de deelnemer in de steek.", color: 1, memo: "" },
       { id: "c-emo", name: "Emotionele last", description: "Stress, piekeren, boosheid, machteloosheid.", color: 2, memo: "" },
+      { id: "c-over", name: "Overuren", description: "Langer blijven dan het rooster.", color: 3, memo: "", parent: "c-druk" },
     ],
     participants: [
       participant("R01", { Functie: "Verpleegkundige", Leeftijd: "30-39", Locatie: "Heerlen" }),
@@ -281,6 +283,10 @@ let extras: ProjectExtras = {
   codings: [
     { id: "cd-1", code: "c-druk", s: 44, e: 69, speaker: "S2", memo: "", createdAt: 0 },
     { id: "cd-2", code: "c-steun", s: 92, e: 99, speaker: "S2", memo: "collega pakt het op", createdAt: 0, origin: "model" },
+    // A fellow coder's work (imported), to compare with.
+    { id: "cd-3", code: "c-druk", s: 45, e: 60, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" },
+    { id: "cd-4", code: "c-emo", s: 74, e: 89, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" },
+    { id: "cd-5", code: "c-steun", s: 92, e: 99, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" },
   ],
 };
 const jobs = new Map<string, JobProgress>();

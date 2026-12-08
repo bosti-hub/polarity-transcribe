@@ -96,26 +96,53 @@ describe("reading a REFI-QDA project back", () => {
 <Project xmlns="urn:QDA-XML:project:1.0" name="Uit MAXQDA" origin="MAXQDA 2024">
   <CodeBook><Codes>
     <Code guid="g1" name="Emoties" isCodable="false" color="#ff0000"><Description>Gevoelens</Description>
-      <Code guid="g2" name="Boosheid" isCodable="true" color="#be185d"/>
+      <Code guid="g2" name="Boosheid" isCodable="true" color="#be185d">
+        <Code guid="g3" name="Woede" isCodable="true"/>
+      </Code>
     </Code>
   </Codes></CodeBook>
+  <Users><User guid="u1" name="Anna"/><User guid="u2" name="Bram"/></Users>
   <Sources>
     <TextSource guid="t1" name="Interview R01">
       <PlainTextContent>R01: Ik word boos &amp; moe.</PlainTextContent>
-      <PlainTextSelection guid="x" startPosition="5" endPosition="18"><Description>boos</Description><Coding guid="y"><CodeRef targetGUID="g2"/></Coding></PlainTextSelection>
+      <PlainTextSelection guid="x" startPosition="5" endPosition="18" creatingUser="u1"><Description>boos</Description><Coding guid="y"><CodeRef targetGUID="g2"/></Coding><Coding guid="z" creatingUser="u2"><CodeRef targetGUID="g3"/></Coding></PlainTextSelection>
     </TextSource>
     <PDFSource guid="p1" name="Artikel" path="relative://a.pdf"/>
   </Sources>
 </Project>`;
     const qda = readQdpx(zipSync({ "project.qde": strToU8(qde) }));
     expect(qda.origin).toBe("MAXQDA 2024");
+    // One level of subcodes: a deeper code goes under the main code, with the level between in front.
     expect(qda.codes).toEqual([
       { guid: "g1", name: "Emoties", description: "Gevoelens", color: "#ff0000" },
-      { guid: "g2", name: "Emoties / Boosheid", description: "", color: "#be185d" },
+      { guid: "g2", name: "Boosheid", parent: "g1", description: "", color: "#be185d" },
+      { guid: "g3", name: "Boosheid / Woede", parent: "g1", description: "" },
     ]);
+    expect(qda.coders).toEqual(["Anna", "Bram"]);
     expect(qda.skipped).toBe(1);
     expect(qda.sources[0].text).toBe("R01: Ik word boos & moe.");
-    expect(qda.sources[0].selections).toEqual([{ start: 5, end: 18, codes: ["g2"], memo: "boos" }]);
+    expect(qda.sources[0].selections).toEqual([
+      {
+        start: 5,
+        end: 18,
+        codes: [
+          { guid: "g2", coder: "Anna" },
+          { guid: "g3", coder: "Bram" },
+        ],
+        memo: "boos",
+      },
+    ]);
+    // Into an empty codebook: the main code first, its subcodes under it.
+    const merged = mergeCodebook([], qda.codes);
+    const [main, sub, deeper] = merged.codes;
+    expect([main.name, sub.name, sub.parent, deeper.name, deeper.parent]).toEqual(["Emoties", "Boosheid", main.id, "Boosheid / Woede", main.id]);
+    // Anna is the researcher here; Bram's coding stays his.
+    const place = { s: 1, e: 2, speaker: "S2" };
+    const { codings } = codingsFrom(qda.sources[0].selections, [place], merged.idFor, [], (name) => (name === "Anna" ? undefined : name));
+    expect(codings.map((c) => [c.code, c.coder])).toEqual([
+      [sub.id, undefined],
+      [deeper.id, "Bram"],
+    ]);
     expect(nearestColor("#be185d", 0)).toBe(3);
     expect(nearestColor(undefined, 5)).toBe(5);
   });

@@ -22,6 +22,7 @@ import {
   type ReadAnswer,
 } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
+import { copyText } from "@/lib/clipboard";
 import { api, errorMessage } from "@/lib/api";
 import { participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
@@ -34,25 +35,6 @@ type Step = "package" | "answer";
 /** Interviews longer than this go in parts by default. */
 const PARTS_FROM_MINUTES = 20;
 const PART_MINUTES = 15;
-
-/** Copy to the clipboard; where the clipboard API is refused, through a selected text field. */
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch (e) {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    if (!ok) throw e;
-  }
-}
 
 /** Speaker names that mean the interviewer: their words are context, not coded. */
 function looksLikeInterviewer(name: string, study: Study | undefined, project: Project): boolean {
@@ -78,6 +60,7 @@ export function ModelDialog({
   proposals,
   onRounds,
   onProposals,
+  onCoder,
   onCheck,
 }: {
   open: boolean;
@@ -97,6 +80,8 @@ export function ModelDialog({
   proposals: Proposal[];
   onRounds: (rounds: Round[]) => void;
   onProposals: (proposals: Proposal[]) => void;
+  /** The answer as the codings of a second coder (the language model), to compare with. */
+  onCoder: (codings: Coding[]) => void;
   /** Close and open the pseudonymisation check. */
   onCheck: () => void;
 }) {
@@ -125,6 +110,9 @@ export function ModelDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
+  // Read the answer as proposals to decide on, or as a second coder to compare with.
+  const [as, setAs] = useState<"proposals" | "coder">("proposals");
+  const modelName = t("studyCoding.modelName");
 
   useEffect(() => {
     if (!open || !snapshot) return;
@@ -204,15 +192,31 @@ export function ModelDialog({
     if (!answer.trim() || rounds.length === 0) return null;
     let best: { result: ReadAnswer; round: Round } | null = null;
     for (const round of [...rounds].reverse()) {
-      const result = readAnswer(answer, round, codes, { codings, proposals });
+      const result = readAnswer(
+        answer,
+        round,
+        codes,
+        as === "coder" ? { codings: codings.filter((c) => c.coder === modelName), proposals: [] } : { codings, proposals },
+      );
       const score = result.proposals.length + result.known;
       if (!best || score > best.result.proposals.length + best.result.known) best = { result, round };
     }
     return best;
-  }, [answer, rounds, codes, codings, proposals]);
+  }, [answer, rounds, codes, codings, proposals, as, modelName]);
 
   const add = () => {
     if (!read || read.result.proposals.length === 0) return;
+    if (as === "coder") {
+      // Only codes of the codebook: a model's new code names are not added to it this way.
+      const made: Coding[] = read.result.proposals
+        .filter((p) => p.code)
+        .map((p) => ({ id: crypto.randomUUID(), code: p.code, s: p.s, e: p.e, speaker: p.speaker, memo: p.reason, createdAt: Date.now(), origin: "model", coder: modelName }));
+      onCoder(made);
+      toast(t("model.addedCoder", { n: made.length, name: modelName }), "ok");
+      setAnswer("");
+      onOpenChange(false);
+      return;
+    }
     onProposals(read.result.proposals);
     toast(t("model.added", { n: read.result.proposals.length }), "ok");
     setAnswer("");
@@ -411,6 +415,17 @@ export function ModelDialog({
           ) : (
             <>
               <p className="text-sm text-fg-2">{t("model.answerHint")}</p>
+              <Field label={t("model.readAs")} hint={as === "coder" ? t("model.readAsCoderHint") : t("model.readAsProposalsHint")}>
+                <Segmented
+                  size="sm"
+                  value={as}
+                  onChange={setAs}
+                  options={[
+                    { value: "proposals", label: t("model.readAsProposals") },
+                    { value: "coder", label: t("model.readAsCoder", { name: modelName }) },
+                  ]}
+                />
+              </Field>
               <textarea
                 value={answer}
                 rows={10}

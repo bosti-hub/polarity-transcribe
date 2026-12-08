@@ -25,6 +25,12 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
   const [choice, setChoice] = useState<Record<string, string>>({});
   const [found, setFound] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
+  // Codings by someone else (a fellow coder) are kept apart, to compare; the researcher's own are not.
+  const [apart, setApart] = useState(false);
+  const isMe = (name?: string) => {
+    const me = useApp.getState().settings.coderName;
+    return !name || name === me || name === "Polarity Transcribe" || (!!study?.interviewer && name === study.interviewer);
+  };
 
   const inStudy = useMemo(() => projects.filter((p) => p.status === "ready" && (!study || p.studyId === study.id)), [projects, study]);
 
@@ -49,6 +55,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
       const project = withoutAnnotations(readQdpx(await api.readFileBytes(picked)));
       if (project.sources.length === 0) throw new Error(t("qdpxImport.noText"));
       setQda(project);
+      setApart(project.coders.some((c) => !isMe(c)));
       const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await api.loadTranscript(p.id) }))) : [];
       setCandidates(loaded);
       const next: Record<string, string> = {};
@@ -98,7 +105,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
         }
         const { places } = placeSelections(source.text, source.selections, transcript);
         const extras = await api.loadExtras(id);
-        const result = codingsFrom(source.selections, places, merged.idFor, extras.codings ?? []);
+        const result = codingsFrom(source.selections, places, merged.idFor, extras.codings ?? [], (name) => (apart && !isMe(name) ? name : undefined));
         codings += result.codings.length;
         unplaced += result.unplaced;
         if (result.codings.length) await api.saveExtras(id, { ...extras, codings: [...(extras.codings ?? []), ...result.codings].sort((a, b) => a.s - b.s) });
@@ -149,6 +156,15 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
               {t("qdpxImport.summary", { name: qda.name || "—", origin: qda.origin || "?", codes: qda.codes.length, sources: qda.sources.length, selections })}
               {qda.skipped > 0 && <> {t("qdpxImport.skipped", { n: qda.skipped })}</>}
             </Callout>
+            {qda.coders.length > 0 && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={apart} onChange={(e) => setApart(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+                <span>
+                  {t("qdpxImport.apart", { names: qda.coders.join(", ") })}
+                  <span className="block text-xs text-muted">{t("qdpxImport.apartHint")}</span>
+                </span>
+              </label>
+            )}
             <p className="text-[13px] text-fg-2">{study ? t("qdpxImport.intoStudy", { name: study.name }) : t("qdpxImport.newStudy", { name: qda.name || t("qdpxImport.studyName") })}</p>
             <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
               {qda.sources.map((s) => (

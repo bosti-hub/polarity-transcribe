@@ -172,7 +172,14 @@ and passes it on themselves. Before anything can be copied or saved:
 - the user has to confirm that the transcript is pseudonymised and checked.
 
 The package holds the instructions, the codebook, the speaker labels and the transcript text cut
-into numbered fragments; no audio, interview title, participant attributes or notes. What a chat
+into numbered fragments; no audio, interview title, participant attributes or notes. The same
+holds for a package that asks a language model for a third opinion on the differences between two
+coders: the fragments are pseudonymised with each interview's rules, and the user confirms before
+copying.
+
+When two coders work together, each coding carries the coder's name (as the user typed it). Coding
+work is exchanged as a REFI-QDA file the user exports and sends themselves; by default its text is
+pseudonymised. What a chat
 service does with the text is governed by that service's terms and the user's institution: a
 pseudonymised transcript is still personal data under the GDPR (article 4(5)), so the consent
 form and ethics application should mention this processing. The answer that is pasted back is

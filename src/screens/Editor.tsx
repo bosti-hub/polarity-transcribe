@@ -54,6 +54,7 @@ import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
 import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
 import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName } from "@/lib/coding";
+import { coderOf, codersIn } from "@/lib/agreement";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
   doubts as findDoubts,
@@ -118,7 +119,13 @@ export function Editor({ projectId, at }: { projectId: string; at?: number }) {
           await api.saveExtras(projectId, extras);
           await api.saveManual(projectId, { transcript, pending: false });
           const { toast, settings } = useApp.getState();
-          toast(translate(settings.uiLanguage, "transcriptImport.synced", { pct: Math.round((100 * synced.matched) / Math.max(1, synced.words)) }), "ok");
+          const lang = settings.uiLanguage;
+          let message = translate(lang, "transcriptImport.synced", { pct: Math.round((100 * synced.matched) / Math.max(1, synced.words)) });
+          if (synced.missing.length) {
+            const spans = synced.missing.map((m) => `${formatClock(m.s + recordingOffset(project))}–${formatClock(m.e + recordingOffset(project))}`).join(", ");
+            message += ` ${translate(lang, "transcriptImport.missing", { spans })}`;
+          }
+          toast(message, "ok");
         }
         if (alive)
           setData({
@@ -958,6 +965,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   extrasRef.current = extras;
   const [modelOpen, setModelOpen] = useState(false);
   const [showCodes, setShowCodes] = useState(true);
+  // With more than one coder: whose coding is shown ("" = everyone's).
+  const [viewCoder, setViewCoder] = useState("");
+  const meName = settings.coderName || t("coding.me");
+  const codersHere = useMemo(() => codersIn(extras.codings ?? [], meName), [extras.codings, meName]);
+  const visibleCodings = useMemo(
+    () => (extras.codings ?? []).filter((c) => codebook.some((x) => x.id === c.code) && (!viewCoder || coderOf(c, meName) === viewCoder)),
+    [extras.codings, codebook, viewCoder, meName],
+  );
 
   const saveStudyCodes = useCallback(
     (codes: Code[]) => {
@@ -1021,7 +1036,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         return;
       }
       const speaker = (state.doc.resolve(state.selection.from).node(1)?.attrs.speaker as string | undefined) ?? "";
-      const coding: Coding = { id: crypto.randomUUID(), code: code.id, s: span.s, e: span.e, speaker, memo: "", createdAt: Date.now() };
+      const coder = settingsRef.current.coderName || undefined;
+      const coding: Coding = { id: crypto.randomUUID(), code: code.id, s: span.s, e: span.e, speaker, memo: "", createdAt: Date.now(), ...(coder ? { coder } : {}) };
       commitCoding({ codings: [...codings, coding].sort((a, b) => a.s - b.s) });
       toast(t("coding.applied", { name: code.name }), "ok");
     },
@@ -1038,6 +1054,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         return;
       }
       const next = acceptProposals(new Set(ids), { codes: codebook, codings: current.codings ?? [], proposals });
+      // Accepted proposals are the researcher's own decisions.
+      const coder = settingsRef.current.coderName;
+      if (coder) next.codings = next.codings.map((c) => (c.origin === "model" && !c.coder && !current.codings?.some((x) => x.id === c.id) ? { ...c, coder } : c));
       commitCoding({ ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}), codings: next.codings, proposals: next.proposals });
       if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
     },
@@ -1049,7 +1068,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     if (!ed || ed.isDestroyed) return;
     const byId = new Map(codebook.map((c) => [c.id, c]));
     const spans: CodedSpan[] = [];
-    for (const c of extras.codings ?? []) {
+    for (const c of visibleCodings) {
       const code = byId.get(c.code);
       if (code) spans.push({ id: c.id, s: c.s, e: c.e, color: codeColor(code), label: code.name });
     }
@@ -1060,7 +1079,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       }
     }
     ed.view.dispatch(ed.state.tr.setMeta(codingKey, { on: showCodes, spans }).setMeta("addToHistory", false));
-  }, [editor, extras.codings, extras.proposals, codebook, showCodes, panel]);
+  }, [editor, visibleCodings, extras.proposals, codebook, showCodes, panel]);
   // The words with their times, to show the text of a passage (rebuilt as the text changes).
   const words = useMemo(
     () => (panel === "codes" && editorRef.current ? wordIndex(editorRef.current.state.doc) : []),
@@ -1535,7 +1554,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
               <CodesPanel
                 codes={codebook}
                 inStudy={!!study}
-                codings={(extras.codings ?? []).filter((c) => codebook.some((x) => x.id === c.code))}
+                codings={visibleCodings}
+                coders={codersHere}
+                viewCoder={viewCoder}
+                onViewCoder={setViewCoder}
                 proposals={extras.proposals ?? []}
                 show={showCodes}
                 onShow={setShowCodes}
@@ -1545,9 +1567,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 onApply={applyCode}
                 onAddCode={addCode}
                 onChangeCode={(code) => commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) })}
+                coderName={settings.coderName}
+                onCoderName={(coderName) => void updateSettings({ coderName })}
                 onDeleteCode={(id) =>
                   commitCoding({
-                    codes: codebook.filter((c) => c.id !== id),
+                    // Its subcodes become main codes.
+                    codes: codebook.filter((c) => c.id !== id).map((c) => (c.parent === id ? { ...c, parent: undefined } : c)),
                     codings: (extras.codings ?? []).filter((c) => c.code !== id),
                     proposals: (extras.proposals ?? []).filter((p) => p.code !== id),
                   })
@@ -1616,6 +1641,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         onRounds={(rounds) => commitCoding({ rounds })}
         onProposals={(added) => {
           commitCoding({ proposals: [...(extrasRef.current.proposals ?? []), ...added] });
+          setPanel("codes");
+        }}
+        onCoder={(added) => {
+          commitCoding({ codings: [...(extrasRef.current.codings ?? []), ...added].sort((a, b) => a.s - b.s) });
           setPanel("codes");
         }}
         onCheck={() => {

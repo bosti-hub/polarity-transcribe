@@ -64,6 +64,9 @@ pub struct Code {
     pub color: u32,
     /// Notes about the code made while analysing (a memo).
     pub memo: String,
+    /// Id of the main code this is a subcode of; "" for a main code.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub parent: String,
 }
 
 /// One replacement: `find` (a name or other identifying detail) becomes `replace`.

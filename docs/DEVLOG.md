@@ -3,6 +3,30 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: comparing two coders per fragment
+
+Built (ROADMAP.md, section 15). The choice that matters is the unit. MAXQDA compares coded
+segments (with a required overlap), ATLAS.ti and NVivo per character or per document. Per segment,
+"the same passage" depends on where each coder started and stopped selecting, which students do
+very differently; per character, long passages weigh more than short ones. Here both coders'
+codings are laid over the same fragments of the transcript (a turn, or about 60 words of a long
+turn, as in a package for a language model): a coding counts for a fragment when it covers at
+least 30% of it, or when at least half of the coding lies in it. Per fragment and code there are
+then four cases (both, only A, only B, neither), which give agreement, Cohen's kappa and positive
+agreement (2·both / (2·both + only A + only B)). The last is shown because with codes that are
+used rarely, agreement and kappa are dominated by the many fragments nobody coded. Only interviews
+both coders coded in count. The same comparison works with a language model as the second coder.
+
+When the coders disagree, the difference is settled per fragment and code: keeping it copies the
+coding to the other coder, removing it deletes the coder's coding. Merging then joins overlapping
+passages of the same code into one. For analysis with more than one coder, overlapping passages of
+the same code count once, so two coders' work is not counted double.
+
+Before linking, the app now also reports which stretches of the recording (at least 30 seconds and
+40 recognised words) the typed transcript leaves out; for participant 2 these are the two passages
+of about three minutes near the end. They are reported, never filled in: the text stays the
+researcher's.
+
 ## December 2026: typed transcripts linked to the recording, and REFI-QDA projects read back
 
 Built (ROADMAP.md, section 14). Measured on a real case: a one-hour English interview (65.6

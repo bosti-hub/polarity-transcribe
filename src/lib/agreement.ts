@@ -1,0 +1,221 @@
+// Two coders, compared and merged. Each coder codes the same interviews on their own (each in
+// their own copy of the app, or one of them a language model); the work comes together through a
+// REFI-QDA file, keeping who coded what. Here it is compared per fragment of the transcript (a
+// turn, or part of a long one: the same fragments as in a package for a language model), so
+// "the same passage" does not depend on where exactly each coder started and stopped selecting.
+// Then the differences are settled one by one, and the two codings become one.
+//
+// Measures, per code and over all codes:
+// - agreement: the share of fragments where both coders made the same choice (coded or not);
+// - Cohen's kappa: that agreement corrected for chance (Cohen 1960), as usual for two coders;
+// - positive agreement: how often a fragment one coder coded, the other coded too. With codes
+//   that occur rarely, agreement and kappa are dominated by the many fragments nobody coded;
+//   positive agreement is not.
+
+import { buildFragments, type Fragment } from "./coding";
+import type { Code, Coding, Transcript } from "./types";
+
+/** The coder of a coding: its name, or the researcher using this copy of the app. */
+export function coderOf(c: Pick<Coding, "coder">, me: string): string {
+  return c.coder || me;
+}
+
+/** Whether a coding counts for a fragment: it covers a good part of the fragment, or most of the coding lies in it. */
+export function covers(c: { s: number; e: number }, f: { s: number; e: number }): boolean {
+  const overlap = Math.min(c.e, f.e) - Math.max(c.s, f.s);
+  if (overlap <= 0) return false;
+  return overlap >= 0.3 * Math.max(0.01, f.e - f.s) || overlap >= 0.5 * Math.max(0.01, c.e - c.s);
+}
+
+export interface Counts {
+  both: number;
+  onlyA: number;
+  onlyB: number;
+  neither: number;
+}
+
+export interface Measures extends Counts {
+  /** Share of fragments with the same choice, 0..1. */
+  agreement: number;
+  /** Cohen's kappa; null when it is not defined (both coders made the same choice everywhere). */
+  kappa: number | null;
+  /** 2·both / (2·both + onlyA + onlyB); null when neither coder used the code. */
+  positive: number | null;
+}
+
+export function measures(c: Counts): Measures {
+  const n = c.both + c.onlyA + c.onlyB + c.neither;
+  const agreement = n ? (c.both + c.neither) / n : 1;
+  const pa = n ? (c.both + c.onlyA) / n : 0;
+  const pb = n ? (c.both + c.onlyB) / n : 0;
+  const chance = pa * pb + (1 - pa) * (1 - pb);
+  const kappa = n && chance < 1 ? (agreement - chance) / (1 - chance) : null;
+  const pos = 2 * c.both + c.onlyA + c.onlyB;
+  return { ...c, agreement, kappa, positive: pos ? (2 * c.both) / pos : null };
+}
+
+/** An interview as the comparison needs it. */
+export interface Coded {
+  projectId: string;
+  transcript: Transcript;
+  codings: Coding[];
+}
+
+export interface Difference {
+  projectId: string;
+  fragment: Fragment;
+  code: string;
+  /** The coder who has it (the other does not). */
+  coder: string;
+  /** That coder's codings of this code that count for the fragment. */
+  codings: Coding[];
+}
+
+export interface Comparison {
+  perCode: { code: string; m: Measures }[];
+  total: Measures;
+  differences: Difference[];
+  /** Interviews both coders coded in (the others are left out). */
+  interviews: string[];
+  fragments: number;
+}
+
+/**
+ * Coder `a` against coder `b` over the interviews both have codings in: per code and per
+ * fragment, coded by both, by one of them, or by neither; and the fragments where they differ.
+ */
+export function compare(interviews: Coded[], codes: Code[], a: string, b: string, me: string): Comparison {
+  const perCode = new Map(codes.map((c) => [c.id, { both: 0, onlyA: 0, onlyB: 0, neither: 0 }]));
+  const differences: Difference[] = [];
+  const used: string[] = [];
+  let fragments = 0;
+  for (const iv of interviews) {
+    const ofA = iv.codings.filter((c) => coderOf(c, me) === a && perCode.has(c.code));
+    const ofB = iv.codings.filter((c) => coderOf(c, me) === b && perCode.has(c.code));
+    if (ofA.length === 0 || ofB.length === 0) continue;
+    used.push(iv.projectId);
+    const frags = buildFragments(iv.transcript);
+    fragments += frags.length;
+    for (const f of frags) {
+      for (const code of codes) {
+        const hitA = ofA.filter((c) => c.code === code.id && covers(c, f));
+        const hitB = ofB.filter((c) => c.code === code.id && covers(c, f));
+        const counts = perCode.get(code.id)!;
+        if (hitA.length && hitB.length) counts.both++;
+        else if (hitA.length) {
+          counts.onlyA++;
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA });
+        } else if (hitB.length) {
+          counts.onlyB++;
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB });
+        } else counts.neither++;
+      }
+    }
+  }
+  const sum = { both: 0, onlyA: 0, onlyB: 0, neither: 0 };
+  for (const c of perCode.values()) {
+    sum.both += c.both;
+    sum.onlyA += c.onlyA;
+    sum.onlyB += c.onlyB;
+    sum.neither += c.neither;
+  }
+  return {
+    perCode: codes.map((c) => ({ code: c.id, m: measures(perCode.get(c.id)!) })),
+    total: measures(sum),
+    differences,
+    interviews: used,
+    fragments,
+  };
+}
+
+// ------------------------------------------------------------------ settling differences
+
+/** Store a coder's name on a coding ("" for the researcher using this copy of the app). */
+function as(c: Coding, coder: string, me: string): Coding {
+  const { coder: _old, ...rest } = c;
+  return coder && coder !== me ? { ...rest, coder } : rest;
+}
+
+/**
+ * Settle a difference: keep the code there (the other coder gets the same coding) or drop it
+ * (the coder who has it loses those codings). Returns the interview's codings after it.
+ */
+export function settle(codings: Coding[], d: Difference, keep: boolean, other: string, me: string): Coding[] {
+  if (keep) {
+    const copies = d.codings.map((c) => as({ ...c, id: crypto.randomUUID(), createdAt: Date.now() }, other, me));
+    return [...codings, ...copies].sort((x, y) => x.s - y.s);
+  }
+  const drop = new Set(d.codings.map((c) => c.id));
+  return codings.filter((c) => !drop.has(c.id));
+}
+
+/**
+ * The codings of `a` and `b` as one coder (`into`): the same code on overlapping passages
+ * becomes one coding over both; the rest is kept. Other coders' codings stay as they are.
+ */
+export function mergeCoders(codings: Coding[], a: string, b: string, into: string, me: string): Coding[] {
+  const mine = codings.filter((c) => [a, b].includes(coderOf(c, me)));
+  const rest = codings.filter((c) => ![a, b].includes(coderOf(c, me)));
+  const merged: Coding[] = [];
+  for (const c of [...mine].sort((x, y) => x.code.localeCompare(y.code) || x.s - y.s)) {
+    const last = merged[merged.length - 1];
+    if (last && last.code === c.code && c.s < last.e) {
+      last.e = Math.max(last.e, c.e);
+      if (c.memo && !last.memo.includes(c.memo)) last.memo = last.memo ? `${last.memo}\n${c.memo}` : c.memo;
+      continue;
+    }
+    merged.push(as({ ...c }, into, me));
+  }
+  return [...rest, ...merged].sort((x, y) => x.s - y.s);
+}
+
+/**
+ * The codings of all coders together for analysis: the same code on overlapping passages counts
+ * once (one coding over both), so two coders' work is not counted twice.
+ */
+export function together(codings: Coding[]): Coding[] {
+  const out: Coding[] = [];
+  for (const c of [...codings].sort((x, y) => x.code.localeCompare(y.code) || x.s - y.s)) {
+    const last = out[out.length - 1];
+    if (last && last.code === c.code && c.s < last.e) {
+      last.e = Math.max(last.e, c.e);
+      continue;
+    }
+    out.push({ ...c });
+  }
+  return out.sort((x, y) => x.s - y.s);
+}
+
+/** The coders in some codings, the researcher using this copy first. */
+export function codersIn(codings: Coding[], me: string): string[] {
+  const names = new Set(codings.map((c) => coderOf(c, me)));
+  return [...names].sort((x, y) => (x === me ? -1 : y === me ? 1 : x.localeCompare(y)));
+}
+
+// ------------------------------------------------------------------ codes that occur together
+
+/**
+ * How many passages of each code (row) overlap a passage of each other code (column), within
+ * the same interview. The diagonal is the number of passages of the code itself.
+ */
+export function cooccurrence(interviews: { codings: Coding[] }[], codes: Code[]): number[][] {
+  const index = new Map(codes.map((c, i) => [c.id, i]));
+  const m = codes.map(() => codes.map(() => 0));
+  for (const iv of interviews) {
+    const list = together(iv.codings).filter((c) => index.has(c.code));
+    for (const x of list) {
+      const i = index.get(x.code)!;
+      m[i][i]++;
+      const seen = new Set<number>();
+      for (const y of list) {
+        if (y === x || y.code === x.code) continue;
+        const j = index.get(y.code)!;
+        if (!seen.has(j) && Math.min(x.e, y.e) - Math.max(x.s, y.s) > 0.05) {
+          m[i][j]++;
+          seen.add(j);
+        }
+      }
+    }
+  }
+  return m;
+}

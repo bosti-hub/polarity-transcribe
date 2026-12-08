@@ -87,7 +87,8 @@ pub struct StudyPatch {
     codes: Option<Vec<Code>>,
 }
 
-/// Codes with a name and an id, one per id, at most 500.
+/// Codes with a name and an id, one per id, at most 500. A subcode's main code must exist and be
+/// a main code itself (one level of subcodes).
 pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
     let mut out: Vec<Code> = Vec::new();
     for mut c in codes {
@@ -98,6 +99,12 @@ pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
         out.push(c);
     }
     out.truncate(500);
+    let mains: std::collections::HashSet<String> = out.iter().filter(|c| c.parent.is_empty()).map(|c| c.id.clone()).collect();
+    for c in &mut out {
+        if !c.parent.is_empty() && (c.parent == c.id || !mains.contains(&c.parent)) {
+            c.parent.clear();
+        }
+    }
     out
 }
 

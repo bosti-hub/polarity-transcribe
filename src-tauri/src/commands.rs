@@ -113,6 +113,7 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 #[tauri::command]
 pub fn set_settings(app: tauri::AppHandle, state: State<'_, AppState>, mut settings: Settings) -> CmdResult<()> {
     settings.glossary = crate::studies::clean_list(settings.glossary, 200);
+    settings.coder_name = settings.coder_name.trim().chars().take(60).collect();
     state.save_settings(&settings).map_err(err)?;
     let language_changed = state.settings.lock().unwrap().ui_language != settings.ui_language;
     #[cfg(target_os = "macos")]
@@ -542,6 +543,9 @@ pub struct Coding {
     /// "model" when it came from a language model's suggestion the researcher accepted.
     #[serde(skip_serializing_if = "String::is_empty")]
     origin: String,
+    /// Who coded it; "" = the researcher using this copy of the app.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    coder: String,
 }
 
 /// A code a language model suggested for a fragment.

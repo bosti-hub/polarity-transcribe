@@ -340,6 +340,28 @@ export interface Synced {
   /** Words found in the recogniser's text, and all words. */
   matched: number;
   words: number;
+  /**
+   * Stretches of the recording with speech that the typed text leaves out (at least 30 seconds
+   * and 40 recognised words). They are reported, never added: the text stays the researcher's.
+   */
+  missing: Span[];
+}
+
+/** Gaps of the typed text in the recording: long runs of recognised words between two found words. */
+function leftOut(match: Int32Array, theirs: Span[]): Span[] {
+  const out: Span[] = [];
+  const found = Array.from(match).filter((j) => j >= 0);
+  const edges = [-1, ...found, theirs.length];
+  for (let k = 1; k < edges.length; k++) {
+    const a = edges[k - 1];
+    const b = edges[k];
+    if (b - a - 1 < 40) continue;
+    // From the last found word (or the first recognised one) to the next (or the last recognised one).
+    const s = a >= 0 ? theirs[a].e : theirs[0].s;
+    const e = b < theirs.length ? theirs[b].s : theirs[theirs.length - 1].e;
+    if (e - s >= 30) out.push({ s, e });
+  }
+  return out;
 }
 
 /** Word and filler items in document order, with where they are. */
@@ -410,10 +432,15 @@ export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
   let matched = 0;
   for (const j of match) if (j >= 0) matched++;
   return {
+    // The researcher's paragraphs and words, with new times only.
     transcript: { ...manual, duration: Math.max(asr.duration, ...next.map((p) => p.end)), paragraphs: next },
     remap,
     matched,
     words: mine.length,
+    missing: leftOut(
+      match,
+      theirs.map((w) => ({ s: w.s, e: w.e })),
+    ),
   };
 }
 

@@ -161,6 +161,23 @@ describe("linking to the recording", () => {
     expect(t.duration).toBe(60);
   });
 
+  it("only changes times: the typed text stays, and what it leaves out is reported, not added", () => {
+    const long: Transcript = {
+      ...asr,
+      duration: 200,
+      paragraphs: [
+        ...asr.paragraphs,
+        { id: "d", speaker: "S2", start: 40, end: 160, items: Array.from({ length: 60 }, (_, k) => word(`extra${k}`, 40 + k * 2)) },
+      ],
+    };
+    const manual = manualTranscript(parseTurns(["I: So do you remember? [lacht]", "R02: First time, like videos?"]), "en");
+    const synced = syncTranscript(manual, long);
+    const text = (t: Transcript) => t.paragraphs.map((p) => [p.speaker, p.items.map((it) => ("t" in it ? it.t : it.k)).join(" ")]);
+    expect(text(synced.transcript)).toEqual(text(manual));
+    // Before the first word (20 s, 2 words: too short) nothing; after the last, the 60 extra words.
+    expect(synced.missing).toEqual([{ s: 35.5, e: 158.3 }]);
+  });
+
   it("moves times on the old clock to the recording's", () => {
     const manual = manualTranscript(parseTurns(["I: So do you remember?", "R02: First time, like videos?"]), "en");
     const synced = syncTranscript(manual, asr);

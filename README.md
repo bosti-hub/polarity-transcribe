@@ -188,9 +188,9 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - A separate pseudonym key (CSV) to store apart from the transcripts.
 
 **Coding (for small studies)**
-- A codebook per study (name, description, colour, memo). Select text and click + next to a code;
-  coded passages are tinted in the transcript and stay anchored to the audio when you edit the
-  text.
+- A codebook per study (name, description, colour, memo), with subcodes under a main code. Select
+  text and click + next to a code; coded passages are tinted in the transcript and stay anchored
+  to the audio when you edit the text.
 - **Code with a language model** of your choice, without the app connecting to it: it makes a
   package (instructions, codebook and the transcript in numbered fragments, whole or in parts of
   15 minutes) to paste or attach in a chat your institution allows, such as KU Leuven's Copilot.
@@ -199,10 +199,21 @@ The app chooses the most reliable method the recording allows, and tells you whi
   app looks the text up itself. Every code comes back as a proposal you accept or reject; with an
   empty codebook the model proposes codes (open coding).
 - In the study, the **Codes** tab shows every passage per code across the interviews (click to
-  open it at that moment) and a code × interview matrix, both also as CSV. The REFI-QDA export
-  takes the codebook and the coded passages along to ATLAS.ti, MAXQDA or NVivo.
-- Deliberately small: no inter-coder agreement, networks or word clouds; for that, continue in
-  QDA software.
+  open it at that moment); a matrix of codes per interview or per participant attribute (such as
+  function or age group); which codes occur together on the same passages; queries (passages with
+  a code, together with or without another, for participants with an attribute, containing a
+  word); and an overview of how often and in how many interviews each code occurs. Passages,
+  matrix and query results also as CSV. The REFI-QDA export takes the codebook (with subcodes) and
+  the coded passages along to ATLAS.ti, MAXQDA or NVivo.
+- **Two coders**: each fills in their name, codes on their own computer and exports their coding
+  work (.qdpx); the other imports it, keeping the coders apart. **Compare** shows the agreement
+  per code and overall (agreement, Cohen's kappa and positive agreement, per fragment of the
+  transcript), lists the differences with the passage, and lets you keep or remove each one; then
+  merge the two codings into one. A language model can be the second coder (read its answer as a
+  coder instead of as proposals), or give a third opinion on the differences (whether the code
+  fits, with a reason), again through a pseudonymised package you paste yourself.
+- Deliberately small: no networks, word clouds, team servers or automatic coding without review;
+  for that, continue in QDA software.
 
 **Export**
 - Word, plain text and Markdown, with optional timestamps, numbering per turn or per line, and a

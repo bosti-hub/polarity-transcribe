@@ -45,6 +45,9 @@ pub struct Settings {
     pub watch_study: String,
     /// Transcribe them straight away.
     pub watch_transcribe: bool,
+    /// The researcher's name as a coder, stored with each coding (to compare and merge the work of
+    /// two coders); "" = not given.
+    pub coder_name: String,
 }
 
 impl Default for Settings {
@@ -72,6 +75,7 @@ impl Default for Settings {
             watch_folder: String::new(),
             watch_study: String::new(),
             watch_transcribe: false,
+            coder_name: String::new(),
         }
     }
 }

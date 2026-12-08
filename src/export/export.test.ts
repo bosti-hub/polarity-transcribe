@@ -587,7 +587,7 @@ describe("qdpx codebook", () => {
     ];
     const bytes = buildQdpx(study, [{ project, transcript: nl, date: "2026-03-05", codings }], { uiLanguage: "nl", projectName: "Codes", version: "0.1.0" });
     const xml = strFromU8(unzipSync(bytes)["project.qde"]);
-    expect(xml).toMatch(/<Code guid="[^"]+" name="Twijfel" isCodable="true" color="#B45309"><Description>Aarzelen of onzeker zijn\.\n\nMemo: Komt vaak terug\.<\/Description><\/Code>/);
+    expect(xml).toMatch(/<Code guid="[^"]+" name="Twijfel" isCodable="true" color="#B45309"><Description>Aarzelen of onzeker zijn\.\n\nMemo: Komt vaak terug\.<\/Description>\n?<\/Code>/);
     expect(xml).toMatch(/<Code guid="[^"]+" name="Ongebruikt" isCodable="true" color="#4F46E5"\/>/);
     const selection = xml.match(/<PlainTextSelection [^>]*name="Twijfel" startPosition="(\d+)" endPosition="(\d+)"[^>]*><Description>aarzelt<\/Description><Coding/);
     expect(selection).not.toBeNull();
@@ -595,6 +595,29 @@ describe("qdpx codebook", () => {
     expect(Array.from(text).slice(Number(selection![1]), Number(selection![2])).join("")).toBe("Dus [uhm], ik");
     expect(xml.match(/<PlainTextSelection /g)).toHaveLength(transcriptText(nl).selections.length + 1);
     expect(codedRange(words, 500, 600)).toBeNull();
+  });
+
+  it("nests subcodes in their main code and names each coder", async () => {
+    const { buildQdpx } = await import("./qdpx");
+    const study = {
+      id: "s", name: "Codes", createdAt: 0, updatedAt: 0, language: "nl" as const, glossary: [], pauseThreshold: 3, interviewer: "",
+      interviewerLabel: "I", participantPrefix: "R", attributes: [], tags: [], participants: [], notes: "", pseudonyms: [], keepTerms: [],
+      voiceRecognition: false,
+      codes: [
+        { id: "m", name: "Emoties", description: "", color: 0, memo: "" },
+        { id: "s1", name: "Boosheid", description: "", color: 1, memo: "", parent: "m" },
+      ],
+    };
+    const project = { id: "x", name: "Interview", participantIds: [], tags: [], notes: "", interviewer: "" } as unknown as import("../lib/types").Project;
+    const bytes = buildQdpx(study, [{ project, transcript: nl, date: "2026-03-05", codings: [{ code: "s1", s: 3.2, e: 4.3 }, { code: "m", s: 3.2, e: 4.3, coder: "Bram" }] }], {
+      uiLanguage: "nl", projectName: "Codes", version: "0.1.0", coderName: "Anna",
+    });
+    const xml = strFromU8(unzipSync(bytes)["project.qde"]);
+    expect(xml).toMatch(/<Code guid="[^"]+" name="Emoties" isCodable="true" color="#4F46E5">\n<Code guid="[^"]+" name="Boosheid" isCodable="true" color="#0F766E"\/>\n<\/Code>/);
+    const users = [...xml.matchAll(/<User guid="([^"]+)" name="([^"]+)"\/>/g)].map((m) => [m[2], m[1]]);
+    expect(users.map((u) => u[0])).toEqual(["Anna", "Bram"]);
+    expect(xml).toMatch(new RegExp(`name="Boosheid" startPosition="\\d+" endPosition="\\d+" creatingUser="${users[0][1]}"`));
+    expect(xml).toMatch(new RegExp(`name="Emoties" startPosition="\\d+" endPosition="\\d+" creatingUser="${users[1][1]}"`));
   });
 });
 

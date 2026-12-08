@@ -3,9 +3,9 @@
 
 import { Check, ChevronDown, ChevronRight, Play, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button, cx, IconButton, Switch, TextInput } from "@/components/ui";
+import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
-import { CODE_COLORS, codeColor, codingCounts } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeTree, codingCounts } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import type { Code, Coding, Proposal } from "@/lib/types";
 
@@ -30,6 +30,11 @@ export function CodesPanel({
   onAccept,
   onReject,
   onModel,
+  coderName,
+  onCoderName,
+  coders,
+  viewCoder,
+  onViewCoder,
 }: {
   codes: Code[];
   inStudy: boolean;
@@ -51,9 +56,20 @@ export function CodesPanel({
   onAccept: (ids: string[]) => void;
   onReject: (ids: string[]) => void;
   onModel: () => void;
+  /** The researcher's name as a coder ("" = not given). */
+  coderName: string;
+  onCoderName: (name: string) => void;
+  /** The coders who coded in this interview. */
+  coders: string[];
+  /** Whose coding is shown ("" = everyone's). */
+  viewCoder: string;
+  onViewCoder: (coder: string) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
+  const [coder, setCoder] = useState(coderName);
+  // More than one coder in this interview: show who coded what.
+  const several = useMemo(() => new Set(codings.map((c) => c.coder ?? "")).size > 1, [codings]);
   const [draft, setDraft] = useState("");
   const counts = useMemo(() => codingCounts(codings), [codings]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
@@ -72,6 +88,30 @@ export function CodesPanel({
         <Button variant="secondary" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel} className="self-start">
           {t("coding.withModel")}
         </Button>
+        <label className="flex items-center gap-2 text-xs text-fg-2">
+          <span className="shrink-0">{t("coding.coder")}</span>
+          <TextInput
+            value={coder}
+            onChange={(e) => setCoder(e.target.value)}
+            onBlur={() => coder.trim() !== coderName && onCoderName(coder.trim())}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            placeholder={t("coding.coderPlaceholder")}
+            className="h-7 text-xs"
+          />
+        </label>
+        {coders.length > 1 && (
+          <label className="flex items-center gap-2 text-xs text-fg-2">
+            <span className="shrink-0">{t("coding.showOf")}</span>
+            <Select value={viewCoder} onChange={(e) => onViewCoder(e.target.value)} className="h-7 text-xs">
+              <option value="">{t("studyCoding.allCoders")}</option>
+              {coders.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         {(codings.length > 0 || proposals.length > 0) && (
           <label className="flex items-center justify-between gap-2 text-xs text-fg-2">
             {t("coding.show")}
@@ -89,10 +129,14 @@ export function CodesPanel({
       </h4>
       {codes.length === 0 && <p className="mb-2 text-xs leading-relaxed text-muted">{t("coding.empty")}</p>}
       <ul className="flex flex-col">
-        {codes.map((code) => (
+        {codeTree(codes).map(({ code, sub }) => (
           <CodeRow
             key={code.id}
             code={code}
+            sub={sub}
+            mains={codes.filter((c) => !c.parent && c.id !== code.id)}
+            hasSubcodes={codes.some((c) => c.parent === code.id)}
+            showCoder={several}
             count={counts.get(code.id) ?? 0}
             open={open === code.id}
             inStudy={inStudy}
@@ -133,6 +177,10 @@ function Swatch({ color, className }: { color: string; className?: string }) {
 
 function CodeRow({
   code,
+  sub,
+  mains,
+  hasSubcodes,
+  showCoder,
   count,
   open,
   inStudy,
@@ -147,6 +195,14 @@ function CodeRow({
   onRemoveCoding,
 }: {
   code: Code;
+  /** A subcode: shown indented under its main code. */
+  sub: boolean;
+  /** The main codes it can be put under. */
+  mains: Code[];
+  /** It has subcodes itself, so it stays a main code. */
+  hasSubcodes: boolean;
+  /** Show who coded each passage (more than one coder). */
+  showCoder: boolean;
   count: number;
   open: boolean;
   inStudy: boolean;
@@ -169,7 +225,7 @@ function CodeRow({
   const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
 
   return (
-    <li className={cx("rounded-lg", open && "mb-1 border border-line bg-surface-2")}>
+    <li className={cx("rounded-lg", open && "mb-1 border border-line bg-surface-2", sub && "ml-4")}>
       <div className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-surface-3">
         <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]" aria-expanded={open} title={code.description || undefined}>
           {open ? <ChevronDown className="size-3.5 shrink-0 text-muted" /> : <ChevronRight className="size-3.5 shrink-0 text-muted" />}
@@ -184,6 +240,19 @@ function CodeRow({
       </div>
       {open && (
         <div className="flex flex-col gap-2 px-2.5 pt-1 pb-2.5">
+          {!hasSubcodes && mains.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-fg-2">
+              <span className="shrink-0">{t("coding.under")}</span>
+              <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 text-xs">
+                <option value="">{t("coding.mainCode")}</option>
+                {mains.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
           <TextInput
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -239,6 +308,7 @@ function CodeRow({
                         <Play className="size-2.5" />
                         {meta(c.speaker, c.s)}
                         {c.origin === "model" && <Sparkles className="size-2.5" aria-label={t("coding.fromModel")} />}
+                        {showCoder && <span>· {c.coder || t("coding.me")}</span>}
                       </p>
                     </button>
                     <IconButton label={t("coding.removeCoding")} size="sm" className="opacity-0 group-hover/p:opacity-100 focus:opacity-100" onClick={() => onRemoveCoding(c.id)}>

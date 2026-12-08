@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Code, Item, Paragraph, Round, Transcript } from "./types";
 import {
+  codeLabel,
+  codeTree,
   acceptProposals,
   adoptCodes,
   buildFragments,
@@ -285,6 +287,29 @@ describe("accepting proposals", () => {
     const coded = [{ id: "c", code: "emo", s: 3, e: 5.7, speaker: "S2", memo: "", createdAt: 0 }];
     const p = { id: "p", round: "r", n: 2, code: "emo", reason: "", s: 3, e: 5.7, speaker: "S2" };
     expect(acceptProposals(new Set(["p"]), { codes, codings: coded, proposals: [p] }).codings.length).toBe(1);
+  });
+});
+
+describe("subcodes", () => {
+  const book: Code[] = [
+    { id: "e", name: "Emoties", description: "", color: 0, memo: "" },
+    { id: "w", name: "Werk", description: "", color: 1, memo: "" },
+    { id: "b", name: "Boosheid", description: "Boos zijn", color: 2, memo: "", parent: "e" },
+    { id: "d", name: "Druk", description: "", color: 3, memo: "", parent: "w" },
+  ];
+
+  it("lists each main code with its subcodes under it", () => {
+    expect(codeTree(book).map(({ code, sub }) => `${sub ? "  " : ""}${code.name}`)).toEqual(["Emoties", "  Boosheid", "Werk", "  Druk"]);
+    expect(codeLabel(book[2], book)).toBe("Emoties / Boosheid");
+  });
+
+  it("names subcodes with their main code in the prompt, and reads either name back", () => {
+    const p = buildPrompt({ lang: "nl", codes: book, coded: ["P03"], others: [], context: "", parts: 1 });
+    expect(p).toContain("Emoties – (geen beschrijving)\nEmoties / Boosheid – Boos zijn\nWerk – (geen beschrijving)\nWerk / Druk");
+    expect(matchCode("Emoties / Boosheid", book)?.id).toBe("b");
+    expect(matchCode("boosheid", book)?.id).toBe("b");
+    expect(matchCode("Emoties", book)?.id).toBe("e");
+    expect(matchCode("Werk/Druk", book)?.id).toBe("d");
   });
 });
 

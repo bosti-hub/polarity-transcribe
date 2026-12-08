@@ -17,7 +17,7 @@
 import { strToU8, zipSync } from "fflate";
 import type { Code, Language, Project, Study, Transcript } from "../lib/types";
 import { itemText, speakerName } from "../lib/transcript";
-import { codeColor } from "../lib/coding";
+import { codeColor, codeTree } from "../lib/coding";
 
 export interface QdpxInterview {
   project: Project;
@@ -34,6 +34,8 @@ export interface QdpxCoding {
   s: number;
   e: number;
   memo?: string;
+  /** Who coded it; missing = the researcher exporting. */
+  coder?: string;
 }
 
 const LABELS: Record<Language, { participant: string; date: string; interviewer: string; duration: string }> = {
@@ -102,10 +104,19 @@ export function codedRange(words: Placed[], s: number, e: number): { start: numb
   return { start: Math.min(...inside.map((w) => w.start)), end: Math.max(...inside.map((w) => w.end)) };
 }
 
-export function buildQdpx(study: Study | null, interviews: QdpxInterview[], options: { uiLanguage: Language; projectName: string; version: string }): Uint8Array {
+export function buildQdpx(
+  study: Study | null,
+  interviews: QdpxInterview[],
+  options: { uiLanguage: Language; projectName: string; version: string; coderName?: string },
+): Uint8Array {
   const L = LABELS[options.uiLanguage];
   const now = new Date().toISOString();
   const user = guid();
+  // One user per coder, so another program (or a fellow coder's copy of this app) can tell them apart.
+  const me = options.coderName?.trim() || study?.interviewer || "Polarity Transcribe";
+  const users = new Map<string, string>([[me, user]]);
+  for (const iv of interviews) for (const c of iv.codings ?? []) if (c.coder && !users.has(c.coder)) users.set(c.coder, guid());
+  const userOf = (coder?: string) => users.get(coder || me) ?? user;
   const files: Record<string, Uint8Array> = {};
 
   // ---- the codebook, the texts, and the annotation codes used in them
@@ -138,19 +149,24 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
   out.push(
     `<Project xmlns="urn:QDA-XML:project:1.0" name="${esc(options.projectName)}" origin="Polarity Transcribe ${esc(options.version)}" creatingUserGUID="${user}" creationDateTime="${now}" modifyingUserGUID="${user}" modifiedDateTime="${now}">`,
   );
-  out.push(`<Users><User guid="${user}" name="${esc(study?.interviewer || "Polarity Transcribe")}"/></Users>`);
+  out.push(`<Users>${[...users].map(([name, g]) => `<User guid="${g}" name="${esc(name)}"/>`).join("")}</Users>`);
 
   if (codeGuids.size > 0 || book.length > 0) {
     out.push("<CodeBook><Codes>");
-    for (const c of book) {
+    // Main codes with their subcodes inside.
+    const writeCode = (c: Code) => {
       const about = [c.description.trim(), c.memo.trim() && `Memo: ${c.memo.trim()}`].filter(Boolean).join("\n\n");
-      const color = codeColor(c);
-      out.push(
-        about
-          ? `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${color}"><Description>${esc(about)}</Description></Code>`
-          : `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${color}"/>`,
-      );
-    }
+      const subs = book.filter((x) => x.parent === c.id);
+      const open = `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${codeColor(c)}"`;
+      if (!about && subs.length === 0) {
+        out.push(`${open}/>`);
+        return;
+      }
+      out.push(`${open}>${about ? `<Description>${esc(about)}</Description>` : ""}`);
+      subs.forEach(writeCode);
+      out.push("</Code>");
+    };
+    for (const { code } of codeTree(book)) if (!code.parent || !book.some((x) => x.id === code.parent)) writeCode(code);
     [...codeGuids].forEach(([key, g], i) => {
       out.push(`<Code guid="${g}" name="${esc(codeNames.get(key) ?? key)}" isCodable="true" color="${CODE_COLORS[i % CODE_COLORS.length]}"/>`);
     });
@@ -200,10 +216,11 @@ export function buildQdpx(study: Study | null, interviews: QdpxInterview[], opti
       }
       for (const c of coded) {
         const name = book.find((b) => b.id === c.code)?.name ?? "";
+        const by = userOf(c.coder);
         out.push(
-          `<PlainTextSelection guid="${guid()}" name="${esc(name)}" startPosition="${c.range.start}" endPosition="${c.range.end}" creatingUser="${user}" creationDateTime="${now}">` +
+          `<PlainTextSelection guid="${guid()}" name="${esc(name)}" startPosition="${c.range.start}" endPosition="${c.range.end}" creatingUser="${by}" creationDateTime="${now}">` +
             (c.memo?.trim() ? `<Description>${esc(c.memo.trim())}</Description>` : "") +
-            `<Coding guid="${guid()}" creatingUser="${user}" creationDateTime="${now}"><CodeRef targetGUID="${bookGuids.get(c.code)}"/></Coding>` +
+            `<Coding guid="${guid()}" creatingUser="${by}" creationDateTime="${now}"><CodeRef targetGUID="${bookGuids.get(c.code)}"/></Coding>` +
             "</PlainTextSelection>",
         );
       }

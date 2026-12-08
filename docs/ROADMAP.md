@@ -248,6 +248,26 @@ QDA software" on purpose, with a fixed limit on what comes (see "Deliberately no
 - Deliberately not: inter-coder agreement and kappa, networks, word clouds, automatic coding
   without review, team work.
 
+## 15. Coding essentials: subcodes, queries, two coders (done, December 2026)
+
+What a small study cannot do without, kept small:
+
+- Subcodes: one level under a main code (deeper levels from other programs go under the main code
+  with the levels in between in front of the name). In the prompt for a language model as
+  "Main / Sub"; in REFI-QDA nested both ways.
+- Analysis in the study's Codes tab: a matrix per interview or per participant attribute, codes
+  that occur together (code × code), queries (code with or without another code, by participant
+  attribute, by word), and an overview of how often and in how many interviews each code occurs.
+  Two coders' overlapping passages of the same code count once.
+- Two coders: a coder's name with every coding; REFI-QDA carries it both ways (one user per coder),
+  so coding work is exchanged as a .qdpx file. Compare per fragment (the same turn pieces as in a
+  package for a language model): agreement, Cohen's kappa and positive agreement, per code and
+  overall; settle each difference (keep for both, or remove), then merge into one coding.
+- A language model as second coder, or as a third opinion on the differences (YES/NO with a
+  reason per fragment and code), both by copy and paste and always pseudonymised.
+- Not: networks, word clouds, Krippendorff's alpha or more than two coders at once (compare two
+  at a time), team servers.
+
 ## 14. Transcripts and projects made elsewhere (done, December 2026)
 
 For students who transcribe by hand or correct in Word first, and for coding started in other

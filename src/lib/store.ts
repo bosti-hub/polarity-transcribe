@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   watchFolder: "",
   watchStudy: "",
   watchTranscribe: false,
+  coderName: "",
 };
 
 interface AppState {
