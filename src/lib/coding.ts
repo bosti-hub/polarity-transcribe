@@ -12,7 +12,7 @@
 // ones (docs/research/2026-12-coding-editor-copilot.md, section 5): every line was readable and
 // no model invented a fragment number, but a small model codes about half as much.
 
-import type { Code, Coding, Language, Paragraph, Proposal, Round, RoundFragment, Transcript } from "./types";
+import type { Code, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript } from "./types";
 import { formatCsv } from "./csv";
 import { formatClock, itemText, speakerName } from "./transcript";
 
@@ -39,15 +39,29 @@ export function nextColor(codes: Code[]): number {
 export function proposalColors(codes: Code[], proposals: Proposal[]): Map<string, number> {
   const out = new Map<string, number>();
   const virtual = [...codes];
-  for (const p of [...proposals].sort((a, b) => a.s - b.s || a.n - b.n)) {
-    if (p.code || !p.newCode) continue;
-    const key = normalizeName(p.newCode);
-    if (!key || out.has(key)) continue;
+  const take = (key: string, name: string) => {
+    if (!key || out.has(key)) return;
     const color = nextColor(virtual);
     out.set(key, color);
-    virtual.push({ id: key, name: p.newCode, description: "", color, memo: "" });
+    virtual.push({ id: key, name, description: "", color, memo: "" });
+  };
+  for (const p of [...proposals].sort((a, b) => a.s - b.s || a.n - b.n)) {
+    if (p.code || !p.newCode) continue;
+    // "Main / Sub" with a main code that does not exist yet: the main code is made too.
+    const { main } = splitName(p.newCode);
+    if (main && !codes.some((c) => !c.parent && normalizeName(c.name) === normalizeName(main))) take(normalizeName(main), main);
+    take(normalizeName(p.newCode), p.newCode);
   }
   return out;
+}
+
+/** "Main / Sub" as its two names ("A / B / C" is main "A", sub "B / C"); a plain name has no main. */
+export function splitName(raw: string): { main: string; sub: string } {
+  const parts = raw
+    .split(/\s*\/\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length >= 2 ? { main: parts[0], sub: parts.slice(1).join(" / ") } : { main: "", sub: parts[0] ?? raw.trim() };
 }
 
 /** A name compared loosely: no accents, case, punctuation or "NIEUW:" in front. */
@@ -94,7 +108,13 @@ export function matchCode(name: string, codes: Code[]): Code | null {
 
 /** A name as a model wrote it, tidied up for a new code: no "NIEUW:", no shouting. */
 export function tidyName(name: string): string {
-  let n = name.replace(/^\s*(?:nieuw|new)\s*[:\-–]\s*/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  let n = name
+    .replace(/^\s*(?:nieuw|new)\s*[:\-–]\s*/i, "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s*\/\s*/g, " / ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s/]+|[\s/]+$/g, "")
+    .trim();
   if (n.length > 3 && n === n.toUpperCase()) n = n.charAt(0) + n.slice(1).toLowerCase();
   return n.slice(0, 80);
 }
@@ -211,6 +231,8 @@ export interface PackageOptions {
   context: string;
   /** How many parts the transcript is sent in. */
   parts: number;
+  /** Open coding: ask the model to group its codes under a few main codes ("Main / Sub"). */
+  groups?: boolean;
 }
 
 const P = {
@@ -229,10 +251,13 @@ const P = {
     r1: "Gebruik alleen fragmentnummers die in het transcript staan. Citeer of herschrijf geen tekst uit het transcript.",
     r2: "Een fragment mag meer dan één code krijgen: schrijf dan één regel per code.",
     r3: "Sla fragmenten zonder passende code over.",
-    r4: "Past iets belangrijks bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam (hoogstens 3 keer per deel).",
+    r4: "Past iets belangrijks bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam (hoogstens 3 keer per deel). Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.",
+    groups:
+      "Deel je codes in onder hoogstens 5 hoofdcodes (thema's) en schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek. Gebruik steeds dezelfde hoofdcode en subcode voor hetzelfde idee.",
     r5: "Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:",
     example: (code: string) => `F012 | ${code} | reden in hoogstens 12 woorden`,
     exampleOpen: "codenaam",
+    exampleGroups: "hoofdcode / subcode",
     r6: "Sluit af met de regel: EINDE",
     and: "en",
     header: "Transcript (gepseudonimiseerd)",
@@ -256,10 +281,13 @@ const P = {
     r1: "Only use fragment numbers that are in the transcript. Do not quote or rewrite text from the transcript.",
     r2: "A fragment may get more than one code: then write one line per code.",
     r3: "Skip fragments that no code fits.",
-    r4: "If something important fits no code, write NEW: followed by a proposed code name (at most 3 times per part).",
+    r4: "If something important fits no code, write NEW: followed by a proposed code name (at most 3 times per part). If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.",
+    groups:
+      "Group your codes under at most 5 main codes (themes) and write each code as main code / subcode, for example Workload / Lack of time. Always use the same main code and subcode for the same idea.",
     r5: "Answer with one code block and nothing else. Every line has exactly this form:",
     example: (code: string) => `F012 | ${code} | reason in at most 12 words`,
     exampleOpen: "code name",
+    exampleGroups: "main code / subcode",
     r6: "End with the line: END",
     and: "and",
     header: "Transcript (pseudonymised)",
@@ -295,8 +323,9 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r4}`, `5. ${L.r5}`, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))), `6. ${L.r6}`);
   } else {
     lines.push(L.open(coded, others));
+    if (o.groups) lines.push(L.groups);
     if (o.parts > 1) lines.push(L.parts(o.parts));
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r5}`, L.example(L.exampleOpen), `5. ${L.r6}`);
+    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r5}`, L.example(o.groups ? L.exampleGroups : L.exampleOpen), `5. ${L.r6}`);
   }
   return lines.join("\n");
 }
@@ -529,37 +558,34 @@ export function acceptProposals(
   ids: Set<string>,
   state: { codes: Code[]; codings: Coding[]; proposals: Proposal[] },
   coder?: string,
-): { codes: Code[]; codings: Coding[]; proposals: Proposal[] } {
+): { codes: Code[]; codings: Coding[]; proposals: Proposal[]; created: { code: string; round: string }[] } {
   const codes = [...state.codes];
   const codings = [...state.codings];
   const waiting: Proposal[] = [];
+  const created: { code: string; round: string }[] = [];
+  let round = "";
   const selfCoder = coder?.trim() || undefined;
   // A new code keeps the colour its proposals were shown in.
   const preview = proposalColors(state.codes, state.proposals);
+  const make = (name: string, key: string, parent?: string): string => {
+    const made: Code = { ...newCode(name, codes), ...(parent ? { parent } : {}) };
+    made.color = preview.get(key) ?? made.color;
+    codes.push(made);
+    created.push({ code: made.id, round });
+    return made.id;
+  };
   const resolveOrCreate = (raw: string): string => {
     const exact = codes.find((c) => normalizeName(codeLabel(c, codes)) === normalizeName(raw));
     if (exact) return exact.id;
-    const parts = raw
-      .split(/\s*\/\s*/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (parts.length === 2) {
-      const parent = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0]));
-      if (parent) {
-        const sub = codes.find((c) => c.parent === parent.id && normalizeName(c.name) === normalizeName(parts[1]));
-        if (sub) return sub.id;
-        const made = { ...newCode(parts[1], codes), parent: parent.id };
-        made.color = preview.get(normalizeName(raw)) ?? made.color;
-        codes.push(made);
-        return made.id;
-      }
+    const { main, sub } = splitName(raw);
+    if (main) {
+      // "Main / Sub": a subcode under the main code, which is made first if it does not exist.
+      const parent = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(main))?.id ?? make(main, normalizeName(main));
+      const existing = codes.find((c) => c.parent === parent && normalizeName(c.name) === normalizeName(sub));
+      return existing ? existing.id : make(sub, normalizeName(raw), parent);
     }
     const existingMain = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(raw));
-    if (existingMain) return existingMain.id;
-    const made = newCode(raw, codes);
-    made.color = preview.get(normalizeName(raw)) ?? made.color;
-    codes.push(made);
-    return made.id;
+    return existingMain ? existingMain.id : make(raw.trim(), normalizeName(raw));
   };
   for (const p of state.proposals) {
     if (!ids.has(p.id)) {
@@ -567,6 +593,7 @@ export function acceptProposals(
       continue;
     }
     let codeId = p.code;
+    round = p.round;
     if (!codeId && p.newCode) codeId = resolveOrCreate(p.newCode);
     if (!codes.some((c) => c.id === codeId)) continue;
     // Scope overlap deduplication to the accepting coder so a colleague's coding does not block acceptance.
@@ -580,6 +607,8 @@ export function acceptProposals(
       memo: p.reason,
       createdAt: Date.now(),
       origin: "model",
+      // In the language model's layer until the researcher changes or keeps it.
+      round: p.round,
       ...(selfCoder ? { coder: selfCoder } : {}),
     });
   }
@@ -591,7 +620,88 @@ export function acceptProposals(
     const made = codes.find((c) => normalizeName(codeLabel(c, codes)) === norm || (!c.parent && normalizeName(c.name) === norm));
     return made ? { ...p, code: made.id, newCode: undefined } : p;
   });
-  return { codes, codings, proposals: pending };
+  return { codes, codings, proposals: pending, created };
+}
+
+// ------------------------------------------------------------------ the language model's layer
+
+/**
+ * The codings still in a language model's layer, per round: accepted from its proposals and not
+ * yet changed or kept by the researcher. Oldest round first.
+ */
+export function modelLayers(codings: Coding[]): { round: string; codings: Coding[]; since: number }[] {
+  const byRound = new Map<string, Coding[]>();
+  for (const c of codings) {
+    if (!c.round) continue;
+    const list = byRound.get(c.round) ?? [];
+    list.push(c);
+    byRound.set(c.round, list);
+  }
+  return [...byRound.entries()]
+    .map(([round, list]) => ({ round, codings: list, since: Math.min(...list.map((c) => c.createdAt)) }))
+    .sort((a, b) => a.since - b.since);
+}
+
+/** Keep a round's codings as the researcher's own: they leave the model's layer. */
+export function keepRound(round: string, codings: Coding[]): Coding[] {
+  return codings.map((c) => (c.round === round ? withoutRound(c) : c));
+}
+
+/** A coding taken out of the model's layer (it stays marked as coming from a model). */
+export function withoutRound(c: Coding): Coding {
+  const { round: _round, ...rest } = c;
+  return rest;
+}
+
+/**
+ * Undo a round: its codings still in the model's layer and its waiting proposals go. Outside a
+ * study, so do the codes the round made that nothing uses any more (inside a study the codebook
+ * is shared with other interviews, so those stay).
+ */
+export function undoRound(
+  round: string,
+  state: { codes: Code[]; codings: Coding[]; proposals: Proposal[] },
+  made: string[],
+  inStudy: boolean,
+): { codes: Code[]; codings: Coding[]; proposals: Proposal[]; removed: number; withdrawn: number; codesRemoved: number } {
+  const codings = state.codings.filter((c) => c.round !== round);
+  const proposals = state.proposals.filter((p) => p.round !== round);
+  let codes = state.codes;
+  if (!inStudy && made.length > 0) {
+    const used = new Set([...codings.map((c) => c.code), ...proposals.map((p) => p.code)]);
+    const madeSet = new Set(made);
+    // A main code the round made stays when a code it does not remove still hangs under it.
+    const drop = new Set(state.codes.filter((c) => madeSet.has(c.id) && !used.has(c.id)).map((c) => c.id));
+    for (const c of state.codes) if (c.parent && drop.has(c.parent) && !drop.has(c.id)) drop.delete(c.parent);
+    codes = state.codes.filter((c) => !drop.has(c.id));
+  }
+  return {
+    codes,
+    codings,
+    proposals,
+    removed: state.codings.length - codings.length,
+    withdrawn: state.proposals.length - proposals.length,
+    codesRemoved: state.codes.length - codes.length,
+  };
+}
+
+// ------------------------------------------------------------------ the log of a language model
+
+/** How many entries the log keeps (the oldest go first). */
+export const KEEP_LOG = 300;
+
+/**
+ * Add an entry to the log. Deciding on proposals one by one adds to the last entry of the same
+ * kind and round instead of a new line each time; a package copied again unchanged is not
+ * logged twice.
+ */
+export function appendLog(log: ModelLogEntry[], entry: Omit<ModelLogEntry, "id" | "at">, now = Date.now()): ModelLogEntry[] {
+  const last = log[log.length - 1];
+  if (last && (entry.kind === "accepted" || entry.kind === "rejected") && last.kind === entry.kind && last.round === entry.round) {
+    return [...log.slice(0, -1), { ...last, at: now, n: (last.n ?? 0) + (entry.n ?? 0) }];
+  }
+  if (entry.kind === "package" && log.some((e) => e.kind === "package" && e.round === entry.round && e.text === entry.text)) return log;
+  return [...log, { ...entry, id: crypto.randomUUID(), at: now }].slice(-KEEP_LOG);
 }
 
 // ------------------------------------------------------------------ passages

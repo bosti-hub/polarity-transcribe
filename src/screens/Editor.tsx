@@ -54,7 +54,19 @@ import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
 import { CoderDialog } from "@/editor/CoderDialog";
 import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
-import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName, proposalColors } from "@/lib/coding";
+import {
+  acceptProposals,
+  adoptCodes,
+  appendLog,
+  codeColor,
+  keepRound,
+  modelLayers,
+  newCode,
+  normalizeName,
+  proposalColors,
+  undoRound,
+  withoutRound,
+} from "@/lib/coding";
 import { coderOf, codersIn } from "@/lib/agreement";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
@@ -88,7 +100,7 @@ import { hasAudio, remapExtras, syncTranscript } from "@/lib/manual";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AnonymizeRule, Code, Coding, Project, ProjectExtras, Proposal, Round, Speaker, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, ModelLogEntry, Project, ProjectExtras, Proposal, Round, Speaker, Transcript } from "@/lib/types";
 import { bcp47, tagLanguage } from "@/lib/languages";
 
 interface Loaded {
@@ -1063,11 +1075,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   /** Save a change to the codebook, codings, proposals or packages where each belongs. */
   const commitCoding = useCallback(
-    (change: { codes?: Code[]; codings?: Coding[]; proposals?: Proposal[]; rounds?: Round[] }) => {
-      const { codes, ...rest } = change;
+    (change: { codes?: Code[]; codings?: Coding[]; proposals?: Proposal[]; rounds?: Round[]; log?: Omit<ModelLogEntry, "id" | "at"> }) => {
+      const { codes, log, ...rest } = change;
       if (codes && study) saveStudyCodes(codes);
       setExtras((current) => {
-        const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}) };
+        const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}), ...(log ? { modelLog: appendLog(current.modelLog ?? [], log) } : {}) };
         api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
         return next;
       });
@@ -1186,18 +1198,56 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     (ids: string[], accept: boolean) => {
       const current = extrasRef.current;
       const proposals = current.proposals ?? [];
+      const chosen = new Set(ids);
+      const round = proposals.find((p) => chosen.has(p.id))?.round;
       if (!accept) {
-        const drop = new Set(ids);
-        commitCoding({ proposals: proposals.filter((p) => !drop.has(p.id)) });
+        commitCoding({ proposals: proposals.filter((p) => !chosen.has(p.id)), log: { kind: "rejected", round, n: ids.length } });
         if (ids.length > 1) toast(t("coding.rejected", { n: ids.length }), "ok");
         return;
       }
       const coder = settingsRef.current.coderName.trim() || undefined;
-      const next = acceptProposals(new Set(ids), { codes: codebook, codings: current.codings ?? [], proposals }, coder);
-      commitCoding({ ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}), codings: next.codings, proposals: next.proposals });
+      const next = acceptProposals(chosen, { codes: codebook, codings: current.codings ?? [], proposals }, coder);
+      // Remember which codes each round made, so undoing the round can take them away again.
+      const rounds = next.created.length
+        ? (current.rounds ?? []).map((r) => {
+            const made = next.created.filter((c) => c.round === r.id).map((c) => c.code);
+            return made.length ? { ...r, createdCodes: [...(r.createdCodes ?? []), ...made] } : r;
+          })
+        : undefined;
+      commitCoding({
+        ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}),
+        codings: next.codings,
+        proposals: next.proposals,
+        ...(rounds ? { rounds } : {}),
+        log: { kind: "accepted", round, n: ids.length },
+      });
       if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
     },
     [codebook, commitCoding, toast, t],
+  );
+  /** Keep a round's codings as the researcher's own, or undo the round. */
+  const decideLayer = useCallback(
+    (round: string, keep: boolean) => {
+      const current = extrasRef.current;
+      const codings = current.codings ?? [];
+      const count = codings.filter((c) => c.round === round).length;
+      if (keep) {
+        commitCoding({ codings: keepRound(round, codings), log: { kind: "kept", round, n: count } });
+        toast(t("coding.layerKept", { n: count }), "ok");
+        return;
+      }
+      const made = (current.rounds ?? []).find((r) => r.id === round)?.createdCodes ?? [];
+      const next = undoRound(round, { codes: codebook, codings, proposals: current.proposals ?? [] }, made, !!study);
+      const detail = t(study ? "coding.layerUndoneStudy" : "coding.layerUndone", { n: next.removed, p: next.withdrawn, c: next.codesRemoved });
+      commitCoding({
+        ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}),
+        codings: next.codings,
+        proposals: next.proposals,
+        log: { kind: "undone", round, n: next.removed, detail },
+      });
+      toast(detail, "ok");
+    },
+    [codebook, commitCoding, study, toast, t],
   );
   // The coded passages (and, with the panel open, the proposals) drawn in the text.
   useEffect(() => {
@@ -1722,8 +1772,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onDeleteCode={deleteCode}
                 onRemoveCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).filter((c) => c.id !== id) })}
                 onChangeCodingMemo={(id, memo) =>
-                  commitCoding({ codings: (extrasRef.current.codings ?? []).map((c) => (c.id === id ? { ...c, memo } : c)) })
+                  // Changing a coding makes it the researcher's own: it leaves the model's layer.
+                  commitCoding({ codings: (extrasRef.current.codings ?? []).map((c) => (c.id === id ? withoutRound({ ...c, memo }) : c)) })
                 }
+                onKeepCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).map((c) => (c.id === id ? withoutRound(c) : c)) })}
+                layers={modelLayers(extras.codings ?? []).map((l) => ({ ...l, at: (extras.rounds ?? []).find((r) => r.id === l.round)?.createdAt ?? l.since }))}
+                onKeepLayer={(round) => decideLayer(round, true)}
+                onUndoLayer={(round) => decideLayer(round, false)}
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
                 onModel={() => void flush().then(() => setModelOpen(true))}
@@ -1797,6 +1852,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         codings={extras.codings ?? []}
         proposals={extras.proposals ?? []}
         onRounds={(rounds) => commitCoding({ rounds })}
+        log={extras.modelLog ?? []}
+        onLog={(log) => commitCoding({ log })}
         onProposals={(added) => {
           commitCoding({ proposals: [...(extrasRef.current.proposals ?? []), ...added] });
           setPanel("codes");

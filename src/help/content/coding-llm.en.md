@@ -3,7 +3,7 @@ title: Coding with a language model
 category: coding
 order: 40
 summary: Prepare a pseudonymised package for a chat model of your choice and read its proposals back in.
-keywords: language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise
+keywords: language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise, main codes, log, undo, layer
 related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
 ---
 
@@ -13,12 +13,24 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 
 1. Click {ui:coding.withModel} in the editor's {ui:coding.title} panel (or choose it from {ui:home.more} on the interview).
 2. In {ui:model.stepPackage}, choose under {ui:model.speakers} whose words to code (the interviewer is unticked by default) and optionally fill in {ui:model.context}.
-3. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}.
+3. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under at most five main codes.
 4. Check {ui:model.pseudo}. If possible names remain, click {ui:model.checkNow} ([[privacy-pseudonyms]]). Then tick the confirmation box; {ui:model.preview} shows exactly what you share.
 5. Under {ui:model.how}, pick {ui:model.paste} ({ui:model.copy} per part) or {ui:model.attach} ({ui:model.copyPrompt} and {ui:model.saveFiles}).
 6. Paste part 1 into a new chat and wait for the reply; paste any remaining parts into the same conversation.
-7. Paste the answers one below the other in {ui:model.stepAnswer} and add them.
-8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}).
+7. Paste the answers one below the other in {ui:model.stepAnswer}, fill in {ui:model.usedModel} and add them.
+8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep.
+
+## The language model layer
+
+What you accept goes into the {ui:coding.layerTitle} first: per round (package), the panel shows how many codings are still in it.
+
+- Change a coding (a memo, for example) or click {ui:coding.keepCoding}, and it becomes your own coding. The star stays, as a reminder that it came from a language model.
+- {ui:coding.layerKeep} makes all codings of a round your own in one go.
+- {ui:coding.layerUndo} removes the codings of that round you have not changed, and the proposals of that round still waiting. Outside a study, the new codes the round made that nothing uses any more go too. In a study they stay in the codebook, because other interviews may use them.
+
+## The log
+
+{ui:model.stepLog} shows what you shared with a language model and what came back of it: every package you copied or saved, every answer you read in (with the model you named), and what you accepted, rejected, kept or undid. Click {ui:model.logShow} to see the text itself, or {ui:model.logSave} for a text file for your supervisor or your methods section. The log stays on this computer.
 
 ::: beginner How does the app know which passage the model means?
 The app splits the transcript into numbered fragments (`F001`, `F002`, …). The model only names those numbers and never quotes text, so it cannot invent or alter quotes: the app looks up the exact words and times itself. With an empty codebook, the model proposes new codes (*open coding*).

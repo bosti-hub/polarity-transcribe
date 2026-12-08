@@ -387,6 +387,8 @@ export interface ProjectExtras {
   proposals?: Proposal[];
   /** The last packages made for a language model (newest last), to read its answers back. */
   rounds?: Round[];
+  /** What was shared with a language model and what came back of it (oldest first). */
+  modelLog?: ModelLogEntry[];
 }
 
 /** A transcript of the researcher's own (typed or corrected outside the app), and whether it still has to be linked to the recording. */
@@ -425,6 +427,31 @@ export interface Coding {
   origin?: "model";
   /** Who coded it (a coder's name); missing = the researcher using this copy of the app. */
   coder?: string;
+  /**
+   * The package (round) whose proposal it was accepted from, while it is still in the language
+   * model's layer: changing or keeping it removes this, and undoing the round removes the coding.
+   */
+  round?: string;
+}
+
+/** A line of the log of what was shared with a language model and what came back of it. */
+export interface ModelLogEntry {
+  id: string;
+  at: number;
+  /**
+   * package: a package copied or saved; answer: an answer read in; accepted / rejected:
+   * proposals decided on; kept: a round's codings kept as own; undone: a round undone.
+   */
+  kind: "package" | "answer" | "accepted" | "rejected" | "kept" | "undone";
+  round?: string;
+  /** How many (proposals, codings). */
+  n?: number;
+  /** The model the researcher said they used. */
+  model?: string;
+  /** The text shared (package) or pasted (answer). */
+  text?: string;
+  /** A short summary (what the answer gave, what undoing removed). */
+  detail?: string;
 }
 
 /** A code a language model suggested for one fragment of a package. */
@@ -451,6 +478,8 @@ export interface Round {
   parts: [number, number][];
   /** The speakers whose words were to be coded. */
   speakers: string[];
+  /** Codes made when its proposals were accepted (removed again when the round is undone). */
+  createdCodes?: string[];
 }
 
 export interface RoundFragment {

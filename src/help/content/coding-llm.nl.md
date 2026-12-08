@@ -3,7 +3,7 @@ title: Coderen met een taalmodel
 category: coding
 order: 40
 summary: Een gepseudonimiseerd pakket maken voor een chatmodel naar keuze en voorstellen terug inlezen.
-keywords: taalmodel, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coderen, voorstellen, pakket, pseudonimiseren
+keywords: taalmodel, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coderen, voorstellen, pakket, pseudonimiseren, hoofdcodes, logboek, terugdraaien, laag
 related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
 ---
 
@@ -13,12 +13,24 @@ Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of G
 
 1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.withModel} (of kies die optie via {ui:home.more} bij het interview).
 2. Kies in {ui:model.stepPackage} onder {ui:model.speakers} wie gecodeerd wordt (de interviewer staat standaard uit) en vul optioneel {ui:model.context} in.
-3. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}.
+3. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}. Is je codeboek nog leeg, dan staat {ui:model.groups} aan: het model deelt zijn codes dan in onder hoogstens vijf hoofdcodes.
 4. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt.
 5. Kies bij {ui:model.how} voor {ui:model.paste} (klik op {ui:model.copy} per deel) of {ui:model.attach} ({ui:model.copyPrompt} en {ui:model.saveFiles}).
 6. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek.
-7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar en voeg ze toe.
-8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}).
+7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar, vul bij {ui:model.usedModel} in welk model je gebruikte en voeg ze toe.
+8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}). Elk voorstel staat al in de kleur die de code houdt.
+
+## De taalmodel-laag
+
+Wat je aanvaardt, komt eerst in de {ui:coding.layerTitle}: per ronde (pakket) zie je in het paneel hoeveel coderingen er nog in staan.
+
+- Pas je een codering aan (bijvoorbeeld een memo), of klik je op {ui:coding.keepCoding}, dan wordt ze je eigen codering. Het sterretje blijft staan als herinnering dat ze van een taalmodel kwam.
+- {ui:coding.layerKeep} maakt alle coderingen van een ronde in één keer je eigen.
+- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die je niet hebt aangepast, en ook de voorstellen van die ronde die nog wachten. Buiten een studie verdwijnen ook de nieuwe codes die de ronde maakte en die niets meer gebruikt. In een studie blijven die in het codeboek staan, omdat andere interviews ze kunnen gebruiken.
+
+## Het logboek
+
+In {ui:model.stepLog} staat wat je met een taalmodel deelde en wat ervan terugkwam: elk pakket dat je kopieerde of bewaarde, elk antwoord dat je inlas (met het model dat je opgaf), en wat je aanvaardde, verwierp, behield of terugdraaide. Klik op {ui:model.logShow} om de tekst zelf te zien, of op {ui:model.logSave} voor een tekstbestand voor je begeleider of je methodeverantwoording. Het logboek blijft op deze computer.
 
 ::: beginner Hoe weet de app welk fragment het model bedoelt?
 De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …). Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).

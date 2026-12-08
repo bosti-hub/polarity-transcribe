@@ -6,7 +6,7 @@
 
 import { Check, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Callout, cx, Dialog, Field, Segmented } from "@/components/ui";
+import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
 import { anonymizeText, anonymizeTranscript, findDetails } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
 import {
@@ -31,9 +31,9 @@ import { participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AnonymizeRule, Code, Coding, Language, Project, Proposal, Round, Study, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, Language, ModelLogEntry, Project, Proposal, Round, Study, Transcript } from "@/lib/types";
 
-type Step = "package" | "answer";
+type Step = "package" | "answer" | "log";
 
 /** Interviews longer than this go in parts by default. */
 const PARTS_FROM_MINUTES = 20;
@@ -62,6 +62,8 @@ export function ModelDialog({
   codings,
   proposals,
   onRounds,
+  log,
+  onLog,
   onProposals,
   onCoder,
   onCheck,
@@ -83,6 +85,9 @@ export function ModelDialog({
   codings: Coding[];
   proposals: Proposal[];
   onRounds: (rounds: Round[]) => void;
+  /** What was shared with a language model and what came back of it. */
+  log: ModelLogEntry[];
+  onLog: (entry: Omit<ModelLogEntry, "id" | "at">) => void;
   onProposals: (proposals: Proposal[]) => void;
   /** The answer as the codings of a second coder (the language model), to compare with. */
   onCoder: (codings: Coding[]) => void;
@@ -112,6 +117,10 @@ export function ModelDialog({
   const [context, setContext] = useState("");
   const [speakers, setSpeakers] = useState<string[]>([]);
   const [inParts, setInParts] = useState(true);
+  // Open coding: let the model group its codes under main codes.
+  const [groups, setGroups] = useState(true);
+  const usedModelKey = "pt.coding.usedModel";
+  const [usedModel, setUsedModel] = useState(() => localStorage.getItem(usedModelKey) ?? "");
   const [how, setHow] = useState<"paste" | "attach">("paste");
   const [confirmed, setConfirmed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -142,7 +151,7 @@ export function ModelDialog({
   // Clear "Copied" badge when package contents change so the researcher knows to copy again.
   useEffect(() => {
     setCopied(null);
-  }, [speakers, context, inParts, how]);
+  }, [speakers, context, inParts, how, groups]);
 
   const anon = snapshot?.anon;
   const fragments = useMemo(() => snapshot?.fragments ?? [], [snapshot]);
@@ -163,24 +172,26 @@ export function ModelDialog({
         others: present.filter((s) => !speakers.includes(s.id)).map((s) => s.name),
         context: anonymizeText(context, rules),
         parts: parts.length,
+        groups: codes.length === 0 && groups,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, safeCodes, speakers, context, rules, parts.length, anon],
+    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, codes.length],
   );
   const texts = useMemo(() => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang)), [parts, fragments, lang, anon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ready = confirmed && speakers.length > 0 && fragments.length > 0;
 
   /** Remember which fragment is which passage, so the answer can be read back. */
-  const remember = () => {
+  const remember = (shared: string) => {
     const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
     if (isNew) onRounds([...rounds, round].slice(-KEEP_ROUNDS));
     localStorage.setItem(contextKey, context);
+    onLog({ kind: "package", round: round.id, text: shared });
   };
 
   const copy = async (key: string, text: string) => {
     if (!ready) return;
-    remember();
+    remember(text);
     try {
       await copyText(text);
       setCopied(key);
@@ -193,7 +204,7 @@ export function ModelDialog({
     if (!ready) return;
     const folder = await pickFolder();
     if (!folder) return;
-    remember();
+    remember([prompt, ...texts].join("\n\n"));
     const sep = folder.includes("\\") ? "\\" : "/";
     const who = participantCodes(project, study).replace(/[^\p{L}\p{N}, -]/gu, "");
     const base = `${t("model.fileName")}${who ? ` ${who}` : ""}`;
@@ -203,6 +214,29 @@ export function ModelDialog({
         await api.writeFile(`${folder}${sep}${name}`, new TextEncoder().encode(texts[i]));
       }
       toast(t("model.saved", { folder }), "ok");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
+  /** The log as a text file, oldest first, with everything that was shared and pasted. */
+  const saveLog = async () => {
+    const locale = lang === "nl" ? "nl-NL" : "en-GB";
+    const folder = await pickFolder();
+    if (!folder) return;
+    const sep = folder.includes("\\") ? "\\" : "/";
+    const who = participantCodes(project, study).replace(/[^\p{L}\p{N}, -]/gu, "");
+    const path = `${folder}${sep}${t("model.logFile")}${who ? ` ${who}` : ""}.txt`;
+    const lines: string[] = [`${t("model.logFile")} – ${project.name}`, ""];
+    for (const e of log) {
+      lines.push(`=== ${new Date(e.at).toLocaleString(locale)} · ${logLabel(t, e)}${e.round ? ` · ${t("model.logRound", { id: e.round.slice(0, 8) })}` : ""}${e.model ? ` · ${e.model}` : ""}`);
+      if (e.detail) lines.push(e.detail);
+      if (e.text) lines.push("", e.text.trimEnd());
+      lines.push("");
+    }
+    try {
+      await api.writeFile(path, new TextEncoder().encode(lines.join("\n")));
+      toast(t("model.logSaved", { path }), "ok");
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -230,6 +264,15 @@ export function ModelDialog({
 
   const add = () => {
     if (!read || addableCount === 0) return;
+    localStorage.setItem(usedModelKey, usedModel.trim());
+    onLog({
+      kind: "answer",
+      round: read.round.id,
+      n: addableCount,
+      model: usedModel.trim() || undefined,
+      text: answer,
+      detail: t("model.answerDetail", { n: addableCount, k: read.result.known, u: read.result.problems.length }),
+    });
     if (effectiveAs === "coder") {
       // Only codes of the codebook: a model's new code names are not added to it this way.
       const made: Coding[] = read.result.proposals
@@ -263,7 +306,16 @@ export function ModelDialog({
       description={t("model.description")}
       width={620}
       footer={
-        step === "answer" ? (
+        step === "log" ? (
+          <>
+            <Button variant="secondary" className="mr-auto" icon={<FolderDown className="size-3.5" />} disabled={log.length === 0} onClick={() => void saveLog()}>
+              {t("model.logSave")}
+            </Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              {t("common.close")}
+            </Button>
+          </>
+        ) : step === "answer" ? (
           <>
             <HelpLink
               topic="coding-llm"
@@ -309,6 +361,7 @@ export function ModelDialog({
           options={[
             { value: "package", label: t("model.stepPackage") },
             { value: "answer", label: t("model.stepAnswer") },
+            { value: "log", label: t("model.stepLog") },
           ]}
         />
       </div>
@@ -327,6 +380,15 @@ export function ModelDialog({
           />
           <Callout>{t("model.which")}</Callout>
           {codes.length === 0 && <Callout tone="warn">{t("model.openCoding")}</Callout>}
+          {codes.length === 0 && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={groups} onChange={(e) => setGroups(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+              <span>
+                {t("model.groups")}
+                <span className="block text-xs text-muted">{t("model.groupsHint")}</span>
+              </span>
+            </label>
+          )}
 
           <Field label={t("model.speakers")}>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -482,6 +544,9 @@ export function ModelDialog({
                   />
                 </Field>
               )}
+              <Field label={t("model.usedModel")}>
+                <TextInput value={usedModel} onChange={(e) => setUsedModel(e.target.value)} placeholder={t("model.usedModelPlaceholder")} className="h-8 text-sm" />
+              </Field>
               <textarea
                 value={answer}
                 rows={10}
@@ -495,6 +560,8 @@ export function ModelDialog({
           )}
         </div>
       )}
+
+      {step === "log" && <ModelLog log={log} />}
     </Dialog>
   );
 }
@@ -544,6 +611,66 @@ function AnswerSummary({ read, latest, asCoder }: { read: { result: ReadAnswer; 
             ))}
           </ul>
         </details>
+      )}
+    </div>
+  );
+}
+
+type T = ReturnType<typeof useT>;
+
+/** What a log entry is, in words. */
+function logLabel(t: T, e: ModelLogEntry): string {
+  switch (e.kind) {
+    case "package":
+      return t("model.logPackage");
+    case "answer":
+      return t("model.logAnswer");
+    case "accepted":
+      return t("model.logAccepted", { n: e.n ?? 0 });
+    case "rejected":
+      return t("model.logRejected", { n: e.n ?? 0 });
+    case "kept":
+      return t("model.logKept", { n: e.n ?? 0 });
+    case "undone":
+      return t("model.logUndone");
+  }
+}
+
+/** Step 3: the log, newest first, with the text that was shared or pasted behind each line. */
+function ModelLog({ log }: { log: ModelLogEntry[] }) {
+  const t = useT();
+  const newest = useMemo(() => [...log].reverse(), [log]);
+  const locale = useApp((s) => s.settings.uiLanguage) === "nl" ? "nl-NL" : "en-GB";
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-fg-2">{t("model.logHint")}</p>
+      {newest.length === 0 ? (
+        <Callout>{t("model.logEmpty")}</Callout>
+      ) : (
+        <ul className="flex max-h-[55vh] flex-col gap-1.5 overflow-y-auto">
+          {newest.map((e) => (
+            <li key={e.id} className="rounded-lg border border-line px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-medium text-fg">{logLabel(t, e)}</span>
+                <span className="text-muted tabular-nums">{new Date(e.at).toLocaleString(locale)}</span>
+                {e.round && <span className="font-mono text-[11px] text-muted">{t("model.logRound", { id: e.round.slice(0, 8) })}</span>}
+                {e.model && <span className="rounded bg-surface-2 px-1.5 text-[11px] text-fg-2">{e.model}</span>}
+              </div>
+              {e.detail && <p className="mt-0.5 text-fg-2">{e.detail}</p>}
+              {e.text && (
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-[11px] text-accent">{t("model.logShow")}</summary>
+                  <textarea
+                    readOnly
+                    rows={8}
+                    value={e.text}
+                    className="mt-1 block w-full resize-y rounded border border-line bg-surface-2 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-fg-2 outline-none"
+                  />
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

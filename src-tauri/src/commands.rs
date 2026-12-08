@@ -575,6 +575,9 @@ pub struct ProjectExtras {
     /// The numbered fragments of the last packages made for a language model, to read its
     /// answers back (the newest last).
     rounds: Vec<Round>,
+    /// What was shared with a language model and what came back of it (oldest first). Only the
+    /// interface reads it, so it is kept as it comes.
+    model_log: Vec<serde_json::Value>,
 }
 
 /// A passage coded with a code, anchored in transcript time so it survives editing.
@@ -595,6 +598,9 @@ pub struct Coding {
     /// Who coded it; "" = the researcher using this copy of the app.
     #[serde(skip_serializing_if = "String::is_empty")]
     coder: String,
+    /// The round it was accepted from while it is still in the language model's layer.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    round: String,
 }
 
 /// A code a language model suggested for a fragment.
@@ -627,6 +633,9 @@ pub struct Round {
     parts: Vec<(u32, u32)>,
     /// The speakers whose words were to be coded.
     speakers: Vec<String>,
+    /// Codes made when its proposals were accepted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    created_codes: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]

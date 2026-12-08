@@ -1,7 +1,7 @@
 // The Codes panel: the codebook, coding the selected text with a code, the passages each code
 // has in this interview, and a language model's proposals waiting to be accepted or rejected.
 
-import { Check, ChevronDown, ChevronRight, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Layers3, Play, Plus, Sparkles, StickyNote, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
@@ -9,6 +9,7 @@ import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
 import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, normalizeName, proposalColors } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
+import { useApp } from "@/lib/store";
 import type { Code, Coding, Proposal } from "@/lib/types";
 
 const AREA =
@@ -30,6 +31,10 @@ export function CodesPanel({
   onDeleteCode,
   onRemoveCoding,
   onChangeCodingMemo,
+  onKeepCoding,
+  layers,
+  onKeepLayer,
+  onUndoLayer,
   onAccept,
   onReject,
   onModel,
@@ -57,6 +62,12 @@ export function CodesPanel({
   onDeleteCode: (id: string) => void;
   onRemoveCoding: (id: string) => void;
   onChangeCodingMemo: (id: string, memo: string) => void;
+  /** Take a coding out of the language model's layer. */
+  onKeepCoding: (id: string) => void;
+  /** The codings still in the language model's layer, per round (when the round was made). */
+  layers: { round: string; codings: Coding[]; at: number }[];
+  onKeepLayer: (round: string) => void;
+  onUndoLayer: (round: string) => void;
   onAccept: (ids: string[]) => void;
   onReject: (ids: string[]) => void;
   onModel: () => void;
@@ -119,6 +130,7 @@ export function CodesPanel({
       {proposals.length > 0 && (
         <Proposals proposals={proposals} codes={codes} byId={byId} passage={passage} meta={meta} onPlay={onPlay} onAccept={onAccept} onReject={onReject} />
       )}
+      {layers.length > 0 && <Layers layers={layers} inStudy={inStudy} onKeep={onKeepLayer} onUndo={onUndoLayer} />}
 
       <h4 className="mt-4 mb-1.5 text-xs font-semibold text-fg-2">
         {t("coding.codebook")} {codes.length > 0 && <span className="font-normal text-muted">({codes.length})</span>}
@@ -149,6 +161,7 @@ export function CodesPanel({
             onPlay={onPlay}
             onRemoveCoding={onRemoveCoding}
             onChangeCodingMemo={onChangeCodingMemo}
+            onKeepCoding={onKeepCoding}
           />
         ))}
       </ul>
@@ -191,6 +204,7 @@ function CodeRow({
   onPlay,
   onRemoveCoding,
   onChangeCodingMemo,
+  onKeepCoding,
 }: {
   code: Code;
   /** A subcode: shown indented under its main code. */
@@ -214,6 +228,7 @@ function CodeRow({
   onPlay: (s: number) => void;
   onRemoveCoding: (id: string) => void;
   onChangeCodingMemo: (id: string, memo: string) => void;
+  onKeepCoding: (id: string) => void;
 }) {
   const t = useT();
   const [name, setName] = useState(code.name);
@@ -319,6 +334,7 @@ function CodeRow({
                     onPlay={() => onPlay(c.s)}
                     onRemove={() => onRemoveCoding(c.id)}
                     onMemo={(m) => onChangeCodingMemo(c.id, m)}
+                    onKeep={() => onKeepCoding(c.id)}
                   />
                 ))}
               </ul>
@@ -356,6 +372,7 @@ function PassageItem({
   onPlay,
   onRemove,
   onMemo,
+  onKeep,
 }: {
   coding: Coding;
   color: string;
@@ -365,6 +382,7 @@ function PassageItem({
   onPlay: () => void;
   onRemove: () => void;
   onMemo: (memo: string) => void;
+  onKeep: () => void;
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -385,7 +403,14 @@ function PassageItem({
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
             <Play className="size-2.5" />
             {meta}
-            {c.origin === "model" && <Sparkles className="size-2.5" aria-label={t("coding.fromModel")} />}
+            {c.origin === "model" &&
+              (c.round ? (
+                <span title={t("coding.inLayer")} className="inline-flex">
+                  <Sparkles className="size-2.5 text-accent" aria-label={t("coding.inLayer")} />
+                </span>
+              ) : (
+                <Sparkles className="size-2.5" aria-label={t("coding.fromModel")} />
+              ))}
             {showCoder && <span>· {c.coder || t("coding.me")}</span>}
           </p>
         </button>
@@ -398,6 +423,11 @@ function PassageItem({
         >
           <StickyNote className="size-3.5" />
         </IconButton>
+        {c.round && (
+          <IconButton label={t("coding.keepCoding")} size="sm" className="opacity-0 group-hover/p:opacity-100 focus:opacity-100" onClick={onKeep}>
+            <Check className="size-3.5" />
+          </IconButton>
+        )}
         <IconButton label={t("coding.removeCoding")} size="sm" className="opacity-0 group-hover/p:opacity-100 focus:opacity-100" onClick={onRemove}>
           <X className="size-3.5" />
         </IconButton>
@@ -540,6 +570,74 @@ function Proposals({
             </li>
           );
         })}
+      </ul>
+    </section>
+  );
+}
+
+/** The codings still in the language model's layer, per round: keep them as own, or undo the round. */
+function Layers({
+  layers,
+  inStudy,
+  onKeep,
+  onUndo,
+}: {
+  layers: { round: string; codings: Coding[]; at: number }[];
+  inStudy: boolean;
+  onKeep: (round: string) => void;
+  onUndo: (round: string) => void;
+}) {
+  const t = useT();
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const locale = useApp((s) => s.settings.uiLanguage) === "nl" ? "nl-NL" : "en-GB";
+  return (
+    <section className="mt-3 rounded-xl border border-line bg-surface-2 p-2.5">
+      <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <Layers3 className="size-3.5 text-accent" />
+        {t("coding.layerTitle")}
+      </h4>
+      <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("coding.layerHint")}</p>
+      <ul className="mt-2 flex flex-col gap-2">
+        {layers.map((l) => (
+          <li key={l.round} className="rounded-lg border border-line bg-surface p-2 text-xs">
+            <p className="text-fg-2">
+              {t("coding.layerRound", {
+                date: new Date(l.at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+                n: l.codings.length,
+              })}
+            </p>
+            {confirm === l.round ? (
+              <div className="mt-2 rounded-lg bg-danger/10 p-2 text-fg">
+                <p>{t(inStudy ? "coding.layerUndoConfirmStudy" : "coding.layerUndoConfirm", { n: l.codings.length })}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon={<Undo2 className="size-3.5" />}
+                    onClick={() => {
+                      setConfirm(null);
+                      onUndo(l.round);
+                    }}
+                  >
+                    {t("coding.layerUndo")}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
+                    {t("common.cancel")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} onClick={() => onKeep(l.round)}>
+                  {t("coding.layerKeep")}
+                </Button>
+                <Button size="sm" variant="ghost" icon={<Undo2 className="size-3.5" />} onClick={() => setConfirm(l.round)}>
+                  {t("coding.layerUndo")}
+                </Button>
+              </div>
+            )}
+          </li>
+        ))}
       </ul>
     </section>
   );

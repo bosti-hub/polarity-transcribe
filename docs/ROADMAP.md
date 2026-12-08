@@ -302,6 +302,13 @@ What a small study cannot do without, kept small:
   Store. Not yet submitted or tested on Windows (STATUS.md).
 - Test builds: the release workflow started by hand keeps the installers and the Store package
   as artifacts and makes no release.
+- Coding with a language model, after testing with students' eyes: proposals in the colour
+  their code will keep (not grey, which looked like an error); open coding asks for at most five
+  main codes (`Main / Sub`, a missing main code is made on accepting) because a flat list of a
+  dozen codes is hard to oversee, while regrouping stays the researcher's step; accepted
+  proposals stay in a language model layer per round until changed or kept, so a round can be
+  undone; and a log of every package shared and answer read, for troubleshooting and the
+  methods section. No mention of a particular university.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

@@ -24,7 +24,11 @@ release is made, so installed apps are not offered anything.
   overview) and Coders tabs, CSV and
   REFI-QDA (.qdpx) export and import.
 - Coding with any language model by copy and paste (always pseudonymised, confirmed first):
-  proposals, a second coder, or a third opinion on differences.
+  proposals, a second coder, or a third opinion on differences. Since 9 December 2026: open
+  coding can ask for main codes (`Main / Sub`, missing main codes are made on accepting),
+  proposals show in the colour their code will keep, accepted proposals stay in a "language
+  model layer" per round until changed or kept (a round can be undone), and a log (step 3)
+  keeps every package shared and answer read, with the model the researcher names.
 - Two coders: names on codings, exchange via .qdpx, compare per fragment (agreement, Cohen's
   kappa, positive agreement), settle differences, merge.
 - Transcripts made elsewhere (.docx, .txt, .md): imported without audio, or linked to the
@@ -46,6 +50,8 @@ release is made, so installed apps are not offered anything.
 - Everything on Windows (recording, printing, the installer and the Store package): see
   "Testing on Windows" below.
 - After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
+- The language model layer, main codes and the log in the built app with a real model's
+  answer (only tested with the mock backend and unit tests).
 
 A local test build: `npx tauri build --bundles app --features metal --config <a config without
 updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,
@@ -65,8 +71,9 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
   Windows really keeps them (`src-tauri/src/package.rs`).
 - Test builds so far: run 48106760330 built the Windows installer and the Mac DMG (so the
   Windows-only Store code compiles) but failed packing the MSIX (version placeholder, fixed in
-  9932e5f). Run 48112780249 was started with the fix; its result was not in yet when this note
-  was written (`gh run view 48112780249`).
+  9932e5f). Run 48112780249 then failed on the large Start tile (makeappx wants a wide tile beside
+  it); the tile was dropped in fe432f6, and run 48123431162 built the installer, the DMG and the
+  MSIX.
 - Not yet done: a first submission (listing in English and Dutch, screenshots, age rating,
   privacy policy link to `docs/PRIVACY.md`) and every test on Windows (below).
 - macOS signing and notarisation (Apple Developer, individual, paid 8 December 2026) are not

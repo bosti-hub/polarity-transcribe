@@ -5,6 +5,10 @@ import {
   codeTree,
   acceptProposals,
   adoptCodes,
+  appendLog,
+  keepRound,
+  modelLayers,
+  undoRound,
   buildFragments,
   buildPrompt,
   fragmentLabel,
@@ -150,6 +154,13 @@ describe("prompt", () => {
     expect(p).toContain("propose codes for what P03 says (open coding)");
     expect(p).toContain("F012 | code name | reason");
     expect(p).not.toContain("Codebook");
+    expect(p).not.toContain("main code");
+  });
+
+  it("asks for main codes in open coding when the researcher wants them", () => {
+    const p = buildPrompt({ lang: "nl", codes: [], coded: ["P03"], others: [], context: "", parts: 1, groups: true });
+    expect(p).toContain("hoogstens 5 hoofdcodes");
+    expect(p).toContain("F012 | hoofdcode / subcode | reden");
   });
 
   it("keeps a bar in a code name from breaking the answer format", () => {
@@ -298,6 +309,24 @@ describe("accepting proposals", () => {
     expect(proposalColors(next.codes, next.proposals).get(normalizeName("Machteloosheid"))).toBe(shown.get(normalizeName("Machteloosheid")));
   });
 
+  it("makes a missing main code for a Main / Sub proposal, in its own colour, and says which round made what", () => {
+    const p1 = { id: "p1", round: "r1", n: 2, code: "", newCode: "Werkdruk / Tijdgebrek", reason: "", s: 3, e: 5, speaker: "S2" };
+    const p2 = { id: "p2", round: "r1", n: 4, code: "", newCode: "Werkdruk / Administratie", reason: "", s: 11, e: 13, speaker: "S2" };
+    const shown = proposalColors(codes, [p1, p2]);
+    expect(shown.size).toBe(3); // the main code and both subcodes
+    const next = acceptProposals(new Set(["p1", "p2"]), { codes, codings: [], proposals: [p1, p2] });
+    const main = next.codes.find((c) => c.name === "Werkdruk")!;
+    expect(main.parent).toBeUndefined();
+    expect(main.color).toBe(shown.get(normalizeName("Werkdruk")));
+    expect(next.codes.filter((c) => c.parent === main.id).map((c) => c.name)).toEqual(["Tijdgebrek", "Administratie"]);
+    expect(next.created.map((c) => c.round)).toEqual(["r1", "r1", "r1"]);
+    expect(next.codings.every((c) => c.round === "r1")).toBe(true);
+  });
+
+  it("tidies a model's Main/Sub name", () => {
+    expect(tidyName("NIEUW: Werkdruk/Tijdgebrek ")).toBe("Werkdruk / Tijdgebrek");
+  });
+
   it("does not code the same passage with the same code twice", () => {
     const coded = [{ id: "c", code: "emo", s: 3, e: 5.7, speaker: "S2", memo: "", createdAt: 0 }];
     const p = { id: "p", round: "r", n: 2, code: "emo", reason: "", s: 3, e: 5.7, speaker: "S2" };
@@ -379,5 +408,64 @@ describe("rounds and passages", () => {
     expect(r.codes.map((c) => c.name)).toEqual(["Emotionele last", "Taken afgeschoven", "Steun"]);
     expect(r.codes[2].color).toBe(2);
     expect(r.codings.map((c) => c.code)).toEqual(["emo", "own2"]);
+  });
+});
+
+describe("the language model's layer and log", () => {
+  const book: Code[] = [
+    { id: "own", name: "Eigen", description: "", color: 0, memo: "" },
+    { id: "m1", name: "Werkdruk", description: "", color: 1, memo: "" },
+    { id: "m2", name: "Tijdgebrek", description: "", color: 2, memo: "", parent: "m1" },
+    { id: "m3", name: "Schuld", description: "", color: 3, memo: "" },
+  ];
+  const coding = (id: string, code: string, round?: string) => ({ id, code, s: 1, e: 2, speaker: "S2", memo: "", createdAt: 5, ...(round ? { round, origin: "model" as const } : {}) });
+  const codings = [coding("a", "m2", "r1"), coding("b", "m3", "r1"), coding("c", "own"), coding("d", "m3", "r2")];
+
+  it("groups the codings still in the layer per round", () => {
+    expect(modelLayers(codings).map((l) => [l.round, l.codings.map((c) => c.id)])).toEqual([
+      ["r1", ["a", "b"]],
+      ["r2", ["d"]],
+    ]);
+  });
+
+  it("keeps a round as own coding: it leaves the layer but stays marked as from a model", () => {
+    const kept = keepRound("r1", codings);
+    expect(kept.find((c) => c.id === "a")).toMatchObject({ origin: "model" });
+    expect(kept.find((c) => c.id === "a")?.round).toBeUndefined();
+    expect(modelLayers(kept).map((l) => l.round)).toEqual(["r2"]);
+  });
+
+  it("undoes a round: its codings, waiting proposals and the codes only it used", () => {
+    const waiting = { id: "p", round: "r1", n: 1, code: "m3", reason: "", s: 1, e: 2, speaker: "S2" };
+    const r = undoRound("r1", { codes: book, codings, proposals: [waiting] }, ["m1", "m2", "m3"], false);
+    expect(r.codings.map((c) => c.id)).toEqual(["c", "d"]);
+    expect(r.proposals).toEqual([]);
+    // m3 is still used by round r2; m1 and m2 are not used any more.
+    expect(r.codes.map((c) => c.id)).toEqual(["own", "m3"]);
+    expect([r.removed, r.withdrawn, r.codesRemoved]).toEqual([2, 1, 2]);
+  });
+
+  it("leaves the codebook alone when undoing inside a study", () => {
+    const r = undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], true);
+    expect(r.codes).toBe(book);
+  });
+
+  it("keeps a main code that a code it does not remove still hangs under", () => {
+    const withOwnSub = [...book, { id: "s", name: "Eigen sub", description: "", color: 4, memo: "", parent: "m1" }];
+    const r = undoRound("r1", { codes: withOwnSub, codings, proposals: [] }, ["m1", "m2"], false);
+    expect(r.codes.map((c) => c.id)).toEqual(["own", "m1", "m3", "s"]);
+  });
+
+  it("adds one-by-one decisions to the last line, and logs an unchanged package once", () => {
+    let log = appendLog([], { kind: "package", round: "r1", text: "pakket" }, 1);
+    log = appendLog(log, { kind: "package", round: "r1", text: "pakket" }, 2);
+    log = appendLog(log, { kind: "accepted", round: "r1", n: 1 }, 3);
+    log = appendLog(log, { kind: "accepted", round: "r1", n: 1 }, 4);
+    log = appendLog(log, { kind: "rejected", round: "r1", n: 2 }, 5);
+    expect(log.map((e) => [e.kind, e.n ?? null, e.at])).toEqual([
+      ["package", null, 1],
+      ["accepted", 2, 4],
+      ["rejected", 2, 5],
+    ]);
   });
 });
