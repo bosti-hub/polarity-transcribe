@@ -63,6 +63,7 @@ export class Player {
    * (including the jump back after a pause).
    */
   private bindMediaKeys() {
+    if (!this.url) return;
     const session = typeof navigator !== "undefined" ? navigator.mediaSession : undefined;
     if (!session) return;
     const toggle = () => {
@@ -77,6 +78,7 @@ export class Player {
   }
 
   private setMediaState(state: MediaSessionPlaybackState) {
+    if (!this.url) return;
     try {
       if (typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.playbackState = state;
     } catch {
@@ -86,31 +88,42 @@ export class Player {
 
   private createAudio(): HTMLAudioElement {
     const audio = new Audio();
+    if (!this.url) return audio;
     // Needed so the audio may pass through the Web Audio filters.
     audio.crossOrigin = "anonymous";
     audio.preload = "auto";
     audio.preservesPitch = true;
     audio.src = this.url;
 
-    audio.addEventListener("loadedmetadata", () => this.set({ duration: audio.duration || 0, ready: true }));
-    audio.addEventListener("durationchange", () => this.set({ duration: audio.duration || 0 }));
+    const active = () => audio === this.audio && !this.destroyed;
+    audio.addEventListener("loadedmetadata", () => {
+      if (active()) this.set({ duration: audio.duration || 0, ready: true });
+    });
+    audio.addEventListener("durationchange", () => {
+      if (active()) this.set({ duration: audio.duration || 0 });
+    });
     audio.addEventListener("play", () => {
+      if (!active()) return;
       this.set({ playing: true });
       this.setMediaState("playing");
       this.loopFrame();
     });
     audio.addEventListener("pause", () => {
+      if (!active()) return;
       this.set({ playing: false, time: audio.currentTime });
       this.setMediaState("paused");
     });
-    audio.addEventListener("ended", () => this.set({ playing: false }));
+    audio.addEventListener("ended", () => {
+      if (active()) this.set({ playing: false });
+    });
     audio.addEventListener("seeked", () => {
+      if (!active()) return;
       this.set({ time: audio.currentTime });
       this.onTick?.(audio.currentTime);
     });
     // Animation frames stop when the window is hidden; this keeps the clock and the loop going.
     audio.addEventListener("timeupdate", () => {
-      if (!audio.paused) this.step();
+      if (active() && !audio.paused) this.step();
     });
     return audio;
   }
@@ -126,6 +139,7 @@ export class Player {
     this.ctx = null;
     this.audio = this.createAudio();
     this.audio.playbackRate = this.state.rate;
+    this.bindMediaKeys();
     this.state = { ...this.state, playing: false, time: 0, ready: false, clarity: false, listen: "both", loop: null };
   }
 
@@ -231,6 +245,7 @@ export class Player {
   }
 
   async play() {
+    if (!this.url) return;
     if (this.ctx?.state === "suspended") await this.ctx.resume();
     const loop = this.state.loop;
     if (loop && (this.audio.currentTime < loop.s - 0.05 || this.audio.currentTime >= loop.e)) this.audio.currentTime = loop.s;
@@ -238,6 +253,7 @@ export class Player {
   }
 
   pause() {
+    if (!this.url) return;
     this.pausedAt = this.audio.currentTime;
     this.audio.pause();
     // WebKit (macOS) can keep repeating its last audio buffer through the filter graph after a
@@ -248,9 +264,12 @@ export class Player {
 
   /** Play or pause. Resuming where a pause left off first jumps back a little (see setRewind). */
   toggle() {
+    if (!this.url) return;
     if (this.audio.paused) {
       if (this.rewind > 0 && this.pausedAt !== null && Math.abs(this.audio.currentTime - this.pausedAt) < 0.05) {
-        this.seek(this.audio.currentTime - this.rewind);
+        const loop = this.state.loop;
+        const back = this.audio.currentTime - this.rewind;
+        this.seek(loop ? Math.max(loop.s, back) : back);
       }
       this.pausedAt = null;
       void this.play();
@@ -262,13 +281,18 @@ export class Player {
   }
 
   seek(time: number, andPlay = false) {
+    if (!this.url) return;
     const d = this.audio.duration || this.state.duration || 0;
-    this.audio.currentTime = Math.max(0, d > 0 ? Math.min(time, d - 0.05) : time);
-    this.set({ time: this.audio.currentTime });
+    const target = Math.max(0, d > 0 ? Math.min(time, d - 0.05) : time);
+    const loop = this.state.loop;
+    const outside = loop !== null && (target < loop.s - 0.05 || target > loop.e);
+    this.audio.currentTime = target;
+    this.set({ time: this.audio.currentTime, ...(outside ? { loop: null } : {}) });
     if (andPlay) void this.play();
   }
 
   skip(delta: number) {
+    if (!this.url) return;
     this.seek(this.audio.currentTime + delta);
   }
 
@@ -280,16 +304,19 @@ export class Player {
   }
 
   setLoop(loop: { s: number; e: number } | null) {
+    if (!this.url && loop) return;
     this.set({ loop });
     if (loop) this.seek(loop.s, true);
   }
 
   setClarity(on: boolean) {
+    if (!this.url) return;
     this.set({ clarity: on });
     this.updateGraph();
   }
 
   setListen(listen: Listen) {
+    if (!this.url) return;
     this.set({ listen });
     this.updateGraph();
   }
@@ -315,33 +342,37 @@ export class Player {
     const old = this.audio;
     const time = old.currentTime;
     const playing = !old.paused;
-    old.pause();
-    old.removeAttribute("src");
-    old.load();
     void this.ctx?.close();
     this.ctx = null;
     this.nodes = null;
     const audio = this.createAudio();
     audio.playbackRate = this.state.rate;
     audio.defaultPlaybackRate = this.state.rate;
+    // Swap `this.audio` before tearing down `old`, so stale pause/durationchange events are ignored.
+    this.audio = audio;
+    old.pause();
+    old.removeAttribute("src");
+    old.load();
     audio.addEventListener(
       "loadedmetadata",
       () => {
+        if (audio !== this.audio || this.destroyed) return;
         audio.currentTime = time;
         if (playing) void this.play();
       },
       { once: true },
     );
-    this.audio = audio;
   }
 
   destroy() {
     this.destroyed = true;
-    try {
-      navigator.mediaSession?.setActionHandler("play", null);
-      navigator.mediaSession?.setActionHandler("pause", null);
-    } catch {
-      // Not supported.
+    if (this.url) {
+      try {
+        navigator.mediaSession?.setActionHandler("play", null);
+        navigator.mediaSession?.setActionHandler("pause", null);
+      } catch {
+        // Not supported.
+      }
     }
     cancelAnimationFrame(this.raf);
     this.audio.pause();

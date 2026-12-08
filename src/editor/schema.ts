@@ -222,19 +222,24 @@ const BACKCHANNEL_RE = /^\[[^:\]]+: ([^\]]*)\]/;
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-function turnItems(turn: PMNode): Item[] {
+function turnItems(turn: PMNode, initialClock: number): Item[] {
   // Paragraph text with, per character, the timing mark that covers it.
   let text = "";
   const marks: (TimingAttrs | null)[] = [];
+  let firstTimed: number | null = null;
   turn.forEach((child) => {
     if (!child.isText || !child.text) return;
     const mark = child.marks.find((m) => m.type.name === "timing");
+    const attrs = mark ? (mark.attrs as TimingAttrs) : null;
+    if (firstTimed === null && attrs && attrs.k !== "n") firstTimed = attrs.s;
     text += child.text;
-    for (let i = 0; i < child.text.length; i++) marks.push(mark ? (mark.attrs as TimingAttrs) : null);
+    for (let i = 0; i < child.text.length; i++) marks.push(attrs);
   });
 
   const items: Item[] = [];
-  let lastEnd = 0;
+  // Words typed before the first timed word of a turn inherit that turn's time (or the running
+  // clock for a newly typed turn) instead of resetting the turn back to 0:00.
+  let lastEnd = firstTimed ?? initialClock;
   for (const match of text.matchAll(TOKEN_RE)) {
     const token = match[0];
     const from = match.index;
@@ -265,7 +270,7 @@ export function fromDoc(doc: PMNode, base: Pick<Transcript, "language" | "durati
   let clock = 0;
   doc.forEach((turn) => {
     if (turn.type.name !== "turn") return;
-    const items = turnItems(turn);
+    const items = turnItems(turn, clock);
     if (items.length === 0) return;
     const times = items.filter((i): i is Exclude<Item, { k: "n" }> => i.k !== "n");
     const start = times.length > 0 ? Math.min(...times.map((i) => i.s)) : clock;

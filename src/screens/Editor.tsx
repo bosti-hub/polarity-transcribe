@@ -41,7 +41,7 @@ import {
   Loader2,
   Highlighter,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
 import { Button, cx, IconButton, Menu, MenuItem, Segmented, Select, Spinner, Tooltip } from "@/components/ui";
 import "@/editor/editor.css";
@@ -183,7 +183,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   const clickPlaysRef = useRef(true);
   clickPlaysRef.current = clickPlays;
   const [speakerMenu, setSpeakerMenu] = useState<{ pos: number; x: number; y: number } | null>(null);
-  const [stats, setStats] = useState({ words: 0, doubts: 0 });
+  const [stats, setStats] = useState(() => ({
+    words: 0,
+    doubts: 0,
+    lastEnd: transcript.paragraphs[transcript.paragraphs.length - 1]?.end ?? transcript.duration,
+  }));
   const [anonCounts, setAnonCounts] = useState<{ study: number[]; interview: number[] }>({ study: [], interview: [] });
   const [reviewedUntil, setReviewedUntil] = useState<number | null>(initialExtras.reviewedUntil ?? null);
   const [search, setSearch] = useState<{ open: boolean; focus: number }>({ open: false, focus: 0 });
@@ -191,8 +195,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   settingsRef.current = settings;
 
   // ---------------------------------------------------------------- player
+  const audio = hasAudio(project);
   const stereo = project.layout !== "single";
-  const player = useMemo(() => new Player(projectFileUrl(project, "playback.m4a", project.updatedAt), stereo), [project, stereo]);
+  const player = useMemo(() => new Player(audio ? projectFileUrl(project, "playback.m4a", project.updatedAt) : "", stereo), [project, stereo, audio]);
   const [ps, setPs] = useState<PlayerState>(player.snapshot);
   useEffect(() => {
     player.attach();
@@ -236,22 +241,32 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   // Saving: shortly after the last change, and immediately when leaving.
   const saveTimer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
+  const savingRef = useRef<Promise<void> | null>(null);
   const flush = useCallback(async () => {
     window.clearTimeout(saveTimer.current);
+    if (savingRef.current) await savingRef.current;
     const ed = editorRef.current;
     if (!ed || !dirty.current) return;
     dirty.current = false;
-    try {
-      await api.saveTranscript(project.id, fromDoc(ed.state.doc, transcript, speakersRef.current));
-      if (!dirty.current) {
-        setSaveState("saved");
-        setSavedAt(new Date());
+    let ok = false;
+    const task = (async () => {
+      try {
+        await api.saveTranscript(project.id, fromDoc(ed.state.doc, transcript, speakersRef.current));
+        ok = true;
+        if (!dirty.current) {
+          setSaveState("saved");
+          setSavedAt(new Date());
+        }
+      } catch (e) {
+        dirty.current = true;
+        setSaveState("error");
+        toast(errorMessage(e), "error");
       }
-    } catch (e) {
-      dirty.current = true;
-      setSaveState("error");
-      toast(errorMessage(e), "error");
-    }
+    })();
+    savingRef.current = task;
+    await task;
+    if (savingRef.current === task) savingRef.current = null;
+    if (ok && dirty.current) await flush();
   }, [project.id, transcript, toast]);
   const scheduleSave = useCallback(() => {
     dirty.current = true;
@@ -279,20 +294,23 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       if (!ed) return;
       const doc = ed.state.doc;
       let words = 0;
+      let docLastEnd = 0;
       const texts: string[] = [];
       doc.forEach((turn) => {
         const text = turn.textContent;
         texts.push(text);
         words += text.split(/\s+/).filter(Boolean).length;
+        const end = turnEnd(turn);
+        if (end !== null && end > docLastEnd) docLastEnd = end;
       });
-      setStats({ words, doubts: findDoubts(doc, thresholdRef.current).length });
+      setStats({ words, doubts: findDoubts(doc, thresholdRef.current).length, lastEnd: docLastEnd || transcript.duration });
       const count = (rule: { find: string }) => {
         const re = wholeWord(rule.find);
         return re ? texts.reduce((n, text) => n + (text.match(re)?.length ?? 0), 0) : 0;
       };
       setAnonCounts({ study: studyRulesRef.current.map(count), interview: rulesRef.current.map(count) });
     }, 250);
-  }, []);
+  }, [transcript.duration]);
 
   const editor = useEditor({
     extensions,
@@ -307,7 +325,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         if (event.metaKey || event.ctrlKey) return false;
         if (event.key === " " && !event.altKey && !event.shiftKey) {
           event.preventDefault();
-          player.toggle();
+          if (audio) player.toggle();
           return true;
         }
         if (event.key.length === 1 || event.key === "Enter" || event.key === "Tab") {
@@ -321,7 +339,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         return !view.state.selection.empty;
       },
       handleClick(view, pos, event) {
-        if (!clickPlaysRef.current || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
+        if (!audio || !clickPlaysRef.current || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
         const timing = timingAt(view.state, pos);
         if (timing && timing.k !== "n") player.seek(timing.s, true);
         return false;
@@ -445,18 +463,24 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   // ---------------------------------------------------------------- commands
   const toggleLoop = useCallback(() => {
     const ed = editorRef.current;
-    if (!ed) return;
+    if (!ed || !audio) return;
     const span = selectionSpan(ed.state);
-    if (span && !(player.snapshot.loop && Math.abs(player.snapshot.loop.s - span.s) < 0.01)) {
-      player.setLoop({ s: Math.max(0, span.s - 0.15), e: span.e + 0.2 });
+    const next = span ? { s: Math.max(0, span.s - 0.15), e: span.e + 0.2 } : null;
+    const cur = player.snapshot.loop;
+    const sameLoop = cur !== null && next !== null && Math.abs(cur.s - next.s) < 0.01 && Math.abs(cur.e - next.e) < 0.01;
+    if (span && next && !sameLoop) {
+      player.setLoop(next);
       setHighlights({ loop: { from: span.from, to: span.to } });
-    } else if (player.snapshot.loop) {
+    } else if (cur) {
       player.setLoop(null);
       setHighlights({ loop: null });
     } else {
       toast(t("editor.loopHint"));
     }
-  }, [player, setHighlights, toast, t]);
+  }, [audio, player, setHighlights, toast, t]);
+  useEffect(() => {
+    if (ps.loop === null) setHighlights({ loop: null });
+  }, [ps.loop, setHighlights]);
 
   /**
    * Go to the next or previous occurrence of a pseudonymisation term (as the export matches it).
@@ -634,7 +658,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         if (edits.length > 0) {
           let tr = ed.state.tr;
           for (const e of edits.reverse()) tr = tr.replaceWith(e.from, e.to, ed.state.schema.text(e.text, [type.create(e.attrs)]));
-          ed.view.dispatch(tr.setMeta(SYSTEM, true));
+          ed.view.dispatch(tr.setMeta(SYSTEM, true).setMeta("addToHistory", false));
         }
       }
       turnViews.forEach((v) => v.refresh());
@@ -843,7 +867,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     const timer = window.setTimeout(() => {
       const ed = editorRef.current;
       if (!ed) return;
-      player.seek(at);
+      if (audio) player.seek(at);
       const list = timedRanges(ed.state.doc);
       const i = rangeAt(list, at, 0);
       const r = list[i];
@@ -853,7 +877,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       }
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [at, editor, player]);
+  }, [at, audio, editor, player]);
 
   // ---------------------------------------------------------------- passages to listen to
   // Recognition found far fewer words than there was speech somewhere (see the pipeline's
@@ -862,7 +886,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     (seconds: number) => {
       const ed = editorRef.current;
       if (!ed) return;
-      player.seek(seconds);
+      if (audio) player.seek(seconds);
       const list = timedRanges(ed.state.doc);
       const r = list[rangeAt(list, seconds, 0)];
       if (r) {
@@ -870,7 +894,23 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         ed.view.focus();
       }
     },
-    [player],
+    [audio, player],
+  );
+  /** Jump the editor view to `seconds` (works without audio too) and play from there when audio exists. */
+  const jumpAndPlay = useCallback(
+    (seconds: number) => {
+      const ed = editorRef.current;
+      if (ed) {
+        const list = timedRanges(ed.state.doc);
+        const r = list[rangeAt(list, seconds, 0)];
+        if (r) {
+          ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, r.from, r.to)).scrollIntoView());
+          lastManualScroll.current = 0;
+        }
+      }
+      if (audio) player.seek(seconds, true);
+    },
+    [audio, player],
   );
   const sparse = report?.sparse ?? [];
   const sparseKey = `pt.sparseSeen.${project.id}`;
@@ -894,8 +934,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   useEffect(() => {
     setHighlights({ reviewedUntil });
   }, [reviewedUntil, setHighlights, editor]);
-  const lastEnd = useMemo(() => transcript.paragraphs[transcript.paragraphs.length - 1]?.end ?? transcript.duration, [transcript]);
-  const reviewedPct = reviewedUntil ? Math.min(100, Math.round((reviewedUntil / Math.max(lastEnd, 1)) * 100)) : 0;
+  const reviewedPct = reviewedUntil ? Math.min(100, Math.round((reviewedUntil / Math.max(stats.lastEnd, 1)) * 100)) : 0;
 
   const markReviewed = useCallback(() => {
     const ed = editorRef.current;
@@ -903,46 +942,76 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     const { doc, selection } = ed.state;
     // The turn with the text cursor; if the editor is not in use, the turn being played.
     let index = doc.resolve(selection.from).index(0);
-    if (!ed.isFocused && player.snapshot.time > 0) {
+    if (!ed.isFocused && audio && player.snapshot.time > 0) {
       const time = player.snapshot.time;
+      let matched = -1;
       doc.forEach((turn, _offset, i) => {
         const end = turnEnd(turn);
-        if (end !== null && end <= time + 0.5) index = i;
+        if (end !== null && matched === -1 && end >= time) matched = i;
       });
+      index = matched >= 0 ? matched : doc.childCount - 1;
     }
     const end = turnEnd(doc.child(Math.min(index, doc.childCount - 1)));
     if (end === null) return;
+    let docLastEnd = 0;
+    doc.forEach((turn) => {
+      const e = turnEnd(turn);
+      if (e !== null && e > docLastEnd) docLastEnd = e;
+    });
+    const finalEnd = docLastEnd || stats.lastEnd;
     setReviewedUntil(end);
     setExtras((current) => {
       const next = { ...current, reviewedUntil: end };
       api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
       return next;
     });
-    if (end >= lastEnd - 0.05 && detailsRef.current.review === "todo") {
+    if (end >= finalEnd - 0.05 && detailsRef.current.review === "todo") {
       toast(t("editor.reviewedDone"), "ok", {
         label: t("editor.markChecked"),
         run: () => void api.updateProject(project.id, { review: "checked" }).then(setDetails, (e) => toast(errorMessage(e), "error")),
       });
     }
-  }, [player, project.id, lastEnd, toast, t]);
+  }, [audio, player, project.id, stats.lastEnd, toast, t]);
 
   // Study rules are saved after a short pause, since they are typed character by character.
   const studySaveTimer = useRef<number | undefined>(undefined);
+  const pendingStudyRules = useRef<{ studyId: string; rules: AnonymizeRule[] } | null>(null);
+  const flushStudyRules = useCallback(async () => {
+    window.clearTimeout(studySaveTimer.current);
+    studySaveTimer.current = undefined;
+    const pending = pendingStudyRules.current;
+    if (!pending) return;
+    pendingStudyRules.current = null;
+    try {
+      await api.updateStudy(pending.studyId, { pseudonyms: pending.rules });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }, [toast]);
   const saveStudyRules = useCallback(
     (rules: AnonymizeRule[]) => {
-      if (!study) return;
-      useApp.getState().putStudy({ ...study, pseudonyms: rules });
+      const studyId = detailsRef.current.studyId;
+      if (!studyId) return;
+      const current = useApp.getState().studies.find((x) => x.id === studyId);
+      if (current) useApp.getState().putStudy({ ...current, pseudonyms: rules });
+      pendingStudyRules.current = { studyId, rules };
       window.clearTimeout(studySaveTimer.current);
-      studySaveTimer.current = window.setTimeout(() => {
-        api.updateStudy(study.id, { pseudonyms: rules }).catch((e) => toast(errorMessage(e), "error"));
-      }, 500);
+      studySaveTimer.current = window.setTimeout(() => void flushStudyRules(), 500);
     },
-    [study, toast],
+    [flushStudyRules],
   );
-  useEffect(() => () => window.clearTimeout(studySaveTimer.current), []);
+  useEffect(() => {
+    const onHide = () => void flushStudyRules();
+    window.addEventListener("blur", onHide);
+    window.addEventListener("beforeunload", onHide);
+    return () => {
+      window.removeEventListener("blur", onHide);
+      window.removeEventListener("beforeunload", onHide);
+      void flushStudyRules();
+    };
+  }, [flushStudyRules]);
 
   // ---------------------------------------------------------------- a transcript without audio
-  const audio = hasAudio(project);
   /** Link a recording to an imported transcript: transcribe it, then give the words its times. */
   const linkAudio = useCallback(async () => {
     const [path] = await pickAudioFiles(false);
@@ -968,10 +1037,17 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   // With more than one coder: whose coding is shown ("" = everyone's).
   const [viewCoder, setViewCoder] = useState("");
   const meName = settings.coderName || t("coding.me");
-  const codersHere = useMemo(() => codersIn(extras.codings ?? [], meName), [extras.codings, meName]);
+  const activeCodings = useMemo(() => {
+    const ids = new Set(codebook.map((c) => c.id));
+    return (extras.codings ?? []).filter((c) => ids.has(c.code));
+  }, [extras.codings, codebook]);
+  const codersHere = useMemo(() => codersIn(activeCodings, meName), [activeCodings, meName]);
+  useEffect(() => {
+    if (viewCoder && !codersHere.includes(viewCoder)) setViewCoder("");
+  }, [viewCoder, codersHere]);
   const visibleCodings = useMemo(
-    () => (extras.codings ?? []).filter((c) => codebook.some((x) => x.id === c.code) && (!viewCoder || coderOf(c, meName) === viewCoder)),
-    [extras.codings, codebook, viewCoder, meName],
+    () => activeCodings.filter((c) => !viewCoder || coderOf(c, meName) === viewCoder),
+    [activeCodings, viewCoder, meName],
   );
 
   const saveStudyCodes = useCallback(
@@ -1031,7 +1107,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         return;
       }
       const codings = extrasRef.current.codings ?? [];
-      if (codings.some((c) => c.code === code.id && Math.abs(c.s - span.s) < 0.05 && Math.abs(c.e - span.e) < 0.05)) {
+      const me = settingsRef.current.coderName || t("coding.me");
+      if (codings.some((c) => c.code === code.id && coderOf(c, me) === me && Math.abs(c.s - span.s) < 0.05 && Math.abs(c.e - span.e) < 0.05)) {
         toast(t("coding.already", { name: code.name }), "info");
         return;
       }
@@ -1166,20 +1243,21 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         e.stopPropagation();
       };
       const overlay = () => document.querySelector("[role=dialog],[role=menu],[role=listbox],[data-popup]");
+      if (overlay()) return;
       // Keys chosen in Settings (for example a foot pedal) work everywhere except in dialogs.
       const combo = isModifierOnly(e) ? "" : keyCombo(e);
       const keys = settingsRef.current;
-      if (combo && !overlay() && combo === keys.keyPlayPause) {
+      if (audio && combo && combo === keys.keyPlayPause) {
         done();
         player.toggle();
         return;
       }
-      if (combo && !overlay() && combo === keys.keyBack) {
+      if (audio && combo && combo === keys.keyBack) {
         done();
         player.skip(-3);
         return;
       }
-      if (combo && !overlay() && combo === keys.keyForward) {
+      if (audio && combo && combo === keys.keyForward) {
         done();
         player.skip(3);
         return;
@@ -1187,7 +1265,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       // Text selected in the transcript stays visible after a button was pressed (play, 5 s back,
       // repeat selection), but the key then goes to that button. Backspace/Delete still remove
       // the selection the person sees, and the cursor goes back into the text.
-      if ((e.key === "Backspace" || e.key === "Delete") && !mod && !e.altKey && !inField && !overlay()) {
+      if ((e.key === "Backspace" || e.key === "Delete") && !mod && !e.altKey && !inField) {
         const ed = editorRef.current;
         const dom = ed?.view.dom;
         const shown = window.getSelection();
@@ -1212,52 +1290,55 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         markReviewed();
         return;
       }
-      if (e.key === "Escape" && !inField && !overlay()) {
+      const digitTag = mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key);
+      const fnTag = !mod && !e.altKey && !e.shiftKey && /^F[1-6]$/.test(e.key);
+      if (audio && e.key === "Escape" && !inField) {
         done();
         player.toggle();
-      } else if (mod && e.code === "Space") {
+      } else if (audio && mod && e.code === "Space") {
         done();
         player.toggle();
-      } else if (e.altKey && e.key === "ArrowLeft") {
+      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowLeft") {
         done();
         player.skip(-3);
-      } else if (e.altKey && e.key === "ArrowRight") {
+      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowRight") {
         done();
         player.skip(3);
-      } else if (e.altKey && e.key === "ArrowDown") {
+      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowDown") {
         done();
         player.setRate(player.snapshot.rate - 0.1);
-      } else if (e.altKey && e.key === "ArrowUp") {
+      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowUp") {
         done();
         player.setRate(player.snapshot.rate + 0.1);
-      } else if (e.key === "F8") {
+      } else if (!mod && !e.altKey && e.key === "F8") {
         done();
         jumpDoubt(e.shiftKey ? -1 : 1);
-      } else if (mod && e.key === "Enter" && !inField) {
+      } else if (mod && !e.altKey && e.key === "Enter" && !inField) {
         done();
         confirmWord();
-      } else if (mod && e.key.toLowerCase() === "l" && !inField) {
+      } else if (audio && mod && !e.altKey && e.key.toLowerCase() === "l" && !inField) {
         done();
         toggleLoop();
-      } else if (!inField && ((mod && /^[1-9]$/.test(e.key)) || /^F[1-6]$/.test(e.key))) {
+      } else if (!inField && (digitTag || fnTag)) {
         const index = Number(e.key.replace("F", "")) - 1;
         const tag = tagsRef.current[index];
         if (tag) {
           done();
           insertTag(tag);
         }
-      } else if (mod && e.key.toLowerCase() === "s") {
+      } else if (mod && !e.altKey && e.key.toLowerCase() === "s") {
         done();
         void flush();
+        void flushStudyRules();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [player, jumpDoubt, confirmWord, toggleLoop, insertTag, flush, markReviewed, addQuote]);
+  }, [audio, player, jumpDoubt, confirmWord, toggleLoop, insertTag, flush, flushStudyRules, markReviewed, addQuote]);
 
   // ---------------------------------------------------------------- render
   const leave = async (route: Parameters<typeof go>[0]) => {
-    await flush();
+    await Promise.all([flush(), flushStudyRules()]);
     go(route);
   };
   const getTranscript = useCallback(() => fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current), [transcript]);
@@ -1332,9 +1413,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
           ))}
         </div>
         <div className="mx-1 h-5 w-px shrink-0 bg-line" />
-        <IconButton label={t("editor.clickPlays")} size="sm" active={clickPlays} onClick={() => setClickPlays((v) => !v)}>
-          <MousePointerClick className="size-4" />
-        </IconButton>
+        {audio && (
+          <IconButton label={t("editor.clickPlays")} size="sm" active={clickPlays} onClick={() => setClickPlays((v) => !v)}>
+            <MousePointerClick className="size-4" />
+          </IconButton>
+        )}
         <IconButton label={t("editor.showDoubts")} size="sm" active={settings.showDoubts} onClick={() => updateSettings({ showDoubts: !settings.showDoubts })}>
           {settings.showDoubts ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </IconButton>
@@ -1412,7 +1495,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         {/* Transcript */}
         <div
           ref={scrollRef}
-          className={cx("transcript min-w-0 flex-1 overflow-y-auto bg-surface", clickPlays && "click-plays")}
+          className={cx("transcript min-w-0 flex-1 overflow-y-auto bg-surface", audio && clickPlays && "click-plays")}
           onWheel={() => (lastManualScroll.current = performance.now())}
           onPointerDown={() => {
             lastManualScroll.current = performance.now();
@@ -1541,7 +1624,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 quotes={extras.quotes ?? []}
                 speakerName={(id) => speakers.find((s) => s.id === id)?.name ?? id}
                 formatTime={(s) => formatClock(s + recordingOffset(details))}
-                onPlay={(q) => player.seek(q.s, true)}
+                onPlay={(q) => jumpAndPlay(q.s)}
                 onChange={(quotes) => saveExtras({ ...extras, quotes })}
                 onAdd={addQuote}
                 onExport={() => void flush().then(() => {
@@ -1563,7 +1646,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 onShow={setShowCodes}
                 passage={(s, e) => passageFrom(words, s, e)}
                 meta={(speaker, s) => `${speakers.find((x) => x.id === speaker)?.name ?? speaker} · ${formatClock(s + recordingOffset(details))}`}
-                onPlay={(s) => player.seek(s, true)}
+                onPlay={jumpAndPlay}
                 onApply={applyCode}
                 onAddCode={addCode}
                 onChangeCode={(code) => commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) })}
@@ -1750,6 +1833,16 @@ function SpeakerMenu({
   onClose: () => void;
 }) {
   const t = useT();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8));
+    const top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8));
+    setPos({ left, top });
+  }, [x, y, speakers.length]);
   useEffect(() => {
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
@@ -1770,10 +1863,11 @@ function SpeakerMenu({
   }, [onClose]);
   return (
     <div
+      ref={menuRef}
       role="menu"
       aria-label={label ?? t("editor.changeSpeaker")}
       className="anim-pop fixed z-50 min-w-44 rounded-xl border border-line bg-surface p-1 shadow-pop"
-      style={{ left: x, top: y }}
+      style={{ left: pos.left, top: pos.top }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {speakers.map((sp, i) => sp.id === exclude ? null : (
@@ -1945,8 +2039,24 @@ function SearchBar({ editor, focus, onClose }: { editor: TipTapEditor; focus: nu
   const replaceOne = () => {
     if (current < 0 || !hits[current]) return;
     const h = hits[current];
+    const after = h.from + replacement.length;
     editor.view.dispatch(replaceRange(editor.state.tr, h.from, h.to).scrollIntoView());
-    moved.current = false;
+    const nextHits = highlightKey.getState(editor.state)?.search.hits ?? [];
+    if (nextHits.length > 0) {
+      const idx = nextHits.findIndex((x) => x.from >= after);
+      const nextIdx = idx >= 0 ? idx : 0;
+      const nh = nextHits[nextIdx];
+      editor.view.dispatch(
+        editor.state.tr
+          .setMeta(highlightKey, { searchCurrent: nextIdx })
+          .setSelection(TextSelection.create(editor.state.doc, nh.from, nh.to))
+          .setMeta("addToHistory", false)
+          .scrollIntoView(),
+      );
+      moved.current = true;
+    } else {
+      moved.current = false;
+    }
   };
 
   const replaceAll = () => {

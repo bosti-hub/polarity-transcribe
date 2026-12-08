@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { selectedPhrase, sentenceCount, wholeWords } from "./plugins";
+import { fromDoc } from "./schema";
 
 // A minimal document of turns holding text, like the editor's.
 const schema = new Schema({
@@ -47,5 +48,36 @@ describe("selections in the transcript", () => {
     expect(selectedPhrase(selecting(d, at(text, "Dus"), at(text, "klopt", 5)))).toBe("");
     expect(selectedPhrase(selecting(d, at(text, "Jan"), at(text, "Jan")))).toBe("");
     expect(selectedPhrase(selecting(d, at(text, "klopt"), d.content.size - 2))).toBe("");
+  });
+});
+
+describe("fromDoc timestamp preservation", () => {
+  const timedSchema = new Schema({
+    nodes: {
+      doc: { content: "turn+" },
+      turn: { content: "text*", attrs: { speaker: { default: "S1" } } },
+      text: {},
+    },
+    marks: {
+      timing: { attrs: { s: { default: 0 }, e: { default: 0 }, c: { default: 1 }, k: { default: "w" }, sp: { default: null } } },
+    },
+  });
+
+  it("keeps the turn timestamp when typing unmarked words before the first recognised word or in a new turn", () => {
+    const timing = timedSchema.marks.timing;
+    const turn1 = timedSchema.node("turn", { speaker: "S1" }, [
+      timedSchema.text("Oh "),
+      timedSchema.text("zeker", [timing.create({ s: 300, e: 301.2, c: 0.9, k: "w", sp: null })]),
+    ]);
+    const turn2 = timedSchema.node("turn", { speaker: "S2" }, [timedSchema.text("Nieuwe beurt")]);
+    const pmDoc = timedSchema.node("doc", null, [turn1, turn2]);
+    const out = fromDoc(pmDoc, { language: "nl", duration: 600 }, [
+      { id: "S1", name: "S1" },
+      { id: "S2", name: "S2" },
+    ]);
+    expect(out.paragraphs[0].start).toBe(300);
+    expect(out.paragraphs[0].items[0]).toMatchObject({ k: "w", t: "Oh", s: 300, e: 300 });
+    expect(out.paragraphs[1].start).toBe(301.2);
+    expect(out.paragraphs[1].items[0]).toMatchObject({ k: "w", t: "Nieuwe", s: 301.2, e: 301.2 });
   });
 });
