@@ -176,4 +176,46 @@ describe("pseudonymSpans", () => {
     expect(pseudonymSpans(t, rules, 9, 13)).toEqual([[10, 10.4]]);
     expect(pseudonymSpans(t, [], 0, 13)).toEqual([]);
   });
+
+  it("matches multi-word names across fillers, drops empty replacements, and avoids trailing dots on emails", () => {
+    const withFiller: import("./types").Transcript = {
+      version: 1,
+      language: "nl",
+      duration: 10,
+      speakers: [
+        { id: "S1", name: "Interviewer" },
+        { id: "S2", name: "Sanne" },
+      ],
+      paragraphs: [
+        {
+          id: "p1",
+          speaker: "S1",
+          start: 0,
+          end: 5,
+          items: [
+            { k: "w", t: "Jan", s: 0, e: 0.4, c: 1 },
+            { k: "w", t: "[uhm]", s: 0.5, e: 0.8, c: 1, f: true },
+            { k: "w", t: "de", s: 0.9, e: 1.0, c: 1 },
+            { k: "w", t: "Vries", s: 1.0, e: 1.4, c: 1 },
+            { k: "w", t: "mailde", s: 1.5, e: 1.8, c: 1 },
+            { k: "w", t: "jan@example.com.", s: 1.9, e: 2.5, c: 1 },
+            { k: "b", sp: "S2", t: "bij Philips", s: 2.6, e: 3.0 },
+            { k: "n", t: "[wijst naar Utrecht]", s: 3.1 },
+          ],
+        },
+      ],
+    };
+    const found = findDetails(withFiller, { glossary: [], rules: [], keep: [] });
+    expect(found.map((d) => [d.term, d.kind])).toContainEqual(["jan@example.com", "email"]);
+    expect(found.map((d) => [d.term, d.kind])).toContainEqual(["Philips", "name"]);
+    expect(found.map((d) => [d.term, d.kind])).toContainEqual(["Utrecht", "name"]);
+
+    const anon = anonymizeTranscript(withFiller, [
+      { find: "Jan de Vries", replace: "[naam 1]" },
+      { find: "mailde", replace: "" },
+    ]).transcript;
+    const words = anon.paragraphs[0].items.filter((it) => it.k === "w");
+    expect(words.map((w) => w.t)).toEqual(["[naam 1]", "[uhm]", "jan@example.com."]);
+    expect(pseudonymSpans(withFiller, [{ find: "Jan de Vries", replace: "[naam 1]" }], 0, 5)).toEqual([[0, 1.4]]);
+  });
 });

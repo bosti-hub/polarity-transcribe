@@ -81,11 +81,13 @@ export function shiftTimes(t: Transcript, offset: number): Transcript {
   };
 }
 
-/** The transcript as it goes into a file: pseudonymised and cleaned if asked, on the original recording's clock. */
+/** The transcript as it goes into a file: cleaned and pseudonymised if asked, on the original recording's clock. */
 export function prepare(transcript: Transcript, options: Pick<ExportOptions, "clean" | "offset" | "anonymize" | "notation">): Transcript {
   let t = transcript;
-  if (options.anonymize?.length) t = anonymizeTranscript(t, options.anonymize).transcript;
+  // Clean before pseudonymising so removed fillers neither block multi-word matches nor cause
+  // clean's sentence capitalisation to alter lowercase placeholders like "[naam 1]".
   if (options.clean) t = cleanTranscript(t);
+  if (options.anonymize?.length) t = anonymizeTranscript(t, options.anonymize).transcript;
   if (options.notation) t = applyNotation(t, options.notation);
   return shiftTimes(t, options.offset ?? 0);
 }
@@ -94,12 +96,17 @@ export function prepare(transcript: Transcript, options: Pick<ExportOptions, "cl
 export async function exportTranscript(transcript: Transcript, options: ExportOptions): Promise<ExportResult> {
   const extension = EXTENSION[options.format];
   const rules = options.anonymize ?? [];
-  // The title and header can contain names too.
+  // The title and header fields can contain names too.
   const opts: ExportOptions = rules.length
     ? {
         ...options,
         projectName: anonymizeText(options.projectName, rules),
-        meta: options.meta && { ...options.meta, interviewer: options.meta.interviewer && anonymizeText(options.meta.interviewer, rules) },
+        meta: options.meta && {
+          ...options.meta,
+          study: options.meta.study && anonymizeText(options.meta.study, rules),
+          participant: options.meta.participant && anonymizeText(options.meta.participant, rules),
+          interviewer: options.meta.interviewer && anonymizeText(options.meta.interviewer, rules),
+        },
       }
     : options;
   const bytes = await render(transcript, opts);

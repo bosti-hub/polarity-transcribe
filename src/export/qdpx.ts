@@ -77,24 +77,35 @@ interface Placed {
 
 /** The transcript as plain text ("Speaker: text" per turn), where each annotation is, and where each word is. */
 export function transcriptText(t: Transcript): { text: string; selections: Selection[]; words: Placed[] } {
-  let text = "";
+  const parts: string[] = [];
+  let offset = 0;
+  const push = (chunk: string) => {
+    parts.push(chunk);
+    offset += len(chunk);
+  };
   const selections: Selection[] = [];
   const words: Placed[] = [];
   t.paragraphs.forEach((p, i) => {
-    if (i > 0) text += "\n\n";
-    text += `${speakerName(t, p.speaker)}: `;
+    if (i > 0) push("\n\n");
+    push(`${speakerName(t, p.speaker)}: `);
     p.items.forEach((item, k) => {
-      if (k > 0) text += " ";
+      if (k > 0) push(" ");
       const piece = itemText(item, t);
-      if (item.k === "n") {
-        const name = piece.replace(/^\[|\]$/g, "").trim();
-        if (name) selections.push({ start: len(text), end: len(text) + len(piece), code: name });
+      const start = offset;
+      const pieceLen = len(piece);
+      if (item.k === "n" && piece.startsWith("[") && piece.endsWith("]")) {
+        // Only bracketed annotations like [lacht] become annotation codes; Dresing/Jefferson
+        // pause notations like (3) or (3.5) stay in the text without polluting the codebook.
+        const name = piece.slice(1, -1).trim();
+        if (name) selections.push({ start, end: start + pieceLen, code: name });
       }
-      if (item.k === "w" || item.k === "b") words.push({ start: len(text), end: len(text) + len(piece), mid: (item.s + item.e) / 2 });
-      text += piece;
+      if (item.k === "w" || item.k === "b") words.push({ start, end: start + pieceLen, mid: (item.s + item.e) / 2 });
+      parts.push(piece);
+      offset += pieceLen;
     });
   });
-  return { text: text + "\n", selections, words };
+  parts.push("\n");
+  return { text: parts.join(""), selections, words };
 }
 
 /** A coded passage as a text selection: from its first word to its last (by time). */

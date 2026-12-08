@@ -5,7 +5,7 @@
 
 import type { Item, Paragraph, Transcript } from "../lib/types";
 
-const SENTENCE_END = /[.?!]$/;
+const SENTENCE_END = /[.?!…]["”’')\]»]*$/;
 
 function capitalise(text: string): string {
   const i = text.search(/\p{L}/u);
@@ -19,7 +19,7 @@ function cleanParagraph(p: Paragraph): Paragraph | null {
   for (const item of p.items) {
     if (item.k === "p" || item.k === "b") continue;
     if (item.k === "w" && item.f) {
-      const punct = item.t.match(/[.?!]+$/)?.[0];
+      const punct = item.t.match(/[.?!…]+$/)?.[0];
       const lastWord = [...out].reverse().find((x) => x.k === "w");
       if (punct && lastWord && lastWord.k === "w" && !SENTENCE_END.test(lastWord.t)) {
         lastWord.t = lastWord.t.replace(/[,;:]$/, "") + punct;
@@ -32,14 +32,30 @@ function cleanParagraph(p: Paragraph): Paragraph | null {
       const word = { ...item, t: capitalNext ? capitalise(item.t) : item.t };
       capitalNext = false;
       out.push(word);
+      atStart = false;
     } else {
       out.push(item);
     }
-    atStart = false;
   }
-  return out.some((x) => x.k === "w" || x.k === "n") ? { ...p, items: out } : null;
+  if (!out.some((x) => x.k === "w" || x.k === "n")) return null;
+  const words = out.filter((x): x is Extract<Item, { k: "w" }> => x.k === "w");
+  const start = words.length > 0 ? Math.min(...words.map((w) => w.s)) : p.start;
+  const end = words.length > 0 ? Math.max(...words.map((w) => w.e)) : p.end;
+  return { ...p, start, end, items: out };
 }
 
 export function cleanTranscript(t: Transcript): Transcript {
-  return { ...t, paragraphs: t.paragraphs.map(cleanParagraph).filter((p): p is Paragraph => p !== null) };
+  const cleaned = t.paragraphs.map(cleanParagraph).filter((p): p is Paragraph => p !== null);
+  // Dropping a filler-only turn can leave two turns of the same speaker next to each other: merge them.
+  const merged: Paragraph[] = [];
+  for (const p of cleaned) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.speaker === p.speaker) {
+      prev.end = Math.max(prev.end, p.end);
+      prev.items = [...prev.items, ...p.items];
+    } else {
+      merged.push({ ...p, items: [...p.items] });
+    }
+  }
+  return { ...t, paragraphs: merged };
 }

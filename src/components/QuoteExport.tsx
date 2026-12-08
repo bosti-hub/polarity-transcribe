@@ -4,6 +4,7 @@
 
 import { BookOpen, FileText, FileType2, Sheet, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { sanitizeFileName } from "@/export/common";
 import { quoteLabel, quotesCsv, quotesDocx, quotesMarkdown, quotesText, type QuoteLine } from "@/export/quotes";
 import { api } from "@/lib/api";
 import { useT, type TKey } from "@/lib/i18n";
@@ -27,11 +28,13 @@ export interface QuoteExportItem {
 
 /** What the export dialogs need to offer the quotes tab. */
 export interface QuoteSource {
-  /** Base name for the folder and the document, for example the interview's or study's name. */
-  name: string;
+  /** Base name for the folder and the document (or a function returning the pseudonymised name). */
+  name: string | ((pseudonymise: boolean) => string);
   count: number;
   /** Whether there are pseudonymisation rules to apply. */
   hasPseudonyms: boolean;
+  /** Whether at least one exported quote has audio (defaults to true). */
+  hasAudio?: boolean;
   /** The quotes, in order, with or without pseudonyms applied to their text. */
   build: (pseudonymise: boolean) => QuoteExportItem[];
   /** Folder the folder picker starts in (an interview's: where its recording came from). */
@@ -49,9 +52,9 @@ const FORMATS: { id: Format; label: TKey; icon: React.ReactNode }[] = [
   { id: "md", label: "export.md", icon: <BookOpen className="size-4" /> },
 ];
 
-/** Characters that are not allowed in file names on Windows or macOS. */
+/** Safe folder/file stem on Windows, macOS and Linux (including reserved names and trailing dots). */
 function safeName(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 80) || "export";
+  return sanitizeFileName(name, "x").slice(0, -2);
 }
 
 /** The quotes tab: its form, and the action behind the dialog's main button. */
@@ -60,7 +63,7 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
   const lang = useApp((s) => s.settings.uiLanguage) as Language;
   const [format, setFormat] = useState<Format>("docx");
   const [numbered, setNumbered] = useState(true);
-  const [audio, setAudio] = useState(true);
+  const [audioWanted, setAudio] = useState(true);
   const [audioFormat, setAudioFormat] = useState<AudioFormat>("mp3");
   const [margin, setMargin] = useState(0.5);
   const [voice, setVoice] = useState<Voice>("original");
@@ -68,30 +71,38 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
   const [bleep, setBleep] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
+  const canAudio = source?.hasAudio !== false;
+  const audio = canAudio && audioWanted;
+
   const run = async () => {
     if (!source || source.count === 0) return;
     const folder = await pickFolder(await source.startFolder?.());
     if (!folder) return;
     const sep = folder.includes("\\") ? "\\" : "/";
-    const title = `${source.name} - ${t("quotes.title").toLowerCase()}`;
-    const heading = `${source.name}: ${t("quotes.title").toLowerCase()}`;
+    const pseudo = source.hasPseudonyms && pseudonymise;
+    const baseName = typeof source.name === "function" ? source.name(pseudo) : source.name;
+    const title = `${baseName} - ${t("quotes.title").toLowerCase()}`;
+    const heading = `${baseName}: ${t("quotes.title").toLowerCase()}`;
     const dir = `${folder}${sep}${safeName(title)}`;
-    const items = source.build(source.hasPseudonyms && pseudonymise);
+    const items = source.build(pseudo);
+    const audioItems = audio ? items.filter((it) => !it.noAudio).length : 0;
+    const wantAudio = audioItems > 0;
     // Numbers are needed to match the fragments to the quotes.
-    const number = numbered || audio;
+    const number = numbered || wantAudio;
     const lines: QuoteLine[] = items.map((it, i) => {
       const label = number ? quoteLabel(i, items.length, lang) : undefined;
-      return { ...it.line, label, audio: audio && label && !it.noAudio ? `${label}.${audioFormat}` : undefined };
+      return { ...it.line, label, audio: wantAudio && label && !it.noAudio ? `${label}.${audioFormat}` : undefined };
     });
     try {
-      setProgress({ done: 0, total: audio ? items.length : 0 });
-      if (audio) {
+      setProgress({ done: 0, total: audioItems });
+      if (wantAudio) {
+        let done = 0;
         for (let i = 0; i < items.length; i++) {
           const it = items[i];
           if (it.noAudio) continue;
           const bleeps = source.hasPseudonyms && bleep ? it.spans : [];
           await api.exportClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, `${dir}${sep}${lines[i].audio}`, voice === "original" ? null : voice, bleeps);
-          setProgress({ done: i + 1, total: items.length });
+          setProgress({ done: ++done, total: audioItems });
         }
       }
       const docName = `${dir}${sep}${safeName(title)}.${format}`;
@@ -137,9 +148,11 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
         <Row label={t("quoteExport.numbered")} hint={t("quoteExport.numberedHint", { example: quoteLabel(0, 9, lang) })}>
           <Switch checked={numbered || audio} onChange={setNumbered} disabled={audio} label={t("quoteExport.numbered")} />
         </Row>
-        <Row label={t("quoteExport.audio")} hint={t("quoteExport.audioHint")}>
-          <Switch checked={audio} onChange={setAudio} label={t("quoteExport.audio")} />
-        </Row>
+        {canAudio && (
+          <Row label={t("quoteExport.audio")} hint={t("quoteExport.audioHint")}>
+            <Switch checked={audio} onChange={setAudio} label={t("quoteExport.audio")} />
+          </Row>
+        )}
         {audio && (
           <>
             <div className="flex items-center justify-between gap-3 text-sm">

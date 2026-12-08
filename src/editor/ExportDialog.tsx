@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Sheet, Subtitles, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Sheet, ShieldAlert, Subtitles, Table2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, cx, Dialog, Segmented, Select, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
@@ -228,9 +228,9 @@ export function ExportDialog({
   const [anonymize, setAnonymize] = useState(true);
   const [notation, setNotation] = useNotation();
   const [audioWanted, setWithAudio] = useRemembered<boolean>("pt.exportAudio", false);
-  // An imported transcript without a recording has no audio to put alongside.
+  // An imported transcript without a recording has no audio to put alongside; PDF prints only text.
   const audioAvailable = hasAudio(project);
-  const withAudio = audioWanted && audioAvailable;
+  const withAudio = audioWanted && audioAvailable && format !== "pdf";
   const [audioFormat, setAudioFormat] = useRemembered<AudioFormat>("pt.exportAudioFormat", "mp3");
   const [busy, setBusy] = useState(false);
   const context = exportContext(project, study);
@@ -255,7 +255,7 @@ export function ExportDialog({
       });
       if (format === "pdf") {
         // The printable page goes to the system print dialog, which saves a PDF; nothing is written here.
-        await printHtml(new TextDecoder().decode(result.bytes));
+        await printHtml(new TextDecoder().decode(result.bytes), result.fileName.replace(/\.[^.]+$/, ""));
         onOpenChange(false);
         return;
       }
@@ -274,17 +274,18 @@ export function ExportDialog({
   };
 
   const onQuotes = tab === "quotes";
+  const anyBusy = busy || quoteExport.busy;
   const runQuotes = () => quoteExport.run().catch((e) => toast(errorMessage(e), "error"));
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !quoteExport.busy && onOpenChange(o)}
+      onOpenChange={(o) => !anyBusy && onOpenChange(o)}
       title={onQuotes ? t("quoteExport.title") : t("export.title")}
       width={600}
-      dismissable={!quoteExport.busy}
+      dismissable={!anyBusy}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={quoteExport.busy}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={anyBusy}>
             {t("common.cancel")}
           </Button>
           {onQuotes ? (
@@ -322,7 +323,7 @@ export function ExportDialog({
           onNotation={setNotation}
         />
         {/* Not a <label>: that would hand clicks on the text to the format list instead of the switch. */}
-        {audioAvailable && (
+        {audioAvailable && format !== "pdf" && (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
             <span className="cursor-default" onClick={() => setWithAudio(!withAudio)}>
               {t("export.withAudio")}
@@ -344,6 +345,11 @@ export function ExportDialog({
               <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
             </span>
           </div>
+        )}
+        {withAudio && anonymize && rules.length > 0 && (
+          <Callout tone="warn" icon={<ShieldAlert />}>
+            {t("export.withAudioPrivacyWarning")}
+          </Callout>
         )}
         {offset > 0.5 && (
           <p className="flex gap-2 text-xs leading-relaxed text-muted">

@@ -1223,13 +1223,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   );
   const quoteSource = useMemo(
     () => ({
-      name: details.name,
+      name: (pseudo: boolean) => (pseudo ? anonymizeText(details.name, previewRules) : details.name),
       count: extras.quotes?.length ?? 0,
       hasPseudonyms: previewRules.length > 0,
+      hasAudio: audio,
       build: buildQuoteExport,
       startFolder: () => sourceFolderOf(project),
     }),
-    [details.name, extras.quotes, previewRules, buildQuoteExport, project],
+    [details.name, extras.quotes, previewRules, audio, buildQuoteExport, project],
   );
 
   // ---------------------------------------------------------------- keyboard

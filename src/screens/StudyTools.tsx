@@ -87,11 +87,12 @@ export function StudyQuotes({ study, projects, onExport }: { study: Study; proje
   const lines = useMemo(() => (data ? build(pseudonymise) : null), [data, build, pseudonymise]);
 
   if (!lines) return <Loading />;
+  const hasRules = study.pseudonyms.length > 0 || (data ?? []).some((d) => (d.extras?.anonymize.length ?? 0) > 0);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-[13px] text-fg-2">{t("quotes.studyHint")}</p>
-        {study.pseudonyms.length > 0 && (
+        {hasRules && (
           <label className="flex items-center gap-2 text-[13px]">
             {t("export.anonymize")}
             <Switch checked={pseudonymise} onChange={setPseudonymise} label={t("export.anonymize")} />

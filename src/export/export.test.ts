@@ -632,6 +632,45 @@ describe("pseudonymised export", () => {
     expect(out).toContain("[R01] [0:03]: Dus [uhm], ik [lacht] [stilte 3.5s] ja. [[I]: hm-hm]");
     expect(out).not.toMatch(/Anna|Bram/);
   });
+
+  it("cleans before pseudonymising so multi-word names across fillers are redacted and study meta is pseudonymised", async () => {
+    const withFiller: Transcript = {
+      version: 1,
+      language: "nl",
+      duration: 20,
+      speakers: [{ id: "S1", name: "Anna" }],
+      paragraphs: [
+        {
+          id: "p1",
+          speaker: "S1",
+          start: 1,
+          end: 4,
+          items: [
+            { k: "n", t: "[lacht]", s: 1 },
+            { k: "w", t: "[uhm]", s: 1.1, e: 1.4, c: 1, f: true },
+            { k: "w", t: "jan", s: 1.5, e: 1.9, c: 1 },
+            { k: "w", t: "[eh]", s: 2.0, e: 2.2, c: 1, f: true },
+            { k: "w", t: "de", s: 2.3, e: 2.5, c: 1 },
+            { k: "w", t: "Vries", s: 2.5, e: 3.0, c: 1 },
+          ],
+        },
+      ],
+    };
+    const out = await text(withFiller, {
+      format: "txt",
+      clean: true,
+      timestamps: false,
+      meta: { study: "Kliniek Anna", participant: "Anna" },
+      anonymize: [
+        { find: "Jan de Vries", replace: "[naam 1]" },
+        { find: "Anna", replace: "[R01]" },
+      ],
+    });
+    expect(out).toContain("Studie: Kliniek [R01]");
+    expect(out).toContain("Deelnemer: [R01]");
+    expect(out).toContain("[lacht] [naam 1]");
+    expect(out).not.toMatch(/Jan|Vries|Anna/i);
+  });
 });
 
 describe("pause notation", () => {
@@ -643,5 +682,44 @@ describe("pause notation", () => {
     expect(await text(nl, { notation: "jefferson", timestamps: false })).toContain("ik [lacht] (3.5) ja.");
     // Subtitles still break at the pause instead of writing it.
     expect(await text(nl, { format: "srt", notation: "dresing" })).not.toContain("(...)");
+  });
+
+  it("does not turn Dresing/Jefferson pause notations into QDPX codes", async () => {
+    const { prepare } = await import("./index");
+    const { transcriptText } = await import("./qdpx");
+    const prepared = prepare(nl, { notation: "jefferson" });
+    const { selections } = transcriptText(prepared);
+    expect(selections.map((s) => s.code)).toEqual(["lacht", "zucht"]);
+  });
+});
+
+describe("srt/vtt edge cases", () => {
+  it("keeps post-pause notes on the following cue and omits voice tags on single-speaker VTT", async () => {
+    const solo: Transcript = {
+      version: 1,
+      language: "nl",
+      duration: 10,
+      speakers: [{ id: "S1", name: "Spreker 1" }],
+      paragraphs: [
+        {
+          id: "p1",
+          speaker: "S1",
+          start: 0,
+          end: 8,
+          items: [
+            { k: "w", t: "Eerst.", s: 0, e: 0.8, c: 1 },
+            { k: "p", s: 0.8, e: 4.0 },
+            { k: "n", t: "[lacht]", s: 4.1 },
+            { k: "w", t: "Daarna.", s: 4.2, e: 5.0, c: 1 },
+          ],
+        },
+      ],
+    };
+    const srt = await text(solo, { format: "srt" });
+    expect(srt).toContain("Eerst.\n\n2\n");
+    expect(srt).toContain("[lacht] Daarna.");
+    const vtt = await text(solo, { format: "vtt" });
+    expect(vtt).not.toContain("<v ");
+    expect(vtt).toContain("[lacht] Daarna.");
   });
 });

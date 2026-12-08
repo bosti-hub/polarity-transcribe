@@ -82,12 +82,14 @@ export function anonymizeText(text: string, rules: AnonymizeRule[], counts?: num
 function anonymizeWords(items: Item[], rules: AnonymizeRule[], counts: number[]): Item[] {
   const compiled = compileRules(rules);
   if (!compiled) return items;
-  // The word items joined by spaces, with where each one starts.
+  // The non-filler word items joined by spaces, with where each one starts. Fillers are left
+  // outside the word stream so multi-word names like "Jan [uhm] de Vries" still match and stay
+  // pseudonymised, while the filler itself is kept right after the replaced word.
   const idx: number[] = [];
   const starts: number[] = [];
   let text = "";
   items.forEach((it, i) => {
-    if (it.k !== "w") return;
+    if (it.k !== "w" || it.f) return;
     if (text) text += " ";
     idx.push(i);
     starts.push(text.length);
@@ -137,10 +139,12 @@ function anonymizeWords(items: Item[], rules: AnonymizeRule[], counts: number[])
       pos = m.b;
     }
     t += text.slice(pos, spanEnd);
-    out.push({ k: "w", t, s: firstItem.s, e: lastItem.e, c: 1 });
-    // Anything non-word between merged words (e.g. a listening sound) stays after the merged word.
+    const cleaned = t.replace(/\s+/g, " ").trim();
+    if (cleaned) out.push({ k: "w", t: cleaned, s: firstItem.s, e: lastItem.e, c: 1 });
+    // Anything non-word or filler between merged words stays after the merged word.
     for (let k = firstIdx + 1; k < lastIdx; k++) {
-      if (items[k].k !== "w") out.push(items[k]);
+      const mid = items[k];
+      if (mid.k !== "w" || mid.f) out.push(mid);
     }
     cursor = lastIdx + 1;
   }
@@ -190,7 +194,7 @@ export function pseudonymSpans(t: Pick<Transcript, "paragraphs">, rules: Anonymi
         if (res.some((re) => new RegExp(re.source, re.flags).test(it.t))) spans.push([it.s, it.e]);
         continue;
       }
-      if (it.k !== "w") continue;
+      if (it.k !== "w" || it.f) continue;
       if (text) text += " ";
       words.push({ s: it.s, e: it.e, at: text.length, len: it.t.length });
       text += it.t;
@@ -285,7 +289,7 @@ function patternDetails(text: string): { term: string; kind: DetailKind; at: num
       return " ".repeat(match.length);
     });
   };
-  take(/[\w.+-]+@[\w-]+\.[\w.]+/g, "email");
+  take(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "email");
   // International (+31, +32, +44, …) and Dutch/Belgian national (9–10 digits starting with 0) phone numbers.
   take(/(?<!\d)\+[1-9]\d{0,2}(?:\s?\(0\))?(?:[\s./-]?\d){7,12}(?!\d)/g, "phone");
   take(/(?<!\d)0[1-9](?:[\s./-]?\d){7,8}(?!\d)/g, "phone");
@@ -361,6 +365,16 @@ export function findDetails(
   opts: { glossary: string[]; rules: AnonymizeRule[]; keep: string[] },
 ): Detail[] {
   const texts = detailTexts(t);
+  // Also inspect inline backchannels and researcher notes separately so they never break multi-word
+  // names in the main text.
+  const extras: { text: string; para: number }[] = [];
+  t.paragraphs.forEach((p, i) => {
+    for (const it of p.items) {
+      if (it.k === "b" && it.t.trim()) extras.push({ text: it.t, para: i });
+      else if (it.k === "n" && it.t.trim()) extras.push({ text: it.t.replace(/^\[|\]$/g, ""), para: i });
+    }
+  });
+  const allTexts = [...texts, ...extras.map((e) => e.text)];
   // How often each word is written with and without a capital in the middle of a sentence: a
   // word mostly written in lower case is an ordinary word ("Vader" at the start of a sentence).
   const lower = new Map<string, number>();
@@ -394,10 +408,15 @@ export function findDetails(
     d.weight.set(kind, (d.weight.get(kind) ?? 0) + weight);
   };
 
+  const determiners = t.language === "de" ? GERMAN_DETERMINERS : null;
   texts.forEach((text, i) => {
-    for (const n of capitalisedNames(text, ordinary, t.language === "de" ? GERMAN_DETERMINERS : null)) add(n.term, "name", 1, i, n.at);
+    for (const n of capitalisedNames(text, ordinary, determiners)) add(n.term, "name", 1, i, n.at);
     for (const p of patternDetails(text)) add(p.term, p.kind, 1, i, p.at);
   });
+  for (const ex of extras) {
+    for (const n of capitalisedNames(ex.text, ordinary, determiners)) add(n.term, "name", 1, ex.para, Number.MAX_SAFE_INTEGER);
+    for (const p of patternDetails(ex.text)) add(p.term, p.kind, 1, ex.para, Number.MAX_SAFE_INTEGER);
+  }
   for (const term of opts.glossary) {
     const re = wholeWord(term);
     if (!re) continue;
@@ -405,11 +424,15 @@ export function findDetails(
       const m = new RegExp(re.source, re.flags).exec(text);
       if (m) add(term.trim(), "term", 0.5, i, m.index);
     });
+    for (const ex of extras) {
+      const m = new RegExp(re.source, re.flags).exec(ex.text);
+      if (m) add(term.trim(), "term", 0.5, ex.para, Number.MAX_SAFE_INTEGER);
+    }
   }
 
   // Count what the export would still leave visible: the text with the current rules applied.
   const rules = mergeRules(opts.rules, []);
-  const remaining = texts.map((text) => anonymizeText(text, rules));
+  const remaining = allTexts.map((text) => anonymizeText(text, rules));
   const keep = new Set(opts.keep.map((k) => k.trim().toLowerCase().replace(/\s+/g, " ")));
   const out: Detail[] = [];
   for (const [key, d] of items) {

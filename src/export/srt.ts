@@ -98,10 +98,13 @@ function paragraphDrafts(p: Paragraph, transcript: Transcript, prefix: string): 
   const segments: Token[][] = [[]];
   const leadingNotes: string[] = [];
   let last: Token | undefined;
+  let hadTimed = false;
 
   for (const item of p.items) {
     if (item.k === "p") {
       if (segments[segments.length - 1].length > 0) segments.push([]);
+      // Do not attach a note after a pause onto the cue that ended before the pause.
+      last = undefined;
       continue;
     }
     const text = itemText(item, transcript);
@@ -111,14 +114,21 @@ function paragraphDrafts(p: Paragraph, transcript: Transcript, prefix: string): 
       continue;
     }
     last = { text: leadingNotes.length ? `${leadingNotes.splice(0).join(" ")} ${text}` : text, start: Math.round(item.s * 1000), end: Math.round(item.e * 1000) };
+    hadTimed = true;
     segments[segments.length - 1].push(last);
   }
 
-  if (!last) {
+  if (!hadTimed) {
     // Only notes: one cue over the whole turn.
     if (leadingNotes.length === 0) return [];
     const note: Token = { text: leadingNotes.join(" "), start: Math.round(p.start * 1000), end: Math.round(p.end * 1000) };
     return chunk([note], prefix, speaker, true);
+  }
+  if (leadingNotes.length > 0) {
+    // Trailing note after a final pause: attach to the last spoken token so nothing is dropped.
+    const prevSeg = [...segments].reverse().find((s) => s.length > 0);
+    const tail = prevSeg?.[prevSeg.length - 1];
+    if (tail) tail.text += ` ${leadingNotes.join(" ")}`;
   }
 
   const drafts: Draft[] = [];
@@ -208,10 +218,14 @@ export function toSrt(transcript: Transcript): string {
     .join("\n");
 }
 
-/** WebVTT subtitles with voice tags, so players can show or style each speaker. */
+/** WebVTT subtitles with voice tags when there are multiple speakers. */
 export function toVtt(transcript: Transcript): string {
   const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const time = (ms: number) => srtTime(ms).replace(",", ".");
-  const cues = buildCues(transcript, false).map((c) => `${time(c.start)} --> ${time(c.end)}\n<v ${escape(c.speaker)}>${escape(c.text)}\n`);
+  const named = labelsTurns(transcript);
+  const cues = buildCues(transcript, false).map((c) => {
+    const body = escape(c.text);
+    return `${time(c.start)} --> ${time(c.end)}\n${named ? `<v ${escape(c.speaker)}>${body}` : body}\n`;
+  });
   return ["WEBVTT\n", ...cues].join("\n");
 }
