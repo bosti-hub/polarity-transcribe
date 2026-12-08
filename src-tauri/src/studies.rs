@@ -3,11 +3,13 @@
 //! Every change goes through `with_study`, which holds the study lock while the file is read,
 //! changed and written.
 
+use crate::commands::ProjectExtras;
 use crate::state::AppState;
 use pt_core::asr::Language;
+use pt_core::project::files;
 use pt_core::study::{Code, Participant, Pseudonym, Study};
 use serde::Deserialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -174,25 +176,67 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
     Ok(study)
 }
 
+/// Snapshot any study codes referenced by an interview's codings or proposals (plus their parent
+/// codes) into `extras.codes` before the interview leaves the study, so codings are never orphaned.
+pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], project_id: &str) {
+    if study_codes.is_empty() {
+        return;
+    }
+    let Ok(dir) = state.store.dir(project_id) else { return };
+    let path = dir.join(files::EXTRAS);
+    let Ok(mut extras) = pt_core::fsutil::read_json::<ProjectExtras>(&path) else { return };
+    let mut needed: std::collections::HashSet<&str> = extras
+        .codings
+        .iter()
+        .map(|c| c.code.as_str())
+        .chain(extras.proposals.iter().map(|p| p.code.as_str()))
+        .filter(|id| !id.is_empty())
+        .collect();
+    if needed.is_empty() {
+        return;
+    }
+    let parents: Vec<&str> = study_codes
+        .iter()
+        .filter(|c| needed.contains(c.id.as_str()) && !c.parent.is_empty())
+        .map(|c| c.parent.as_str())
+        .collect();
+    needed.extend(parents);
+    let mut changed = false;
+    for c in study_codes {
+        if needed.contains(c.id.as_str()) && !extras.codes.iter().any(|x| x.id == c.id) {
+            extras.codes.push(c.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = pt_core::fsutil::write_json(&path, &extras);
+    }
+}
+
 /// Delete a study. Its interviews are deleted too, or kept as interviews without a study.
 #[tauri::command]
-pub fn delete_study(state: State<'_, AppState>, id: String, delete_interviews: bool) -> CmdResult<()> {
-    // Delete the study record and biometric voice prints first under study_lock so an in-flight
-    // background voice-learning thread cannot resurrect prints and a partial interview deletion
-    // failure never leaves biometric data behind.
-    {
+pub fn delete_study(app: AppHandle, state: State<'_, AppState>, id: String, delete_interviews: bool) -> CmdResult<()> {
+    // Capture codebook before deleting the study so kept interviews retain their codes, and
+    // delete biometric voice prints + study record first under study_lock.
+    let study_codes = {
         let _guard = state.study_lock.lock().unwrap();
+        let codes = state.studies.load(&id).map(|s| s.codes).unwrap_or_default();
         crate::voices::forget_study(&state, &id);
         state.studies.delete(&id).map_err(err)?;
-    }
+        codes
+    };
     for mut p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(id.as_str())) {
         if delete_interviews {
             crate::commands::delete_project_files(&state, &p.id)?;
         } else {
+            preserve_study_codes(&state, &study_codes, &p.id);
             p.study_id = None;
             p.participant_ids.clear();
             state.store.save(&mut p).map_err(err)?;
         }
+    }
+    if delete_interviews {
+        crate::jobs::emit_queue(&app, &state);
     }
     Ok(())
 }
@@ -228,4 +272,37 @@ pub fn delete_participant(state: State<'_, AppState>, study_id: String, particip
     }
     let (study, ()) = with_study(&state, &study_id, |s| s.participants.retain(|p| p.id != participant_id))?;
     Ok(study)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::Coding;
+
+    #[test]
+    fn preserve_study_codes_copies_used_codes_and_their_parents_into_extras() {
+        let root = std::env::temp_dir().join(format!("pt-studies-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Interview", Language::Nl).unwrap();
+        let dir = state.store.dir(&p.id).unwrap();
+
+        let mut extras = ProjectExtras::default();
+        let mut coding = Coding::default();
+        coding.code = "sub1".into();
+        extras.codings.push(coding);
+        pt_core::fsutil::write_json(&dir.join(files::EXTRAS), &extras).unwrap();
+
+        let study_codes = vec![
+            Code { id: "main1".into(), name: "Emoties".into(), ..Default::default() },
+            Code { id: "sub1".into(), name: "Boosheid".into(), parent: "main1".into(), ..Default::default() },
+            Code { id: "unused".into(), name: "Overig".into(), ..Default::default() },
+        ];
+        preserve_study_codes(&state, &study_codes, &p.id);
+
+        let saved: ProjectExtras = pt_core::fsutil::read_json(&dir.join(files::EXTRAS)).unwrap();
+        let ids: Vec<&str> = saved.codes.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["main1", "sub1"]);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

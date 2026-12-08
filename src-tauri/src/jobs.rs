@@ -45,14 +45,13 @@ pub fn job_queue(state: State<'_, AppState>) -> Vec<String> {
 }
 
 fn enqueue(app: &AppHandle, state: &AppState, ids: Vec<String>) -> CmdResult<()> {
-    let busy = state.job.lock().unwrap().as_ref().map(|j| j.project_id.clone());
     let mut first_error = None;
     for id in ids {
-        if busy.as_deref() == Some(id.as_str()) || state.queue.lock().unwrap().contains(&id) {
+        let running = state.job.lock().unwrap().as_ref().map(|j| j.project_id.clone());
+        if running.as_deref() == Some(id.as_str()) || state.queue.lock().unwrap().contains(&id) {
             continue;
         }
-        let running = state.job.lock().unwrap().is_some();
-        if running {
+        if running.is_some() {
             let mut queue = state.queue.lock().unwrap();
             put_in_line(&mut queue, id, |q| is_batch(state, q));
         } else if let Err(e) = launch(app, state, id) {
@@ -79,7 +78,7 @@ fn is_batch(state: &AppState, id: &str) -> bool {
     state.store.load(id).is_ok_and(|p| p.batch)
 }
 
-fn emit_queue(app: &AppHandle, state: &AppState) {
+pub(crate) fn emit_queue(app: &AppHandle, state: &AppState) {
     let queue: Vec<String> = state.queue.lock().unwrap().iter().cloned().collect();
     let _ = app.emit("queue-changed", queue);
 }
@@ -147,7 +146,10 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     }
     project.status = Status::Processing;
     project.error = None;
-    state.store.save(&mut project).map_err(err)?;
+    if let Err(e) = state.store.save(&mut project) {
+        *state.job.lock().unwrap() = None;
+        return Err(err(e));
+    }
 
     let cfg = JobConfig {
         model: spec.path(&state.models_dir),
@@ -165,9 +167,31 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
         crate::manual::before_transcribe(&dir);
     }
 
-    std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name("transcription".into())
         .spawn(move || {
+            // If the worker panics unexpectedly, release the running slot so the queue does not wedge.
+            struct PanicGuard {
+                app: AppHandle,
+                id: String,
+                armed: bool,
+            }
+            impl Drop for PanicGuard {
+                fn drop(&mut self) {
+                    if !self.armed {
+                        return;
+                    }
+                    let state = self.app.state::<AppState>();
+                    let mut job = state.job.lock().unwrap_or_else(|e| e.into_inner());
+                    if job.as_ref().is_some_and(|j| j.project_id == self.id) {
+                        *job = None;
+                    }
+                    drop(job);
+                    start_next(&self.app);
+                }
+            }
+            let mut guard = PanicGuard { app: app.clone(), id: id.clone(), armed: true };
+
             // Keep the computer awake for as long as the job runs. Closing the lid or an empty
             // battery still stops it, which is what the checkpoints are for.
             let _awake = keepawake::Builder::default()
@@ -183,16 +207,16 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
                 *last.lock().unwrap() = Some(p.clone());
                 let _ = app.emit("job-progress", p);
             };
-            let mut last_sent = Instant::now() - Duration::from_secs(1);
+            let mut last_sent: Option<Instant> = None;
             let mut last_stage = None;
             let pid = id.clone();
             let mut on_progress = |p: pipeline::Progress| {
                 // The pipeline reports very often; the UI needs a few updates per second.
                 let important = last_stage != Some(p.stage) || p.preview.is_some();
-                if !important && last_sent.elapsed() < Duration::from_millis(250) {
+                if !important && last_sent.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
                     return;
                 }
-                last_sent = Instant::now();
+                last_sent = Some(Instant::now());
                 last_stage = Some(p.stage);
                 publish(JobProgress {
                     project_id: pid.clone(),
@@ -232,6 +256,7 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
             let state = app.state::<AppState>();
             // Clear the handle before the final event so the UI can start another job at once.
             *state.job.lock().unwrap() = None;
+            guard.armed = false;
             let _ = app.emit("job-progress", last_event);
             // An interruption by the user also stops the interviews waiting (they may need the
             // computer); deleting the interview that was running does not. Batch files stay: a
@@ -243,8 +268,11 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
                 state.queue.lock().unwrap().retain(|q| is_batch(&state, q));
             }
             start_next(&app);
-        })
-        .map_err(|e| e.to_string())?;
+        });
+    if let Err(e) = spawned {
+        *state.job.lock().unwrap() = None;
+        return Err(e.to_string());
+    }
     Ok(())
 }
 

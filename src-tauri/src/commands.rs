@@ -272,7 +272,14 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
     if let Some(target) = patch.study_id {
         let target = Some(target).filter(|t| !t.is_empty());
         if target != p.study_id {
+            // Validate the destination study before detaching from the old study.
+            if let Some(new) = &target {
+                state.studies.load(new).map_err(err)?;
+            }
             if let Some(old) = p.study_id.take() {
+                if let Ok(old_study) = state.studies.load(&old) {
+                    crate::studies::preserve_study_codes(&state, &old_study.codes, &p.id);
+                }
                 let released = std::mem::take(&mut p.participant_ids);
                 crate::studies::release_participants(&state, &old, &released, &p.id);
                 crate::voices::forget_project(&state, &old, &p.id);
@@ -327,9 +334,10 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
 }
 
 #[tauri::command]
-pub fn delete_project(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+pub fn delete_project(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let project = state.store.load(&id).ok();
     delete_project_files(&state, &id)?;
+    crate::jobs::emit_queue(&app, &state);
     match project {
         Some(p) => {
             if let Some(study) = p.study_id {
@@ -351,17 +359,27 @@ pub fn delete_project_files(state: &AppState, id: &str) -> CmdResult<()> {
     let id = id.to_string();
     state.queue.lock().unwrap().retain(|q| q != &id);
     // Stop anything still writing into the folder first.
+    let mut had_imports = false;
     for (key, flag) in state.imports.lock().unwrap().iter() {
         if key.0 == id {
             flag.store(true, Ordering::Relaxed);
+            had_imports = true;
+        }
+    }
+    if had_imports {
+        for _ in 0..50 {
+            if !state.imports.lock().unwrap().keys().any(|(pid, _)| pid == &id) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
     let running = state.job.lock().unwrap().as_ref().filter(|j| j.project_id == id).map(|j| j.cancel.clone());
     if let Some(cancel) = running {
         cancel.store(true, Ordering::Relaxed);
-        // Give the job a moment to let go of its files.
+        // Wait only until THIS project's job finishes (another queued job may start right after).
         for _ in 0..100 {
-            if state.job.lock().unwrap().is_none() {
+            if state.job.lock().unwrap().as_ref().is_none_or(|j| j.project_id != id) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
@@ -443,6 +461,18 @@ pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdR
     }
     import::remove_source(&dir, slot);
     p.split_stereo = None;
+    // If the user linked a recording to a text-only transcript and then removed the recording,
+    // restore Ready so they are not locked out of their existing transcript.
+    if p.sources.iter().all(Option::is_none) && dir.join(files::TRANSCRIPT).is_file() {
+        p.status = Status::Ready;
+        let manual_path = dir.join(crate::manual::MANUAL);
+        if let Ok(mut manual) = pt_core::fsutil::read_json::<crate::manual::Manual>(&manual_path) {
+            if manual.pending {
+                manual.pending = false;
+                let _ = pt_core::fsutil::write_json(&manual_path, &manual);
+            }
+        }
+    }
     state.store.save(&mut p).map_err(err)?;
     if let Some(study) = &p.study_id {
         crate::voices::forget_project(&state, study, &p.id);
@@ -530,11 +560,11 @@ pub struct ProjectExtras {
     /// pseudonymisation check does not ask about them again.
     keep_terms: Vec<String>,
     /// The codebook of an interview outside a study (an interview in a study uses the study's).
-    codes: Vec<pt_core::study::Code>,
+    pub(crate) codes: Vec<pt_core::study::Code>,
     /// Passages coded with a code.
-    codings: Vec<Coding>,
+    pub(crate) codings: Vec<Coding>,
     /// Codes a language model suggested, waiting for the researcher to accept or reject them.
-    proposals: Vec<Proposal>,
+    pub(crate) proposals: Vec<Proposal>,
     /// The numbered fragments of the last packages made for a language model, to read its
     /// answers back (the newest last).
     rounds: Vec<Round>,
@@ -546,7 +576,7 @@ pub struct ProjectExtras {
 pub struct Coding {
     id: String,
     /// Id of the code.
-    code: String,
+    pub(crate) code: String,
     s: f64,
     e: f64,
     speaker: String,
@@ -569,7 +599,7 @@ pub struct Proposal {
     /// The fragment's number in the package.
     n: u32,
     /// Id of an existing code, or empty for a new code the model proposed.
-    code: String,
+    pub(crate) code: String,
     /// The name of a proposed new code.
     #[serde(skip_serializing_if = "String::is_empty")]
     new_code: String,

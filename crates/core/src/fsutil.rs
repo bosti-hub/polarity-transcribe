@@ -5,20 +5,34 @@ use serde::{de::DeserializeOwned, Serialize};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Write a file so that a crash or power loss leaves either the old or the new content,
-/// never a torn file: write a sibling temp file, flush it to disk, then rename over the target.
+/// never a torn file: write a unique sibling temp file, flush it to disk, then rename over the target.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!(
-        "{}.tmp",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("dat")
+        "{}.{}-{}.tmp",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("dat"),
+        std::process::id(),
+        seq,
     ));
-    {
+    let written = (|| -> Result<()> {
         let mut f = File::create(&tmp).with_context(|| format!("could not write {}", tmp.display()))?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
     }
-    fs::rename(&tmp, path).with_context(|| format!("could not replace {}", path.display()))?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e).with_context(|| format!("could not replace {}", path.display()));
+    }
     Ok(())
 }
 
