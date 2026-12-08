@@ -1,0 +1,65 @@
+# Where things stand
+
+A short note to pick up the work in a new session. Last updated 8 December 2026. The details are
+in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
+measured and decided).
+
+## Version
+
+Everything below is part of **0.1.4** (version in `package.json` and `Cargo.toml`). It is on
+`main` on GitHub, but **not released**: no `v0.1.4` tag yet. Pushing a `v*` tag starts the
+release build (`.github/workflows/release.yml`); every other push starts CI
+(`.github/workflows/ci.yml`) unless the last commit's title contains `[skip ci]`.
+
+## Built since 0.1.3 (ROADMAP sections 8 to 15)
+
+- Batch transcription, 30 interview languages, recording online interviews (two tracks), focus
+  groups up to 8 speakers, subtitles to broadcast rules, Print / PDF, a personal word list, a
+  watched folder.
+- Coding: a codebook per study with subcodes, coding in the editor, the study's Codes tab
+  (passages, matrix per interview or attribute, codes together, queries, overview), CSV and
+  REFI-QDA (.qdpx) export and import.
+- Coding with any language model by copy and paste (always pseudonymised, confirmed first):
+  proposals, a second coder, or a third opinion on differences.
+- Two coders: names on codings, exchange via .qdpx, compare per fragment (agreement, Cohen's
+  kappa, positive agreement), settle differences, merge.
+- Transcripts made elsewhere (.docx, .txt, .md): imported without audio, or linked to the
+  recording ("sync"): the typed words get the recogniser's times; the text is never added to.
+- A hardening pass on 8 December 2026 (21 commits, see DEVLOG): privacy across exports and
+  shares, voice prints, atomic writes and the job queue, recording races, the editor, and the
+  coding and import code.
+
+## Not yet tested by hand (do before tagging v0.1.4)
+
+- In the built app on macOS: recording an online interview (permission prompts, both tracks),
+  importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
+- A .qdpx from NVivo, ATLAS.ti or MAXQDA imported back (only round trips with this app tested).
+- Two coders on two computers.
+- Everything on Windows (recording, printing, the build).
+- After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
+
+A local test build: `npx tauri build --bundles app --features metal --config <a config without
+updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,
+not notarised).
+
+## Test material (local only, never in the repo or sent anywhere)
+
+A real interview the researcher typed and corrected in Word, with its recording, is in OneDrive
+under `Documents/KU/Opdrachten/Methoden/Kwalitatief/` (`participant 2.docx`,
+`Interview_REC00005_REC00004_stereo_synced_44k1.mp3`). It is sensitive: process it locally only.
+Results on it are in DEVLOG ("typed transcripts linked to the recording").
+
+## Open decisions
+
+- Whether to build the local language model (quote translation first): measured, not built
+  (DEVLOG, "a local language model").
+- Coding follow-ups in ROADMAP "Later": a .qdc codebook import, memos beyond a passage's,
+  exporting coded passages to Word. A direct link with the Copilot API is not planned.
+
+## How work is done here
+
+- Code, comments, commits and docs in English; the researcher writes in Dutch.
+- Commit locally per piece of work; push only when asked. Commit messages end with the
+  Co-Authored-By line the session gives.
+- Checks: `npm run typecheck`, `npm test` (vitest), `cargo test --workspace`. The browser
+  preview (`npm run dev`, port 1420) runs on a mock backend (`src/lib/mock.ts`).

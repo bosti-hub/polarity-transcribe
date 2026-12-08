@@ -3,6 +3,29 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: a hardening pass before 0.1.4
+
+A question-and-answer review of the whole app (8 December 2026, 21 commits from 8d98e25 to
+b714a87) found and fixed edge cases rather than adding features. In short:
+
+- **Privacy**: pseudonymisation in one pass (longest term first, so a replacement is never
+  replaced again) with Belgian and international number patterns; applied in every export, share
+  ZIP (local paths stripped, untrusted flags ignored) and package for a language model; deleted
+  voice prints cannot come back; the diagnostics text holds no personal data; CSV cells cannot run
+  as spreadsheet formulas.
+- **Robustness**: atomic writes, the job queue, deleting interviews and audio, detaching a study,
+  start/stop races and permission timing when recording, a participant released when a recording
+  fails, the watched folder retrying, batch runs.
+- **Editor and exports**: the loop toggle, turn times, shortcuts, interviews without audio, saving
+  on leaving; Print / PDF, SRT / VTT; quote clips downmixed before the bleep.
+- **Coding and import**: settling a difference for a coding over several fragments, the compare
+  view, third-opinion parsing, QDPX import (filtered unzip, coder de-duplication), edge cases of
+  typed transcripts; new: memos on passages in the text, drilling down from the study's tables,
+  subcode counts added to their main code.
+
+All tests pass after it (157 in the interface, 107 in Rust). What still needs a hand test is in
+STATUS.md.
+
 ## December 2026: comparing two coders per fragment
 
 Built (ROADMAP.md, section 15). The choice that matters is the unit. MAXQDA compares coded
