@@ -223,8 +223,13 @@ From the same comparison (Amberscript has a custom dictionary in every plan).
 
 ## Later or not at all
 
-- Offline summaries with a local language model: possible, but opt-in; large download and
-  methodologically sensitive.
+- Offline summaries and quote translation with a local language model: looked into in December
+  2026 (DEVLOG.md). Feasible as an opt-in download (a 4B model, about 3 GB) with llama.cpp as a
+  separate program next to the app; quote translation first. Every quoted phrase in a summary
+  must be checked against the transcript.
+- A coding editor for small studies (codebook, coding, retrieval, memos, REFI-QDA round trip) and
+  a link with KU Leuven's Copilot: looked into in December 2026, see
+  docs/research/2026-12-coding-editor-copilot.md. It would change the principle in section 6.
 - Translation to English, encryption per study. (Sharing a study or
   interview as one ZIP file came in 0.1.2.)
 - A second recogniser as a cross-check (Cohere Transcribe next to Whisper), tested in November

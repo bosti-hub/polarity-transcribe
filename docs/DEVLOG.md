@@ -3,6 +3,43 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: a local language model for quotes and summaries (looked into, not built)
+
+The last item of the Amberscript comparison: translating quotes and writing summaries, offline
+and opt-in. Measured with a model that was already on the development Mac (Qwen 3.5 9B through
+Ollama, Apple M5, 32 GB), so nothing was downloaded.
+
+- **Translating quotes** (three verbatim Dutch quotes into English, keeping hesitations and the
+  speaker's voice): 10 seconds including 4.4 s to load the model; 118 tokens at 23 tokens a
+  second. The translations were good and kept "uhm", "nou" and repetitions as asked.
+- **A contact summary** (Miles & Huberman: main themes, striking statements, questions for a next
+  conversation) of 15 minutes of a real interview (3,090 words, 5,239 tokens), with a timestamp
+  after every claim: 34 seconds (the prompt at 462 tokens a second, the answer at 23). All ten
+  timestamps it gave exist in the transcript and point at the right passage. But one phrase in
+  quotation marks was a paraphrase, put in the third person: a summary must never present that
+  as a quote. If it is built, the app checks every quoted phrase against the transcript and marks
+  what it cannot find, and every timestamp becomes a link to the audio.
+
+What it would take:
+- **Engine.** llama.cpp as a separate program next to the app, as FFmpeg is: linking it into
+  the app would bring a second copy of ggml next to whisper.cpp's, with clashing symbols. Built
+  for Metal (macOS) and Vulkan/CPU (Windows) in the release workflow.
+- **Model.** An opt-in download in the model manager: a model of about 4 billion parameters
+  (Qwen 3.5 4B, Apache 2.0, or Gemma 4 E4B), about 2.5 to 3 GB in 4-bit. The 9B used here (6.6 GB)
+  is too large for an 8 GB laptop.
+- **Speed on an ordinary laptop** (estimated, not measured): a 4B model on the processor reads
+  some tens of tokens a second, so a summary of an hour (about 20,000 tokens) takes several
+  minutes, and the context needs 1.5 to 3 GB of memory on top of the model. Translating a quote
+  takes seconds. So: quotes first, summaries where there is a graphics chip or time.
+- **Effort:** about a week for the sidecar and the release builds, two to three days for model
+  management, three days for quote translation in the quote list, one to two weeks for
+  summaries with checked quotes and links.
+
+Not built now: it adds a native program to both installers and a download of gigabytes, and
+needs testing on Windows; it stays fully offline, so it does not conflict with the privacy
+promise. See also docs/research/2026-12-coding-editor-copilot.md for a link with Copilot (which
+would not be offline).
+
 ## December 2026: a personal word list, and a prompt that fits
 
 Names and terms reach Whisper as the start of the prompt: terms, then the verbatim primer, then
