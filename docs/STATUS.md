@@ -10,6 +10,9 @@ Everything below is part of **0.1.4** (version in `package.json` and `Cargo.toml
 `main` on GitHub, but **not released**: no `v0.1.4` tag yet. Pushing a `v*` tag starts the
 release build (`.github/workflows/release.yml`); every other push starts CI
 (`.github/workflows/ci.yml`) unless the last commit's title contains `[skip ci]`.
+Started by hand (Actions → Release → Run workflow) the release workflow is a **test build**:
+the Windows installer, the Mac DMG and the Store package are kept as the run's artifacts and no
+release is made, so installed apps are not offered anything.
 
 ## Built since 0.1.3 (ROADMAP sections 8 to 15)
 
