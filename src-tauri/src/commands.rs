@@ -739,16 +739,20 @@ pub async fn export_clip(
             .arg(&source)
             .args(["-t", &format!("{:.3}", end - start)])
             .arg("-vn");
-        let filters: Vec<String> = [voice.as_deref().map(anonymise_filter), bleep_filter(&bleeps.unwrap_or_default(), start, end, voice.is_some())]
-            .into_iter()
-            .flatten()
-            .collect();
-        if !filters.is_empty() {
-            cmd.arg("-af").arg(filters.join(","));
+        // Downmix to mono before any audio filter so dual-mic stereo recordings (left = speaker 1,
+        // right = speaker 2) keep both voices when bleep_filter's single-expression aeval runs.
+        let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
+        if let Some(f) = voice.as_deref().map(anonymise_filter) {
+            filters.push(f);
         }
+        if let Some(f) = bleep_filter(&bleeps.unwrap_or_default(), start, end, voice.is_some()) {
+            filters.push(f);
+        }
+        cmd.arg("-af").arg(filters.join(","));
         match ext.as_str() {
             "wav" => cmd.args(["-c:a", "pcm_s16le"]),
-            "mp3" => cmd.args(["-c:a", "libmp3lame", "-b:a", "128k"]),
+            // 44.1 kHz: some players handle MP3 at the app's 16 kHz badly.
+            "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
             _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
         };
         let out = cmd.arg(&to).output().map_err(|e| format!("could not start FFmpeg: {e}"))?;
