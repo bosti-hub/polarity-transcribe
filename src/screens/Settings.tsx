@@ -195,6 +195,17 @@ export function SettingsScreen() {
               {t("settings.openHelp")}
             </Button>
           </div>
+          <Row label={t("settings.helpLevel")} hint={t("settings.helpLevelHint")}>
+            <Segmented
+              size="sm"
+              value={settings.helpLevel}
+              onChange={(helpLevel) => update({ helpLevel })}
+              options={[
+                { value: "beginner", label: t("help.levelBeginner") },
+                { value: "expert", label: t("help.levelExpert") },
+              ]}
+            />
+          </Row>
           <Row label={t("tutorial.showAtStart")} hint={t("tutorial.showAtStartHint")}>
             <div className="flex items-center gap-3">
               <Button size="sm" variant="ghost" onClick={() => useApp.getState().setTutorialOpen(true)}>

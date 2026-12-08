@@ -473,6 +473,8 @@ export interface Quote {
 
 // ---------------------------------------------------------------- settings
 
+export type HelpLevel = "beginner" | "expert";
+
 export interface Settings {
   uiLanguage: Language;
   theme: "system" | "light" | "dark";
@@ -509,6 +511,8 @@ export interface Settings {
   watchTranscribe: boolean;
   /** The researcher's name as a coder, stored with each coding; "" = not given. */
   coderName: string;
+  /** How much the manual explains: beginners get the background open, experienced users the details. */
+  helpLevel: HelpLevel;
 }
 
 /** What an imported ZIP file brought in. */

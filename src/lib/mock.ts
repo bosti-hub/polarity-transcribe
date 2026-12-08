@@ -57,6 +57,7 @@ let settings: Settings = {
   watchStudy: "",
   watchTranscribe: false,
   coderName: "",
+  helpLevel: "beginner",
 };
 
 const models: ModelInfo[] = [

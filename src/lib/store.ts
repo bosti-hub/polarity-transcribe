@@ -11,7 +11,7 @@ export type Route =
   | { name: "progress"; id: string }
   | { name: "editor"; id: string; at?: number; model?: boolean }
   | { name: "settings" }
-  | { name: "help" }
+  | { name: "help"; topic?: string; anchor?: string }
   | { name: "batch" }
   | { name: "record"; studyId: string | null };
 
@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   watchStudy: "",
   watchTranscribe: false,
   coderName: "",
+  helpLevel: "beginner",
 };
 
 interface AppState {

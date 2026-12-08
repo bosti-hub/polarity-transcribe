@@ -48,6 +48,8 @@ pub struct Settings {
     /// The researcher's name as a coder, stored with each coding (to compare and merge the work of
     /// two coders); "" = not given.
     pub coder_name: String,
+    /// How much the manual explains: "beginner" or "expert".
+    pub help_level: String,
 }
 
 impl Default for Settings {
@@ -76,6 +78,7 @@ impl Default for Settings {
             watch_study: String::new(),
             watch_transcribe: false,
             coder_name: String::new(),
+            help_level: "beginner".into(),
         }
     }
 }
