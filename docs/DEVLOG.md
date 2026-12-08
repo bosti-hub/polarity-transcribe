@@ -27,6 +27,22 @@ The installers were unsigned, so Windows and macOS warn on first launch.
 - The MSIX is the installer's executable, FFmpeg and DLLs repacked (`scripts/pack-msix.mjs`);
   Tauri does not make MSIX itself. The app tells it is packaged with
   `GetCurrentPackageFamilyName` and then leaves updating to the Store.
+- Partner Center: the first registration used the KU Leuven student account by mistake. That
+  account lives in the university's Microsoft Entra tenant, where a student may not register
+  apps, and a Partner Center account cannot be moved to another sign-in. A second registration
+  with a personal Microsoft account works; the name could still be reserved there.
+- Test builds: started by hand, the release workflow now builds without a release (artifacts
+  only), because the in-app updater must never see a test. Published releases are what it
+  reads (`releases/latest`), so drafts were already invisible, but artifacts keep it simple.
+- First CI run (48106760330): installer and DMG built, the Windows-only package code compiled;
+  makeappx rejected the manifest because the `{{VERSION}}` placeholder was also in its header
+  comment and only the first one was replaced. Fixed in 9932e5f; the script now checks that the
+  Identity version was filled in.
+- Still unknown, to check on Windows: whether the Store build finds FFmpeg and the DLLs next to
+  the exe (it should: same folder layout), whether microphone and system sound record from the
+  package, and whether Explorer opens the redirected data folder.
+- The manual's search dropped interface labels from its text ("uit te zetten in ."); it now
+  resolves them in the reader's language, so they show in snippets and can be searched for.
 
 ## December 2026: a hardening pass before 0.1.4
 

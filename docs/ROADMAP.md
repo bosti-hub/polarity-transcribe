@@ -292,6 +292,19 @@ What a small study cannot do without, kept small:
 - Not: networks, word clouds, Krippendorff's alpha or more than two coders at once (compare two
   at a time), team servers.
 
+## 16. Manual, tour and the Microsoft Store (December 2026)
+
+- A manual in the app: Markdown topics per language with search (interface labels included),
+  a Beginner or Experienced level, contextual "?" links and a six-slide first-start tour
+  ([HELP-AUTHORING.md](HELP-AUTHORING.md)).
+- Windows through the Microsoft Store: an MSIX package next to the installer, signed by the
+  Store, so a Store install shows no SmartScreen warning. In it the app leaves updating to the
+  Store. Not yet submitted or tested on Windows (STATUS.md).
+- Test builds: the release workflow started by hand keeps the installers and the Store package
+  as artifacts and makes no release.
+- Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
+  signed installer for GitHub downloads (SignPath, later).
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December

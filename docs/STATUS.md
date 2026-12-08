@@ -43,7 +43,8 @@ release is made, so installed apps are not offered anything.
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
 - A .qdpx from NVivo, ATLAS.ti or MAXQDA imported back (only round trips with this app tested).
 - Two coders on two computers.
-- Everything on Windows (recording, printing, the build).
+- Everything on Windows (recording, printing, the installer and the Store package): see
+  "Testing on Windows" below.
 - After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
 
 A local test build: `npx tauri build --bundles app --features metal --config <a config without
@@ -62,11 +63,47 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
   it as the run's artifact `microsoft-store-msix`; it is uploaded in Partner Center by hand.
 - Packaged, the app's own updater is off and folders under `%LOCALAPPDATA%` are shown where
   Windows really keeps them (`src-tauri/src/package.rs`).
-- Not yet done: a first CI run of the packing step, a first submission (listing in English and
-  Dutch, screenshots, age rating, privacy policy link to `docs/PRIVACY.md`), and a test of the
-  Store build on Windows (recording, FFmpeg, models, Explorer links).
+- Test builds so far: run 48106760330 built the Windows installer and the Mac DMG (so the
+  Windows-only Store code compiles) but failed packing the MSIX (version placeholder, fixed in
+  9932e5f). Run 48112780249 was started with the fix; its result was not in yet when this note
+  was written (`gh run view 48112780249`).
+- Not yet done: a first submission (listing in English and Dutch, screenshots, age rating,
+  privacy policy link to `docs/PRIVACY.md`) and every test on Windows (below).
 - macOS signing and notarisation (Apple Developer, individual, paid 8 December 2026) are not
   set up yet either; the steps are in DEVLOG ("signing").
+
+## Testing on Windows (next session, on the Windows PC)
+
+1. `git pull`, then get the newest test build. Start one if needed: Actions → Release → Run
+   workflow, leave "draft_release" off (or `gh workflow run release.yml --ref main`). It takes
+   about 30 minutes and makes no release.
+2. Download the artifacts: `gh run download <run id> -n test-build-Windows -n
+   microsoft-store-msix` (or from the run's page on GitHub).
+3. **The installer** (`Polarity-Transcribe-0.1.4-…-setup.exe`): SmartScreen will warn (More
+   info → Run anyway). This is the build GitHub users get.
+4. **The Store package** cannot be installed as it is: it is unsigned, and only the Store signs
+   it. To try it before submitting, install it from loose files: turn on Developer Mode
+   (Settings → System → For developers), unzip the `.msix` (it is a zip) into a folder, delete
+   `AppxBlockMap.xml`, `AppxSignature.p7x` (if present) and `[Content_Types].xml` there, and run
+   `Add-AppxPackage -Register .\AppxManifest.xml` in PowerShell in that folder. Remove it
+   afterwards with `Get-AppxPackage *PolarityTranscribe* | Remove-AppxPackage`. Uninstall the
+   installer build first, or test them one after the other, so both do not share one data
+   folder.
+5. What to check, in both builds unless marked:
+   - first start, the tour and the manual; the model download; a transcription (Vulkan GPU or
+     processor), FFmpeg import of an mp3/m4a/video;
+   - recording an online interview: microphone permission, the recording test (mic and system
+     sound), both tracks;
+   - Print / PDF, copying to the clipboard, exports opened in Explorer ("show in folder");
+   - Store build only: Settings shows "Updates" (kept up to date by the Store) without a check
+     button; "Open folder" opens `%LOCALAPPDATA%\Packages\OnPolarity.com.PolarityTranscribe_…\
+     LocalCache\Local\nl.polarity.transcribe`; the taskbar and Start icons look right;
+     uninstalling removes that folder;
+   - installer build only: "Check now" in Settings works and says this is the newest version
+     (the published 0.1.3 is older than the 0.1.4 test build).
+6. If the Store build works: in Partner Center, Apps and games → Polarity Transcribe → Start
+   your submission; upload the `.msix` under Packages and fill in the listing (Dutch and
+   English), age rating and privacy policy URL.
 
 ## Test material (local only, never in the repo or sent anywhere)
 
