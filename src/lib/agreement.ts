@@ -69,6 +69,8 @@ export interface Difference {
   coder: string;
   /** That coder's codings of this code that count for the fragment. */
   codings: Coding[];
+  /** All fragments of this interview (so settling a multi-fragment coding trims to them). */
+  fragments?: Fragment[];
 }
 
 export interface Comparison {
@@ -104,10 +106,10 @@ export function compare(interviews: Coded[], codes: Code[], a: string, b: string
         if (hitA.length && hitB.length) counts.both++;
         else if (hitA.length) {
           counts.onlyA++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA, fragments: frags });
         } else if (hitB.length) {
           counts.onlyB++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB, fragments: frags });
         } else counts.neither++;
       }
     }
@@ -137,16 +139,41 @@ function as(c: Coding, coder: string, me: string): Coding {
 }
 
 /**
- * Settle a difference: keep the code there (the other coder gets the same coding) or drop it
- * (the coder who has it loses those codings). Returns the interview's codings after it.
+ * Settle a difference: keep the code there (the other coder gets the same coding, clipped to this
+ * fragment so neighbouring fragments are unaffected) or drop it (the coder who has it loses only
+ * the part covering this fragment, keeping any stretch that runs into neighbouring fragments).
+ * Returns the interview's codings after it.
  */
 export function settle(codings: Coding[], d: Difference, keep: boolean, other: string, me: string): Coding[] {
+  const { s: fs, e: fe } = d.fragment;
   if (keep) {
-    const copies = d.codings.map((c) => as({ ...c, id: crypto.randomUUID(), createdAt: Date.now() }, other, me));
+    const copies = d.codings
+      .map((c) => {
+        const s = Math.max(c.s, fs);
+        const e = Math.min(c.e, fe);
+        return e > s ? as({ ...c, id: crypto.randomUUID(), s, e, createdAt: Date.now() }, other, me) : null;
+      })
+      .filter((c): c is Coding => c !== null);
     return [...codings, ...copies].sort((x, y) => x.s - y.s);
   }
   const drop = new Set(d.codings.map((c) => c.id));
-  return codings.filter((c) => !drop.has(c.id));
+  const out: Coding[] = [];
+  for (const c of codings) {
+    if (!drop.has(c.id)) {
+      out.push(c);
+      continue;
+    }
+    const others = (d.fragments ?? []).filter((f) => f.n !== d.fragment.n && covers(c, f));
+    const before = others.filter((f) => f.n < d.fragment.n);
+    const after = others.filter((f) => f.n > d.fragment.n);
+    const leftEnd = before.length ? Math.min(c.e, before[before.length - 1].e, fs) : -Infinity;
+    const rightStart = after.length ? Math.max(c.s, after[0].s, fe) : Infinity;
+    const keepLeft = leftEnd > c.s;
+    const keepRight = c.e > rightStart;
+    if (keepLeft) out.push({ ...c, e: leftEnd });
+    if (keepRight) out.push({ ...c, id: keepLeft ? crypto.randomUUID() : c.id, s: rightStart });
+  }
+  return out.sort((x, y) => x.s - y.s);
 }
 
 /**

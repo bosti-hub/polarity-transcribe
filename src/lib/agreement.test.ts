@@ -83,6 +83,36 @@ describe("comparing two coders", () => {
     expect(dropped.map((k) => k.code)).toEqual(["y"]);
   });
 
+  it("settles only the differing fragment when a coding spans multiple fragments", () => {
+    // Anna coded turns 1–3 as one passage; Bram coded turns 1 and 3. Only turn 2 (10–14) differs.
+    const codings = [coding("x", 0, 24), coding("x", 0, 4, "Bram"), coding("x", 20, 24, "Bram")];
+    const before = compare([{ projectId: "p", transcript, codings }], codes, "Anna", "Bram", "Anna");
+    expect(before.differences.map((d) => d.fragment.n)).toEqual([2]);
+
+    // Dropping turn 2 splits Anna's coding around it, preserving agreement on turns 1 and 3.
+    const dropped = settle(codings, before.differences[0], false, "Bram", "Anna");
+    const afterDrop = compare([{ projectId: "p", transcript, codings: dropped }], codes, "Anna", "Bram", "Anna");
+    expect(afterDrop.differences).toEqual([]);
+    const xDrop = afterDrop.perCode.find((p) => p.code === "x")!.m;
+    expect([xDrop.both, xDrop.onlyA, xDrop.onlyB, xDrop.neither]).toEqual([2, 0, 0, 2]);
+
+    // Keeping turn 2 copies only turn 2 to Bram, without duplicating turns 1 or 3.
+    const kept = settle(codings, before.differences[0], true, "Bram", "Anna");
+    const added = kept.filter((c) => c.coder === "Bram" && c.s >= 10 && c.e <= 14);
+    expect(added).toHaveLength(1);
+    const afterKeep = compare([{ projectId: "p", transcript, codings: kept }], codes, "Anna", "Bram", "Anna");
+    expect(afterKeep.differences).toEqual([]);
+    const xKeep = afterKeep.perCode.find((p) => p.code === "x")!.m;
+    expect([xKeep.both, xKeep.onlyA, xKeep.onlyB, xKeep.neither]).toEqual([3, 0, 0, 1]);
+
+    // A slight overlap into turn 1 (not enough to count for turn 1) is dropped cleanly without inventing a coding there.
+    const slight = [coding("y", 3.5, 14), coding("x", 0, 4), coding("x", 0, 4, "Bram")];
+    const diff = compare([{ projectId: "p", transcript, codings: slight }], codes, "Anna", "Bram", "Anna").differences[0];
+    expect(diff.code).toBe("y");
+    const afterSlight = settle(slight, diff, false, "Bram", "Anna");
+    expect(afterSlight.filter((c) => c.code === "y")).toEqual([]);
+  });
+
   it("merges two coders into one, joining overlapping passages of the same code", () => {
     const codings = [coding("x", 0, 4), coding("x", 2, 6, "Bram"), coding("y", 10, 14, "Bram"), coding("x", 30, 34, "Carla")];
     const merged = mergeCoders(codings, "Anna", "Bram", "Anna + Bram", "Anna");
