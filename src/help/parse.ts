@@ -256,7 +256,8 @@ function parseLines(lines: string[], ids: Map<string, number>): Block[] {
 
 // ------------------------------------------------------------------ plain text and references
 
-export function plainInline(inline: Inline[]): string {
+/** Plain text of inline markup. `ui` names an interface label by its key; without it labels are left out. */
+export function plainInline(inline: Inline[], ui?: (key: string) => string): string {
   return inline
     .map((n) => {
       switch (n.t) {
@@ -266,18 +267,18 @@ export function plainInline(inline: Inline[]): string {
         case "key":
           return n.keys;
         case "ui":
-          return "";
+          return ui ? ui(n.key) : "";
         case "bold":
         case "italic":
         case "link":
-          return plainInline(n.children);
+          return plainInline(n.children, ui);
       }
     })
     .join("");
 }
 
 /** The text of blocks without markup, for searching. */
-export function plainBlocks(blocks: Block[]): string {
+export function plainBlocks(blocks: Block[], ui?: (key: string) => string): string {
   const parts: string[] = [];
   const walk = (list: Block[]) => {
     for (const b of list) {
@@ -286,13 +287,13 @@ export function plainBlocks(blocks: Block[]): string {
           parts.push(b.text);
           break;
         case "p":
-          parts.push(plainInline(b.inline));
+          parts.push(plainInline(b.inline, ui));
           break;
         case "list":
           for (const item of b.items) walk(item);
           break;
         case "table":
-          for (const row of [b.head, ...b.rows]) parts.push(row.map(plainInline).join(" "));
+          for (const row of [b.head, ...b.rows]) parts.push(row.map((cell) => plainInline(cell, ui)).join(" "));
           break;
         case "callout":
           if (b.title) parts.push(b.title);

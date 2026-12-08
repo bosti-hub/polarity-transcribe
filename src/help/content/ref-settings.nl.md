@@ -24,11 +24,13 @@ Via het tandwiel ({ui:common.settings}) pas je de app aan. Elke wijziging werkt 
 
 Bij het opstarten controleert de app via GitHub of er een nieuwe versie is. Verschijnt er een melding op het startscherm, klik dan op {ui:update.now} (niet tijdens een lopende transcriptie). De update wordt op handtekening gecontroleerd; projecten en instellingen blijven bewaard. Zet {ui:settings.checkUpdates} uit om volledig offline te werken.
 
+Heb je de app uit de **Microsoft Store**? Dan houdt de Store hem bij en zoekt de app zelf niet naar updates.
+
 ## Waar je gegevens staan
 
 Projecten, afgeleide audiokopieën, modellen en instellingen staan lokaal in de {ui:settings.dataFolder}:
 
-- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een zwervend profiel).
+- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een zwervend profiel). Bij de Store-versie bewaart Windows de map in `%LOCALAPPDATA%\Packages\`; {ui:settings.openFolder} opent altijd de juiste.
 - **Mac:** `~/Library/Application Support/nl.polarity.transcribe`.
 
 Geïmporteerde opnames worden nooit verplaatst of aangepast. Alleen bij een in de app opgenomen online interview is het bestand in de projectmap de enige kopie; exporteer die eerst als je hem wilt bewaren.

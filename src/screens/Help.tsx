@@ -14,7 +14,7 @@ import { LevelSwitch } from "@/help/LevelSwitch";
 import { blocksOf, neighbours, textOf, topicsIn } from "@/help/registry";
 import type { Topic } from "@/help/registry";
 import { searchTopics } from "@/help/search";
-import { useT } from "@/lib/i18n";
+import { lookupKey, useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { HelpLevel, Language } from "@/lib/types";
 
@@ -55,7 +55,11 @@ export function HelpScreen() {
   }, [route]);
 
   const topic = topicId ? (registry.byId.get(topicId) ?? null) : null;
-  const hits = useMemo(() => searchTopics(registry, lang, query), [lang, query]);
+  const hits = useMemo(
+    // Labels as the article shows them, so "Instellingen" finds the topics that name the button.
+    () => searchTopics(registry, lang, query, (key) => (lookupKey(lang, key) ?? key).replace(/\{n\}/g, "…")),
+    [lang, query],
+  );
   const searching = query.trim().length > 0;
 
   // To the heading asked for, or to the top of a new topic.

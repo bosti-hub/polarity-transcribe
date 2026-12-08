@@ -14,7 +14,7 @@ Alle verwerking van opnames en transcripten gebeurt lokaal op je computer. De ap
 De app maakt slechts twee soorten verbinding, nooit met jouw gegevens:
 
 1. **Modellen downloaden.** Alleen als jij dat start: het spraakmodel van `huggingface.co` en het stemmodel van `github.com` via HTTPS, met SHA-256-controle. Daarna werkt de app offline. Met {ui:models.importFile} importeer je modellen ook zonder internet.
-2. **Updatecontrole.** Bij het opstarten (en via {ui:settings.checkNow}) haalt de app `latest.json` op bij `github.com` over HTTPS (GitHub ziet IP-adres, tijdstip, app-versie en besturingssysteem). Zet {ui:settings.checkUpdates} in {ui:common.settings} uit als je geen verbinding wilt. Een update installeert pas na klikken op {ui:update.now} en controle van de digitale handtekening.
+2. **Updatecontrole.** Bij het opstarten (en via {ui:settings.checkNow}) haalt de app `latest.json` op bij `github.com` over HTTPS (GitHub ziet IP-adres, tijdstip, app-versie en besturingssysteem). Zet {ui:settings.checkUpdates} in {ui:common.settings} uit als je geen verbinding wilt. Een update installeert pas na klikken op {ui:update.now} en controle van de digitale handtekening. De Store-versie controleert niet zelf: daar werkt de Microsoft Store de app bij.
 
 ## Wanneer verlaten gegevens wel je computer?
 

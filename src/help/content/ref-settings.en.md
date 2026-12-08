@@ -24,11 +24,13 @@ Click the gear icon ({ui:common.settings}) to configure the app. Every change ap
 
 At startup the app checks GitHub for a newer release. When a banner appears on the start screen, click {ui:update.now} (not while transcribing). Updates are signature-checked before installing; projects and settings are kept. Turn off {ui:settings.checkUpdates} for a fully offline setup.
 
+Installed from the **Microsoft Store**? Then the Store keeps the app up to date and the app does not look for updates itself.
+
 ## Where your data is stored
 
 Projects, derived audio copies, models and settings live locally in the {ui:settings.dataFolder}:
 
-- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (local, not synced to a roaming profile).
+- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (local, not synced to a roaming profile). For the Store version Windows keeps it under `%LOCALAPPDATA%\Packages\`; {ui:settings.openFolder} always opens the right one.
 - **Mac:** `~/Library/Application Support/nl.polarity.transcribe`.
 
 Imported recordings are never moved or altered. Only for an online interview recorded inside the app is the project folder's recording the sole copy; export it first if you need to keep it.

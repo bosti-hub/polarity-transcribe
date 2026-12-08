@@ -92,8 +92,8 @@ export function blocksOf(topic: Topic, lang: Language): Block[] {
 }
 
 /** Plain text of the body, for searching. */
-export function plainOf(topic: Topic, lang: Language): string {
-  return plainBlocks(blocksOf(topic, lang));
+export function plainOf(topic: Topic, lang: Language, ui?: (key: string) => string): string {
+  return plainBlocks(blocksOf(topic, lang), ui);
 }
 
 /** Next and previous topic in the whole manual's reading order (sections in order, topics within). */

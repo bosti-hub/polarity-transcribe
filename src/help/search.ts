@@ -28,8 +28,9 @@ function snippetAround(text: string, folded: string, word: string): string | und
   return (from > 0 ? "…" : "") + text.slice(from, to).replace(/\s+/g, " ").trim() + (to < text.length ? "…" : "");
 }
 
-/** Topics matching every word of the query, best first. An empty query matches nothing. */
-export function searchTopics(registry: Registry, lang: Language, query: string): SearchHit[] {
+/** Topics matching every word of the query, best first. An empty query matches nothing. `ui`
+ * gives an interface label by its key, so labels are found and shown in snippets. */
+export function searchTopics(registry: Registry, lang: Language, query: string, ui?: (key: string) => string): SearchHit[] {
   const words = fold(query)
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 0);
@@ -41,7 +42,7 @@ export function searchTopics(registry: Registry, lang: Language, query: string):
     const title = fold(text.title);
     const keywords = fold(text.keywords.join(" "));
     const summary = fold(text.summary);
-    const bodyRaw = plainOf(topic, lang);
+    const bodyRaw = plainOf(topic, lang, ui);
     const body = fold(bodyRaw);
     let score = 0;
     let snippet: string | undefined;

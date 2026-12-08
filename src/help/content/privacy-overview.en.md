@@ -14,7 +14,7 @@ All processing of recordings and transcripts happens locally on your computer. T
 The app makes only two kinds of connection, never carrying your data:
 
 1. **Downloading models.** Only when you start it: the speech model from `huggingface.co` and the speaker model from `github.com` over HTTPS, verified by SHA-256 checksum. Afterwards the app works offline. With {ui:models.importFile} you can also import models without internet access.
-2. **Update check.** At startup (and via {ui:settings.checkNow}), the app fetches `latest.json` from `github.com` over HTTPS (GitHub sees your IP address, time, app version and OS). Turn off {ui:settings.checkUpdates} in {ui:common.settings} for zero network use. Updates install only after clicking {ui:update.now} and passing signature verification.
+2. **Update check.** At startup (and via {ui:settings.checkNow}), the app fetches `latest.json` from `github.com` over HTTPS (GitHub sees your IP address, time, app version and OS). Turn off {ui:settings.checkUpdates} in {ui:common.settings} for zero network use. Updates install only after clicking {ui:update.now} and passing signature verification. The Store version does not check itself: there the Microsoft Store updates the app.
 
 ## When data does leave your computer
 

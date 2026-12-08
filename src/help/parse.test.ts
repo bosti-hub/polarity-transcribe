@@ -47,6 +47,11 @@ describe("blocks", () => {
     expect(b).toHaveLength(2);
     expect(plainBlocks(b)).toBe("een twee\ndrie");
   });
+  it("names interface labels in plain text when asked", () => {
+    const b = parseBlocks("Zet het uit in {ui:common.settings}.");
+    expect(plainBlocks(b)).toBe("Zet het uit in .");
+    expect(plainBlocks(b, (key) => (key === "common.settings" ? "Instellingen" : key))).toBe("Zet het uit in Instellingen.");
+  });
   it("parses ordered and nested lists", () => {
     const b = parseBlocks("1. Eerste\n2. Tweede\n   - sub a\n   - sub b\n3. Derde");
     expect(b).toHaveLength(1);
