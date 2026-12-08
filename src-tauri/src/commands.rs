@@ -667,11 +667,13 @@ pub async fn copy_original(state: State<'_, AppState>, id: String, dest: String)
 ///   fundamental frequency (pitch, intonation) is gone for good. Irreversible, less intelligible
 ///   (about 60%).
 fn anonymise_filter(mode: &str) -> String {
-    // Random values without a random-number crate: the clock's nanoseconds are unpredictable
-    // enough here (the values only have to be unknown, not cryptographically secret).
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    let factor = 0.80 + 0.08 * (nanos % 1000) as f64 / 999.0;
-    let drift = 0.25 + 0.25 * ((nanos / 1000) % 1000) as f64 / 999.0;
+    // Use OS-CSPRNG bytes rather than subsec_nanos(): macOS clocks have microsecond resolution
+    // (subsec_nanos % 1000 == 0), which otherwise pins the pitch shift factor to 0.80.
+    let b = pt_core::fsutil::random_bytes();
+    let r1 = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64 / u32::MAX as f64;
+    let r2 = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as f64 / u32::MAX as f64;
+    let factor = 0.80 + 0.08 * r1;
+    let drift = 0.25 + 0.25 * r2;
     let mut chain = format!(
         "aresample=44100,asetrate={rate},aresample=44100,atempo={tempo:.6},vibrato=f={drift:.3}:d=0.08,\
          highpass=f=150,lowpass=f=6000,\
@@ -704,6 +706,9 @@ pub async fn export_clip(
     let source = dir.join(pt_core::pipeline::PLAYBACK_FILE);
     if !source.is_file() {
         return Err("this interview has no playback audio".into());
+    }
+    if !start.is_finite() || !end.is_finite() {
+        return Err("the passage time is not valid".into());
     }
     let start = start.max(0.0);
     if !(end > start) {
@@ -793,6 +798,7 @@ pub async fn export_recording(state: State<'_, AppState>, id: String, dest: Stri
 fn bleep_filter(spans: &[(f64, f64)], start: f64, end: f64, loud: bool) -> Option<String> {
     let parts: Vec<String> = spans
         .iter()
+        .filter(|&&(s, e)| s.is_finite() && e.is_finite())
         .map(|&(s, e)| ((s - start - BLEEP_LEAD).max(0.0), (e - start - BLEEP_END_EARLY).min(end - start)))
         .filter(|(s, e)| e > s)
         .map(|(s, e)| format!("between(t,{s:.3},{e:.3})"))
@@ -861,14 +867,21 @@ pub fn open_project_page(page: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::bleep_filter;
+    use super::{anonymise_filter, bleep_filter};
 
     #[test]
     fn bleeps_are_relative_to_the_fragment_and_clamped() {
         assert_eq!(bleep_filter(&[], 10.0, 20.0, false), None);
         assert_eq!(bleep_filter(&[(30.0, 31.0)], 10.0, 20.0, false), None);
+        assert_eq!(bleep_filter(&[(f64::NAN, 12.0), (11.0, f64::INFINITY)], 10.0, 20.0, false), None);
         let f = bleep_filter(&[(9.5, 10.5), (12.0, 12.4), (19.9, 21.0)], 10.0, 20.0, true).unwrap();
         assert_eq!(f, "aeval=exprs='if(between(t,0.000,0.480)+between(t,1.850,2.380)+between(t,9.750,10.000),0.18*sin(2*PI*1000*t),val(ch))'");
+    }
+
+    #[test]
+    fn anonymise_filter_varies_pitch_shift_across_calls() {
+        let samples: std::collections::HashSet<String> = (0..16).map(|_| anonymise_filter("tv")).collect();
+        assert!(samples.len() > 8, "expected distinct random filter chains, got {}", samples.len());
     }
 }
 

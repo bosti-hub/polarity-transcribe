@@ -75,3 +75,8 @@ pub fn now_ms() -> u64 {
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }
+
+/// Sixteen random bytes from the OS CSPRNG (via uuid v4), avoiding extra dependencies.
+pub fn random_bytes() -> [u8; 16] {
+    *uuid::Uuid::new_v4().as_bytes()
+}
