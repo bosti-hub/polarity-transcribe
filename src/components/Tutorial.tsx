@@ -1,35 +1,39 @@
-// The tour: three short slides on how to work, shown at startup until switched off and reopened
-// from the start screen's sidebar, the manual or Settings. Each slide has a small drawing of the
-// part of the app it is about, built from the app's own colours so it follows the theme.
+// The tour: six short slides introducing what the app can do, shown at startup until switched off
+// and reopened from the start screen's sidebar, the manual or Settings. Each slide has a small
+// drawing built from the app's own colours so it follows light and dark mode.
 
 import {
   ArrowLeft,
   ArrowRight,
-  AudioLines,
-  Check,
-  ChevronDown,
-  ChevronRight,
+  BookOpen,
   Download,
   FileArchive,
-  FileAudio,
-  GripVertical,
+  FileText,
+  FolderSync,
+  Globe,
+  GraduationCap,
+  Layers,
+  Mic,
   MousePointer2,
-  PenLine,
   Quote,
+  Search,
   ShieldCheck,
+  Sparkles,
+  Tags,
   Users,
+  Volume2,
   X,
+  Zap,
 } from "lucide-react";
 import { Dialog as RDialog } from "radix-ui";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { LevelSwitch } from "@/help/LevelSwitch";
 import { useT } from "@/lib/i18n";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import { useApp } from "@/lib/store";
-import { tutorialText, type TutorialText } from "@/lib/tutorial";
+import { tutorialContent, type SlideId, type TutorialArtText } from "@/lib/tutorial";
 import { Button, cx, Kbd } from "./ui";
-
-const SLIDES = ["workflow", "speakers", "finish"] as const;
 
 /** "press {Mod+U}" → the text with the shortcut drawn as a key, in the platform's notation. */
 function withKeys(text: string): ReactNode[] {
@@ -40,6 +44,7 @@ export function Tutorial() {
   const t = useT();
   const open = useApp((s) => s.tutorialOpen);
   const setOpen = useApp((s) => s.setTutorialOpen);
+  const go = useApp((s) => s.go);
   const lang = useApp((s) => s.settings.uiLanguage);
   const showAtStart = useApp((s) => s.settings.showTutorial);
   const updateSettings = useApp((s) => s.updateSettings);
@@ -51,36 +56,27 @@ export function Tutorial() {
     if (open) setIndex(0);
   }, [open]);
 
-  const text = tutorialText(lang);
-  const id = SLIDES[index];
-  const slide = text[id];
-  const last = index === SLIDES.length - 1;
+  const { slides, art } = tutorialContent(lang);
+  const slide = slides[index] ?? slides[0];
+  const last = index === slides.length - 1;
   const goTo = (n: number) => {
-    const to = Math.max(0, Math.min(SLIDES.length - 1, n));
+    const to = Math.max(0, Math.min(slides.length - 1, n));
     setIndex(to);
     // The Back button hides on the first slide; keep the focus on a button that stays.
     if (to === 0) nextRef.current?.focus();
   };
 
-  let art: ReactNode;
-  switch (id) {
-    case "workflow":
-      art = <WorkflowArt text={text.workflow} />;
-      break;
-    case "speakers":
-      art = <SpeakersArt text={text.speakers} />;
-      break;
-    case "finish":
-      art = <FinishArt text={text.finish} />;
-      break;
-  }
+  const openManual = () => {
+    setOpen(false);
+    go({ name: "help" });
+  };
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
       <RDialog.Portal>
         <RDialog.Overlay className="anim-fade fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" />
         <RDialog.Content
-          style={{ width: 640 }}
+          style={{ width: 660 }}
           className="anim-pop fixed top-1/2 left-1/2 z-50 flex max-h-[94vh] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-modal"
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -91,15 +87,16 @@ export function Tutorial() {
             else if (e.key === "ArrowLeft") goTo(index - 1);
           }}
         >
-          <div className="relative h-[232px] shrink-0 overflow-hidden border-b border-line bg-surface-2">
-            <div key={id} className="anim-fade flex h-full items-center justify-center px-8 pb-5">
-              {art}
+          <div className="relative h-[228px] shrink-0 overflow-hidden border-b border-line bg-surface-2">
+            <div key={slide.id} className="anim-fade flex h-full items-center justify-center px-8 pb-5">
+              <SlideArt id={slide.id} art={art} />
             </div>
             <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
-              {SLIDES.map((s, n) => (
+              {slides.map((s, n) => (
                 <button
-                  key={s}
-                  aria-label={t("tutorial.slide", { n: n + 1, total: SLIDES.length })}
+                  key={s.id}
+                  type="button"
+                  aria-label={t("tutorial.slide", { n: n + 1, total: slides.length })}
                   aria-current={n === index ? "step" : undefined}
                   onClick={() => goTo(n)}
                   className={cx("h-1.5 rounded-full transition-all duration-300", n === index ? "w-6 bg-accent" : "w-1.5 bg-line-strong hover:bg-muted")}
@@ -113,11 +110,11 @@ export function Tutorial() {
             </RDialog.Close>
           </div>
 
-          <div key={`text-${id}`} className="anim-fade min-h-[248px] flex-1 overflow-y-auto px-7 pt-5 pb-3">
+          <div key={`text-${slide.id}`} className="anim-fade min-h-[252px] flex-1 overflow-y-auto px-7 pt-5 pb-4">
             <div className="flex items-baseline gap-2 text-xs">
               <span className="font-semibold text-accent">{slide.kicker}</span>
               <span className="text-muted tabular-nums">
-                {index + 1}/{SLIDES.length}
+                {index + 1}/{slides.length}
               </span>
             </div>
             <RDialog.Title className="mt-1 text-[19px] font-semibold tracking-tight text-balance">{slide.title}</RDialog.Title>
@@ -131,6 +128,15 @@ export function Tutorial() {
                 ))}
               </ul>
             </RDialog.Description>
+            {slide.id === "help" && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
+                <LevelSwitch size="sm" />
+                <Button size="sm" variant="secondary" onClick={openManual}>
+                  <BookOpen className="size-3.5" />
+                  {t("settings.openHelp")}
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-3 border-t border-line px-7 py-4">
@@ -163,52 +169,25 @@ export function Tutorial() {
 
 // ------------------------------------------------------------------ drawings
 
-/** Speaker colours as in the transcript (--sp1, --sp2, …). */
-const spColor = (sp: number): CSSProperties => ({ color: `var(--sp${sp})` });
-const spLine = (sp: number): CSSProperties => ({ borderColor: `color-mix(in srgb, var(--sp${sp}) 28%, transparent)` });
-
-/** One turn as the editor draws it: speaker name on the left, text with a coloured rule. */
-function Turn({ sp, name, pointed, children }: { sp: number; name: string; pointed?: boolean; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 py-1">
-      <div className="flex flex-col items-end">
-        <span
-          className="flex max-w-full items-center gap-0.5 rounded-md px-1.5 text-[12px] leading-[1.8] font-semibold"
-          style={{ ...spColor(sp), background: pointed ? `color-mix(in srgb, var(--sp${sp}) 12%, transparent)` : undefined }}
-        >
-          <span className="truncate">{name}</span>
-          {pointed && <ChevronDown className="size-3 shrink-0" />}
-        </span>
-      </div>
-      <p className="border-l-2 pl-3 text-[13.5px] leading-[1.8] text-fg" style={spLine(sp)}>
-        {children}
-      </p>
-    </div>
-  );
+function SlideArt({ id, art }: { id: SlideId; art: TutorialArtText }) {
+  switch (id) {
+    case "transcribe":
+      return <TranscribeArt text={art.transcribe} />;
+    case "check":
+      return <CheckArt text={art.check} />;
+    case "privacy":
+      return <PrivacyArt text={art.privacy} />;
+    case "coding":
+      return <CodingArt text={art.coding} />;
+    case "export":
+      return <ExportArt text={art.export} />;
+    case "help":
+      return <HelpArt text={art.help} />;
+  }
 }
 
-/** A mouse pointer resting on what it points at. */
-function Pointer({ className }: { className?: string }) {
-  return <MousePointer2 aria-hidden className={cx("pointer-events-none absolute size-[18px] fill-fg text-surface drop-shadow-sm", className)} />;
-}
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * Plays a drawing's steps in a loop: returns the current step, which lasts `durations[step]` ms.
- * With reduced motion it stays on `still`, the step that tells the whole story.
- */
-function useSteps(durations: number[], still: number): number {
-  const [step, setStep] = useState(() => (reducedMotion() ? still : 0));
-  useEffect(() => {
-    if (reducedMotion()) return;
-    const timer = setTimeout(() => setStep((s) => (s + 1) % durations.length), durations[step]);
-    return () => clearTimeout(timer);
-  }, [step, durations]);
-  return step;
-}
-
-/** Counts up from 0 every `ms` while mounted (with reduced motion: stays at `still`). */
 function useTicker(ms: number, still: number): number {
   const [n, setN] = useState(() => (reducedMotion() ? still : 0));
   useEffect(() => {
@@ -219,7 +198,6 @@ function useTicker(ms: number, still: number): number {
   return n;
 }
 
-/** A made-up but natural-looking waveform. */
 const WAVE = Array.from({ length: 64 }, (_, i) => {
   const v = Math.abs(Math.sin(i * 0.9) * 0.55 + Math.sin(i * 0.37 + 1) * 0.35 + Math.sin(i * 2.3) * 0.15);
   return 0.18 + Math.min(1, v) * 0.82;
@@ -239,99 +217,37 @@ function Wave({ played, className }: { played: number; className?: string }) {
   );
 }
 
-const WORKFLOW_STEPS = [800, 2600, 4400, 2400];
-
-function WorkflowArt({ text }: { text: TutorialText["workflow"] }) {
-  const icons = [<FileAudio key="a" />, <AudioLines key="b" />, <PenLine key="c" />, <Download key="d" />];
-  const step = useSteps(WORKFLOW_STEPS, 2);
-  let stage: ReactNode;
-  switch (step) {
-    case 0:
-      stage = <AddStage text={text} />;
-      break;
-    case 1:
-      stage = <TranscribeStage text={text} />;
-      break;
-    case 2:
-      stage = <CheckStage text={text} />;
-      break;
-    default:
-      stage = <ExportStage text={text} />;
-  }
+function TranscribeArt({ text }: { text: TutorialArtText["transcribe"] }) {
+  const icons = [<Mic key="m" />, <Globe key="g" />, <Layers key="b" />, <FolderSync key="w" />];
   return (
-    <div className="flex w-full max-w-[576px] flex-col gap-3" aria-hidden>
-      <div className="flex items-center justify-center gap-1">
-        {text.steps.map((title, i) => (
-          <Fragment key={title}>
-            {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" />}
-            <span
-              className={cx(
-                "flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-semibold whitespace-nowrap transition-colors duration-300 [&>svg]:size-3.5",
-                i === step
-                  ? "border-accent bg-accent text-accent-fg shadow-pop"
-                  : i < step
-                    ? "border-line bg-surface text-fg-2"
-                    : "border-line bg-surface/60 text-muted",
-              )}
-            >
-              {i < step ? <Check className="text-ok" /> : icons[i]}
-              {title}
-            </span>
-          </Fragment>
-        ))}
-      </div>
-      <div className="relative h-[122px] overflow-hidden rounded-xl border border-line bg-surface px-5 shadow-card">
-        <div key={step} className="anim-fade flex h-full flex-col justify-center">
-          {stage}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AddStage({ text }: { text: TutorialText["workflow"] }) {
-  return (
-    <div className="flex justify-center">
-      <div className="anim-drop flex items-center gap-3 rounded-xl border border-line bg-surface-2 py-2.5 pr-5 pl-3 shadow-pop">
-        <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
-          <FileAudio className="size-5" />
-        </span>
-        <div>
-          <div className="text-[13px] font-semibold">{text.file}</div>
-          <div className="text-[11.5px] text-muted">{text.length}</div>
-        </div>
-        <span className="relative self-end">
-          <Pointer className="-top-3 -left-3" />
+    <div className="flex w-full max-w-[584px] flex-col gap-2.5" aria-hidden>
+      <div className="flex items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-1 text-[11.5px] font-medium text-ok">
+          <ShieldCheck className="size-3.5" />
+          {text.offline}
         </span>
       </div>
-    </div>
-  );
-}
-
-function TranscribeStage({ text }: { text: TutorialText["workflow"] }) {
-  const n = useTicker(240, text.words.length);
-  const shown = Math.min(n, text.words.length);
-  return (
-    <div className="flex flex-col gap-2">
-      <Wave played={shown / text.words.length} />
-      <p className="h-6 text-[14px] text-fg">
-        {text.words.slice(0, shown).map((w, i) => (
-          <span key={i} className="anim-rise inline-block">
-            {w}&nbsp;
-          </span>
+      <div className="grid grid-cols-2 gap-2.5">
+        {text.cards.map((card, i) => (
+          <div key={card.title} className="anim-drop flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-card" style={{ animationDelay: `${i * 70}ms` }}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&>svg]:size-4">{icons[i]}</span>
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-semibold">{card.title}</div>
+              <div className="truncate text-[11.5px] text-fg-2">{card.detail}</div>
+            </div>
+          </div>
         ))}
-      </p>
+      </div>
     </div>
   );
 }
 
-function CheckStage({ text }: { text: TutorialText["workflow"] }) {
+function CheckArt({ text }: { text: TutorialArtText["check"] }) {
   const { words } = text;
-  // Rests on the first word a moment (the click), then plays through.
-  const n = useTicker(360, 3);
-  const playing = Math.max(0, Math.min(words.length - 1, n - 2));
+  const n = useTicker(380, 3);
+  const playing = n % words.length;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="w-full max-w-[584px] rounded-xl border border-line bg-surface px-5 py-4 shadow-card" aria-hidden>
       <div className="relative">
         <Wave played={(playing + 0.5) / words.length} />
         <span
@@ -339,19 +255,30 @@ function CheckStage({ text }: { text: TutorialText["workflow"] }) {
           style={{ left: `${((playing + 0.5) / words.length) * 100}%` }}
         />
       </div>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[14px] text-fg">
-          {words.map((w, i) => (
-            <Fragment key={i}>
-              <span
-                className="relative rounded-[3px] transition-colors duration-100"
-                style={i === playing ? { background: "var(--play)", boxShadow: "0 0 0 2px var(--play)" } : undefined}
-              >
-                {w}
-                {i === 0 && <Pointer className="top-[60%] left-[50%]" />}
-              </span>{" "}
-            </Fragment>
-          ))}
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <p className="text-[14px] leading-relaxed text-fg">
+          {words.map((w, i) => {
+            const isUncertain = w === text.uncertain;
+            const isPlaying = i === playing;
+            return (
+              <Fragment key={i}>
+                <span
+                  className="relative rounded-[3px] px-0.5 transition-colors duration-100"
+                  style={
+                    isPlaying
+                      ? { background: "var(--play)", boxShadow: "0 0 0 2px var(--play)" }
+                      : isUncertain
+                        ? { background: "var(--warn-soft)" }
+                        : undefined
+                  }
+                >
+                  {w}
+                  {i === 0 && <MousePointer2 className="pointer-events-none absolute top-[62%] left-[48%] size-[17px] fill-fg text-surface drop-shadow-sm" />}
+                </span>{" "}
+              </Fragment>
+            );
+          })}
+          <span className="text-[13px] text-tag italic">{text.tag}</span>
         </p>
         <span className="shrink-0 text-[11px] font-medium text-accent">{text.synced}</span>
       </div>
@@ -359,152 +286,147 @@ function CheckStage({ text }: { text: TutorialText["workflow"] }) {
   );
 }
 
-function ExportStage({ text }: { text: TutorialText["workflow"] }) {
+function PrivacyArt({ text }: { text: TutorialArtText["privacy"] }) {
   return (
-    <div className="flex items-center justify-center gap-2.5">
-      {text.exports.map((name, i) => (
-        <span
-          key={name}
-          className="anim-drop flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px] font-semibold shadow-card"
-          style={{ animationDelay: `${i * 160}ms` }}
-        >
-          <Download className="size-3.5 text-accent" />
-          {name}
-        </span>
-      ))}
+    <div className="grid w-full max-w-[584px] grid-cols-2 gap-3" aria-hidden>
+      <div className="flex flex-col justify-between rounded-xl border border-line bg-surface p-3.5 shadow-card">
+        <div className="flex items-center gap-2 text-[12px] font-semibold text-fg">
+          <ShieldCheck className="size-4 text-ok" />
+          {text.pseudoTitle}
+        </div>
+        <div className="my-2.5 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px]">
+          <span className="text-muted line-through">{text.pseudoFrom}</span>
+          <span className="text-muted">→</span>
+          <span className="font-semibold text-accent">{text.pseudoTo}</span>
+        </div>
+        <div className="text-[11.5px] text-muted">{text.pseudoNote}</div>
+      </div>
+
+      <div className="flex flex-col justify-between rounded-xl border border-line bg-surface p-3.5 shadow-card">
+        <div className="flex items-center justify-between text-[12px] font-semibold text-fg">
+          <span className="flex items-center gap-1.5">
+            <Quote className="size-3.5 text-accent" />
+            {text.quoteTitle}
+          </span>
+          <Volume2 className="size-3.5 text-muted" />
+        </div>
+        <p className="my-2 text-[12.5px] leading-snug text-fg-2 italic">{text.quoteLine}</p>
+        <div className="flex flex-wrap gap-1.5">
+          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">{text.voiceBadge}</span>
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-2">{text.bleepBadge}</span>
+        </div>
+      </div>
     </div>
   );
 }
 
-/**
- * Steps of the speakers drawing: 0 plain, 1 interjection selected, 2 "Said by…" shows,
- * 3 menu with the interviewer, 4 interjection given to the interviewer, 5 notation picked up,
- * 6 dragged into the text, 7 dropped.
- */
-const SPEAKER_STEPS = [900, 800, 900, 1000, 1100, 500, 900, 2600];
-
-function SpeakersArt({ text }: { text: TutorialText["speakers"] }) {
-  const step = useSteps(SPEAKER_STEPS, 7);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const chipRef = useRef<HTMLSpanElement>(null);
-  const dropRef = useRef<HTMLSpanElement>(null);
-  const [path, setPath] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
-
-  // Where the dragged notation starts (its place in the panel) and lands (end of the answer).
-  useLayoutEffect(() => {
-    if (step !== 5) return;
-    const box = boxRef.current?.getBoundingClientRect();
-    const chip = chipRef.current?.getBoundingClientRect();
-    const drop = dropRef.current?.getBoundingClientRect();
-    if (!box || !chip || !drop) return;
-    setPath({
-      from: [chip.left - box.left, chip.top - box.top],
-      to: [drop.left - box.left + 6, drop.top - box.top + drop.height / 2 - chip.height / 2],
-    });
-  }, [step]);
-
-  const given = step >= 4;
-  const dragging = step === 5 || step === 6;
-  const dropped = step === 7;
-  const at = step === 6 ? path?.to : path?.from;
-
+function CodingArt({ text }: { text: TutorialArtText["coding"] }) {
   return (
-    <div ref={boxRef} className="relative flex w-full max-w-[572px] items-start gap-3" aria-hidden>
-      <div className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-card">
-        <Turn sp={1} name={text.interviewer}>
-          {text.question}
-        </Turn>
-        <Turn sp={2} name={text.respondent} pointed>
-          {text.before}{" "}
-          {given ? (
-            <span className="anim-fade text-tag italic">
-              [{text.interviewer}: {text.interjection}]
-            </span>
-          ) : (
-            <span className="relative">
-              <span className={cx("rounded-[2px] transition-colors duration-200", step >= 1 && "bg-accent/20")}>{text.interjection}</span>
-              {step >= 2 && (
-                <span className="anim-pop absolute top-full left-full z-10 mt-1 -ml-3 flex flex-col items-start gap-1">
-                  <span className="relative flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] leading-normal font-medium whitespace-nowrap text-fg-2 shadow-pop">
-                    <Users className="size-3" />
-                    {text.saidBy}
-                    {step === 2 && <Pointer className="top-[55%] left-[60%]" />}
-                  </span>
-                  {step === 3 && (
-                    <span className="anim-pop relative min-w-32 rounded-lg border border-line bg-surface p-1 shadow-pop">
-                      <span className="flex h-6 items-center gap-1.5 rounded-md bg-surface-3 px-2 text-[12px] leading-normal not-italic">
-                        <span className="size-2 rounded-full" style={{ background: "var(--sp1)" }} />
-                        {text.interviewer}
-                      </span>
-                      <Pointer className="top-[45%] left-[55%]" />
-                    </span>
-                  )}
-                </span>
-              )}
-              {step === 1 && <Pointer className="top-[60%] left-[90%]" />}
-            </span>
-          )}{" "}
-          {text.after}
-          <span ref={dropRef} className={cx("ml-0.5 inline-block h-[1.15em] w-0.5 translate-y-[3px] rounded-full", step === 6 ? "bg-accent" : "bg-transparent")} />
-          {dropped && <span className="anim-pop inline-block text-tag italic">{text.tags[0]}</span>}
-        </Turn>
+    <div className="flex w-full max-w-[584px] flex-col gap-2.5" aria-hidden>
+      <div className="rounded-xl border border-line bg-surface px-4 py-3 shadow-card">
+        <div className="grid grid-cols-[40px_minmax(0,1fr)] gap-x-2.5">
+          <span className="text-right text-[12px] leading-[1.7] font-semibold" style={{ color: "var(--sp2)" }}>
+            {text.speaker}
+          </span>
+          <p className="border-l-2 pl-2.5 text-[13px] leading-[1.7] text-fg" style={{ borderColor: "color-mix(in srgb, var(--sp2) 28%, transparent)" }}>
+            <span className="rounded bg-accent-soft px-1">{text.part1}</span>{" "}
+            <span className="rounded bg-ok-soft px-1">{text.part2}</span>
+          </p>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1.5 pl-[50px]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11.5px] font-medium text-accent">
+            <Tags className="size-3" />
+            {text.code1}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 text-[11.5px] font-medium text-ok">
+            <Tags className="size-3" />
+            {text.code2}
+          </span>
+        </div>
       </div>
-      <div className="flex w-[112px] shrink-0 flex-col gap-1.5 rounded-xl border border-line bg-surface px-2.5 pt-2 pb-2.5 shadow-card">
-        <span className="text-[11px] font-semibold text-muted">{text.tagsPanel}</span>
-        {text.tags.map((tag, i) => (
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[12px] font-medium text-fg-2 shadow-card">
+          <Sparkles className="size-3.5 shrink-0 text-accent" />
+          <span className="truncate">{text.llm}</span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[12px] font-medium text-fg-2 shadow-card">
+          <Users className="size-3.5 shrink-0 text-accent" />
+          <span className="truncate">{text.coders}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExportArt({ text }: { text: TutorialArtText["export"] }) {
+  return (
+    <div className="flex w-full max-w-[584px] flex-col gap-2.5" aria-hidden>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {text.formats.map((name, i) => (
           <span
-            key={tag}
-            ref={i === 0 ? chipRef : undefined}
-            className={cx(
-              "flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[12px] italic",
-              i === 0 && dragging ? "border-dashed border-line-strong text-muted" : "border-line bg-surface-2 text-tag",
-            )}
+            key={name}
+            className="anim-drop inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[12.5px] font-semibold shadow-card"
+            style={{ animationDelay: `${i * 60}ms` }}
           >
-            <GripVertical className="size-3 shrink-0 text-muted" />
-            {tag}
+            <Download className="size-3.5 text-accent" />
+            {name}
           </span>
         ))}
       </div>
-      {dragging && at && (
-        <span
-          className="absolute top-0 left-0 z-20 flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[12px] whitespace-nowrap text-tag italic shadow-pop"
-          style={{
-            transform: `translate(${at[0]}px, ${at[1]}px) rotate(-3deg)`,
-            transition: step === 6 ? "transform 750ms cubic-bezier(0.45, 0, 0.25, 1)" : undefined,
-          }}
-        >
-          <GripVertical className="size-3 shrink-0 text-muted" />
-          {text.tags[0]}
-          <Pointer className="top-[55%] left-[60%]" />
-        </span>
-      )}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-card">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <FileArchive className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-[12.5px] font-semibold">{text.shareTitle}</div>
+            <div className="truncate text-[11.5px] text-fg-2">{text.shareDetail}</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-card">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <FileText className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-[12.5px] font-semibold">{text.importTitle}</div>
+            <div className="truncate text-[11.5px] text-fg-2">{text.importDetail}</div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-function FinishArt({ text }: { text: TutorialText["finish"] }) {
-  const icons = [<Quote key="q" />, <ShieldCheck key="s" />, <Download key="d" />, <FileArchive key="z" />];
+function HelpArt({ text }: { text: TutorialArtText["help"] }) {
   return (
-    <div className="grid w-full max-w-[576px] grid-cols-2 gap-2.5" aria-hidden>
-      {text.tiles.map((tile, i) => (
-        <div key={tile.title} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 shadow-card">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&>svg]:size-[18px]">{icons[i]}</span>
-          <div className="min-w-0">
-            <div className="text-[13px] font-semibold">{tile.title}</div>
-            <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
-              {i === 1 ? (
-                <>
-                  <span className="text-muted line-through">{text.pseudoFrom}</span>
-                  {" → "}
-                  <span className="font-medium text-accent">{text.pseudoTo}</span>
-                </>
-              ) : (
-                withKeys(tile.cue)
-              )}
-            </div>
-          </div>
+    <div className="grid w-full max-w-[584px] grid-cols-[176px_minmax(0,1fr)] overflow-hidden rounded-xl border border-line bg-surface shadow-card" aria-hidden>
+      <div className="flex flex-col gap-1.5 border-r border-line bg-surface-2/60 p-2.5">
+        <div className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-muted">
+          <Search className="size-3 shrink-0" />
+          <span className="truncate">{text.search}</span>
         </div>
-      ))}
+        <div className="mt-0.5 flex flex-col gap-0.5">
+          {text.sections.map((s, i) => (
+            <div key={s} className={cx("truncate rounded px-2 py-1 text-[11.5px]", i === 2 ? "bg-accent-soft font-medium text-accent" : "text-fg-2")}>
+              {s}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col justify-center gap-2.5 p-3.5">
+        <div className="flex items-center gap-1.5 text-[14px] font-semibold">
+          <BookOpen className="size-4 text-accent" />
+          {text.articleTitle}
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-accent/25 bg-accent-soft px-2.5 py-1.5 text-[11.5px] font-medium text-accent">
+          <GraduationCap className="size-3.5 shrink-0" />
+          {text.beginnerBadge}
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-[11.5px] font-medium text-fg-2">
+          <Zap className="size-3.5 shrink-0" />
+          {text.expertBadge}
+        </div>
+      </div>
     </div>
   );
 }

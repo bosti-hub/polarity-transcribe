@@ -461,9 +461,9 @@ const nl = {
     dontShow: "Niet meer tonen bij het starten",
     findLater: "Je vindt de rondleiding linksonder in het startscherm.",
     start: "Aan de slag",
-    helpHint: "Nieuw hier? Drie korte slides laten zien hoe je het snelst werkt: nakijken doe je direct in de app, gesynchroniseerd met de opname.",
+    helpHint: "Nieuw hier? Zes korte slides laten in één oogopslag zien wat de app allemaal kan.",
     showAtStart: "Rondleiding tonen bij het starten",
-    showAtStartHint: "Drie korte slides over nakijken, sprekers, citaten en exporteren.",
+    showAtStartHint: "Zes korte slides over alles wat de app kan, van opnemen tot coderen en exporteren.",
   },
   quoteExport: {
     title: "Citaten exporteren",
@@ -1626,9 +1626,9 @@ const en: Dict = {
     dontShow: "Don't show at startup",
     findLater: "You can find the tour at the bottom left of the start screen.",
     start: "Get started",
-    helpHint: "New here? Three short slides show the quickest way to work: you check your transcript right in the app, synchronised with the recording.",
+    helpHint: "New here? Six short slides give a quick overview of everything the app can do.",
     showAtStart: "Show the tour at startup",
-    showAtStartHint: "Three short slides on checking, speakers, quotes and exporting.",
+    showAtStartHint: "Six short slides covering everything the app can do, from recording to coding and exporting.",
   },
   quoteExport: {
     title: "Export quotes",

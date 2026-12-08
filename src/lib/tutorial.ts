@@ -1,157 +1,298 @@
-// The tour: three short slides shown at startup (until switched off) on how to work in the app.
-// The point of the first slide: checking happens here, where every word is synchronised with
-// the recording, and exporting comes last.
-// In `points`, "{Mod+U}" and the like are shown as keys, in the platform's notation.
+// The tour: six short slides shown at startup (until switched off) introducing everything the
+// app can do, ending with the full in-app manual and the beginner/experienced switch.
+// Adding a slide is adding one entry to the array (and its matching drawing in Tutorial.tsx).
+// In `points`, "{Mod+U}" and the like are shown as keys in the platform's notation.
 
 import type { Language } from "./types";
 
-export interface TutorialText {
-  workflow: {
-    kicker: string;
-    title: string;
-    points: string[];
-    steps: string[];
-    /** Recording shown being added, its length, and a sentence for the transcript in the drawing. */
-    file: string;
-    length: string;
+export type SlideId = "transcribe" | "check" | "privacy" | "coding" | "export" | "help";
+
+export interface TutorialSlide {
+  id: SlideId;
+  kicker: string;
+  title: string;
+  points: string[];
+}
+
+export interface TutorialArtText {
+  transcribe: {
+    offline: string;
+    cards: { title: string; detail: string }[];
+  };
+  check: {
     words: string[];
     synced: string;
-    exports: string[];
+    uncertain: string;
+    tag: string;
   };
-  speakers: {
-    kicker: string;
-    title: string;
-    points: string[];
-    interviewer: string;
-    respondent: string;
-    question: string;
-    /** The answer around the selected interjection, and where the dragged notation lands. */
-    before: string;
-    interjection: string;
-    after: string;
-    saidBy: string;
-    tagsPanel: string;
-    tags: string[];
-  };
-  finish: {
-    kicker: string;
-    title: string;
-    points: string[];
-    tiles: { title: string; cue: string }[];
+  privacy: {
+    pseudoTitle: string;
     pseudoFrom: string;
     pseudoTo: string;
+    pseudoNote: string;
+    quoteTitle: string;
+    quoteLine: string;
+    voiceBadge: string;
+    bleepBadge: string;
+  };
+  coding: {
+    speaker: string;
+    part1: string;
+    part2: string;
+    code1: string;
+    code2: string;
+    llm: string;
+    coders: string;
+  };
+  export: {
+    formats: string[];
+    shareTitle: string;
+    shareDetail: string;
+    importTitle: string;
+    importDetail: string;
+  };
+  help: {
+    search: string;
+    sections: string[];
+    articleTitle: string;
+    beginnerBadge: string;
+    expertBadge: string;
   };
 }
 
-export function tutorialText(lang: Language): TutorialText {
+export interface TutorialContent {
+  slides: TutorialSlide[];
+  art: TutorialArtText;
+}
+
+export function tutorialContent(lang: Language): TutorialContent {
   if (lang === "nl") {
     return {
-      workflow: {
-        kicker: "Zo werkt het",
-        title: "Nakijken doe je snel, direct in de app",
-        points: [
-          "Elk woord is gesynchroniseerd met de opname. Klik op een woord: je hoort meteen wat er gezegd wordt en je cursor staat er al. Typ gewoon je verbetering.",
-          "{Esc} afspelen of pauzeren, {Alt+←} {Alt+→} terug of vooruit, {Alt+↓} langzamer.",
-          "Verbeteren, sprekers, notaties en citaten doe je allemaal op één plek. Klopt alles? Dan exporteer je.",
-        ],
-        steps: ["Opname toevoegen", "Transcriberen", "Nakijken", "Exporteren"],
-        file: "interview-R01.m4a",
-        length: "42 min",
-        words: ["Ik", "merkte", "vooral", "in", "de", "eerste", "weken", "veel", "stress."],
-        synced: "gesynchroniseerd met de opname",
-        exports: ["Word", "MAXQDA", "ATLAS.ti", "NVivo"],
-      },
-      speakers: {
-        kicker: "Sprekers en beurten",
-        title: "Wie zegt wat?",
-        points: [
-          "Paneel Sprekers, rechts: geef iedereen een naam. Die verandert overal mee.",
-          "Klik op de naam bij een alinea om die beurt aan een ander te geven. {Enter} splitst een beurt, {Backspace} aan het begin voegt hem samen met de vorige.",
-          "Zegt de ander iets korts tussendoor? Selecteer het en klik op Gezegd door… eronder.",
-          "Paneel Notaties: sleep [lacht] of [stilte] naar de goede plek in de tekst.",
-        ],
-        interviewer: "Interviewer",
-        respondent: "Respondent",
-        question: "Hoe ging je eerste week?",
-        before: "Ik kende nog niemand,",
-        interjection: "ja, klopt",
-        after: "dus dat was best even wennen. Maar ik zat al snel in een leuke groep.",
-        saidBy: "Gezegd door…",
-        tagsPanel: "Notaties",
-        tags: ["[lacht]", "[zucht]", "[stilte]"],
-      },
-      finish: {
-        kicker: "Klaar met nakijken",
-        title: "Citaten, pseudoniemen, exporteren en delen",
-        points: [
-          "Citaat: selecteer tekst en druk {Mod+U}. Zo bouw je per studie een citatenlijst op.",
-          "Pseudonimiseren: het origineel blijft bewaard, vervangen gebeurt pas bij het exporteren.",
-          "Exporteren (rechtsboven) naar Word, MAXQDA, ATLAS.ti of NVivo.",
-          "Samenwerken: ⋯ > Delen als ZIP. Je medestudent kiest ZIP importeren, linksonder in het startscherm.",
-        ],
-        tiles: [
-          { title: "Citaat", cue: "{Mod+U} op een selectie" },
-          { title: "Pseudonimiseren", cue: "" },
-          { title: "Exporteren", cue: "Word, MAXQDA, ATLAS.ti, NVivo" },
-          { title: "Delen", cue: "⋯ > Delen als ZIP…" },
-        ],
-        pseudoFrom: "Jan",
-        pseudoTo: "[collega 1]",
+      slides: [
+        {
+          id: "transcribe",
+          kicker: "Opnemen & transcriberen",
+          title: "Van opname naar tekst, volledig offline",
+          points: [
+            "Sleep audio- of videobestanden in de app, neem een online interview op (microfoon en computergeluid apart) of verwerk een hele map tegelijk met Batch.",
+            "De app herkent 30 talen en onderscheidt tot 8 sprekers — ook bij een focusgroep of met twee microfoons.",
+            "Laat de app een map in de gaten houden voor nieuwe opnames. Alles blijft op je eigen computer.",
+          ],
+        },
+        {
+          id: "check",
+          kicker: "Nakijken & corrigeren",
+          title: "Elk woord loopt gelijk met de opname",
+          points: [
+            "Klik op een woord om meteen vanaf daar te luisteren en typ direct je verbetering. {Esc} speelt af of pauzeert, {Alt+←} {Alt+→} spoelt terug of vooruit.",
+            "Gele woorden zijn onzeker: met {F8} spring je naar de volgende. Geef sprekers een naam, splits beurten of gebruik Gezegd door… voor korte reacties tussendoor.",
+            "Voeg notaties zoals [lacht] of [stilte] toe met het zijpaneel of met {Mod+1}–9.",
+          ],
+        },
+        {
+          id: "privacy",
+          kicker: "Privacy & citaten",
+          title: "Pseudonimiseren en citaten met audio bewaren",
+          points: [
+            "Vervang namen, plaatsen en datums met regels voor je hele studie (bijvoorbeeld Jan → [collega 1]). Het origineel blijft bewaard en wordt pas bij het exporteren vervangen.",
+            "Selecteer een sterke uitspraak en druk {Mod+U} om een genummerde citatenlijst op te bouwen.",
+            "Exporteer citaten als tekst én als losse audiofragmenten — desgewenst met onherkenbare stem en weggepiepte namen.",
+          ],
+        },
+        {
+          id: "coding",
+          kicker: "Coderen & analyseren",
+          title: "Een lichte codeeromgeving voor kleine studies",
+          points: [
+            "Maak per studie een gedeeld codeboek met subcodes en memo's, en codeer fragmenten direct naast de opname.",
+            "Wil je hulp van een taalmodel naar keuze? De app maakt een gepseudonimiseerd pakket om te kopiëren en plakken; jij beslist per voorstel.",
+            "Werk samen met een tweede codeur (met overeenstemming en Cohens kappa) en bekijk onder Analyse fragmenten, matrixen en zoekopdrachten.",
+          ],
+        },
+        {
+          id: "export",
+          kicker: "Exporteren & delen",
+          title: "Verder werken in Word, QDA-software of samen",
+          points: [
+            "Exporteer naar Word, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx), ondertitels of Print / PDF — met gesynchroniseerde audio en een kant-en-klare methodetekst.",
+            "Importeer ook zelf getypte transcripten (.docx, .txt, .md) om te coderen of te synchroniseren met een opname, of haal codes terug uit .qdpx.",
+            "Deel een interview of hele studie als één ZIP-bestand met een medestudent of collega.",
+          ],
+        },
+        {
+          id: "help",
+          kicker: "Uitgebreide handleiding",
+          title: "Elke functie wordt stap voor stap uitgelegd",
+          points: [
+            "Via het vraagteken (?) rechtsboven open je de uitgebreide handleiding met een zoekfunctie en heldere uitleg voor elke functie — ook over wat coderen precies is.",
+            "Kies hieronder op welk niveau je de handleiding wilt lezen. Beginners krijgen extra uitleg open; ervaren gebruikers zien meteen de details en sneltoetsen. Je kunt altijd wisselen.",
+          ],
+        },
+      ],
+      art: {
+        transcribe: {
+          offline: "Alles blijft op deze computer",
+          cards: [
+            { title: "Online opnemen", detail: "2 sporen + opnametest" },
+            { title: "30 talen", detail: "Tot 8 sprekers" },
+            { title: "Batch", detail: "Hele map in één keer" },
+            { title: "Map volgen", detail: "Nieuwe opnames vanzelf" },
+          ],
+        },
+        check: {
+          words: ["Ik", "merkte", "vooral", "in", "de", "eerste", "weken", "veel", "stress."],
+          synced: "gesynchroniseerd",
+          uncertain: "eerste",
+          tag: "[lacht]",
+        },
+        privacy: {
+          pseudoTitle: "Pseudonimiseren",
+          pseudoFrom: "Jan",
+          pseudoTo: "[collega 1]",
+          pseudoNote: "Origineel blijft lokaal",
+          quoteTitle: "Citaat 1 · 04:12",
+          quoteLine: "“Dat heeft me er echt doorheen gesleept.”",
+          voiceBadge: "Onherkenbare stem",
+          bleepBadge: "Namen gepiept",
+        },
+        coding: {
+          speaker: "R01",
+          part1: "Niemand had echt tijd om mee te kijken.",
+          part2: "Gelukkig kon ik bij mijn collega mijn verhaal kwijt.",
+          code1: "Werkdruk / Tijd",
+          code2: "Steun van collega's",
+          llm: "Taalmodel (copy-paste)",
+          coders: "2 codeurs · Cohens κ",
+        },
+        export: {
+          formats: ["Word", "MAXQDA", "ATLAS.ti", "NVivo", "REFI-QDA", "PDF / SRT"],
+          shareTitle: "Delen als ZIP",
+          shareDetail: "Interview of hele studie",
+          importTitle: "Bestaand transcript",
+          importDetail: ".docx, .txt, .md of .qdpx",
+        },
+        help: {
+          search: "Zoeken in de handleiding…",
+          sections: ["Aan de slag", "Nakijken", "Coderen", "Exporteren"],
+          articleTitle: "Wat is coderen?",
+          beginnerBadge: "Voor beginners",
+          expertBadge: "Voor ervaren gebruikers",
+        },
       },
     };
   }
+
   return {
-    workflow: {
-      kicker: "How it works",
-      title: "Checking is quick, right in the app",
-      points: [
-        "Every word is synchronised with the recording. Click a word: you hear straight away what was said, and your cursor is already there. Just type your correction.",
-        "{Esc} play or pause, {Alt+←} {Alt+→} back or forward, {Alt+↓} slower.",
-        "Corrections, speakers, annotations and quotes all happen in one place. All correct? Then you export.",
-      ],
-      steps: ["Add a recording", "Transcribe", "Check", "Export"],
-      file: "interview-R01.m4a",
-      length: "42 min",
-      words: ["Especially", "in", "the", "first", "weeks", "I", "felt", "a", "lot", "of", "stress."],
-      synced: "synchronised with the recording",
-      exports: ["Word", "MAXQDA", "ATLAS.ti", "NVivo"],
-    },
-    speakers: {
-      kicker: "Speakers and turns",
-      title: "Who says what?",
-      points: [
-        "Speakers panel, on the right: give everyone a name. It changes everywhere.",
-        "Click the name next to a paragraph to give that turn to someone else. {Enter} splits a turn, {Backspace} at its start merges it with the previous one.",
-        "Does the other person say something short in between? Select it and click Said by… below it.",
-        "Annotations panel: drag [laughs] or [silence] to the right place in the text.",
-      ],
-      interviewer: "Interviewer",
-      respondent: "Respondent",
-      question: "How was your first week?",
-      before: "I didn't know anyone yet,",
-      interjection: "yes, right",
-      after: "so it took some getting used to. But I soon ended up in a nice group.",
-      saidBy: "Said by…",
-      tagsPanel: "Annotations",
-      tags: ["[laughs]", "[sighs]", "[silence]"],
-    },
-    finish: {
-      kicker: "Done checking",
-      title: "Quotes, pseudonyms, export and sharing",
-      points: [
-        "Quote: select text and press {Mod+U}. That builds a quote list for each study.",
-        "Pseudonymise: the original is kept; names are only replaced when you export.",
-        "Export (top right) to Word, MAXQDA, ATLAS.ti or NVivo.",
-        "Working together: ⋯ > Share as ZIP. Your fellow student chooses Import ZIP, bottom left on the start screen.",
-      ],
-      tiles: [
-        { title: "Quote", cue: "{Mod+U} on a selection" },
-        { title: "Pseudonymise", cue: "" },
-        { title: "Export", cue: "Word, MAXQDA, ATLAS.ti, NVivo" },
-        { title: "Share", cue: "⋯ > Share as ZIP…" },
-      ],
-      pseudoFrom: "John",
-      pseudoTo: "[colleague 1]",
+    slides: [
+      {
+        id: "transcribe",
+        kicker: "Recording & transcribing",
+        title: "From recording to text, completely offline",
+        points: [
+          "Drop audio or video files into the app, record an online interview (microphone and computer sound on separate tracks) or transcribe a whole folder at once in Batch.",
+          "The app recognises 30 languages and tells up to 8 speakers apart — including focus groups and two-microphone setups.",
+          "Watch a folder so new recordings appear automatically. Everything stays on your own computer.",
+        ],
+      },
+      {
+        id: "check",
+        kicker: "Checking & correcting",
+        title: "Every word stays in sync with the recording",
+        points: [
+          "Click any word to listen from that moment and type your correction straight away. {Esc} plays or pauses, {Alt+←} {Alt+→} skips back or forward.",
+          "Yellow words are uncertain: press {F8} to jump to the next one. Name speakers, split turns, or use Said by… for short remarks in between.",
+          "Insert annotations like [laughs] or [silence] from the side panel or with {Mod+1}–9.",
+        ],
+      },
+      {
+        id: "privacy",
+        kicker: "Privacy & quotes",
+        title: "Pseudonymise names and save quotes with audio",
+        points: [
+          "Replace names, places and dates consistently across a study (for example John → [colleague 1]). Originals stay in the app and are only replaced on export.",
+          "Select a key passage and press {Mod+U} to build a numbered quote list for your study.",
+          "Export quotes as text and individual audio clips — optionally with an unrecognisable voice and bleeped names.",
+        ],
+      },
+      {
+        id: "coding",
+        kicker: "Coding & analysing",
+        title: "A light coding workspace for small studies",
+        points: [
+          "Build a shared codebook per study with subcodes and memos, and code passages right beside the recording.",
+          "Want help from a language model of your choice? The app prepares a pseudonymised copy-and-paste package; you decide on each proposal.",
+          "Compare two coders (with agreement and Cohen's kappa) and explore passages, matrices and queries under Analysis.",
+        ],
+      },
+      {
+        id: "export",
+        kicker: "Exporting & sharing",
+        title: "Continue in Word, QDA software or together",
+        points: [
+          "Export to Word, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx), subtitles or Print / PDF — with synchronised audio and a generated methods paragraph.",
+          "Import transcripts typed elsewhere (.docx, .txt, .md) to code or sync with audio, or bring codes back from .qdpx.",
+          "Share a single interview or a whole study as one ZIP file with a fellow student or colleague.",
+        ],
+      },
+      {
+        id: "help",
+        kicker: "Full manual",
+        title: "Every feature is explained step by step",
+        points: [
+          "Click the question mark (?) at the top right to open the full manual with search and plain-language guides for every feature — including what qualitative coding is.",
+          "Choose your reading level below. Beginners get background explanations open by default; experienced users see details and shortcuts first. You can switch any time.",
+        ],
+      },
+    ],
+    art: {
+      transcribe: {
+        offline: "Everything stays on this computer",
+        cards: [
+          { title: "Online recording", detail: "2 tracks + sound test" },
+          { title: "30 languages", detail: "Up to 8 speakers" },
+          { title: "Batch", detail: "Whole folder at once" },
+          { title: "Watch folder", detail: "New files automatically" },
+        ],
+      },
+      check: {
+        words: ["Especially", "in", "the", "first", "weeks", "I", "felt", "a", "lot", "of", "stress."],
+        synced: "synchronised",
+        uncertain: "first",
+        tag: "[laughs]",
+      },
+      privacy: {
+        pseudoTitle: "Pseudonymise",
+        pseudoFrom: "John",
+        pseudoTo: "[colleague 1]",
+        pseudoNote: "Original stays local",
+        quoteTitle: "Quote 1 · 04:12",
+        quoteLine: "“That really got me through those first months.”",
+        voiceBadge: "Disguised voice",
+        bleepBadge: "Names bleeped",
+      },
+      coding: {
+        speaker: "R01",
+        part1: "Nobody really had time to look along with me.",
+        part2: "Luckily I could always talk things through with my colleague.",
+        code1: "Workload / Time",
+        code2: "Peer support",
+        llm: "Language model (copy-paste)",
+        coders: "2 coders · Cohen's κ",
+      },
+      export: {
+        formats: ["Word", "MAXQDA", "ATLAS.ti", "NVivo", "REFI-QDA", "PDF / SRT"],
+        shareTitle: "Share as ZIP",
+        shareDetail: "Interview or whole study",
+        importTitle: "Existing transcript",
+        importDetail: ".docx, .txt, .md or .qdpx",
+      },
+      help: {
+        search: "Search the manual…",
+        sections: ["Getting started", "Checking", "Coding", "Exporting"],
+        articleTitle: "What is coding?",
+        beginnerBadge: "For beginners",
+        expertBadge: "For experienced users",
+      },
     },
   };
 }
