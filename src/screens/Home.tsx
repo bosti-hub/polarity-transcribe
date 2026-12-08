@@ -926,8 +926,7 @@ function ImportDialog({
   ] as const;
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={title} width={560}>
-      <div className="flex flex-col gap-4 pb-3">
-        <div className="-mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{t("library.transcribeNew")}</div>
+      <div className="-mt-2 flex flex-col gap-3 pb-1">
         <div>
           <div id="import-kind" className="mb-2 text-[13px] font-medium">
             {t("library.importKind")}
@@ -941,7 +940,7 @@ function ImportDialog({
                 aria-checked={kind === k.id}
                 onClick={() => onKind(k.id)}
                 className={cx(
-                  "flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors",
+                  "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors",
                   kind === k.id ? "border-accent bg-accent-soft ring-2 ring-accent/15" : "border-line hover:bg-surface-2",
                 )}
               >
@@ -957,15 +956,15 @@ function ImportDialog({
         <button
           type="button"
           onClick={() => void browse()}
-          className="flex flex-col items-center rounded-2xl border-2 border-dashed border-line-strong px-6 py-9 text-center transition-colors hover:border-accent/60 hover:bg-surface-2"
+          className="flex flex-col items-center rounded-2xl border-2 border-dashed border-line-strong px-6 py-4 text-center transition-colors hover:border-accent/60 hover:bg-surface-2"
         >
-          <span className="mb-3 flex gap-2 text-muted" aria-hidden>
-            <FileAudio className="size-7" />
-            <FileVideo className="size-7" />
+          <span className="mb-1.5 flex gap-2 text-muted" aria-hidden>
+            <FileAudio className="size-5" />
+            <FileVideo className="size-5" />
           </span>
           <span className="text-sm font-semibold">{t("library.importDrop")}</span>
-          <span className="mt-0.5 text-[13px] text-fg-2">{t("library.importBrowse")}</span>
-          <span className="mt-3 text-xs text-muted">{t("library.importFormats")}</span>
+          <span className="text-[13px] text-fg-2">{t("library.importBrowse")}</span>
+          <span className="mt-1.5 text-xs text-muted">{t("library.importFormats")}</span>
         </button>
         <p className="text-xs leading-relaxed text-muted">{t(kind === "conversation" ? "library.importTwoMics" : "library.importSeveral")}</p>
         {kind === "conversation" && (
@@ -990,7 +989,7 @@ function ImportDialog({
         </button>
 
         {/* The second group: work made elsewhere, brought in. */}
-        <div className="mt-1 border-t border-line pt-4">
+        <div className="border-t border-line pt-3">
           <div className="mb-2 text-[13px] font-medium">{t("library.bringIn")}</div>
           <div className="grid gap-2 sm:grid-cols-3">
             {[
@@ -1002,11 +1001,13 @@ function ImportDialog({
                 key={x.label}
                 type="button"
                 onClick={x.onClick}
-                className="flex flex-col gap-1.5 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
+                className="flex flex-col gap-1 rounded-xl border border-line p-2.5 text-left transition-colors hover:bg-surface-2"
               >
-                <span className="flex size-7 items-center justify-center rounded-lg bg-accent-soft text-accent">{x.icon}</span>
-                <span className="text-[13px] font-semibold">{x.label}</span>
-                <span className="text-xs leading-relaxed text-fg-2">{x.hint}</span>
+                <span className="flex items-center gap-2 text-[13px] font-semibold">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent [&>svg]:size-3.5">{x.icon}</span>
+                  {x.label}
+                </span>
+                <span className="line-clamp-2 text-xs leading-snug text-fg-2">{x.hint}</span>
               </button>
             ))}
           </div>

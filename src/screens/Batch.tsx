@@ -117,9 +117,9 @@ function SetupView() {
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-[1120px] gap-5 px-6 pt-6 pb-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="mx-auto grid w-full max-w-[1120px] gap-4 px-6 pt-4 pb-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <Sources />
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             <Options />
             <Output />
             <Keep />
@@ -186,7 +186,7 @@ function Sources() {
   return (
     <Card
       title={t("batch.sources")}
-      className={cx("flex min-h-[420px] flex-col", dragging && "border-accent ring-2 ring-accent/20")}
+      className={cx("flex min-h-[320px] flex-col", dragging && "border-accent ring-2 ring-accent/20")}
       aside={
         items.length > 0 && (
           <button className="text-xs font-medium text-fg-2 hover:text-fg" onClick={clear}>
@@ -212,7 +212,7 @@ function Sources() {
         <button
           type="button"
           onClick={() => void chooseFolder()}
-          className="flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line-strong px-6 py-10 text-center transition-colors hover:border-accent/60 hover:bg-surface-2"
+          className="flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line-strong px-6 py-6 text-center transition-colors hover:border-accent/60 hover:bg-surface-2"
         >
           <span className="mb-3 flex gap-2 text-muted" aria-hidden>
             <FolderOpen className="size-7" />
@@ -308,7 +308,8 @@ function Options() {
           </button>
         ))}
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+      {/* Stacked: the language picker's hints make it taller than the word list beside it. */}
+      <div className="mt-3 flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">{t("batch.language")}</span>
           <InterviewLanguagePicker

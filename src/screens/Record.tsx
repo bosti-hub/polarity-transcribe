@@ -189,6 +189,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
               </TrackRow>
             </section>
 
+            <RecordingTest
+              disabled={busy || !devices || devices.microphones.length === 0}
+              options={{ microphone: mic || null, system: system && devices?.systemAudio === "available", output: output || null }}
+            />
+
             <Callout tone="accent" icon={<Headphones />}>
               {t("record.headphones")} {t("record.consent")}
             </Callout>
@@ -264,6 +269,117 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
         }
       />
     </Frame>
+  );
+}
+
+// ------------------------------------------------------------------ the recording test
+
+type Verdict = "ok" | "quiet" | "silent";
+type Test =
+  | { phase: "idle" }
+  | { phase: "mic" | "system"; left: number; mic: number; sys: number }
+  | { phase: "done"; mic: Verdict; system: Verdict | null; error?: string };
+
+/** A voice reaches this level easily; a muted or wrong microphone stays below it. */
+const HEARD = 0.01;
+const MIC_SECONDS = 5;
+const TONE_SECONDS = 3;
+
+/** A soft two-note chime through the default output, so the system track has something to hear. */
+function playChime(seconds: number): () => void {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new Ctx();
+  const gain = ctx.createGain();
+  gain.gain.value = 0.15;
+  gain.connect(ctx.destination);
+  for (let k = 0; k < seconds * 2; k++) {
+    const osc = ctx.createOscillator();
+    osc.frequency.value = k % 2 ? 660 : 523;
+    osc.connect(gain);
+    osc.start(ctx.currentTime + k * 0.5);
+    osc.stop(ctx.currentTime + k * 0.5 + 0.4);
+  }
+  return () => void ctx.close().catch(() => undefined);
+}
+
+/**
+ * Records a few seconds without keeping anything: the microphone while the researcher speaks,
+ * then the computer's sound while the app plays a chime. Says plainly what does not work. The
+ * recording is always thrown away, also when something goes wrong halfway.
+ */
+function RecordingTest({ disabled, options }: { disabled: boolean; options: { microphone: string | null; system: boolean; output: string | null } }) {
+  const t = useT();
+  const [test, setTest] = useState<Test>({ phase: "idle" });
+  const running = test.phase === "mic" || test.phase === "system";
+
+  const run = async () => {
+    let mic = 0;
+    let sys = 0;
+    let stopChime: (() => void) | null = null;
+    const watch = async (phase: "mic" | "system", seconds: number) => {
+      const end = Date.now() + seconds * 1000;
+      while (Date.now() < end) {
+        const s = await api.recordingStatus().catch(() => null);
+        if (!s) throw new Error(t("record.testStopped"));
+        for (const tr of s.tracks) {
+          if (tr.track === "microphone") mic = Math.max(mic, tr.level);
+          if (tr.track === "system" && phase === "system") sys = Math.max(sys, tr.level);
+        }
+        setTest({ phase, left: Math.ceil((end - Date.now()) / 1000), mic, sys });
+        await new Promise((r) => window.setTimeout(r, 150));
+      }
+    };
+    const verdict = (peak: number): Verdict => (peak >= HEARD ? "ok" : peak > SILENT ? "quiet" : "silent");
+    try {
+      setTest({ phase: "mic", left: MIC_SECONDS, mic: 0, sys: 0 });
+      await api.startRecording({ ...options, context: { name: "test", language: "nl", studyId: null } });
+      await watch("mic", MIC_SECONDS);
+      if (options.system) {
+        stopChime = playChime(TONE_SECONDS);
+        await watch("system", TONE_SECONDS);
+      }
+      setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null });
+    } catch (e) {
+      setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null, error: errorMessage(e) });
+    } finally {
+      stopChime?.();
+      // Nothing of the test is kept.
+      await api.discardRecording().catch(() => undefined);
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold">{t("record.testTitle")}</p>
+          <p className="text-xs leading-relaxed text-fg-2">{t("record.testHint")}</p>
+        </div>
+        <Button variant="secondary" onClick={() => void run()} disabled={disabled || running} icon={running ? <Spinner /> : <Mic className="size-4" />}>
+          {running ? t("record.testRunning") : t("record.testRun")}
+        </Button>
+      </div>
+      {running && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px] font-medium">{test.phase === "mic" ? t("record.testSpeak", { n: test.left }) : t("record.testTone", { n: test.left })}</p>
+          <Meter icon={<Mic />} label={t("record.you")} level={test.mic} tick={test.left} />
+          {options.system && <Meter icon={<Monitor />} label={t("record.them")} level={test.sys} tick={test.left} />}
+        </div>
+      )}
+      {test.phase === "done" && (
+        <div className="flex flex-col gap-2">
+          {test.error && <Callout tone="danger">{t("record.testError", { msg: test.error })}</Callout>}
+          <Callout tone={test.mic === "ok" ? "ok" : "danger"}>
+            {test.mic === "ok" ? t("record.testMicOk") : test.mic === "quiet" ? t("record.testMicQuiet") : t("record.testMicSilent")}
+          </Callout>
+          {test.system !== null && (
+            <Callout tone={test.system === "ok" ? "ok" : "danger"}>
+              {test.system === "ok" ? t("record.testSystemOk") : t("record.testSystemSilent")}
+            </Callout>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
