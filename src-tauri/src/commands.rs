@@ -58,6 +58,8 @@ pub struct AppInfo {
     gpu_integrated: bool,
     /// Graphics built into the processor that turned out slower than the processor itself.
     gpu_slower: Option<String>,
+    /// Installed from the Microsoft Store, which then provides the updates.
+    store: bool,
 }
 
 /// The graphics device that would be used, and an integrated one that lost its speed race.
@@ -92,7 +94,8 @@ pub fn app_info(app: tauri::AppHandle, state: State<'_, AppState>) -> AppInfo {
     AppInfo {
         // The version the updater compares against (from Cargo.toml).
         version: app.package_info().version.to_string(),
-        data_dir: state.data_dir.to_string_lossy().into_owned(),
+        // Where Explorer finds it: a Store install keeps it inside the package's folder.
+        data_dir: crate::package::on_disk(&state.data_dir).to_string_lossy().into_owned(),
         os: std::env::consts::OS,
         cpu_threads: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
         cpu_name: sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default(),
@@ -102,6 +105,7 @@ pub fn app_info(app: tauri::AppHandle, state: State<'_, AppState>) -> AppInfo {
         gpu_integrated: gpu.as_ref().is_some_and(|d| d.integrated),
         gpu: gpu.map(|d| d.name),
         gpu_slower,
+        store: crate::package::from_store(),
     }
 }
 
@@ -869,7 +873,10 @@ pub fn source_folder(path: String) -> Option<String> {
 /// Show a file or folder in the system file manager.
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> CmdResult<()> {
-    let p = std::path::Path::new(&path);
+    // Explorer runs outside a Store install's package, so it needs the real location.
+    let real = crate::package::on_disk(std::path::Path::new(&path));
+    let path = real.to_string_lossy().into_owned();
+    let p = real.as_path();
     if !p.exists() {
         return Err("the path does not exist".into());
     }

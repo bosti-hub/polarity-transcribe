@@ -8,6 +8,7 @@ mod manual;
 #[cfg(target_os = "macos")]
 mod menu;
 mod models;
+mod package;
 mod recording;
 mod share;
 mod state;

@@ -129,6 +129,8 @@ There are two kinds of network activity.
   application; a tampered or unsigned download is rejected. Projects and settings are kept.
 - **Offline:** if there is no connection, the check fails silently and the application works as
   normal.
+- **Installed from the Microsoft Store:** the application never checks for updates itself and
+  never contacts GitHub for them. Windows' Store updates it, under Microsoft's terms.
 
 There is no telemetry, usage analytics, crash reporting, advertising or account system. The
 application does not contact any server operated by the Polarity Transcribe project; both model

@@ -241,6 +241,8 @@ export interface AppInfo {
   gpuIntegrated: boolean;
   /** Integrated graphics not used because they are not faster than the processor. */
   gpuSlower: string | null;
+  /** Installed from the Microsoft Store, which provides the updates (the app's own updater is off). */
+  store: boolean;
 }
 
 // ---------------------------------------------------------------- models

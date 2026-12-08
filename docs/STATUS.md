@@ -47,6 +47,24 @@ A local test build: `npx tauri build --bundles app --features metal --config <a 
 updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,
 not notarised).
 
+## Microsoft Store (Windows, in progress)
+
+Windows SmartScreen warns about the unsigned installer. The way around it chosen on 8 December
+2026 is the Microsoft Store (free for individual developers; the Store signs the package). The
+app is reserved in Partner Center under a personal Microsoft account (not the KU Leuven one,
+whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5GW, identity in
+`src-tauri/windows/msix/AppxManifest.xml`.
+
+- The release workflow packs an MSIX next to the installer (`scripts/pack-msix.mjs`) and keeps
+  it as the run's artifact `microsoft-store-msix`; it is uploaded in Partner Center by hand.
+- Packaged, the app's own updater is off and folders under `%LOCALAPPDATA%` are shown where
+  Windows really keeps them (`src-tauri/src/package.rs`).
+- Not yet done: a first CI run of the packing step, a first submission (listing in English and
+  Dutch, screenshots, age rating, privacy policy link to `docs/PRIVACY.md`), and a test of the
+  Store build on Windows (recording, FFmpeg, models, Explorer links).
+- macOS signing and notarisation (Apple Developer, individual, paid 8 December 2026) are not
+  set up yet either; the steps are in DEVLOG ("signing").
+
 ## Test material (local only, never in the repo or sent anywhere)
 
 A real interview the researcher typed and corrected in Word, with its recording, is in OneDrive

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package (MSIX). scripts/pack-msix.mjs fills in {{VERSION}} and packs it with
+  the same executable, FFmpeg and DLLs as the installer. The Store signs the package itself.
+
+  Identity, Publisher and PublisherDisplayName come from Partner Center (Product identity) and
+  must stay exactly as they are there.
+
+  A full-trust desktop app: no sandbox. It reads and writes the user's files like the installer
+  build does; only what it writes under %LOCALAPPDATA% ends up in the package's own folder.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="OnPolarity.com.PolarityTranscribe"
+    Publisher="CN=0A8EC91A-3104-4327-9A29-72CCD3D6B91B"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Polarity Transcribe</DisplayName>
+    <PublisherDisplayName>OnPolarity.com</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Offline transcription and light coding of research interviews.</Description>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 1809 and later; WebView2 is part of Windows 11 and of updated Windows 10. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="nl-nl" />
+  </Resources>
+
+  <Applications>
+    <Application Id="PolarityTranscribe" Executable="polarity-transcribe.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Polarity Transcribe"
+        Description="Offline transcription and light coding of research interviews."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Square310x310Logo="Assets\Square310x310Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- A desktop app outside the sandbox (required for every full-trust app). -->
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Recording interviews. Windows asks the user once, as for any app. -->
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

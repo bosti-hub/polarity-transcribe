@@ -375,6 +375,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         gpu: null,
         gpuIntegrated: false,
         gpuSlower: null,
+        store: false,
       } satisfies AppInfo;
     case "get_settings":
       return settings;

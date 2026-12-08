@@ -178,14 +178,20 @@ export function SettingsScreen() {
               <span className="text-xs leading-relaxed text-muted">{t("settings.dataFolderHint")}</span>
             </div>
           </div>
-          <Row label={t("settings.checkUpdates")} hint={t("settings.checkUpdatesHint")}>
-            <div className="flex items-center gap-3">
-              <Button size="sm" variant="ghost" onClick={checkNow} disabled={updatePhase === "checking"}>
-                {t("settings.checkNow")}
-              </Button>
-              <Switch checked={settings.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label={t("settings.checkUpdates")} />
-            </div>
-          </Row>
+          {info?.store ? (
+            <Row label={t("settings.updatesStore")} hint={t("settings.updatesStoreHint")}>
+              {null}
+            </Row>
+          ) : (
+            <Row label={t("settings.checkUpdates")} hint={t("settings.checkUpdatesHint")}>
+              <div className="flex items-center gap-3">
+                <Button size="sm" variant="ghost" onClick={checkNow} disabled={updatePhase === "checking"}>
+                  {t("settings.checkNow")}
+                </Button>
+                <Switch checked={settings.checkUpdates} onChange={(v) => update({ checkUpdates: v })} label={t("settings.checkUpdates")} />
+              </div>
+            </Row>
+          )}
         </Section>
 
         <Section title={t("help.title")}>

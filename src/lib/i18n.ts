@@ -970,6 +970,8 @@ const nl = {
     checkNow: "Nu controleren",
     upToDate: "Je hebt de nieuwste versie.",
     checkFailed: "Kon niet op updates controleren. Ben je verbonden met internet?",
+    updatesStore: "Updates",
+    updatesStoreHint: "Je hebt de app uit de Microsoft Store. De Store houdt hem bij; de app zoekt zelf niet naar updates.",
   },
   check: {
     title: "Automatisch zoeken",
@@ -2135,6 +2137,8 @@ const en: Dict = {
     checkNow: "Check now",
     upToDate: "You have the latest version.",
     checkFailed: "Could not check for updates. Are you connected to the internet?",
+    updatesStore: "Updates",
+    updatesStoreHint: "You installed the app from the Microsoft Store, which keeps it up to date; the app does not look for updates itself.",
   },
   check: {
     title: "Find automatically",

@@ -244,3 +244,22 @@ jobs:
           includeUpdaterJson: true
           releaseDraft: true
           prerelease: false
+
+      # --- Microsoft Store package -------------------------------------------------------------
+
+      # The same executable, FFmpeg and DLLs wrapped in an MSIX package. Not attached to the
+      # release: download it from this run's artifacts and upload it in Partner Center, which
+      # signs it. In the Store build the app's own updater is off (src-tauri/src/package.rs).
+      - name: Pack the Microsoft Store package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: node scripts/pack-msix.mjs
+
+      - name: Keep the Microsoft Store package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store-msix
+          path: C:\t\msix\*.msix
+          if-no-files-found: error
+          retention-days: 30

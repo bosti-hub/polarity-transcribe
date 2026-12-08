@@ -160,8 +160,9 @@ export const useApp = create<AppState>((set, get) => ({
     const library = get().library;
     if (library !== "all" && !studies.some((s) => s.id === library)) get().showLibrary("all");
 
-    // Look for a newer version shortly after startup, out of the way of the first screen.
-    if (merged.checkUpdates) {
+    // Look for a newer version shortly after startup, out of the way of the first screen. A Store
+    // install is kept up to date by the Store.
+    if (merged.checkUpdates && !info.store) {
       setTimeout(() => void useUpdates.getState().check(), 4_000);
     }
   },

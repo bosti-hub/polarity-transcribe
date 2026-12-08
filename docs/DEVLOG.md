@@ -3,6 +3,31 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: signing (SmartScreen and Gatekeeper)
+
+The installers were unsigned, so Windows and macOS warn on first launch.
+
+- **macOS:** an Apple Developer membership (individual) was bought. Next: a "Developer ID
+  Application" certificate, an App Store Connect API key for notarisation, and the secrets
+  `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
+  `APPLE_API_ISSUER`, `APPLE_API_KEY` and the .p8 key in GitHub; then the release workflow and
+  `signingIdentity` (now `-`, ad hoc) change. Not done yet.
+- **Windows, options weighed:**
+  - *Microsoft Store* (chosen): free for individual developers since September 2025; the Store
+    signs an MSIX package, so a Store install shows no warning. Full trust, not a sandbox; only
+    writes under `%LOCALAPPDATA%` are redirected into the package's folder. Updates go through
+    the Store's review. The installer on GitHub keeps its warning.
+  - *Azure Artifact Signing* (about $10 a month): for individuals only in the USA and Canada;
+    possible for the researcher's sole proprietorship, but not needed while the Store works.
+  - *SignPath Foundation* (free for open source, certificate in their name): no stated waiting
+    time, and young projects can be turned down. Worth applying for later, for the GitHub
+    installer.
+  - *An OV certificate* (tens of euros a year): signed, but SmartScreen still warns until
+    enough people have downloaded it; since 2024 even EV certificates no longer skip that.
+- The MSIX is the installer's executable, FFmpeg and DLLs repacked (`scripts/pack-msix.mjs`);
+  Tauri does not make MSIX itself. The app tells it is packaged with
+  `GetCurrentPackageFamilyName` and then leaves updating to the Store.
+
 ## December 2026: a hardening pass before 0.1.4
 
 A question-and-answer review of the whole app (8 December 2026, 21 commits from 8d98e25 to
