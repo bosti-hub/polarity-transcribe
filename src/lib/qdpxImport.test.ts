@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import { buildQdpx } from "../export/qdpx";
 import { anonymizeTranscript } from "./anonymize";
 import { codingsFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
+import { unescapeXml } from "./xml";
 import type { Code, Item, Project, Study, Transcript } from "./types";
 
 const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 1 });
@@ -162,5 +163,9 @@ describe("reading a REFI-QDA project back", () => {
     const own: Code[] = [{ id: "c", name: "Steun", description: "Eigen", color: 1, memo: "" }];
     const merged = mergeCodebook(own, [{ guid: "g", name: "steun", description: "Anders" }]);
     expect(merged.codes).toEqual(own);
+  });
+
+  it("leaves out-of-range numeric XML entities intact instead of throwing", () => {
+    expect(unescapeXml("a &#38; &#x2014; &#xFFFFFF; &#99999999; &#xD800;")).toBe("a & — &#xFFFFFF; &#99999999; &#xD800;");
   });
 });

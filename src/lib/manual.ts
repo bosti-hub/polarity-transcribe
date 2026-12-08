@@ -8,17 +8,9 @@ import { unzipSync, strFromU8 } from "fflate";
 import { alignWords, clockMap, timesFor, type Span } from "./align";
 import { PAUSE_RE } from "./transcript";
 import type { Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
+import { unescapeXml } from "./xml";
 
 // ------------------------------------------------------------------ reading files
-
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-function unescapeXml(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {
-    if (e[0] === "#") return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
-    return ENTITIES[e.toLowerCase()] ?? _;
-  });
-}
 
 /**
  * The paragraphs of a Word document as lines of text. Text that was deleted with track changes
