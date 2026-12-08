@@ -177,6 +177,14 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
 /// Delete a study. Its interviews are deleted too, or kept as interviews without a study.
 #[tauri::command]
 pub fn delete_study(state: State<'_, AppState>, id: String, delete_interviews: bool) -> CmdResult<()> {
+    // Delete the study record and biometric voice prints first under study_lock so an in-flight
+    // background voice-learning thread cannot resurrect prints and a partial interview deletion
+    // failure never leaves biometric data behind.
+    {
+        let _guard = state.study_lock.lock().unwrap();
+        crate::voices::forget_study(&state, &id);
+        state.studies.delete(&id).map_err(err)?;
+    }
     for mut p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(id.as_str())) {
         if delete_interviews {
             crate::commands::delete_project_files(&state, &p.id)?;
@@ -186,9 +194,7 @@ pub fn delete_study(state: State<'_, AppState>, id: String, delete_interviews: b
             state.store.save(&mut p).map_err(err)?;
         }
     }
-    crate::voices::forget_study(&state, &id);
-    let _guard = state.study_lock.lock().unwrap();
-    state.studies.delete(&id).map_err(err)
+    Ok(())
 }
 
 /// Add (empty id) or replace a participant. A new participant without a code gets the next one.

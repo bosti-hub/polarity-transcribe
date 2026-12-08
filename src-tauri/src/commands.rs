@@ -330,11 +330,17 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
 pub fn delete_project(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let project = state.store.load(&id).ok();
     delete_project_files(&state, &id)?;
-    if let Some(p) = project {
-        if let Some(study) = p.study_id {
-            crate::studies::release_participants(&state, &study, &p.participant_ids, &p.id);
-            // Everything derived from the recording goes with it, the voice print too.
-            crate::voices::forget_project(&state, &study, &p.id);
+    match project {
+        Some(p) => {
+            if let Some(study) = p.study_id {
+                crate::studies::release_participants(&state, &study, &p.participant_ids, &p.id);
+                // Everything derived from the recording goes with it, the voice print too.
+                crate::voices::forget_project(&state, &study, &p.id);
+            }
+        }
+        None => {
+            // Damaged project.json: still scrub any voice print referencing this interview id.
+            crate::voices::forget_project_everywhere(&state, &id);
         }
     }
     Ok(())
@@ -415,6 +421,9 @@ pub async fn import_audio(
     p.split_stereo = None;
     p.status = Status::Setup;
     state.store.save(&mut p).map_err(err)?;
+    if let Some(study) = &p.study_id {
+        crate::voices::forget_project(&state, study, &p.id);
+    }
     view(&state, p)
 }
 
@@ -435,6 +444,9 @@ pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdR
     import::remove_source(&dir, slot);
     p.split_stereo = None;
     state.store.save(&mut p).map_err(err)?;
+    if let Some(study) = &p.study_id {
+        crate::voices::forget_project(&state, study, &p.id);
+    }
     view(&state, p)
 }
 

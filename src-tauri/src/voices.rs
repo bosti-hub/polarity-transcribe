@@ -68,10 +68,21 @@ fn record(dir: &Path, naming: Option<VoiceNaming>) {
 /// match is clear. `None` when the study does not recognise voices or has learned none yet.
 /// Prints learned from this very interview are left out: it should be recognised from others.
 pub fn recognise(state: &AppState, dir: &Path, project: &Project, study: &Study, transcript: &mut Transcript, respondent: &str) -> Option<(VoiceNaming, bool)> {
+    recognise_with(state, dir, project, study, transcript, respondent, None)
+}
+
+fn recognise_with(
+    state: &AppState,
+    dir: &Path,
+    project: &Project,
+    study: &Study,
+    transcript: &mut Transcript,
+    respondent: &str,
+    embedder: Option<&mut Embedder>,
+) -> Option<(VoiceNaming, bool)> {
     if !study.voice_recognition {
         return None;
     }
-    let model = voice_model(state)?;
     let mut book = {
         let _guard = state.voice_lock.lock().unwrap();
         state.voices.load(&study.id).ok()?
@@ -81,7 +92,13 @@ pub fn recognise(state: &AppState, dir: &Path, project: &Project, study: &Study,
         return None;
     }
     let report: Option<JobReport> = read_json(&dir.join(REPORT_FILE)).ok();
-    let prints = Embedder::load(&model, THREADS).and_then(|mut e| voices::speaker_prints(dir, project, transcript, report.as_ref(), &mut e, None));
+    let prints = match embedder {
+        Some(e) => voices::speaker_prints(dir, project, transcript, report.as_ref(), e, None),
+        None => {
+            let model = voice_model(state)?;
+            Embedder::load(&model, THREADS).and_then(|mut e| voices::speaker_prints(dir, project, transcript, report.as_ref(), &mut e, None))
+        }
+    };
     let prints = match prints {
         Ok(p) => p,
         Err(e) => {
@@ -149,12 +166,14 @@ pub async fn apply_voices(app: AppHandle, study_id: String) -> CmdResult<Vec<App
             .into_iter()
             .filter(|p| p.study_id.as_deref() == Some(study_id.as_str()) && p.review == Review::Todo && transcribed(&state, p))
             .collect();
+        // Load the ONNX speaker model once for the whole study instead of once per interview.
+        let mut embedder = voice_model(&state).and_then(|m| Embedder::load(&m, THREADS).ok());
         for p in projects {
             let Ok(dir) = state.store.dir(&p.id) else { continue };
             let Ok(mut transcript) = read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) else { continue };
             let respondent = respondent(&study, &p);
             let mut row = Applied { project_id: p.id.clone(), name: p.name.clone(), outcome: "none", speaker: None, speaker_name: None, score: None, renamed: false };
-            if let Some((naming, renamed)) = recognise(&state, &dir, &p, &study, &mut transcript, &respondent) {
+            if let Some((naming, renamed)) = recognise_with(&state, &dir, &p, &study, &mut transcript, &respondent, embedder.as_mut()) {
                 if renamed {
                     write_json(&dir.join(files::TRANSCRIPT), &transcript).map_err(err)?;
                 }
@@ -193,7 +212,7 @@ pub struct Learned {
 }
 
 /// Learn the interviewer's voice from one checked interview.
-fn learn_one(state: &AppState, project: &Project, study: &Study) -> Learned {
+fn learn_one(state: &AppState, project: &Project, study: &Study, embedder: Option<&mut Embedder>) -> Learned {
     let mut out = Learned { project_id: project.id.clone(), name: project.name.clone(), outcome: "learned", seconds: None, consistency: None };
     let refuse = |mut out: Learned, why: &'static str| {
         out.outcome = why;
@@ -208,7 +227,10 @@ fn learn_one(state: &AppState, project: &Project, study: &Study) -> Learned {
     let names = [study.interviewer_label.as_str(), project.interviewer.as_str(), study.interviewer.as_str()];
     let Some(speaker) = voices::speaker_named(&transcript, &names) else { return refuse(out, "no_speaker") };
     let report: Option<JobReport> = read_json(&dir.join(REPORT_FILE)).ok();
-    let prints = Embedder::load(&model, THREADS).and_then(|mut e| voices::speaker_prints(&dir, project, &transcript, report.as_ref(), &mut e, Some(&speaker)));
+    let prints = match embedder {
+        Some(e) => voices::speaker_prints(&dir, project, &transcript, report.as_ref(), e, Some(&speaker)),
+        None => Embedder::load(&model, THREADS).and_then(|mut e| voices::speaker_prints(&dir, project, &transcript, report.as_ref(), &mut e, Some(&speaker))),
+    };
     let print = match prints {
         Ok(p) => p.into_iter().next(),
         Err(e) => {
@@ -224,7 +246,13 @@ fn learn_one(state: &AppState, project: &Project, study: &Study) -> Learned {
         Some(Refusal::Mixed) => return refuse(out, "mixed"),
         None => {}
     }
-    let _guard = state.voice_lock.lock().unwrap();
+    // Re-check under the locks so an interview or study deleted/opted-out while embeddings were
+    // computed can never resurrect a deleted biometric voice print.
+    let _study_guard = state.study_lock.lock().unwrap();
+    let _voice_guard = state.voice_lock.lock().unwrap();
+    if !still_learnable(state, &study.id, &project.id) {
+        return refuse(out, "error");
+    }
     let saved = state.voices.load(&study.id).and_then(|mut book| {
         book.learn(INTERVIEWER, &project.id, &print);
         state.voices.save(&study.id, &book)
@@ -234,6 +262,17 @@ fn learn_one(state: &AppState, project: &Project, study: &Study) -> Learned {
         return refuse(out, "error");
     }
     out
+}
+
+/// Whether a voice print computed asynchronously may still be stored (study exists with voice
+/// recognition on, and the interview still exists in that study and is checked).
+fn still_learnable(state: &AppState, study_id: &str, project_id: &str) -> bool {
+    let Ok(study) = state.studies.load(study_id) else { return false };
+    if !study.voice_recognition {
+        return false;
+    }
+    let Ok(project) = state.store.load(project_id) else { return false };
+    project.study_id.as_deref() == Some(study_id) && project.review != Review::Todo
 }
 
 #[derive(Serialize, Clone)]
@@ -254,8 +293,12 @@ pub fn learn_later(app: &AppHandle, project_id: String) {
         if !study.voice_recognition || !transcribed(&state, &project) {
             return;
         }
-        let learned = learn_one(&state, &project, &study);
-        let _ = app.emit("voices-changed", VoicesChanged { study_id: study.id.clone(), learned: vec![learned] });
+        let learned = learn_one(&state, &project, &study, None);
+        if learned.outcome == "learned" {
+            let _ = app.emit("voices-changed", VoicesChanged { study_id: study.id.clone(), learned: vec![learned] });
+        } else if still_learnable(&state, &study.id, &project.id) {
+            let _ = app.emit("voices-changed", VoicesChanged { study_id: study.id.clone(), learned: vec![learned] });
+        }
     });
 }
 
@@ -274,7 +317,8 @@ pub async fn learn_voices(app: AppHandle, study_id: String) -> CmdResult<Vec<Lea
             .into_iter()
             .filter(|p| p.study_id.as_deref() == Some(study_id.as_str()) && p.review != Review::Todo && transcribed(&state, p))
             .collect();
-        Ok(projects.iter().map(|p| learn_one(&state, p, &study)).collect())
+        let mut embedder = voice_model(&state).and_then(|m| Embedder::load(&m, THREADS).ok());
+        Ok(projects.iter().map(|p| learn_one(&state, p, &study, embedder.as_mut())).collect())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -351,8 +395,55 @@ pub fn forget_project(state: &AppState, study_id: &str, project_id: &str) {
     }
 }
 
+/// Remove what was learned from an interview even when its project metadata was damaged and
+/// its study id is no longer known.
+pub fn forget_project_everywhere(state: &AppState, project_id: &str) {
+    let _guard = state.voice_lock.lock().unwrap();
+    for study_id in state.voices.study_ids() {
+        if let Ok(mut book) = state.voices.load(&study_id) {
+            if book.forget_project(project_id) {
+                let _ = state.voices.save(&study_id, &book);
+            }
+        }
+    }
+}
+
 /// Remove all prints of a study: it was deleted, or voice recognition was switched off.
 pub fn forget_study(state: &AppState, study_id: &str) {
     let _guard = state.voice_lock.lock().unwrap();
     let _ = state.voices.delete(study_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pt_core::asr::Language;
+
+    #[test]
+    fn still_learnable_rejects_opted_out_or_deleted_studies_and_interviews() {
+        let root = std::env::temp_dir().join(format!("pt-voices-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut study = state.studies.create("Studie", Language::Nl).unwrap();
+        study.voice_recognition = true;
+        state.studies.save(&mut study).unwrap();
+        let mut project = state.store.create("Interview", Language::Nl).unwrap();
+        project.study_id = Some(study.id.clone());
+        project.review = Review::Checked;
+        state.store.save(&mut project).unwrap();
+
+        assert!(still_learnable(&state, &study.id, &project.id));
+
+        // Opting out blocks saving an in-flight print.
+        study.voice_recognition = false;
+        state.studies.save(&mut study).unwrap();
+        assert!(!still_learnable(&state, &study.id, &project.id));
+
+        // Re-enabled, then interview deleted: also blocked.
+        study.voice_recognition = true;
+        state.studies.save(&mut study).unwrap();
+        state.store.delete(&project.id).unwrap();
+        assert!(!still_learnable(&state, &study.id, &project.id));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

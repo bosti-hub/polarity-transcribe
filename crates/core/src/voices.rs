@@ -507,6 +507,20 @@ impl VoiceStore {
         }
         Ok(())
     }
+
+    /// Study ids that currently have a voice-print file on disk.
+    pub fn study_ids(&self) -> Vec<String> {
+        let Ok(entries) = fs::read_dir(&self.root) else { return Vec::new() };
+        entries
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                (p.extension().and_then(|x| x.to_str()) == Some("json"))
+                    .then(|| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+                    .flatten()
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
