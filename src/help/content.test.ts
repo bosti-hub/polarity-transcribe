@@ -55,7 +55,7 @@ describe("manual content", () => {
     expect(registry.topics.filter((t) => !known.has(t.category)).map((t) => t.id)).toEqual([]);
   });
 
-  it.skip("has no empty sections", () => {
+  it("has no empty sections", () => {
     expect(CATEGORIES.filter((c) => !registry.topics.some((t) => t.category === c.id)).map((c) => c.id)).toEqual([]);
   });
 
@@ -83,7 +83,11 @@ describe("manual content", () => {
     for (const t of registry.topics) {
       for (const lang of LANGS) {
         const refs = collectRefs(blocksOf(t, lang));
-        for (const key of refs.ui) if (lookupKey(lang, key) === undefined) bad.push(`${t.id}.${lang}: {ui:${key}}`);
+        for (const key of refs.ui) {
+          const val = lookupKey(lang, key);
+          if (val === undefined) bad.push(`${t.id}.${lang}: {ui:${key}}`);
+          else if (/\{(?!n\})[^}]+\}/.test(val)) bad.push(`${t.id}.${lang}: {ui:${key}} has placeholder "${val}"`);
+        }
         for (const g of refs.generated) if (!(GENERATED_NAMES as readonly string[]).includes(g)) bad.push(`${t.id}.${lang}: {{${g}}}`);
       }
     }

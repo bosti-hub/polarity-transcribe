@@ -1,0 +1,40 @@
+---
+title: Making and exporting quotes
+category: quotes
+order: 10
+summary: Save interview passages with speaker and timestamp, gather them per study, and export as text or audio clips.
+keywords: quotes, excerpts, Mod+U, export, audio clips, disguise voice, TV voice, whisper, bleep
+related: check-editor, privacy-pseudonyms, privacy-overview, export-study
+---
+
+While reading through a transcript you can save striking passages as quotes. The app keeps the speaker and timestamp attached so you can play them back later and export them for your paper or presentation.
+
+## Steps
+
+1. Select the passage you want to keep in the editor (partial word selections widen to whole words automatically).
+2. Press {Mod+U}, click {ui:quotes.add} in the toolbar, or open the {ui:quotes.title} side panel and click {ui:quotes.add} there.
+3. In the {ui:quotes.title} panel, optionally add a {ui:quotes.note} or theme to each quote. Click the speaker and timestamp under a quote to play it back.
+4. To export, click the export button in the {ui:quotes.title} panel (or open {ui:editor.export} and switch to the quotes tab). To export quotes from an entire study together, open the study's {ui:library.tabQuotes} tab or {ui:studyExport.title}.
+5. Pick a text format ({ui:export.docx}, {ui:export.csv}, {ui:export.txt} or {ui:export.md}), adjust {ui:quoteExport.numbered} and audio options, and click {ui:quoteExport.export}.
+
+## Audio fragments and disguising voices
+
+When {ui:quoteExport.audio} is switched on, the app cuts a separate sound file (`MP3`, `M4A (AAC)` or `WAV`) for each quote with the matching number (`Q01`, `Q02`, …) in one new folder alongside the text document.
+
+- **{ui:quoteExport.margin}.** Add 0, 0.5, 1 or 2 seconds before and after each quote.
+- **{ui:quoteExport.voice}.** Choose {ui:quoteExport.voiceOriginal}, {ui:quoteExport.voiceTv} (a lower, clear voice with a drifting shift: easy to follow, hard but not impossible to reverse) or {ui:quoteExport.voiceWhisper} (irreversible because pitch and intonation are removed, though harder to follow).
+- **Pseudonyms.** When pseudonymisation rules exist, you can enable {ui:quoteExport.pseudonymiseText} and {ui:quoteExport.bleep} to place a short beep over every name on your list using its word timings.
+
+::: beginner Quotes versus codes
+Quotes are meant for quickly collecting illustrative passages for a report or presentation. If you want to systematically assign themes and analyse patterns across interviews, use the {ui:coding.title} panel instead (see [[coding-in-editor]]).
+:::
+
+::: expert Details of quote export
+- When {ui:quoteExport.audio} is enabled, {ui:quoteExport.numbered} is locked on so every sound file matches its number in the document.
+- Quotes taken from an imported transcript without a recording produce text only, with no audio clip.
+- In a study, quotes are sorted by participant, interview date and time, carrying the participant code (or the speaker name outside a study).
+:::
+
+::: privacy Always listen to clips before sharing
+Even with {ui:quoteExport.voiceWhisper} and {ui:quoteExport.bleep} switched on, spoken details that are not on your pseudonym list remain audible. Listen to every clip before sharing it, and share audio only where your ethics approval allows it.
+:::

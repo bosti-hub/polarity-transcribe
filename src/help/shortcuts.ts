@@ -13,7 +13,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: { nl: "Afspelen", en: "Playback" },
     rows: [
-      { keys: "Esc / Mod+Space", text: { nl: "Afspelen of pauzeren (met een woord in de tekst geselecteerd ook de spatiebalk)", en: "Play or pause (with text selected, also the space bar)" } },
+      { keys: "Esc / Mod+Space / ⏯", text: { nl: "Afspelen of pauzeren (met tekst geselecteerd ook de spatiebalk)", en: "Play or pause (with text selected, also the space bar)" } },
       { keys: "Alt+← / Alt+→", text: { nl: "3 seconden terug of vooruit", en: "3 seconds back or forward" } },
       { keys: "Alt+↓ / Alt+↑", text: { nl: "Langzamer of sneller afspelen (stappen van 0,1)", en: "Play slower or faster (steps of 0.1)" } },
       { keys: "Mod+L", text: { nl: "Geselecteerde tekst herhalen", en: "Repeat the selected text" } },

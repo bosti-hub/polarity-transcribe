@@ -1,0 +1,35 @@
+---
+title: Coderen met een taalmodel
+category: coding
+order: 40
+summary: Een gepseudonimiseerd pakket maken voor een chatmodel naar keuze en voorstellen terug inlezen.
+keywords: taalmodel, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coderen, voorstellen, pakket, pseudonimiseren
+related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
+---
+
+Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of Gemini laten meedenken bij het coderen. De app maakt een gepseudonimiseerd tekstpakket dat je zelf kopieert en plakt; het antwoord komt terug als voorstellen die je stuk voor stuk beoordeelt.
+
+## Stappen
+
+1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.withModel} (of kies die optie via {ui:home.more} bij het interview).
+2. Kies in {ui:model.stepPackage} onder {ui:model.speakers} wie gecodeerd wordt (de interviewer staat standaard uit) en vul optioneel {ui:model.context} in.
+3. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}.
+4. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt.
+5. Kies bij {ui:model.how} voor {ui:model.paste} (klik op {ui:model.copy} per deel) of {ui:model.attach} ({ui:model.copyPrompt} en {ui:model.saveFiles}).
+6. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek.
+7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar en voeg ze toe.
+8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}).
+
+::: beginner Hoe weet de app welk fragment het model bedoelt?
+De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …). Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).
+:::
+
+::: privacy De app verstuurt zelf niets
+Polarity Transcribe maakt geen verbinding met een taalmodel. Pseudonimiseringsregels worden altijd toegepast (ook op sprekernamen en je onderzoekscontext) en je bevestigt eerst dat niets meer herleidbaar is. Gebruik alleen een chatdienst die je instelling toestaat; ook een gepseudonimiseerd transcript blijft een persoonsgegeven onder de AVG.
+:::
+
+::: expert Delen van 15 minuten, tweede codeur en betrouwbaarheid
+- **Delen van 15 minuten:** sommige Copilot-versies lezen bij lange teksten vooral het begin. In delen werkt het betrouwbaarder; de app meldt welke delen beantwoord zijn en of `EINDE` ontbreekt.
+- **Tweede codeur:** in een studie met codeboek kun je bij {ui:model.readAs} kiezen voor inlezen als tweede codeur in plaats van {ui:model.readAsProposals}, om te vergelijken in {ui:library.tabCoders} ([[coding-two-coders]]). Nieuwe codenamen worden dan overgeslagen.
+- **Geen eindresultaat:** in tests codeerde een klein model half zoveel als een groot model, en waren twee goede modellen het maar voor ongeveer twee derde eens. Gebruik het als tweede mening.
+:::

@@ -1,0 +1,36 @@
+---
+title: Sharing as a ZIP
+category: export
+order: 30
+summary: Hand over an interview or a whole study to a fellow student or colleague using Polarity Transcribe, including playback audio.
+keywords: share, zip, archive, collaborate, colleague, fellow student, move, another computer, import
+related: export-study, coding-two-coders, privacy-overview
+---
+
+With {ui:share.export} you pack a transcribed interview or a whole study into one ZIP file to send to someone else who uses Polarity Transcribe, or to move your work to another computer.
+
+## Steps: sharing
+
+1. **Whole study:** hover over the study in the sidebar, open {ui:home.more} and choose {ui:share.export}.
+2. **One interview:** open {ui:home.more} next to the interview on the start screen (or at the top right of the editor) and choose {ui:share.export}.
+3. Choose where to save the ZIP file. Its name automatically includes the title, date and time.
+
+## Steps: importing
+
+1. Click {ui:share.import} at the bottom left of the start screen (or drop the ZIP onto the start screen, or pick {ui:share.import} under {ui:library.bringIn} in {ui:home.new}).
+2. Select the ZIP file; the study or interview appears in your library.
+
+::: beginner What is inside the ZIP file?
+The ZIP holds the transcript, edits, annotations, quotes, codings, interview details, pseudonymisation rules and the compact playback audio so the recipient can listen along. A whole study also includes its settings, codebook and all participants; a single interview takes only its linked participant. Interviews not yet transcribed are left out.
+:::
+
+::: expert Copies, merging and transcribing again
+- **Already on that computer?** A whole study or an interview that already exists there arrives as a copy next to it, with the import date and time added to its name. Nothing is overwritten.
+- **One interview from an existing study:** it joins that study and adds any missing participants, pseudonym rules, tags, terms, attributes and codes.
+- **Transcribing again:** original recordings and large audio caches stay behind. The recipient sees {ui:editor.retranscribeNoRecordings} in the editor.
+- Local folder paths are stripped and voice prints are never included (voice recognition is off on import). Only exchanging coding work? Use a `.qdpx` file instead (see [[coding-two-coders]]).
+:::
+
+::: privacy A shared ZIP is not pseudonymised
+The ZIP contains the unpseudonymised transcript, the pseudonymisation rules and the playback audio. Only share it through a channel your institution allows (see [[privacy-overview]]).
+:::

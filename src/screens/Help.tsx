@@ -176,8 +176,11 @@ function TopicList({ current, lang, onOpen, onHome }: { current: Topic | null; l
 
 // ------------------------------------------------------------------ pages
 
+const LEARNING_PATH = ["start-what-is", "start-first-interview", "check-editor", "coding-what-is", "export-formats"] as const;
+
 function Hub({ lang, onOpen }: { lang: Language; onOpen: (id: string) => void }) {
   const t = useT();
+  const pathTopics = LEARNING_PATH.map((id) => registry.byId.get(id)).filter((topic): topic is Topic => !!topic);
   return (
     <div>
       <h1 className="text-[24px] font-semibold tracking-tight">{t("help.title")}</h1>
@@ -190,6 +193,27 @@ function Hub({ lang, onOpen }: { lang: Language; onOpen: (id: string) => void })
           {t("tutorial.openLong")}
         </Button>
       </div>
+
+      {pathTopics.length > 0 && (
+        <section className="mt-5 rounded-2xl border border-accent/25 bg-accent-soft px-5 py-4">
+          <div className="text-[12px] font-semibold tracking-wide text-accent uppercase">{t("help.startHere")}</div>
+          <ol className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+            {pathTopics.map((topic, i) => (
+              <li key={topic.id} className="flex items-center gap-1.5">
+                {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />}
+                <button
+                  type="button"
+                  onClick={() => onOpen(topic.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-[13px] font-medium text-fg shadow-card hover:border-accent/50 hover:text-accent"
+                >
+                  <span className="text-[11.5px] font-semibold text-accent tabular-nums">{i + 1}</span>
+                  <span>{textOf(topic, lang).title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {CATEGORIES.map((c) => {

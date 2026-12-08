@@ -1,0 +1,32 @@
+---
+title: Het codeboek van een studie
+category: coding
+order: 30
+summary: Alle codes van een studie op één plek beheren: namen, beschrijvingen, kleuren, subcodes en memo's.
+keywords: codeboek, codes, beschrijving, subcode, hoofdcode, kleur, memo, verwijderen, studie
+related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
+---
+
+Alle interviews in een studie delen hetzelfde codeboek. In het tabblad {ui:library.tabCodes} van je studie beheer je dat codeboek op één overzichtelijke plek, zodat elke code in elk interview precies hetzelfde betekent.
+
+## Stappen
+
+1. Klik in de zijbalk op je studie en open het tabblad {ui:library.tabCodes}.
+2. Typ onderaan een naam in en klik op {ui:coding.add} om een nieuwe code te maken.
+3. Vul per code de **beschrijving** in (wanneer gebruik je deze code?) en desgewenst een **memo** met je gedachten tijdens het analyseren. Wijzigingen worden automatisch bewaard zodra je het veld verlaat.
+4. Kies een kleur uit de tien kleurstippen om codes in het transcript uit elkaar te houden.
+5. Maak van een code een subcode door bij de keuzelijst onder de kleurstippen een hoofdcode te kiezen in plaats van {ui:coding.mainCode}.
+6. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
+
+Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews die code gebruikt is (alle codeurs samen).
+
+::: beginner Waarom een beschrijving belangrijk is
+Een korte beschrijving voorkomt dat een code tijdens het lezen langzaam van betekenis verandert. Schrijf in één of twee zinnen op wanneer de code wél geldt en wanneer niet. Die beschrijving gaat ook automatisch mee als je hulp vraagt aan een taalmodel ([[coding-llm]]) en is onmisbaar als je met een tweede codeur werkt ([[coding-two-coders]]).
+:::
+
+::: expert Regels en grenzen van het codeboek
+- **Eén laag subcodes.** Een code kan een hoofdcode zijn of een subcode onder een hoofdcode. Een hoofdcode die zelf al subcodes heeft, kun je daarom niet onder een andere code hangen.
+- **Een hoofdcode verwijderen.** Verwijder je een hoofdcode met subcodes, dan blijven de subcodes bestaan als zelfstandige hoofdcodes. De coderingen van de verwijderde code zelf verdwijnen.
+- **Ruimte genoeg.** Een studie kan tot 500 codes bevatten. In het codeboek kun je bovenaan ook direct {ui:qdpxImport.button} of {ui:studyCoding.exportWork} kiezen ([[coding-qdpx]]).
+- **Verwijderen in een studie.** Verwijder je een code uit het codeboek, dan verdwijnt die code voor de hele studie, ook bij alle al gecodeerde fragmenten.
+:::

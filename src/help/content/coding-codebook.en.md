@@ -1,0 +1,32 @@
+---
+title: A study's codebook
+category: coding
+order: 30
+summary: Manage all codes of a study in one place: names, descriptions, colours, subcodes and memos.
+keywords: codebook, codes, description, subcode, main code, colour, color, memo, delete, study
+related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
+---
+
+Every interview in a study shares the same codebook. In the study's {ui:library.tabCodes} tab you manage that codebook in one clear place, so each code means the exact same thing across all interviews.
+
+## Steps
+
+1. Click your study in the sidebar and open the {ui:library.tabCodes} tab.
+2. Type a name at the bottom and click {ui:coding.add} to create a new code.
+3. Fill in the **description** for each code (when does it apply?) and optionally a **memo** with your thoughts as you analyse. Changes save automatically when you leave a field.
+4. Pick a colour from the ten colour dots to tell codes apart in the transcript.
+5. Turn a code into a subcode by choosing a main code instead of {ui:coding.mainCode} in the drop-down below the colour dots.
+6. Click the bin icon ({ui:coding.remove}) and confirm to delete a code.
+
+Below each code name you see straight away how many passages and interviews use that code (across all coders combined).
+
+::: beginner Why a description matters
+A short description stops a code from drifting in meaning as you read through your interviews. Write one or two sentences stating when the code applies and when it does not. That description is also sent along when you ask a language model for help ([[coding-llm]]) and is essential when working with a second coder ([[coding-two-coders]]).
+:::
+
+::: expert Codebook rules and limits
+- **One level of subcodes.** A code is either a main code or a subcode under a main code. A main code that already has subcodes cannot be placed under another code.
+- **Deleting a main code.** If you delete a main code that has subcodes, its subcodes stay as main codes of their own. The codings of the deleted code itself are removed.
+- **Capacity and exchange.** A study can hold up to 500 codes. At the top of the tab you can also choose {ui:qdpxImport.button} or {ui:studyCoding.exportWork} ([[coding-qdpx]]).
+- **Deleting across the study.** Removing a code from the codebook removes it for the entire study, including all passages coded with it.
+:::
