@@ -9,6 +9,7 @@ import { Mark, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { PAUSE_RE, pauseLabel } from "@/lib/transcript";
 import type { Item, Paragraph, Speaker, Transcript } from "@/lib/types";
+import { tagLanguage } from "@/lib/languages";
 
 /** Kind of text a timing mark covers. */
 export type TimingKind = "w" | "f" | "p" | "b" | "n";
@@ -183,13 +184,13 @@ interface JSONNode {
   content?: JSONNode[];
 }
 
-function itemNode(item: Item, t: Pick<Transcript, "speakers" | "language">): JSONNode {
+function itemNode(item: Item, t: Pick<Transcript, "speakers" | "language" | "tagLanguage">): JSONNode {
   const mark = (attrs: TimingAttrs) => [{ type: "timing", attrs }];
   switch (item.k) {
     case "w":
       return { type: "text", text: item.t, marks: mark({ s: item.s, e: item.e, c: item.c, k: item.f ? "f" : "w", sp: null }) };
     case "p":
-      return { type: "text", text: pauseLabel(t.language, item.e - item.s), marks: mark({ s: item.s, e: item.e, c: 1, k: "p", sp: null }) };
+      return { type: "text", text: pauseLabel(tagLanguage(t), item.e - item.s), marks: mark({ s: item.s, e: item.e, c: 1, k: "p", sp: null }) };
     case "b": {
       const name = t.speakers.find((s) => s.id === item.sp)?.name ?? item.sp;
       return { type: "text", text: `[${name}: ${item.t}]`, marks: mark({ s: item.s, e: item.e, c: 1, k: "b", sp: item.sp }) };
@@ -259,7 +260,7 @@ function turnItems(turn: PMNode): Item[] {
 }
 
 /** Read the edited document back into the stored transcript model. */
-export function fromDoc(doc: PMNode, base: Pick<Transcript, "language" | "duration">, speakers: Speaker[]): Transcript {
+export function fromDoc(doc: PMNode, base: Pick<Transcript, "language" | "duration" | "tagLanguage">, speakers: Speaker[]): Transcript {
   const paragraphs: Paragraph[] = [];
   let clock = 0;
   doc.forEach((turn) => {
@@ -272,5 +273,5 @@ export function fromDoc(doc: PMNode, base: Pick<Transcript, "language" | "durati
     clock = Math.max(clock, end);
     paragraphs.push({ id: `p${paragraphs.length + 1}`, speaker: turn.attrs.speaker as string, start: round(start), end: round(end), items });
   });
-  return { version: 1, language: base.language, duration: base.duration, speakers, paragraphs };
+  return { version: 1, language: base.language, ...(base.tagLanguage ? { tagLanguage: base.tagLanguage } : {}), duration: base.duration, speakers, paragraphs };
 }

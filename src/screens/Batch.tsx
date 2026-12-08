@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
+import { InterviewLanguagePicker, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import { Badge, Button, Callout, cx, IconButton, Progress, Segmented, Select, Switch, TextInput, Tooltip } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { ACTIVE, runs, useBatch, type BatchItem, type ItemState, type OnExists } from "@/lib/batch";
@@ -310,13 +311,12 @@ function Options() {
       <div className="mt-4 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">{t("batch.language")}</span>
-          <Segmented
+          <InterviewLanguagePicker
             value={config.language}
-            onChange={(language) => setConfig({ language })}
-            options={[
-              { value: "nl", label: t("common.dutch") },
-              { value: "en", label: t("common.english") },
-            ]}
+            onChange={(language) => {
+              rememberInterviewLanguage(language);
+              setConfig({ language });
+            }}
           />
         </div>
         <label className="flex min-w-0 flex-col gap-1.5">

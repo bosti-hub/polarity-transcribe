@@ -7,7 +7,8 @@ import type { TagDrag } from "@/editor/tagDrag";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { formatClock, formatDuration } from "@/lib/transcript";
-import type { AnonymizeRule, Quote, Speaker, VoiceNaming } from "@/lib/types";
+import { languageName } from "@/lib/languages";
+import type { AnonymizeRule, InterviewLanguage, Quote, Speaker, VoiceNaming } from "@/lib/types";
 import { formatScore } from "@/lib/voices";
 
 export { MOD } from "@/lib/keys";
@@ -473,7 +474,7 @@ export interface Report {
   sync?: { offset: number; driftPpm: number } | null;
   bleed?: { separationDb: number; separable: boolean } | null;
   delay?: { separationMs: number; separable: boolean; seatingChanges?: number } | null;
-  languageSwitch?: { from: "nl" | "en"; to: "nl" | "en"; probability: number } | null;
+  languageSwitch?: { from: InterviewLanguage; to: InterviewLanguage; probability: number } | null;
   /** Passages with suspiciously few recognised words (transcript timeline). */
   sparse?: { start: number; end: number }[];
   /** The study's interviewer looked for by voice (proof of concept). */
@@ -546,8 +547,8 @@ export function InfoPanel({
       {report?.languageSwitch && (
         <div className="mt-4 rounded-lg bg-accent-soft px-2.5 py-2 text-xs leading-relaxed text-fg">
           {t("editor.languageSwitched", {
-            to: t(report.languageSwitch.to === "nl" ? "common.dutch" : "common.english"),
-            from: t(report.languageSwitch.from === "nl" ? "common.dutch" : "common.english"),
+            to: languageName(report.languageSwitch.to, useApp.getState().settings.uiLanguage),
+            from: languageName(report.languageSwitch.from, useApp.getState().settings.uiLanguage),
           })}
         </div>
       )}

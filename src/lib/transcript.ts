@@ -1,4 +1,5 @@
 import type { Item, Language, Paragraph, Transcript } from "./types";
+import { tagLanguage } from "./languages";
 
 /** "[stilte 3.5s]" / "[silence 3.5s]" */
 export function pauseLabel(lang: Language, seconds: number): string {
@@ -14,12 +15,12 @@ export function speakerName(transcript: Pick<Transcript, "speakers">, id: string
 }
 
 /** The text an item contributes to a paragraph. */
-export function itemText(item: Item, transcript: Pick<Transcript, "speakers" | "language">): string {
+export function itemText(item: Item, transcript: Pick<Transcript, "speakers" | "language" | "tagLanguage">): string {
   switch (item.k) {
     case "w":
       return item.t;
     case "p":
-      return pauseLabel(transcript.language, item.e - item.s);
+      return pauseLabel(tagLanguage(transcript), item.e - item.s);
     case "b":
       return `[${speakerName(transcript, item.sp)}: ${item.t}]`;
     case "n":

@@ -4,7 +4,7 @@
 //! preview files, intermediate results and the transcript. Nothing is written anywhere else,
 //! so deleting the folder removes every trace of the interview that the app created.
 
-use crate::asr::Language;
+use crate::asr::{Language, TagLanguage};
 use crate::ffmpeg::Channel;
 use crate::fsutil::{now_ms, read_json, write_json};
 use crate::stereo::{StereoKind, StereoVerdict};
@@ -65,6 +65,10 @@ pub struct Project {
     pub created_at: u64,
     pub updated_at: u64,
     pub language: Language,
+    /// The language of the app's own words in the transcript (tags, speaker names), when it is
+    /// not the interview language's default: see [`TagLanguage`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_language: Option<TagLanguage>,
     /// Slot 0 and optionally slot 1.
     pub sources: Vec<Option<Source>>,
     /// Manual override for one two-channel file: `Some(true)` = one speaker per channel.
@@ -147,6 +151,11 @@ pub struct TrackSpec {
 }
 
 impl Project {
+    /// The language of the app's own words: tags, annotations and default speaker names.
+    pub fn tags(&self) -> TagLanguage {
+        self.tag_language.unwrap_or(self.language.default_tags())
+    }
+
     pub fn source(&self, slot: usize) -> Option<&Source> {
         self.sources.get(slot).and_then(|s| s.as_ref())
     }
@@ -247,6 +256,7 @@ impl Store {
             created_at: now,
             updated_at: now,
             language,
+            tag_language: None,
             sources: vec![None, None],
             split_stereo: None,
             speaker_count: 2,

@@ -3,6 +3,34 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: interviews in other languages
+
+**Question.** Amberscript transcribes 90+ languages; the app did Dutch and English only. What does
+it take to offer the other languages Whisper knows?
+
+**What was language specific.** The model call only needs a language code. The rest of the app
+used the language for: the verbatim primer, filler and backchannel word lists, overlap and pause
+tags, default speaker names, the participant prefix (R or P), the annotation toolbar and the
+pseudonymisation check. Those split in two: what depends on the *spoken* language (primer, word
+lists, spell check) and the app's *own words* in the transcript, which stay Dutch or English and
+follow the interface language for an interview in another language (`TagLanguage`).
+
+**Smoke test** (synthetic speech from the macOS voices, one speaker, `pt run --gpu`, Apple M5):
+
+| Audio | Language chosen | Result |
+|---|---|---|
+| German (Anna, 24 s) | German | word for word right, "Speaker 1" |
+| French (Thomas, 18 s) | French | word for word right |
+| Turkish (Yelda, 20 s) | Dutch | switched to Turkish (probability 1.00), word for word right with "altı" written as 6; "Spreker 1" kept |
+| German | Dutch | switched to German (1.00), "Spreker 1" kept |
+
+Synthetic speech is far easier than an interview, so this shows the plumbing works, not how
+accurate the languages are. Filler words cannot be tested this way at all.
+
+**Left out.** Languages without spaces (Chinese, Japanese, Thai): the transcript and its word
+timings are built from space-separated words. Right-to-left languages (Arabic, Persian, Hebrew,
+Urdu): the editor, the Word export and the tags would need bidirectional text handling.
+
 ## December 2026: recognising the interviewer by voice (proof of concept)
 
 **Question.** MacWhisper 16 (27 November 2026) recognises people it has heard before. You name a

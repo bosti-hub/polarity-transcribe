@@ -143,7 +143,7 @@ fn main() -> Result<()> {
             use pt_core::project::Store;
             use std::sync::atomic::{AtomicBool, Ordering};
             use std::sync::Arc;
-            let lang = Language::parse(&lang).context("language must be nl or en")?;
+            let lang = Language::parse(&lang).with_context(|| format!("unknown language; one of: {}", pt_core::Language::all().map(|l| l.code()).collect::<Vec<_>>().join(", ")))?;
             let store = Store::new(data.join("projects"))?;
             let mut p = match project {
                 Some(id) => store.load(&id)?,
@@ -267,7 +267,7 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&src)?);
         }
         Cmd::Bench { input, model, vad_model, start, duration, lang, threads, beam, prompt, channel, gpu, json, words, dump_chunks } => {
-            let lang = Language::parse(&lang).context("language must be nl or en")?;
+            let lang = Language::parse(&lang).with_context(|| format!("unknown language; one of: {}", pt_core::Language::all().map(|l| l.code()).collect::<Vec<_>>().join(", ")))?;
             let channel = match channel {
                 Chan::Mix => Channel::Mix,
                 Chan::Left => Channel::Left,

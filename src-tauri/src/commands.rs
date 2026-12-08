@@ -148,6 +148,13 @@ pub fn create_project(
         None => None,
     };
     let mut p = state.store.create(&name, study.as_ref().map(|s| s.language).unwrap_or(language)).map_err(err)?;
+    p.tag_language = match &study {
+        Some(s) => s.tag_language,
+        None => p.language.tags_for_interface(interface_tags(&state)),
+    };
+    if p.tag_language.is_some() {
+        state.store.save(&mut p).map_err(err)?;
+    }
     if batch == Some(true) && study.is_none() {
         p.batch = true;
         state.store.save(&mut p).map_err(err)?;
@@ -218,6 +225,9 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
         }
     }
     if let Some(l) = patch.language {
+        if l != p.language {
+            p.tag_language = l.tags_for_interface(interface_tags(&state));
+        }
         p.language = l;
     }
     if let Some(mode) = patch.stereo_mode {
@@ -783,4 +793,10 @@ mod tests {
         let f = bleep_filter(&[(9.5, 10.5), (12.0, 12.4), (19.9, 21.0)], 10.0, 20.0, true).unwrap();
         assert_eq!(f, "aeval=exprs='if(between(t,0.000,0.480)+between(t,1.850,2.380)+between(t,9.750,10.000),0.18*sin(2*PI*1000*t),val(ch))'");
     }
+}
+
+/// The language of the app's own words in a transcript of an interview in a language other
+/// than Dutch or English: the interface language.
+pub(crate) fn interface_tags(state: &AppState) -> pt_core::TagLanguage {
+    pt_core::TagLanguage::from_interface(&state.settings.lock().unwrap().ui_language)
 }

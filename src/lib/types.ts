@@ -1,6 +1,10 @@
 // Shared data shapes. These mirror the Rust structs in crates/core and src-tauri.
 
+/** The interface language, and the language of the app's own words in a transcript. */
 export type Language = "nl" | "en";
+
+/** The language an interview is spoken in: a code from src/lib/languages.ts ("nl", "de"). */
+export type InterviewLanguage = string;
 
 export type StereoKind = "mono" | "safety_track" | "room_stereo" | "split_speakers";
 export type Channel = "mix" | "left" | "right";
@@ -40,7 +44,9 @@ export interface Project {
   name: string;
   createdAt: number;
   updatedAt: number;
-  language: Language;
+  language: InterviewLanguage;
+  /** The language of the app's own words when it is not the interview language's default. */
+  tagLanguage?: Language;
   sources: (Source | null)[];
   splitStereo: boolean | null;
   speakerCount: number;
@@ -78,7 +84,7 @@ export type Review = "todo" | "checked" | "anonymised" | "done";
 
 export interface ProjectPatch {
   name?: string;
-  language?: Language;
+  language?: InterviewLanguage;
   stereoMode?: "auto" | "split" | "mono";
   speakerCount?: number;
   pauseThreshold?: number;
@@ -113,7 +119,9 @@ export interface Study {
   name: string;
   createdAt: number;
   updatedAt: number;
-  language: Language;
+  language: InterviewLanguage;
+  /** The language of the app's own words when it is not the interview language's default. */
+  tagLanguage?: Language;
   glossary: string[];
   pauseThreshold: number;
   /** Default interviewer for new interviews. */
@@ -137,7 +145,7 @@ export interface Study {
 
 export interface StudyPatch {
   name?: string;
-  language?: Language;
+  language?: InterviewLanguage;
   glossary?: string[];
   pauseThreshold?: number;
   interviewer?: string;
@@ -340,7 +348,9 @@ export interface Paragraph {
 
 export interface Transcript {
   version: 1;
-  language: Language;
+  language: InterviewLanguage;
+  /** The language of the app's own words (tags, speaker names) when it is not the default. */
+  tagLanguage?: Language;
   /** Length of the transcribed region in seconds. */
   duration: number;
   speakers: Speaker[];

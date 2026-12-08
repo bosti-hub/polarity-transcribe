@@ -12,14 +12,15 @@ import { translate } from "./i18n";
 import { exportContext } from "./interviews";
 import { AUDIO_EXTENSIONS } from "./platform";
 import { useApp } from "./store";
-import type { JobProgress, Language, ProjectPatch } from "./types";
+import { isInterviewLanguage } from "./languages";
+import type { InterviewLanguage, JobProgress, ProjectPatch } from "./types";
 
 export type BatchKind = "lecture" | "conversation";
 export type OnExists = "skip" | "overwrite" | "number";
 
 export interface BatchConfig {
   kind: BatchKind;
-  language: Language;
+  language: InterviewLanguage;
   glossary: string[];
   formats: BatchFormat[];
   /** Times at the start of every paragraph (txt, docx, md). */
@@ -94,10 +95,10 @@ const CONFIG_KEY = "pt.batch";
 
 function defaultConfig(): BatchConfig {
   // This runs before the settings are loaded: the system language stands in for them.
-  let language: Language = navigator.language.toLowerCase().startsWith("nl") ? "nl" : "en";
+  let language: InterviewLanguage = navigator.language.toLowerCase().startsWith("nl") ? "nl" : "en";
   try {
     const last = localStorage.getItem("pt.interviewLanguage");
-    if (last === "nl" || last === "en") language = last;
+    if (isInterviewLanguage(last)) language = last;
   } catch {
     // Remembered choices are a convenience only.
   }

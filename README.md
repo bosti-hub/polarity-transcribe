@@ -2,11 +2,12 @@
 
 Polarity Transcribe is a free, open-source desktop app that turns recorded research interviews
 into verbatim transcripts, entirely on your own computer. It is made for students and researchers
-who interview people in Dutch or English and need a careful transcript they can check, correct,
-anonymise and export for qualitative analysis.
+who interview people in Dutch, English or one of 28 other languages and need a careful transcript
+they can check, correct, anonymise and export for qualitative analysis.
 
 > **Nederlands.** Polarity Transcribe is een gratis, open-source programma voor Windows en macOS
-> dat opgenomen onderzoeksinterviews in het Nederlands of Engels letterlijk (verbatim) uitschrijft.
+> dat opgenomen onderzoeksinterviews in het Nederlands, Engels of een van 28 andere talen letterlijk
+> (verbatim) uitschrijft.
 > Alles gebeurt op je eigen computer: de opnames en transcripten verlaten je apparaat nooit.
 > Internet wordt alleen gebruikt om eenmalig het spraakherkenningsmodel te downloaden en om bij het
 > opstarten op updates te controleren (uit te zetten in Instellingen); transcriberen werkt volledig
@@ -100,8 +101,8 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - *One recording:* speakers (two or three) are told apart by the sound of their voice.
 
 **Transcription**
-- The spoken language (Dutch or English) is checked at the start of every transcription. If the
-  interview was set to the other language by mistake, the app switches and tells you in the editor.
+- The spoken language is checked at the start of every transcription. If the interview was set to
+  another language by mistake, the app switches and tells you in the editor.
 - Verbatim output that keeps filler words such as `[uhm]` and `[hmm]`. Switch **Verbatim
   transcript** off in the setup for a clean reading text (the default for a lecture).
 - Measured pause tags, for example `[stilte 3.5s]` in Dutch or `[silence 3.5s]` in English.
@@ -158,7 +159,16 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - Subtitles (SRT, WebVTT) and the raw data (JSON).
 
 **Languages**
-- Dutch and English, both for the interview audio and for the interface.
+- Interviews in Dutch and English, and in 28 other languages written from left to right with
+  spaces between words: German, French, Spanish, Italian, Portuguese, Polish, Turkish, Romanian,
+  Ukrainian, Russian, Czech, Swedish, Danish, Norwegian, Finnish, Catalan and Indonesian, and, with
+  clearly more to correct, Bulgarian, Greek, Hungarian, Slovak, Croatian, Slovenian, Lithuanian,
+  Latvian, Estonian, Vietnamese and Hindi. Dutch and English are the most tested: for them the app
+  also writes out filler words, puts listening sounds inline and knows the short reactions; German,
+  French, Spanish and Italian have filler words and common reactions too.
+- For an interview in another language, the app's own words (`[stilte 3.5s]`, `[onverstaanbaar]`,
+  "Spreker 1") are in the interface language.
+- The interface is in Dutch and English.
 
 ## Installing
 

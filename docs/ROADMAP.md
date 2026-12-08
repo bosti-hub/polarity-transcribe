@@ -136,6 +136,28 @@ folder of recordings in, one text or subtitle file per recording out.
 - One file waits decoded in the queue while the one before it is transcribed, so imports overlap
   the work and only two files' audio is on disk at a time.
 
+## 9. More interview languages (done, December 2026)
+
+From a comparison with Amberscript (90+ languages) in December 2026. Whisper large-v3-turbo knows
+about 99 languages; the app now offers 30 of them.
+
+- Only languages written from left to right with spaces between words: the transcript is built
+  from words, and the editor and exports assume that direction. Chinese, Japanese and Thai (no
+  spaces) and Arabic, Persian, Hebrew and Urdu (right to left) need their own work and are left
+  out for now.
+- Languages where Whisper large-v3 makes clearly more mistakes (a word error rate above about 10%
+  on FLEURS) are marked "less reliable" in the list, with a word on what that means.
+- The spoken language is checked against all 30, so an interview set to the wrong language
+  switches to the one spoken, as Dutch and English already did.
+- Filler words, listening words and short reactions for German, French, Spanish and Italian, with
+  a verbatim primer; other languages keep only the common fillers ("uhm", "hm").
+- For an interview in another language, tags, annotations and default speaker names are in the
+  interface language, fixed when the language is chosen (`tagLanguage`), and kept when the app
+  switches the language after listening.
+- "Find automatically" skips German nouns after an article or determiner.
+- Still open: right-to-left languages (Arabic is asked for most), testing on real interview audio
+  in each language, and spell check dictionaries beyond what the operating system has.
+
 ## Later or not at all
 
 - Offline summaries with a local language model: possible, but opt-in; large download and

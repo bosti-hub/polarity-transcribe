@@ -2,9 +2,10 @@
 // local state and save through a debounced patch so typing never waits on the backend.
 
 import { useState } from "react";
-import { Field, Segmented, Switch, TextInput } from "@/components/ui";
+import { InterviewLanguagePicker, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
+import { Field, Switch, TextInput } from "@/components/ui";
 import { useT } from "@/lib/i18n";
-import type { Language, Project, ProjectPatch } from "@/lib/types";
+import type { Project, ProjectPatch } from "@/lib/types";
 
 /** Save a patch; `debounceKey` groups rapid edits of one field into a single save. */
 export type PatchFn = (patch: ProjectPatch, debounceKey?: string) => void;
@@ -29,23 +30,13 @@ export function Options({ project, onPatch }: { project: Project; onPatch: Patch
       {/* Not a <label>: clicking it would press the first option. */}
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] font-medium text-fg">{t("setup.language")}</span>
-        <div>
-          <Segmented<Language>
-            value={project.language}
-            onChange={(language) => {
-              try {
-                localStorage.setItem("pt.interviewLanguage", language);
-              } catch {
-                // Remembering the choice is a convenience only.
-              }
-              onPatch({ language });
-            }}
-            options={[
-              { value: "nl", label: t("common.dutch") },
-              { value: "en", label: t("common.english") },
-            ]}
-          />
-        </div>
+        <InterviewLanguagePicker
+          value={project.language}
+          onChange={(language) => {
+            rememberInterviewLanguage(language);
+            onPatch({ language });
+          }}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">

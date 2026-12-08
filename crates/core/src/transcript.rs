@@ -2,7 +2,7 @@
 //!
 //! Mirrors `src/lib/types.ts`.
 
-use crate::asr::Language;
+use crate::asr::{Language, TagLanguage};
 use serde::{Deserialize, Serialize};
 
 fn is_false(b: &bool) -> bool {
@@ -72,6 +72,10 @@ pub struct Speaker {
 pub struct Transcript {
     pub version: u32,
     pub language: Language,
+    /// The language of the app's own words (tags, speaker names) when it is not the interview
+    /// language's default: see [`TagLanguage`].
+    #[serde(default, rename = "tagLanguage", skip_serializing_if = "Option::is_none")]
+    pub tag_language: Option<TagLanguage>,
     pub duration: f64,
     pub speakers: Vec<Speaker>,
     pub paragraphs: Vec<Paragraph>,
@@ -81,10 +85,17 @@ pub fn speaker_id(index: usize) -> String {
     format!("S{}", index + 1)
 }
 
-pub fn default_speaker_name(index: usize, lang: Language) -> String {
-    match lang {
-        Language::Nl => format!("Spreker {}", index + 1),
-        Language::En => format!("Speaker {}", index + 1),
+pub fn default_speaker_name(index: usize, tags: TagLanguage) -> String {
+    match tags {
+        TagLanguage::Nl => format!("Spreker {}", index + 1),
+        TagLanguage::En => format!("Speaker {}", index + 1),
+    }
+}
+
+impl Transcript {
+    /// The language of the app's own words in this transcript.
+    pub fn tags(&self) -> TagLanguage {
+        self.tag_language.unwrap_or(self.language.default_tags())
     }
 }
 
@@ -155,6 +166,7 @@ mod tests {
         Transcript {
             version: 1,
             language: Language::Nl,
+            tag_language: None,
             duration: 0.0,
             speakers: vec![Speaker { id: "S1".into(), name: "Spreker 1".into() }, Speaker { id: "S2".into(), name: "Spreker 2".into() }],
             paragraphs,

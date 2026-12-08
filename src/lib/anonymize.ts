@@ -229,14 +229,31 @@ function patternDetails(text: string): { term: string; kind: DetailKind; at: num
   return out;
 }
 
+/**
+ * Words that come before a noun in German, where every noun has a capital: a capitalised word
+ * right after one of these, or after one and an adjective, is a noun and not a name.
+ */
+const GERMAN_DETERMINERS = new Set(
+  (
+    "der die das den dem des ein eine einen einem einer eines kein keine keinen keinem keiner keines " +
+    "mein meine meinen meinem meiner dein deine deinen deinem deiner sein seine seinen seinem seiner " +
+    "ihr ihre ihren ihrem ihrer unser unsere unseren unserem unserer euer eure euren eurem eurer " +
+    "dieser diese dieses diesen diesem jeder jede jedes jeden jedem alle allen viele vielen welche welcher " +
+    "manche einige mehrere wenige im am zum zur vom beim ins ans aufs fürs ums"
+  ).split(" "),
+);
+
 /** Capitalised words that do not start a sentence, with particles ("Jan de Vries"). */
-function capitalisedNames(text: string, ordinary: (w: string) => boolean): { term: string; at: number }[] {
+function capitalisedNames(text: string, ordinary: (w: string) => boolean, determiners: Set<string> | null = null): { term: string; at: number }[] {
   const out: { term: string; at: number }[] = [];
   const words = [...text.matchAll(/\S+/g)];
+  const lowerAt = (k: number) => (k >= 0 ? bare(words[k][0]).toLowerCase() : "");
+  const afterDeterminer = (i: number) =>
+    !!determiners && (determiners.has(lowerAt(i - 1)) || (determiners.has(lowerAt(i - 2)) && /^\p{Ll}/u.test(bare(words[i - 1][0]))));
   for (let i = 0; i < words.length; i++) {
     const sentenceStart = i === 0 || /[.?!:"]$/.test(words[i - 1][0]);
     const w = bare(words[i][0]);
-    if (!w || sentenceStart || !isCapitalised(w) || ordinary(w)) continue;
+    if (!w || sentenceStart || !isCapitalised(w) || ordinary(w) || afterDeterminer(i)) continue;
     const parts = [w];
     let j = i + 1;
     while (j < words.length && !/[,.?!;:]$/.test(words[j - 1][0])) {
@@ -265,7 +282,7 @@ function capitalisedNames(text: string, ordinary: (w: string) => boolean): { ter
  * Dutch interview it found no real name that this rule missed, so it was left out.
  */
 export function findDetails(
-  t: Pick<Transcript, "paragraphs">,
+  t: Pick<Transcript, "paragraphs"> & Partial<Pick<Transcript, "language">>,
   opts: { glossary: string[]; rules: AnonymizeRule[]; keep: string[] },
 ): Detail[] {
   const texts = detailTexts(t);
@@ -303,7 +320,7 @@ export function findDetails(
   };
 
   texts.forEach((text, i) => {
-    for (const n of capitalisedNames(text, ordinary)) add(n.term, "name", 1, i, n.at);
+    for (const n of capitalisedNames(text, ordinary, t.language === "de" ? GERMAN_DETERMINERS : null)) add(n.term, "name", 1, i, n.at);
     for (const p of patternDetails(text)) add(p.term, p.kind, 1, i, p.at);
   });
   for (const term of opts.glossary) {

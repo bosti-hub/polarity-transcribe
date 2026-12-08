@@ -89,6 +89,11 @@ describe("pseudonymisation check", () => {
     expect(found.map((d) => d.term).slice(0, 3)).toEqual(["Jan de Vries", "Petra", "12 maart 2023"]);
   });
 
+  it("in German, leaves out nouns after an article but finds names", () => {
+    const t = { ...transcript("Dann hat meine Kollegin Anna Schmidt mit dem neuen Team in Köln gesprochen."), language: "de" };
+    expect(findDetails(t, none).map((d) => d.term)).toEqual(["Anna Schmidt", "Köln"]);
+  });
+
   it("leaves out discourse words and words mostly written in lower case", () => {
     const t = transcript("Welkom Alex. Ja, ik woon in Delft.", "Nou, Ja, ik werk bij de UvA. Mijn vader ook, en vader zegt dat Vader trots is.");
     // "Ja" is a discourse word; "vader" is written in lower case more often than not.

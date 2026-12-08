@@ -1,5 +1,6 @@
 import type { Language, Transcript } from "../lib/types";
 import { formatDuration } from "../lib/transcript";
+import { languageName } from "../lib/languages";
 
 /** A labelled line of the summary header ("Datum: 5 maart 2026"). */
 export interface HeaderField {
@@ -36,11 +37,6 @@ const LABELS: Record<
   en: { date: "Date", duration: "Duration", speakers: "Speakers", language: "Language", study: "Study", participant: "Participant", interviewer: "Interviewer" },
 };
 
-const LANGUAGE_NAMES: Record<Language, Record<Language, string>> = {
-  nl: { nl: "Nederlands", en: "Engels" },
-  en: { nl: "Dutch", en: "English" },
-};
-
 /** Long, localised calendar date, e.g. "5 maart 2026" / "5 March 2026". */
 export function formatLongDate(date: Date, lang: Language): string {
   return new Intl.DateTimeFormat(lang === "nl" ? "nl-NL" : "en-GB", {
@@ -74,7 +70,7 @@ export function headerFields(transcript: Transcript, options: HeaderOptions): He
     ...optional(labels.interviewer, meta.interviewer),
     { label: labels.duration, value: formatDuration(transcript.duration) },
     { label: labels.speakers, value: transcript.speakers.map((s) => s.name).join(", ") },
-    { label: labels.language, value: LANGUAGE_NAMES[options.uiLanguage][transcript.language] },
+    { label: labels.language, value: languageName(transcript.language, options.uiLanguage) },
   ];
 }
 

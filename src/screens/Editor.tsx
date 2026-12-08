@@ -79,6 +79,7 @@ import { DEFAULT_TAGS, useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
 import type { AnonymizeRule, Project, ProjectExtras, Speaker, Transcript } from "@/lib/types";
+import { bcp47, tagLanguage } from "@/lib/languages";
 
 interface Loaded {
   project: Project;
@@ -309,7 +310,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     try {
       const dom = editor?.view.dom;
       dom?.setAttribute("spellcheck", settings.spellcheck ? "true" : "false");
-      dom?.setAttribute("lang", transcript.language === "nl" ? "nl-NL" : "en-GB");
+      dom?.setAttribute("lang", bcp47(transcript.language));
     } catch {
       // The view is not mounted yet; the effect runs again when it is.
     }
@@ -566,11 +567,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   // A lecture or presentation (one speaker, or a clean non-verbatim transcript) starts without
   // the built-in labels ([lacht], [stilte], ...); "Restore" in the panel brings them back.
   const lecture = project.speakerCount === 1 || project.verbatim === false;
+  const tagLang = tagLanguage(transcript);
   const hiddenTags = useMemo(
-    () => extras.hiddenTags ?? (lecture ? DEFAULT_TAGS[transcript.language] : []),
-    [extras.hiddenTags, lecture, transcript.language],
+    () => extras.hiddenTags ?? (lecture ? DEFAULT_TAGS[tagLang] : []),
+    [extras.hiddenTags, lecture, tagLang],
   );
-  const defaultTags = useMemo(() => DEFAULT_TAGS[transcript.language].filter((tag) => !hiddenTags.includes(tag)), [transcript.language, hiddenTags]);
+  const defaultTags = useMemo(() => DEFAULT_TAGS[tagLang].filter((tag) => !hiddenTags.includes(tag)), [tagLang, hiddenTags]);
   const tags = useMemo(() => [...defaultTags, ...extras.customTags], [defaultTags, extras.customTags]);
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
@@ -1295,7 +1297,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                   <DetailCheck
                     session={check}
                     onSession={setCheck}
-                    lang={transcript.language}
+                    lang={tagLang}
                     inStudy={!!study}
                     getTranscript={getTranscript}
                     glossary={[...(study?.glossary ?? []), ...(details.glossary ?? [])]}

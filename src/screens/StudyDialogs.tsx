@@ -3,11 +3,13 @@
 import { AlertTriangle, AudioLines, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Callout, Dialog, Field, IconButton, Segmented, Switch, TextInput } from "@/components/ui";
+import { Button, Callout, Dialog, Field, IconButton, Switch, TextInput } from "@/components/ui";
 import { api, errorMessage, events } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
-import type { Language, Study, StudyPatch, VoiceOverview } from "@/lib/types";
+import { InterviewLanguagePicker as LanguagePicker } from "@/components/InterviewLanguagePicker";
+import { isInterviewLanguage } from "@/lib/languages";
+import type { InterviewLanguage, Study, StudyPatch, VoiceOverview } from "@/lib/types";
 import { appliedText, formatScore, learnText } from "@/lib/voices";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
@@ -18,20 +20,6 @@ const splitList = (text: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-function LanguagePicker({ value, onChange }: { value: Language; onChange: (l: Language) => void }) {
-  const t = useT();
-  return (
-    <Segmented<Language>
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: "nl", label: t("common.dutch") },
-        { value: "en", label: t("common.english") },
-      ]}
-    />
-  );
-}
-
 /**
  * Create a study. Without `onCreated` the library opens the new study; with it (for example from
  * an interview's details) the caller decides what happens next and the screen stays put.
@@ -40,16 +28,16 @@ export function NewStudyDialog({ open, onClose, onCreated }: { open: boolean; on
   const t = useT();
   const uiLanguage = useApp((s) => s.settings.uiLanguage);
   // Interviews are usually in the language of the previous one, not necessarily the app's.
-  const defaultLanguage = (): Language => {
+  const defaultLanguage = (): InterviewLanguage => {
     try {
       const v = localStorage.getItem("pt.interviewLanguage");
-      return v === "nl" || v === "en" ? v : uiLanguage;
+      return isInterviewLanguage(v) ? v : uiLanguage;
     } catch {
       return uiLanguage;
     }
   };
   const [name, setName] = useState("");
-  const [language, setLanguage] = useState<Language>(defaultLanguage);
+  const [language, setLanguage] = useState<InterviewLanguage>(defaultLanguage);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -108,9 +96,7 @@ export function NewStudyDialog({ open, onClose, onCreated }: { open: boolean; on
         </Field>
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">{t("setup.language")}</span>
-          <div>
-            <LanguagePicker value={language} onChange={setLanguage} />
-          </div>
+          <LanguagePicker value={language} onChange={setLanguage} />
         </div>
       </form>
     </Dialog>
@@ -119,7 +105,7 @@ export function NewStudyDialog({ open, onClose, onCreated }: { open: boolean; on
 
 interface Draft {
   name: string;
-  language: Language;
+  language: InterviewLanguage;
   glossary: string;
   pause: string;
   interviewer: string;
@@ -214,9 +200,7 @@ export function StudySettingsDialog({ study, onClose, onDelete }: { study: Study
           </Field>
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium">{t("setup.language")}</span>
-            <div>
-              <LanguagePicker value={draft.language} onChange={(language) => set({ language })} />
-            </div>
+            <LanguagePicker value={draft.language} onChange={(language) => set({ language })} />
           </div>
           <Field label={t("setup.pauseThreshold")} hint={t("setup.pauseThresholdHint")}>
             <div className="flex items-center gap-2">

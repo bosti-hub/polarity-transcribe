@@ -8,7 +8,7 @@ import type {
   DownloadProgress,
   ImportedArchive,
   JobProgress,
-  Language,
+  InterviewLanguage,
   ModelInfo,
   Project,
   ProjectExtras,
@@ -46,7 +46,7 @@ export const api = {
 
   listProjects: () => invoke<Project[]>("list_projects"),
   /** `batch`: a file of a batch run, hidden from the library (see lib/batch.ts). */
-  createProject: (name: string, language: Language, studyId: string | null = null, batch = false) =>
+  createProject: (name: string, language: InterviewLanguage, studyId: string | null = null, batch = false) =>
     invoke<Project>("create_project", { name, language, studyId, batch }),
   getProject: (id: string) => invoke<Project>("get_project", { id }),
   updateProject: (id: string, patch: ProjectPatch) => invoke<Project>("update_project", { id, patch }),
@@ -73,7 +73,7 @@ export const api = {
   jobQueue: () => invoke<string[]>("job_queue"),
 
   listStudies: () => invoke<Study[]>("list_studies"),
-  createStudy: (name: string, language: Language) => invoke<Study>("create_study", { name, language }),
+  createStudy: (name: string, language: InterviewLanguage) => invoke<Study>("create_study", { name, language }),
   updateStudy: (id: string, patch: StudyPatch) => invoke<Study>("update_study", { id, patch }),
   /** Delete a study; its interviews are deleted too or kept without a study. */
   deleteStudy: (id: string, deleteInterviews: boolean) => invoke<void>("delete_study", { id, deleteInterviews }),

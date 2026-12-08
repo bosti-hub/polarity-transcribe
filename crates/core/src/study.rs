@@ -4,7 +4,7 @@
 //! point to their study (`Project::study_id`), so an interview can also exist on its own and
 //! can be moved between studies. Participants belong to a study; interviews refer to them by id.
 
-use crate::asr::Language;
+use crate::asr::{Language, TagLanguage};
 use crate::fsutil::{now_ms, read_json, write_json};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,10 @@ pub struct Study {
     pub updated_at: u64,
     /// Interview language for new interviews.
     pub language: Language,
+    /// The language of the app's own words in new interviews, when it is not the interview
+    /// language's default: see [`TagLanguage`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag_language: Option<TagLanguage>,
     /// Names and terms the recogniser should know about in every interview of the study.
     pub glossary: Vec<String>,
     /// Pause threshold for new interviews (seconds).
@@ -62,6 +66,7 @@ impl Default for Study {
             created_at: 0,
             updated_at: 0,
             language: Language::Nl,
+            tag_language: None,
             glossary: Vec::new(),
             pause_threshold: 3.0,
             interviewer: String::new(),
@@ -102,6 +107,11 @@ pub fn new_id() -> String {
 }
 
 impl Study {
+    /// The language of the app's own words: tags, annotations and default speaker names.
+    pub fn tags(&self) -> TagLanguage {
+        self.tag_language.unwrap_or(self.language.default_tags())
+    }
+
     pub fn participant(&self, id: &str) -> Option<&Participant> {
         self.participants.iter().find(|p| p.id == id)
     }
@@ -155,6 +165,11 @@ impl StudyStore {
     }
 
     pub fn create(&self, name: &str, language: Language) -> Result<Study> {
+        self.create_with_tags(name, language, None)
+    }
+
+    /// A new study whose tags and default labels are in `tag_language` (see [`TagLanguage`]).
+    pub fn create_with_tags(&self, name: &str, language: Language, tag_language: Option<TagLanguage>) -> Result<Study> {
         let now = now_ms();
         let mut s = Study {
             id: new_id(),
@@ -162,9 +177,10 @@ impl StudyStore {
             created_at: now,
             updated_at: now,
             language,
+            tag_language,
             ..Default::default()
         };
-        if language == Language::En {
+        if s.tags() == TagLanguage::En {
             s.participant_prefix = "P".into();
         }
         write_json(&self.path(&s.id)?, &s)?;

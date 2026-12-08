@@ -11,7 +11,7 @@
 //! recordings scored 0.61 to 0.90, other people at most 0.36. Short stretches are less certain,
 //! hence the amounts of speech required below.
 
-use crate::asr::Language;
+use crate::asr::TagLanguage;
 use crate::diarize::Embedder;
 use crate::fsutil::{now_ms, read_json, write_json};
 use crate::pipeline::{JobReport, Method, SourceReader, REPORT_FILE};
@@ -360,8 +360,8 @@ fn generic_name(name: &str, index: usize, label: &str, respondent: &str) -> bool
     let n = name.trim();
     n.eq_ignore_ascii_case(label)
         || (!respondent.is_empty() && n.eq_ignore_ascii_case(respondent))
-        || n == default_speaker_name(index, Language::Nl)
-        || n == default_speaker_name(index, Language::En)
+        || n == default_speaker_name(index, TagLanguage::Nl)
+        || n == default_speaker_name(index, TagLanguage::En)
 }
 
 /// Give `speaker` the interviewer's `label`. With two speakers the other one gets `respondent`;
@@ -384,7 +384,7 @@ pub fn name_interviewer(t: &mut Transcript, speaker: &str, label: &str, responde
         } else if two && !respondent.is_empty() {
             Some(respondent.to_string())
         } else if name.trim().eq_ignore_ascii_case(label) {
-            Some(default_speaker_name(i, t.language))
+            Some(default_speaker_name(i, t.tags()))
         } else {
             None
         };
@@ -512,6 +512,7 @@ impl VoiceStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::asr::Language;
     use crate::transcript::{Paragraph, Speaker};
 
     fn word(t: &str, s: f64, e: f64) -> Item {
@@ -528,6 +529,7 @@ mod tests {
         Transcript {
             version: 1,
             language: Language::Nl,
+            tag_language: None,
             duration: 600.0,
             speakers: vec![Speaker { id: "S1".into(), name: names[0].into() }, Speaker { id: "S2".into(), name: names[1].into() }],
             paragraphs,

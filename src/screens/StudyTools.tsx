@@ -13,6 +13,7 @@ import { useApp } from "@/lib/store";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
 import { formatClock, itemText, speakerName } from "@/lib/transcript";
+import { dutchOrEnglish } from "@/lib/languages";
 import type { Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
@@ -244,13 +245,13 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   const t = useT();
   const uiLanguage = useApp((s) => s.settings.uiLanguage);
   const version = useApp((s) => s.info?.version ?? "");
-  const [lang, setLang] = useState<Language>(study?.language ?? uiLanguage);
+  const [lang, setLang] = useState<Language>(dutchOrEnglish(study?.language ?? uiLanguage, uiLanguage));
   const [facts, setFacts] = useState<MethodsFacts | null>(null);
   const [text, setText] = useState("");
 
   useEffect(() => {
     if (!study) return;
-    setLang(study.language);
+    setLang(dutchOrEnglish(study.language, uiLanguage));
     let alive = true;
     const ready = projects.filter((p) => p.status === "ready");
     Promise.all(ready.map((p) => api.loadReport(p.id).catch(() => null))).then((reports) => {

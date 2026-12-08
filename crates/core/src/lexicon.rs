@@ -11,8 +11,8 @@ const FILLERS_COMMON: &[&str] = &[
     "uh", "uhh", "uhm", "uhmm", "um", "umm", "eh", "ehh", "ehm", "hm", "hmm", "hmmm", "mm", "mmm",
     "mhm", "mmhm", "mm-hm", "mm-hmm", "hm-hm", "uh-huh", "ah", "ahh", "ahm",
 ];
-const FILLERS_NL: &[&str] = &["euh", "euhm", "eeh", "ehhm", "uhu", "uhuh"];
-const FILLERS_EN: &[&str] = &["er", "erm", "uhuh", "huh"];
+pub(crate) const FILLERS_NL: &[&str] = &["euh", "euhm", "eeh", "ehhm", "uhu", "uhuh"];
+pub(crate) const FILLERS_EN: &[&str] = &["er", "erm", "uhuh", "huh"];
 
 /// Hesitation sounds that are put in brackets in the transcript.
 pub fn is_filler(word: &str, lang: Language) -> bool {
@@ -20,11 +20,7 @@ pub fn is_filler(word: &str, lang: Language) -> bool {
     if w.is_empty() {
         return false;
     }
-    FILLERS_COMMON.contains(&w.as_str())
-        || match lang {
-            Language::Nl => FILLERS_NL.contains(&w.as_str()),
-            Language::En => FILLERS_EN.contains(&w.as_str()),
-        }
+    FILLERS_COMMON.contains(&w.as_str()) || lang.info().fillers.contains(&w.as_str())
 }
 
 /// Fillers a listener makes ("hm-hm", "uh-huh"), as opposed to the hesitations of whoever is
@@ -43,7 +39,7 @@ pub fn is_hesitation(word: &str, lang: Language) -> bool {
 // these count; anything with a word of its own ("ja, maar…") stays a turn. Words that often
 // open a real turn ("en", "dus", "maar", "so", "and", "but") are left out on purpose.
 
-const BACKCHANNEL_NL: &[&str] = &[
+pub(crate) const BACKCHANNEL_NL: &[&str] = &[
     // yes, no, okay
     "ja", "jaa", "jah", "jaja", "jawel", "jep", "nee", "neenee", "neuh", "oké", "oke", "ok", "okay",
     // agreement and understanding
@@ -59,7 +55,7 @@ const BACKCHANNEL_NL: &[&str] = &[
     "grappig", "apart", "bijzonder", "gek", "raar", "bizar", "heftig", "pittig", "lastig", "zwaar",
     "jammer", "sneu", "vervelend", "verschrikkelijk", "vreselijk",
 ];
-const BACKCHANNEL_EN: &[&str] = &[
+pub(crate) const BACKCHANNEL_EN: &[&str] = &[
     // yes, no, okay
     "yeah", "yes", "yep", "yup", "yah", "ya", "no", "nope", "nah", "okay", "ok", "kay", "alright",
     "right", "sure", "see", "si", "sí",
@@ -76,7 +72,7 @@ const BACKCHANNEL_EN: &[&str] = &[
 ];
 
 /// Short reactions of more than one word, each counted as one listening sound.
-const PHRASES_NL: &[&str] = &[
+pub(crate) const PHRASES_NL: &[&str] = &[
     // taking note, surprise
     "o ja", "oh ja", "ah ja", "a ja", "o nee", "oh nee", "o jee", "oh jee", "o god", "oh god",
     "mijn god", "o wauw", "oh wauw", "ah zo", "o zo", "oh zo", "o kijk", "oh kijk", "nou nou",
@@ -95,7 +91,7 @@ const PHRASES_NL: &[&str] = &[
     "wat mooi", "wat leuk", "wat fijn", "wat interessant", "wat bijzonder", "wat grappig",
     "wat apart", "wat raar", "wat gek",
 ];
-const PHRASES_EN: &[&str] = &[
+pub(crate) const PHRASES_EN: &[&str] = &[
     // taking note, surprise
     "i see", "oh i see", "no way", "oh no", "oh my god", "oh my gosh", "my god", "my gosh",
     "oh dear", "oh my", "oh wow", "oh okay", "oh really", "go on",
@@ -122,10 +118,7 @@ pub fn is_backchannel(words: &[&str], lang: Language) -> bool {
     if words.is_empty() || words.len() > 7 {
         return false;
     }
-    let (list, phrases) = match lang {
-        Language::Nl => (BACKCHANNEL_NL, PHRASES_NL),
-        Language::En => (BACKCHANNEL_EN, PHRASES_EN),
-    };
+    let (list, phrases) = (lang.info().listening, lang.info().phrases);
     let tokens: Vec<String> = words.iter().map(|w| normalize(&w.replace('’', "'"))).filter(|n| !n.is_empty()).collect();
     let mut units = 0usize;
     let mut last: &[String] = &[];

@@ -64,7 +64,8 @@ pub fn create_study(state: State<'_, AppState>, name: String, language: Language
     if name.trim().is_empty() {
         return Err("a study needs a name".into());
     }
-    state.studies.create(&name, language).map_err(err)
+    let tags = language.tags_for_interface(crate::commands::interface_tags(&state));
+    state.studies.create_with_tags(&name, language, tags).map_err(err)
 }
 
 #[derive(Deserialize, Default)]
@@ -87,11 +88,15 @@ pub struct StudyPatch {
 
 #[tauri::command]
 pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -> CmdResult<Study> {
+    let interface = crate::commands::interface_tags(&state);
     let (study, ()) = with_study(&state, &id, |s| {
         if let Some(name) = patch.name.filter(|n| !n.trim().is_empty()) {
             s.name = name.trim().to_string();
         }
         if let Some(l) = patch.language {
+            if l != s.language {
+                s.tag_language = l.tags_for_interface(interface);
+            }
             s.language = l;
         }
         if let Some(g) = patch.glossary {

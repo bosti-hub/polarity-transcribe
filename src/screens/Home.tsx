@@ -42,7 +42,8 @@ import { onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { exportShare, importShare } from "@/lib/share";
 import { activeModel, useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
-import type { Language, Project, ProjectPatch, Study } from "@/lib/types";
+import { isInterviewLanguage } from "@/lib/languages";
+import type { InterviewLanguage, Language, Project, ProjectPatch, Study } from "@/lib/types";
 import { ParticipantsTable } from "./Participants";
 import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyDialogs";
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
@@ -66,10 +67,10 @@ function shortDay(d: Date, lang: Language): string {
 }
 
 /** The interview language chosen last time: people usually transcribe a series in one language. */
-function lastInterviewLanguage(): Language | null {
+function lastInterviewLanguage(): InterviewLanguage | null {
   try {
     const v = localStorage.getItem("pt.interviewLanguage");
-    return v === "nl" || v === "en" ? v : null;
+    return isInterviewLanguage(v) ? v : null;
   } catch {
     return null;
   }

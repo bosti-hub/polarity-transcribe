@@ -41,7 +41,7 @@ pub fn respondent(study: &Study, project: &Project) -> String {
         _ => None,
     }
     .filter(|c| !c.is_empty())
-    .unwrap_or_else(|| if study.language == pt_core::asr::Language::Nl { "Respondent".into() } else { "Participant".into() })
+    .unwrap_or_else(|| if study.tags() == pt_core::TagLanguage::Nl { "Respondent".into() } else { "Participant".into() })
 }
 
 /// The interview has its decoded recordings (an interview imported from a ZIP file has not).

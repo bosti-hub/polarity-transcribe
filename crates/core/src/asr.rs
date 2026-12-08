@@ -12,28 +12,7 @@ use whisper_rs::{
     WhisperContextParameters, WhisperState,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Language {
-    Nl,
-    En,
-}
-
-impl Language {
-    pub fn code(self) -> &'static str {
-        match self {
-            Language::Nl => "nl",
-            Language::En => "en",
-        }
-    }
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.to_ascii_lowercase().as_str() {
-            "nl" | "dutch" | "nederlands" => Some(Language::Nl),
-            "en" | "english" | "engels" => Some(Language::En),
-            _ => None,
-        }
-    }
-}
+pub use crate::language::{Language, TagLanguage};
 
 /// A recognised word with times relative to the start of the audio that was passed in.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,9 +164,9 @@ struct Tok {
 }
 
 impl AsrSession<'_> {
-    /// How likely the audio (16 kHz mono, the first 30 s count) is Dutch and English, from
+    /// How likely the audio (16 kHz mono, the first 30 s count) is each interview language, from
     /// whisper's own language detection.
-    pub fn detect_language(&mut self, samples: &[f32], threads: usize) -> Result<(f32, f32)> {
+    pub fn detect_language(&mut self, samples: &[f32], threads: usize) -> Result<Vec<(Language, f32)>> {
         let mut audio = samples.to_vec();
         if audio.len() < MIN_SAMPLES {
             audio.resize(MIN_SAMPLES, 0.0);
@@ -195,7 +174,7 @@ impl AsrSession<'_> {
         self.state.pcm_to_mel(&audio, threads.max(1)).map_err(|e| anyhow!("language detection failed: {e}"))?;
         let (_, probs) = self.state.lang_detect(0, threads.max(1)).map_err(|e| anyhow!("language detection failed: {e}"))?;
         let p = |code: &str| whisper_rs::get_lang_id(code).and_then(|i| probs.get(i as usize).copied()).unwrap_or(0.0);
-        Ok((p("nl"), p("en")))
+        Ok(Language::all().map(|l| (l, p(l.code()))).collect())
     }
 
     /// Transcribe one chunk of 16 kHz mono audio (at most ~30 s).
@@ -359,12 +338,10 @@ fn assemble_words(toks: &[Tok], audio_len: f32) -> Vec<RawWord> {
     words
 }
 
-/// Style primer that shows the model a transcript in which hesitations are written out.
-pub fn verbatim_primer(lang: Language) -> &'static str {
-    match lang {
-        Language::Nl => "Uhm, ja, ik eh... ik denk dat het, uh, hmm, best wel lastig was. Mm-hm. Nou, ehm, weet je, ik, ik weet het niet. Oké.",
-        Language::En => "Um, yeah, I, uh... I think it was, hmm, kind of hard, you know. Mm-hmm. Well, erm, I mean, I, I don't know. Okay.",
-    }
+/// Style primer that shows the model a transcript in which hesitations are written out, for the
+/// languages that have one.
+pub fn verbatim_primer(lang: Language) -> Option<&'static str> {
+    lang.info().primer
 }
 
 /// Build the per-chunk prompt: optional glossary, the verbatim primer, then the tail of the
@@ -375,11 +352,15 @@ pub fn build_prompt(lang: Language, glossary: &[String], previous_tail: Option<&
         p.push_str(&glossary.join(", "));
         p.push_str(". ");
     }
-    p.push_str(verbatim_primer(lang));
+    if let Some(primer) = verbatim_primer(lang) {
+        p.push_str(primer);
+    }
     if let Some(tail) = previous_tail {
         let tail = tail.trim();
         if !tail.is_empty() {
-            p.push(' ');
+            if !p.is_empty() {
+                p.push(' ');
+            }
             p.push_str(tail);
         }
     }

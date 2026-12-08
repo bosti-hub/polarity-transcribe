@@ -137,14 +137,12 @@ pub struct LanguageSwitch {
 const SWITCH_MIN_PROBABILITY: f32 = 0.5;
 const SWITCH_MIN_RATIO: f32 = 3.0;
 
-/// Decide the interview language from whisper's (Dutch, English) probabilities.
-pub fn decide_language(chosen: crate::asr::Language, nl: f32, en: f32) -> Option<crate::asr::Language> {
-    use crate::asr::Language;
-    let (p_chosen, other, p_other) = match chosen {
-        Language::Nl => (nl, Language::En, en),
-        Language::En => (en, Language::Nl, nl),
-    };
-    (p_other > SWITCH_MIN_PROBABILITY && p_other > SWITCH_MIN_RATIO * p_chosen).then_some(other)
+/// Decide the interview language from whisper's probabilities for the interview languages:
+/// the most likely other language, if it is clearly more likely than the chosen one.
+pub fn decide_language(chosen: crate::asr::Language, probs: &[(crate::asr::Language, f32)]) -> Option<(crate::asr::Language, f32)> {
+    let p_chosen = probs.iter().find(|(l, _)| *l == chosen).map_or(0.0, |(_, p)| *p);
+    let (other, p_other) = probs.iter().filter(|(l, _)| *l != chosen).copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    (p_other > SWITCH_MIN_PROBABILITY && p_other > SWITCH_MIN_RATIO * p_chosen).then_some((other, p_other))
 }
 
 /// How words are attributed to speakers.
@@ -495,11 +493,13 @@ pub fn run(
             fresh.status = Status::Ready;
             fresh.duration = project.duration;
             fresh.language = project.language;
+            fresh.tag_language = project.tag_language;
             fresh.error = None;
         }
         Ok(Outcome::Cancelled) => {
             fresh.status = Status::Processing;
             fresh.language = project.language;
+            fresh.tag_language = project.tag_language;
             fresh.error = None;
         }
         Err(e) => {
@@ -876,23 +876,31 @@ fn run_inner(
         // point; what is spoken decides.
         if done.iter().all(|d| d.is_none()) && std::env::var_os("PT_NO_LANG_DETECT").is_none() {
             let mut session = model.session()?;
-            let (mut nl, mut en, mut n) = (0f32, 0f32, 0f32);
+            let mut sums: Vec<(crate::asr::Language, f32)> = crate::asr::Language::all().map(|l| (l, 0.0)).collect();
+            let mut n = 0f32;
             for planned in plan.iter().take(3) {
                 let samples = chunk_samples(planned)?;
                 if samples.len() < RATE as usize * 5 {
                     continue;
                 }
-                if let Ok((a, b)) = session.detect_language(&samples, cfg.threads) {
-                    nl += a;
-                    en += b;
+                if let Ok(probs) = session.detect_language(&samples, cfg.threads) {
+                    for ((_, sum), (_, p)) in sums.iter_mut().zip(&probs) {
+                        *sum += p;
+                    }
                     n += 1.0;
                 }
             }
             if n > 0.0 {
-                let (nl, en) = (nl / n, en / n);
-                if let Some(to) = decide_language(project.language, nl, en) {
-                    eprintln!("spoken language is {} (nl {nl:.2}, en {en:.2}); switching from {}", to.code(), project.language.code());
-                    language_switch = Some(LanguageSwitch { from: project.language, to, probability: nl.max(en) });
+                let probs: Vec<_> = sums.into_iter().map(|(l, sum)| (l, sum / n)).collect();
+                if let Some((to, probability)) = decide_language(project.language, &probs) {
+                    let p_chosen = probs.iter().find(|(l, _)| *l == project.language).map_or(0.0, |(_, p)| *p);
+                    eprintln!(
+                        "spoken language is {to} ({probability:.2}; {} {p_chosen:.2}); switching from {}",
+                        project.language, project.language
+                    );
+                    language_switch = Some(LanguageSwitch { from: project.language, to, probability });
+                    // The app's own words (tags, speaker names) stay in the language they were in.
+                    project.tag_language = Some(project.tags());
                     project.language = to;
                     // A resumed job must keep the language it started with.
                     write_atomic(&job_file, fingerprint_for(to)?.as_bytes())?;
@@ -923,7 +931,7 @@ fn run_inner(
             let started = Instant::now();
             let lang = project.language;
             let base = AsrParams { fast: cfg.fast, abort: Some(cancel.clone()), ..AsrParams::new(lang, cfg.threads) };
-            let primer = verbatim_primer(lang);
+            let primer = verbatim_primer(lang).unwrap_or("");
             // Three attempts, each with less context that could mislead the decoder.
             let prompts = [
                 build_prompt(lang, &glossary, tails[*speaker].as_deref()),
@@ -1071,7 +1079,7 @@ fn run_inner(
         words,
         &all_speech,
         duration,
-        &AssembleOpts { language: project.language, pause_threshold: project.pause_threshold, speaker_count, mark_overlap: own_mic, verbatim: project.verbatim },
+        &AssembleOpts { language: project.language, tags: project.tags(), pause_threshold: project.pause_threshold, speaker_count, mark_overlap: own_mic, verbatim: project.verbatim },
     );
 
     let transcript_file = dir.join(files::TRANSCRIPT);
@@ -1182,16 +1190,20 @@ mod tests {
 
     #[test]
     fn the_spoken_language_wins_only_when_clearly_more_likely() {
-        use crate::asr::Language::{En, Nl};
+        use crate::asr::Language;
+        let (nl, en, de) = (Language::Nl, Language::En, Language::from_code("de").unwrap());
+        let probs = |a: f32, b: f32, c: f32| vec![(nl, a), (en, b), (de, c)];
         // Dutch chosen, English clearly spoken: switch.
-        assert_eq!(decide_language(Nl, 0.05, 0.9), Some(En));
+        assert_eq!(decide_language(nl, &probs(0.05, 0.9, 0.01)), Some((en, 0.9)));
         // English chosen for a Dutch interview: switch back.
-        assert_eq!(decide_language(En, 0.8, 0.1), Some(Nl));
+        assert_eq!(decide_language(en, &probs(0.8, 0.1, 0.05)), Some((nl, 0.8)));
+        // Dutch chosen for a German interview: switch to German.
+        assert_eq!(decide_language(nl, &probs(0.1, 0.05, 0.8)), Some((de, 0.8)));
         // Unclear, or the chosen language is plausible: keep it.
-        assert_eq!(decide_language(Nl, 0.3, 0.6), None);
-        assert_eq!(decide_language(Nl, 0.45, 0.4), None);
-        // Neither language (for example German): keep it.
-        assert_eq!(decide_language(Nl, 0.02, 0.03), None);
+        assert_eq!(decide_language(nl, &probs(0.3, 0.6, 0.0)), None);
+        assert_eq!(decide_language(nl, &probs(0.45, 0.4, 0.1)), None);
+        // None of the languages stands out (a language the app does not offer): keep it.
+        assert_eq!(decide_language(nl, &probs(0.02, 0.03, 0.04)), None);
     }
 
     #[test]
@@ -1220,7 +1232,7 @@ mod tests {
 
     #[test]
     fn prompt_echo_is_detected() {
-        let primer = verbatim_primer(crate::asr::Language::Nl);
+        let primer = verbatim_primer(crate::asr::Language::Nl).unwrap();
         assert!(echoes_prompt(&words("Nou, ehm, weet je, ik, ik weet het niet. Oké."), primer));
         assert!(!echoes_prompt(&words("Nou, ik weet het niet, misschien morgen."), primer));
     }

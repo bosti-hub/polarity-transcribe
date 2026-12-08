@@ -2,7 +2,7 @@
 //! speaker turns, inline backchannels, bracketed fillers and measured pauses.
 
 use crate::activity::{covered_seconds, Levels};
-use crate::asr::Language;
+use crate::asr::{Language, TagLanguage};
 use crate::lexicon::{is_backchannel, is_filler, is_hesitation, normalize};
 use crate::transcript::{default_speaker_name, ms, speaker_id, Item, Paragraph, Speaker, Transcript};
 use crate::vad::Span;
@@ -19,6 +19,8 @@ pub struct SpokenWord {
 
 pub struct AssembleOpts {
     pub language: Language,
+    /// The language of the app's own words: overlap tags and default speaker names.
+    pub tags: TagLanguage,
     /// Silences longer than this get a pause tag (seconds).
     pub pause_threshold: f64,
     pub speaker_count: usize,
@@ -32,10 +34,10 @@ pub struct AssembleOpts {
 /// Overlap shorter than this is ordinary turn-taking, not talking at the same time.
 const MIN_OVERLAP: f64 = 0.5;
 
-fn overlap_note(lang: Language, at: f64) -> Item {
-    let t = match lang {
-        Language::Nl => "[door elkaar]",
-        Language::En => "[overlapping]",
+fn overlap_note(tags: TagLanguage, at: f64) -> Item {
+    let t = match tags {
+        TagLanguage::Nl => "[door elkaar]",
+        TagLanguage::En => "[overlapping]",
     };
     Item::Note { t: t.to_string(), s: Some(ms(at)) }
 }
@@ -686,7 +688,7 @@ pub fn assemble(mut words: Vec<SpokenWord>, speech: &[Span], duration: f64, opts
         };
         let mut items: Vec<Item> = Vec::with_capacity(u.words.len() + 1);
         if opts.mark_overlap && together >= MIN_OVERLAP {
-            items.push(overlap_note(lang, u.start()));
+            items.push(overlap_note(opts.tags, u.start()));
         }
         items.extend(u.words.iter().map(|w| word_item(w, lang)));
         // What the interrupted speaker still said while the other one talked may be no more
@@ -792,8 +794,9 @@ pub fn assemble(mut words: Vec<SpokenWord>, speech: &[Span], duration: f64, opts
     Transcript {
         version: 1,
         language: lang,
+        tag_language: (opts.tags != lang.default_tags()).then_some(opts.tags),
         duration: ms(duration),
-        speakers: (0..n_speakers).map(|i| Speaker { id: speaker_id(i), name: default_speaker_name(i, lang) }).collect(),
+        speakers: (0..n_speakers).map(|i| Speaker { id: speaker_id(i), name: default_speaker_name(i, opts.tags) }).collect(),
         paragraphs,
     }
 }
@@ -807,7 +810,7 @@ mod tests {
     }
 
     fn opts() -> AssembleOpts {
-        AssembleOpts { language: Language::Nl, pause_threshold: 3.0, speaker_count: 2, mark_overlap: false, verbatim: true }
+        AssembleOpts { language: Language::Nl, tags: TagLanguage::Nl, pause_threshold: 3.0, speaker_count: 2, mark_overlap: false, verbatim: true }
     }
 
     fn text(p: &Paragraph) -> String {
@@ -884,7 +887,7 @@ mod tests {
         for (i, t) in ["So", "you", "feel", "that?"].iter().enumerate() {
             words.push(w(1, t, 21.5 + i as f64 * 0.3, 21.5 + i as f64 * 0.3 + 0.25));
         }
-        let t = assemble(words, &[Span::new(0.0, 23.0)], 24.0, &AssembleOpts { language: Language::En, ..opts() });
+        let t = assemble(words, &[Span::new(0.0, 23.0)], 24.0, &AssembleOpts { language: Language::En, tags: TagLanguage::En, ..opts() });
         let speakers: Vec<&str> = t.paragraphs.iter().map(|p| p.speaker.as_str()).collect();
         assert_eq!(speakers, ["S2", "S1", "S2"]);
         assert_eq!(text(&t.paragraphs[0]), "And how did that go?");
@@ -909,7 +912,7 @@ mod tests {
         words.push(w(1, "I", 1.7, 1.8));
         words.push(w(1, "can", 1.8, 1.9));
         words.push(w(1, "imagine.", 1.9, 2.3));
-        let t = assemble(words, &[Span::new(0.0, 3.2)], 4.0, &AssembleOpts { language: Language::En, ..opts() });
+        let t = assemble(words, &[Span::new(0.0, 3.2)], 4.0, &AssembleOpts { language: Language::En, tags: TagLanguage::En, ..opts() });
         assert_eq!(t.paragraphs.len(), 1);
         assert_eq!(text(&t.paragraphs[0]), "It was quite traumatic because [S2: i can imagine] it is big.");
     }
@@ -937,7 +940,7 @@ mod tests {
             w(0, "Absolutely", 316.06, 316.4),
             w(0, "zero.", 316.4, 316.58),
         ];
-        let marked = AssembleOpts { language: Language::En, mark_overlap: true, ..opts() };
+        let marked = AssembleOpts { language: Language::En, tags: TagLanguage::En, mark_overlap: true, ..opts() };
         let t = assemble(words, &[Span::new(315.2, 316.6)], 320.0, &marked);
         assert_eq!(t.paragraphs.iter().map(text).collect::<Vec<_>>(), ["Right now?", "Yes.", "Absolutely zero."]);
 
