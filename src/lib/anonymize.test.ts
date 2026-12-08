@@ -37,6 +37,21 @@ describe("rules", () => {
     expect(anonymizeText("Jan, jan en Janssen", [{ find: "Jan", replace: "[naam]" }], counts)).toBe("[naam], [naam] en Janssen");
     expect(counts).toEqual([2]);
   });
+
+  it("replaces in one pass so earlier replacements are not re-matched by later rules", () => {
+    const rules = [
+      { find: "Jan", replace: "[collega 1]" },
+      { find: "collega", replace: "[functie]" },
+    ];
+    const counts: number[] = [];
+    expect(anonymizeText("Jan en mijn collega", rules, counts)).toBe("[collega 1] en mijn [functie]");
+    expect(counts).toEqual([1, 1]);
+
+    const t = transcript("Jan-collega werkt hier.");
+    const res = anonymizeTranscript(t, rules);
+    expect(res.transcript.paragraphs[0].items.map((i) => (i.k === "w" ? i.t : "")).join(" ")).toBe("[collega 1]-[functie] werkt hier.");
+    expect(res.counts).toEqual([1, 1]);
+  });
 });
 
 describe("anonymizeTranscript", () => {
@@ -87,6 +102,24 @@ describe("pseudonymisation check", () => {
     expect(terms["Op"]).toBeUndefined();
     // In the order they occur.
     expect(found.map((d) => d.term).slice(0, 3)).toEqual(["Jan de Vries", "Petra", "12 maart 2023"]);
+    // Digits inside a phone number are not reported a second time as a plain number.
+    expect(terms["12345678"]).toBeUndefined();
+  });
+
+  it("finds Belgian and international phone numbers and postcodes without flagging plain dates", () => {
+    const t = transcript(
+      "Bel +32 (0)16 32 40 00 of 016/32.40.00 of +32 475 12 34 56 op 05-03-2026.",
+      "Adres: B-3000, postcode 9000 of SW1A 1AA, niet 3000 euro.",
+    );
+    const terms = Object.fromEntries(findDetails(t, none).map((d) => [d.term, d.kind]));
+    expect(terms["+32 (0)16 32 40 00"]).toBe("phone");
+    expect(terms["016/32.40.00"]).toBe("phone");
+    expect(terms["+32 475 12 34 56"]).toBe("phone");
+    expect(terms["05-03-2026"]).toBe("date");
+    expect(terms["B-3000"]).toBe("postcode");
+    expect(terms["9000"]).toBe("postcode");
+    expect(terms["SW1A 1AA"]).toBe("postcode");
+    expect(terms["3000"]).toBeUndefined();
   });
 
   it("in German, leaves out nouns after an article but finds names", () => {

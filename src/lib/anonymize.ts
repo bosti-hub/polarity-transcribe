@@ -8,12 +8,49 @@
 
 import type { AnonymizeRule, Item, Paragraph, Transcript } from "./types";
 
+function escapeTerm(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+}
+
 /** Regex that finds a term as a whole word, case-insensitively; null for an empty term. */
 export function wholeWord(term: string): RegExp | null {
   const core = term.trim();
   if (!core) return null;
-  const escaped = core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeTerm(core)}(?![\\p{L}\\p{N}])`, "giu");
+}
+
+interface CompiledRules {
+  re: RegExp;
+  lookup: (matched: string) => { index: number; replace: string } | undefined;
+}
+
+/**
+ * Compile all rules into one longest-first regex so a single pass handles every rule and a
+ * replacement string is never matched again by a later rule.
+ */
+function compileRules(rules: AnonymizeRule[]): CompiledRules | null {
+  const entries = rules
+    .map((rule, index) => ({ index, core: rule.find.trim(), replace: rule.replace }))
+    .filter((e) => e.core.length > 0);
+  if (entries.length === 0) return null;
+  const byKey = new Map<string, { index: number; replace: string }>();
+  const unique: { index: number; core: string; replace: string }[] = [];
+  for (const e of entries) {
+    const key = e.core.toLowerCase().replace(/\s+/g, " ");
+    if (byKey.has(key)) continue;
+    byKey.set(key, { index: e.index, replace: e.replace });
+    unique.push(e);
+  }
+  unique.sort((a, b) => b.core.length - a.core.length);
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${unique.map((e) => escapeTerm(e.core)).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  return {
+    re,
+    lookup: (matched) => {
+      const hit = byKey.get(matched.toLowerCase().replace(/\s+/g, " "));
+      if (hit) return hit;
+      return unique.find((e) => new RegExp(`^${escapeTerm(e.core)}$`, "iu").test(matched));
+    },
+  };
 }
 
 /** Interview rules first, then the study's; within that, longer terms first. Empty and duplicate terms are dropped. */
@@ -29,63 +66,86 @@ export function mergeRules(interview: AnonymizeRule[], study: AnonymizeRule[]): 
   return out.sort((a, b) => b.find.length - a.find.length);
 }
 
-/** Replace in a plain string; adds the number of replacements per rule to `counts`. */
+/** Replace in a plain string in one pass; adds the number of replacements per rule to `counts`. */
 export function anonymizeText(text: string, rules: AnonymizeRule[], counts?: number[]): string {
-  let out = text;
-  rules.forEach((rule, i) => {
-    const re = wholeWord(rule.find);
-    if (!re) return;
-    out = out.replace(re, () => {
-      if (counts) counts[i] = (counts[i] ?? 0) + 1;
-      return rule.replace;
-    });
+  const compiled = compileRules(rules);
+  if (!compiled) return text;
+  return text.replace(compiled.re, (matched) => {
+    const hit = compiled.lookup(matched);
+    if (!hit) return matched;
+    if (counts) counts[hit.index] = (counts[hit.index] ?? 0) + 1;
+    return hit.replace;
   });
-  return out;
 }
 
-/** Replace in the words of a paragraph; a match across several words becomes one word. */
+/** Replace in the words of a paragraph in one pass; a match across several words becomes one word. */
 function anonymizeWords(items: Item[], rules: AnonymizeRule[], counts: number[]): Item[] {
-  let words = items;
-  rules.forEach((rule, r) => {
-    const re = wholeWord(rule.find);
-    if (!re) return;
-    // The word items joined by spaces, with where each one starts.
-    const idx: number[] = [];
-    const starts: number[] = [];
-    let text = "";
-    words.forEach((it, i) => {
-      if (it.k !== "w") return;
-      if (text) text += " ";
-      idx.push(i);
-      starts.push(text.length);
-      text += it.t;
-    });
-    const matches = [...text.matchAll(re)];
-    if (matches.length === 0) return;
-    const next = [...words];
-    // Right to left, so earlier positions stay valid.
-    for (const m of matches.reverse()) {
-      const a = m.index;
-      const b = a + m[0].length;
-      let first = 0;
-      let last = 0;
-      starts.forEach((s, k) => {
-        if (s <= a) first = k;
-        if (s < b) last = k;
-      });
-      const firstItem = words[idx[first]] as Extract<Item, { k: "w" }>;
-      const lastItem = words[idx[last]] as Extract<Item, { k: "w" }>;
-      const lastEnd = starts[last] + lastItem.t.length;
-      const t = text.slice(starts[first], a) + rule.replace + text.slice(b, lastEnd);
-      const merged: Item = { k: "w", t, s: firstItem.s, e: lastItem.e, c: 1 };
-      // The matched words become one; anything else between them (a listening sound) stays after it.
-      const between = words.slice(idx[first] + 1, idx[last]).filter((x) => x.k !== "w");
-      next.splice(idx[first], idx[last] - idx[first] + 1, merged, ...between);
-      counts[r] = (counts[r] ?? 0) + 1;
-    }
-    words = next;
+  const compiled = compileRules(rules);
+  if (!compiled) return items;
+  // The word items joined by spaces, with where each one starts.
+  const idx: number[] = [];
+  const starts: number[] = [];
+  let text = "";
+  items.forEach((it, i) => {
+    if (it.k !== "w") return;
+    if (text) text += " ";
+    idx.push(i);
+    starts.push(text.length);
+    text += it.t;
   });
-  return words;
+  const rawMatches = [...text.matchAll(compiled.re)];
+  if (rawMatches.length === 0) return items;
+
+  // Map each match to the word items it touches, grouping matches that share a word item (e.g. "Jan-Petra").
+  type Group = { first: number; last: number; matches: { a: number; b: number; replace: string }[] };
+  const groups: Group[] = [];
+  for (const m of rawMatches) {
+    const hit = compiled.lookup(m[0]);
+    if (!hit) continue;
+    const a = m.index;
+    const b = a + m[0].length;
+    let first = 0;
+    let last = 0;
+    starts.forEach((s, k) => {
+      if (s <= a) first = k;
+      if (s < b) last = k;
+    });
+    counts[hit.index] = (counts[hit.index] ?? 0) + 1;
+    const prev = groups[groups.length - 1];
+    if (prev && first <= prev.last) {
+      prev.last = Math.max(prev.last, last);
+      prev.matches.push({ a, b, replace: hit.replace });
+    } else {
+      groups.push({ first, last, matches: [{ a, b, replace: hit.replace }] });
+    }
+  }
+  if (groups.length === 0) return items;
+
+  const out: Item[] = [];
+  let cursor = 0;
+  for (const g of groups) {
+    const firstIdx = idx[g.first];
+    const lastIdx = idx[g.last];
+    for (let k = cursor; k < firstIdx; k++) out.push(items[k]);
+    const firstItem = items[firstIdx] as Extract<Item, { k: "w" }>;
+    const lastItem = items[lastIdx] as Extract<Item, { k: "w" }>;
+    const spanEnd = starts[g.last] + lastItem.t.length;
+    let t = "";
+    let pos = starts[g.first];
+    for (const m of g.matches) {
+      t += text.slice(pos, m.a) + m.replace;
+      pos = m.b;
+    }
+    t += text.slice(pos, spanEnd);
+    out.push({ k: "w", t, s: firstItem.s, e: lastItem.e, c: 1 });
+    // Anything non-word between merged words (e.g. a listening sound) stays after the merged word.
+    for (let k = firstIdx + 1; k < lastIdx; k++) {
+      if (items[k].k !== "w") out.push(items[k]);
+    }
+    cursor = lastIdx + 1;
+  }
+  for (let k = cursor; k < items.length; k++) out.push(items[k]);
+  return out;
 }
 
 export interface Anonymized {
@@ -215,17 +275,32 @@ export function detailTexts(t: Pick<Transcript, "paragraphs">): string[] {
 /** Details recognised by their form, with where they start in `text`. */
 function patternDetails(text: string): { term: string; kind: DetailKind; at: number }[] {
   const out: { term: string; kind: DetailKind; at: number }[] = [];
-  const add = (m: RegExpMatchArray, kind: DetailKind) => out.push({ term: m[0], kind, at: m.index ?? 0 });
-  for (const m of text.matchAll(/[\w.+-]+@[\w-]+\.[\w.]+/g)) add(m, "email");
-  for (const m of text.matchAll(/(?<!\d)(?:\+31\s?|0)\d(?:[\s-]?\d){8}(?!\d)/g)) add(m, "phone");
-  for (const m of text.matchAll(/\b\d{4}\s?[A-Z]{2}\b/g)) add(m, "postcode");
+  // Blank matched spans (keeping character offsets) so inner digits are not reported twice.
+  let rest = text;
+  const take = (re: RegExp, kind: DetailKind) => {
+    rest = rest.replace(re, (...args) => {
+      const match = args[0] as string;
+      const at = args[args.length - 2] as number;
+      out.push({ term: match, kind, at });
+      return " ".repeat(match.length);
+    });
+  };
+  take(/[\w.+-]+@[\w-]+\.[\w.]+/g, "email");
+  // International (+31, +32, +44, …) and Dutch/Belgian national (9–10 digits starting with 0) phone numbers.
+  take(/(?<!\d)\+[1-9]\d{0,2}(?:\s?\(0\))?(?:[\s./-]?\d){7,12}(?!\d)/g, "phone");
+  take(/(?<!\d)0[1-9](?:[\s./-]?\d){7,8}(?!\d)/g, "phone");
+  // Dutch (3512 JE), prefixed European (B-3000, BE-2000, D-10115), UK (SW1A 1AA), and spoken Belgian/international postcodes.
+  take(/\b[1-9]\d{3}\s?[A-Z]{2}\b/g, "postcode");
+  take(/\b(?:BE?|DE?|AT?|CH)-\d{4,5}\b/g, "postcode");
+  take(/\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/g, "postcode");
+  take(/(?<=\b(?:postcode|postnummer|zip(?:\s+code)?|PLZ)(?:\s+is)?\s+)\d{4,5}\b/gi, "postcode");
   const monthRe = new RegExp(`\\b\\d{1,2}\\s+(?:${MONTHS.join("|")})(?:\\s+\\d{4})?\\b`, "gi");
-  for (const m of text.matchAll(monthRe)) add(m, "date");
-  for (const m of text.matchAll(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g)) add(m, "date");
-  // Years outside the dates found above (same length, so positions stay right).
-  for (const m of text.replace(monthRe, (d) => " ".repeat(d.length)).matchAll(/\b(?:19|20)\d{2}\b/g)) add(m, "year");
+  take(monthRe, "date");
+  take(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g, "date");
+  // Years outside the dates found above.
+  take(/\b(?:19|20)\d{2}\b/g, "year");
   // Long numbers (file or client numbers); a full stop after it may end the sentence.
-  for (const m of text.matchAll(/(?<![\d.,])\d{5,}(?![\d,]|[.]\d)/g)) add(m, "number");
+  take(/(?<![\d.,])\d{5,}(?![\d,]|[.]\d)/g, "number");
   return out;
 }
 
