@@ -3,6 +3,17 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: a personal word list, and a prompt that fits
+
+Names and terms reach Whisper as the start of the prompt: terms, then the verbatim primer, then
+the last 24 words of the previous chunk. whisper.cpp takes at most half its text context (224
+tokens) of a prompt and keeps the end, so a long list of terms was cut from the front without a
+word. With the primer (about 40 tokens) and the tail (about 50), some 130 tokens are left for
+terms; names split into many tokens (about 2.5 characters each), so `asr::GLOSSARY_CHARS` = 330.
+`fit_glossary` keeps the interview's terms first, then the study's, then the new personal word
+list from Settings, skipping one that does not fit. A study could already hold 120 terms, so
+before this only part of a long list reached the recogniser, and not the part one would choose.
+
 ## December 2026: focus groups (up to eight speakers on one recording)
 
 Voice attribution clustered at most four voices (three in the interface). It now takes two to

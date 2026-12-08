@@ -344,6 +344,28 @@ pub fn verbatim_primer(lang: Language) -> Option<&'static str> {
     lang.info().primer
 }
 
+/// Characters of names and terms that fit in the prompt. Whisper reads at most 224 prompt tokens
+/// and drops the start of a longer prompt, which is where the terms are; the primer and the
+/// previous chunk's tail take about 90 of them. Names split into many tokens, so about 2.5
+/// characters a token for the rest.
+pub const GLOSSARY_CHARS: usize = 330;
+
+/// The terms that fit in the prompt, most important first: those that come first in `terms`
+/// (the interview's own, then the study's, then the researcher's personal word list). A term
+/// that does not fit is skipped, a shorter one after it may still go in.
+pub fn fit_glossary(terms: &[String], budget: usize) -> Vec<String> {
+    let mut used = 0;
+    let mut out = Vec::new();
+    for t in terms {
+        let cost = t.chars().count() + 2; // ", "
+        if used + cost <= budget {
+            used += cost;
+            out.push(t.clone());
+        }
+    }
+    out
+}
+
 /// Build the per-chunk prompt: optional glossary, the verbatim primer, then the tail of the
 /// previous chunk for continuity.
 pub fn build_prompt(lang: Language, glossary: &[String], previous_tail: Option<&str>) -> String {
@@ -370,6 +392,15 @@ pub fn build_prompt(lang: Language, glossary: &[String], previous_tail: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_glossary_keeps_the_first_terms_that_fit() {
+        let terms: Vec<String> = ["Van der Berg", "Zorgpunt", "Lisa", "multidisciplinair overleg"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(fit_glossary(&terms, 1000), terms);
+        // 14 + 10 = 24 fits in 30; "Lisa" (6) too; the long term not.
+        assert_eq!(fit_glossary(&terms, 30), ["Van der Berg", "Zorgpunt", "Lisa"]);
+        assert!(fit_glossary(&terms, 5).is_empty());
+    }
 
     fn tok(s: &str, t: f32) -> Tok {
         Tok { bytes: s.as_bytes().to_vec(), p: 0.9, t: Some(t), t0: 0.0 }

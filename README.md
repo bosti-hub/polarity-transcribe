@@ -117,6 +117,9 @@ The app chooses the most reliable method the recording allows, and tells you whi
 **Transcription**
 - The spoken language is checked at the start of every transcription. If the interview was set to
   another language by mistake, the app switches and tells you in the editor.
+- Names and terms help the recogniser spell them: per interview, per study, and in **My word list**
+  (Settings) for every transcription. Select a name or term in the editor and click **Add to word
+  list** to put it in the study's list (or your own), so later interviews get it right.
 - Verbatim output that keeps filler words such as `[uhm]` and `[hmm]`. Switch **Verbatim
   transcript** off in the setup for a clean reading text (the default for a lecture).
 - Measured pause tags, for example `[stilte 3.5s]` in Dutch or `[silence 3.5s]` in English.

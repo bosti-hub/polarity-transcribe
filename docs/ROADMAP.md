@@ -199,6 +199,18 @@ one label). The app told at most three apart on one recording.
 - Still open: testing on a real focus group recording (only synthetic voices were available), and
   several people on one side of a recorded online call.
 
+## 12. Smaller improvements (December 2026)
+
+From the same comparison (Amberscript has a custom dictionary in every plan).
+
+- **My word list** in Settings: the researcher's own names and terms, given to every
+  transcription after those of the interview and the study. "Add to word list" next to "Said
+  by…" for a selected name or term puts it in the study's names and terms (or the personal list
+  outside a study).
+- The terms given to the recogniser now fit its prompt: Whisper reads at most 224 prompt tokens
+  and silently drops the start of a longer prompt, which is where the terms were. The most
+  specific terms (interview, then study, then personal) are kept, up to about 330 characters.
+
 ## Later or not at all
 
 - Offline summaries with a local language model: possible, but opt-in; large download and

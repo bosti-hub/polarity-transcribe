@@ -51,6 +51,7 @@ let settings: Settings = {
   keyForward: "",
   spellcheck: false,
   showTutorial: true,
+  glossary: ["Zorgpunt", "ambulantisering"],
 };
 
 const models: ModelInfo[] = [

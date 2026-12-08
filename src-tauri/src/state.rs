@@ -36,6 +36,9 @@ pub struct Settings {
     /// Open the short tour each time the app starts. Missing in older settings files, so
     /// people who updated see it once too.
     pub show_tutorial: bool,
+    /// Names and terms for every transcription (the researcher's own word list), after those of
+    /// the interview and its study.
+    pub glossary: Vec<String>,
 }
 
 impl Default for Settings {
@@ -59,6 +62,7 @@ impl Default for Settings {
             key_forward: String::new(),
             spellcheck: false,
             show_tutorial: true,
+            glossary: Vec::new(),
         }
     }
 }

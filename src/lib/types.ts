@@ -417,6 +417,8 @@ export interface Settings {
   spellcheck: boolean;
   /** Open the short tour (a few slides on how to work) each time the app starts. */
   showTutorial: boolean;
+  /** The researcher's own word list: names and terms for every transcription. */
+  glossary: string[];
 }
 
 /** What an imported ZIP file brought in. */

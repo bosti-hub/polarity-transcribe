@@ -42,7 +42,7 @@ pub fn release_participants(state: &AppState, study_id: &str, ids: &[String], ex
     });
 }
 
-fn clean_list(items: Vec<String>, max: usize) -> Vec<String> {
+pub(crate) fn clean_list(items: Vec<String>, max: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for s in items {
         let s = s.trim().to_string();

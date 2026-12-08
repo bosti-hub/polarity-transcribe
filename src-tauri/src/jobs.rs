@@ -118,7 +118,9 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     if !project.sources.iter().any(Option::is_some) {
         return Err("this interview has no recording yet".into());
     }
-    let extra_glossary = project.study_id.as_deref().and_then(|s| state.studies.load(s).ok()).map(|s| s.glossary).unwrap_or_default();
+    // The study's names and terms, then the researcher's own word list (Settings).
+    let mut extra_glossary = project.study_id.as_deref().and_then(|s| state.studies.load(s).ok()).map(|s| s.glossary).unwrap_or_default();
+    extra_glossary.extend(settings.glossary.iter().cloned());
 
     // The model: the project's own choice, else the preferred one, else any installed model.
     let wanted = project.model.clone().or(settings.model.clone());

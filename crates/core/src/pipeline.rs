@@ -533,13 +533,15 @@ fn run_inner(
     let n_samples = (duration * RATE).round() as usize;
     project.duration = duration;
 
-    // The interview's own names and terms first, then the study's (each once).
+    // The interview's own names and terms first, then the study's and the researcher's own word
+    // list (each once), as many as fit in the prompt.
     let mut glossary: Vec<String> = Vec::new();
     for term in project.glossary.iter().chain(&cfg.extra_glossary) {
         if !glossary.iter().any(|g| g.eq_ignore_ascii_case(term)) {
             glossary.push(term.clone());
         }
     }
+    let glossary = crate::asr::fit_glossary(&glossary, crate::asr::GLOSSARY_CHARS);
 
     // A job only continues if nothing that affects its results has changed.
     let sources: Vec<(String, f64)> = project.sources.iter().flatten().map(|s| (s.original_path.clone(), s.duration)).collect();

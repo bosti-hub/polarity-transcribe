@@ -111,7 +111,8 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_settings(app: tauri::AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<()> {
+pub fn set_settings(app: tauri::AppHandle, state: State<'_, AppState>, mut settings: Settings) -> CmdResult<()> {
+    settings.glossary = crate::studies::clean_list(settings.glossary, 200);
     state.save_settings(&settings).map_err(err)?;
     let language_changed = state.settings.lock().unwrap().ui_language != settings.ui_language;
     #[cfg(target_os = "macos")]

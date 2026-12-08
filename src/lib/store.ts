@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyForward: "",
   spellcheck: false,
   showTutorial: true,
+  glossary: [],
 };
 
 interface AppState {

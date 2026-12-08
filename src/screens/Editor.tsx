@@ -26,6 +26,7 @@ import {
   Sparkles,
   Tags,
   Users,
+  BookPlus,
   ClipboardList,
   ListChecks,
   Quote as QuoteIcon,
@@ -654,7 +655,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   // as the backchannels the recogniser places itself. Selecting the whole paragraph changes the
   // paragraph's speaker instead.
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const [saidByAt, setSaidByAt] = useState<{ x: number; y: number } | null>(null);
+  // `term`: the selection is short enough to be a name or term for the word list.
+  const [saidByAt, setSaidByAt] = useState<{ x: number; y: number; term: string | null } | null>(null);
   const [saidByMenu, setSaidByMenu] = useState<{ x: number; y: number; exclude: string } | null>(null);
   useEffect(() => {
     if (!editor) return;
@@ -670,7 +672,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       }
       const end = view.coordsAtPos(to);
       const r = box.getBoundingClientRect();
-      setSaidByAt({ x: Math.min(end.left - r.left, r.width - 150), y: end.bottom - r.top + 6 });
+      const picked = state.doc
+        .textBetween(from, to, " ")
+        .trim()
+        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+      // Names (a capital), codes (a digit) and longer jargon; not "ja" or "wel".
+      const termLike = /\p{Lu}|\p{N}/u.test(picked) || picked.length >= 6;
+      const term = termLike && picked.length <= 40 && picked.split(/\s+/).length <= 4 ? picked : null;
+      setSaidByAt({ x: Math.min(end.left - r.left, r.width - (term ? 320 : 150)), y: end.bottom - r.top + 6, term });
     };
     const hide = () => setSaidByAt(null);
     editor.on("selectionUpdate", update);
@@ -682,6 +691,24 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
       editor.off("blur", hide);
     };
   }, [editor]);
+
+  // A name or term the recogniser got wrong goes to the study's names and terms (or, outside a
+  // study, the researcher's own word list), so the next transcription knows it.
+  const addTerm = async (term: string) => {
+    const { toast, putStudy, settings, updateSettings } = useApp.getState();
+    const known = (list: string[]) => list.some((w) => w.toLocaleLowerCase() === term.toLocaleLowerCase());
+    try {
+      if (study) {
+        if (!known(study.glossary)) putStudy(await api.updateStudy(study.id, { glossary: [...study.glossary, term] }));
+        toast(t("editor.termAddedStudy", { term, study: study.name }), "ok");
+      } else {
+        if (!known(settings.glossary)) updateSettings({ glossary: [...settings.glossary, term] });
+        toast(t("editor.termAdded", { term }), "ok");
+      }
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
 
   const assignWords = useCallback(
     (id: string) => {
@@ -1210,6 +1237,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
           <div ref={contentRef} className="relative mx-auto max-w-[860px] px-8">
             <EditorContent editor={editor} />
             {saidByAt && (
+              <div className="anim-pop absolute z-20 flex gap-1.5" style={{ left: saidByAt.x, top: saidByAt.y }}>
               <Tooltip label={t("editor.saidByHint")}>
                 <button
                   // Keeps the selection in the text: the button must not take the focus on press.
@@ -1220,13 +1248,25 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                     const exclude = ed ? ((ed.state.doc.resolve(ed.state.selection.from).node(1)?.attrs.speaker as string | undefined) ?? "") : "";
                     setSaidByMenu({ x: r.left, y: r.bottom + 4, exclude });
                   }}
-                  className="anim-pop absolute z-20 flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium text-fg-2 shadow-pop hover:bg-surface-3"
-                  style={{ left: saidByAt.x, top: saidByAt.y }}
+                  className="flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium text-fg-2 shadow-pop hover:bg-surface-3"
                 >
                   <Users className="size-3.5" />
                   {t("editor.saidBy")}
                 </button>
               </Tooltip>
+              {saidByAt.term && (
+                <Tooltip label={t(study ? "editor.addTermStudyHint" : "editor.addTermHint")}>
+                  <button
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void addTerm(saidByAt.term!)}
+                    className="flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-medium text-fg-2 shadow-pop hover:bg-surface-3"
+                  >
+                    <BookPlus className="size-3.5" />
+                    {t("editor.addTerm")}
+                  </button>
+                </Tooltip>
+              )}
+              </div>
             )}
           </div>
         </div>

@@ -1,7 +1,7 @@
 // Preferences. Every control applies immediately through updateSettings; there is no save step.
 
 import { FolderOpen, Monitor, Moon, Sun, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Frame } from "@/components/Frame";
 import { ModelManager } from "@/components/ModelManager";
 import { Button, cx, Dialog, IconButton, Segmented, Select, Slider, Switch } from "@/components/ui";
@@ -106,6 +106,7 @@ export function SettingsScreen() {
             <div className="mb-3 text-[13px] font-medium">{t("models.title")}</div>
             <ModelManager />
           </div>
+          <WordList value={settings.glossary} onChange={(glossary) => update({ glossary })} />
           <Row label={t("settings.fastMode")} hint={t("settings.fastModeHint")}>
             <Switch checked={settings.fastMode} onChange={(v) => update({ fastMode: v })} label={t("settings.fastMode")} />
           </Row>
@@ -269,6 +270,47 @@ function SystemInfo() {
         <pre className="max-h-[50vh] overflow-auto rounded-xl bg-surface-2 p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap select-text">{text}</pre>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * The researcher's own names and terms, given to the recogniser in every transcription after
+ * those of the interview and its study. Saved shortly after typing stops, not on every key.
+ */
+function WordList({ value, onChange }: { value: string[]; onChange: (words: string[]) => void }) {
+  const t = useT();
+  const [text, setText] = useState(value.join(", "));
+  const timer = useRef<number | undefined>(undefined);
+  const parse = (s: string) =>
+    s
+      .split(/[,;\n]/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Words added elsewhere (from the editor) show up here.
+  useEffect(() => {
+    if (parse(text).join("\u0000") !== value.join("\u0000")) setText(value.join(", "));
+    // Only when the saved list changes, not while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <div className="flex flex-col gap-2 px-5 py-4">
+      <div className="text-[13px] font-medium">{t("settings.wordList")}</div>
+      <p className="text-xs leading-relaxed text-muted">{t("settings.wordListHint")}</p>
+      <textarea
+        value={text}
+        rows={2}
+        spellCheck
+        placeholder={t("settings.wordListPlaceholder")}
+        onChange={(e) => {
+          setText(e.target.value);
+          const words = parse(e.target.value);
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => onChange(words), 600);
+        }}
+        className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+      />
+    </div>
   );
 }
 
