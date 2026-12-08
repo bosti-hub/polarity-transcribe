@@ -3,6 +3,65 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: recording online interviews
+
+Recording a Teams, Zoom or Meet call on the researcher's own computer, with the microphone and
+the computer's sound as two tracks. The point is who-said-what: with the participant on the
+computer's track and the interviewer on the microphone, the existing pipeline for a microphone per
+speaker applies, with no guessing from voices.
+
+### Capture
+
+cpal 0.18 records both: an input stream on the microphone, and an input stream on an output device,
+which cpal turns into loopback (a Core Audio process tap with an aggregate device on macOS, WASAPI
+loopback on Windows). The tap needs macOS 14.6 (cpal's own floor for loopback; the tap functions
+exist from 14.2), and cpal links them like any Core Audio function, which would stop the app from
+starting on macOS 13. `-weak_framework CoreAudio` (build.rs of the app and the CLI) makes every
+Core Audio import weak; `dyld_info -imports` shows `[weak-import]` for all of them, and
+`record::system_audio()` checks the macOS version before the tap is ever touched. Info.plist gets
+`NSMicrophoneUsageDescription` and `NSAudioCaptureUsageDescription`, and the release build the
+`com.apple.security.device.audio-input` entitlement (the hardened runtime blocks the microphone
+without it).
+
+### Lining up two clocks
+
+Each audio callback mixes the device's channels to mono and hands the buffer to a writer thread,
+which appends it to `<track>.pcm` (16-bit, the device's own rate) and writes a line with the
+buffer's arrival time (seconds since the start) and position. Both files are flushed every second,
+so a crash loses at most a second.
+
+The two devices have their own clocks, and the Windows loopback delivers nothing at all while
+nothing plays. `record::render` therefore places every track by its arrival times:
+- a buffer arrives a little after it was recorded, sometimes much later when the computer is busy,
+  never earlier, so the lowest delay (arrival time minus position) within a second around a
+  sample is the best estimate of when it was recorded; these become knots every second of audio,
+  which follows clock drift;
+- a delay that jumps up and stays up for two seconds is a gap (silence put back); one that comes
+  down again was a late buffer.
+
+Unit tests with simulated arrivals: a steady track lands within 3 ms, a device 150 ppm fast stays
+within 4 ms after ten minutes, a 0.8 s hold-up is not taken for a gap, and a seven-second
+loopback silence is put back within 20 ms. An end-to-end test renders two tracks at 48 and 44.1
+kHz (one with a gap) and finds a click on each within 2 ms of where it was recorded.
+
+The rendered stereo stream (microphone left, computer right, 48 kHz) goes to FFmpeg as AAC at 192
+kbit/s (`recording.m4a` in the new project; the bundled FFmpeg has no FLAC encoder), is imported as
+the interview's recording with split stereo forced, and the track files are removed. An empty
+recording (under a second) is dropped.
+
+### Not tested yet
+
+- On a real device. Device listing works (`pt record --list` on an M-series MacBook Air with
+  macOS 26 finds the microphones and outputs, and reports the computer's sound as available).
+  Recording from the CLI stops at the operating system's permission question for the microphone,
+  which the CLI cannot ask in its own name. After it was answered, the "Microsoft Teams Audio"
+  virtual device refused with "Unknown property"; later attempts waited for permission again.
+  The real test is the bundled app (its Info.plist carries the permission texts): record a short
+  call with the default microphone and output, and check both tracks and their alignment.
+- Windows: written against cpal's WASAPI loopback, not run.
+- A call with several people on the other side: their voices share the computer's track and are
+  not told apart by voice yet.
+
 ## December 2026: interviews in other languages
 
 **Question.** Amberscript transcribes 90+ languages; the app did Dutch and English only. What does

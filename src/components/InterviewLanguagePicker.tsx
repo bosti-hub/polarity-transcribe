@@ -3,7 +3,7 @@
 
 import { Segmented, Select } from "@/components/ui";
 import { useT } from "@/lib/i18n";
-import { isReliable, languageName, sortedLanguages } from "@/lib/languages";
+import { isInterviewLanguage, isReliable, languageName, sortedLanguages } from "@/lib/languages";
 import { useApp } from "@/lib/store";
 import type { InterviewLanguage } from "@/lib/types";
 
@@ -65,5 +65,15 @@ export function rememberInterviewLanguage(language: InterviewLanguage) {
     localStorage.setItem("pt.interviewLanguage", language);
   } catch {
     // Remembering the choice is a convenience only.
+  }
+}
+
+/** The interview language chosen last time: people usually transcribe a series in one language. */
+export function lastInterviewLanguage(): InterviewLanguage | null {
+  try {
+    const v = localStorage.getItem("pt.interviewLanguage");
+    return isInterviewLanguage(v) ? v : null;
+  } catch {
+    return null;
   }
 }

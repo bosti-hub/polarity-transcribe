@@ -90,6 +90,19 @@ For a precise statement you can give to an ethics committee or supervisor, see
 - Microphone-bleed handling, so speech picked up by both microphones is not transcribed twice,
   down to a single word.
 
+**Recording online interviews**
+- **Record an online interview** (in **New transcription**) records a Teams, Zoom or Meet call on
+  your own computer: your microphone on one track and the computer's sound (the other person) on
+  another. The app then knows who said what from the track, as with a microphone per speaker,
+  instead of guessing from voices. No meeting bot joins the call and nothing leaves the computer.
+- Level meters for both tracks while recording, with a warning when the microphone stays silent.
+- When you stop, the two tracks become one recording in a new interview, ready to trim and
+  transcribe. A recording cut short by a crash is recovered at the next start.
+- Use earphones or headphones, so your microphone does not pick up the other person. Ask for
+  consent before you record.
+- macOS 14.6 or newer is needed to record the computer's sound; on older versions the app records
+  only the microphone and tells the speakers apart by voice.
+
 **Who said what**
 
 The app chooses the most reliable method the recording allows, and tells you which one it used:
@@ -300,6 +313,9 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 - The pause threshold is applied while transcribing; changing it afterwards means transcribing
   again.
 - One transcription runs at a time.
+- Recording an online interview records everything the chosen output plays, notification sounds
+  included. Several people on the other side of the call share one track: they are not told apart
+  yet. Recording the computer's sound has not been tested on Windows yet.
 - Filler words are captured well but not perfectly; some will be missed or misheard.
 - Automatic transcription makes mistakes, especially with names, jargon, accents, overlapping
   speech and poor recordings. **Always proofread the transcript against the audio** before you use

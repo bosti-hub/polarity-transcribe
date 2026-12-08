@@ -22,6 +22,9 @@ import type {
   VoiceLearned,
   VoiceOverview,
   VoicesChanged,
+  RecordingContext,
+  RecordingDevices,
+  RecordingStatus,
 } from "./types";
 
 /** False when the UI runs in a plain browser for development; a mock backend is used then. */
@@ -127,6 +130,19 @@ export const api = {
   exportArchive: (studyId: string | null, ids: string[], dest: string) => invoke<number>("export_archive", { studyId, ids, dest }),
   /** Import such a ZIP file; `copySuffix` is added to the name of a study or interview already here. */
   importArchive: (path: string, copySuffix: string) => invoke<ImportedArchive>("import_archive", { path, copySuffix }),
+
+  /** Microphones and outputs for recording an online interview. */
+  recordingDevices: () => invoke<RecordingDevices>("recording_devices"),
+  /** Start recording the microphone (and the computer's sound when `system`); null = the default device. */
+  startRecording: (opts: { microphone: string | null; system: boolean; output: string | null; context: RecordingContext }) =>
+    invoke<void>("start_recording", opts),
+  /** Levels and length of the running recording; null when none runs. */
+  recordingStatus: () => invoke<RecordingStatus | null>("recording_status"),
+  /** Stop recording and make it an interview, ready for its setup. */
+  stopRecording: () => invoke<Project>("stop_recording"),
+  discardRecording: () => invoke<void>("discard_recording"),
+  /** Recordings cut short by a crash or by closing the app, made into interviews. */
+  recoverRecordings: () => invoke<Project[]>("recover_recordings"),
 };
 
 /** Where an interview's exports start: the folder of its first recording, while it is still there. */

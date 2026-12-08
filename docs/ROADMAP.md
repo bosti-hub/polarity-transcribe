@@ -158,11 +158,35 @@ about 99 languages; the app now offers 30 of them.
 - Still open: right-to-left languages (Arabic is asked for most), testing on real interview audio
   in each language, and spell check dictionaries beyond what the operating system has.
 
+## 10. Recording online interviews (done, December 2026)
+
+From the same comparison: Amberscript sells a meeting recorder (Amber Notes) with a bot that joins
+the call. Here the call is recorded on the researcher's own computer instead, and better suited to
+transcription: the microphone and the computer's sound go on two separate tracks, so the
+interviewer and the participant are told apart by track, as with a microphone per speaker, instead
+of by voice.
+
+- "Record an online interview" in the New transcription dialog: name, language, microphone, and
+  which output to record (default: the system's). Level meters while recording, warnings when the
+  microphone stays silent (no permission) or no computer sound arrives.
+- The computer's sound is recorded with a Core Audio tap (macOS 14.6 and newer) or WASAPI loopback
+  (Windows), through cpal 0.18. On older macOS only the microphone is offered; Core Audio is
+  linked weakly so the app still starts on macOS 13.
+- Each track is written to disk as it comes (16-bit, the device's own rate) with the arrival time
+  of every buffer. At the end the tracks are lined up by those times into one stereo file
+  (microphone left, computer right, AAC 192 kbit/s), which corrects clock drift between the two
+  devices and puts back the silences in which Windows delivers no computer sound. A recording cut
+  short by a crash becomes an interview at the next start.
+- The new interview opens in its setup with one speaker per channel, ready to trim and transcribe.
+- Still open: testing on Windows (written against cpal's WASAPI loopback, not run), several people
+  on one side of the call (the track with several voices is not split by voice yet), and a
+  pause button.
+
 ## Later or not at all
 
 - Offline summaries with a local language model: possible, but opt-in; large download and
   methodologically sensitive.
-- Translation to English, recording inside the app, encryption per study. (Sharing a study or
+- Translation to English, encryption per study. (Sharing a study or
   interview as one ZIP file came in 0.1.2.)
 - A second recogniser as a cross-check (Cohere Transcribe next to Whisper), tested in November
   2026: about 600 differences per hour of interview, most of them rewording. The useful ones

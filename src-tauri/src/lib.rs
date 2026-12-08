@@ -7,6 +7,7 @@ mod jobs;
 #[cfg(target_os = "macos")]
 mod menu;
 mod models;
+mod recording;
 mod share;
 mod state;
 mod studies;
@@ -89,6 +90,12 @@ pub fn run() {
             voices::learn_voices,
             voices::apply_voices,
             voices::forget_voices,
+            recording::recording_devices,
+            recording::start_recording,
+            recording::recording_status,
+            recording::stop_recording,
+            recording::discard_recording,
+            recording::recover_recordings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Polarity Transcribe")
@@ -96,6 +103,8 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 // Ask a running transcription to stop; its progress is already on disk.
                 jobs::stop_all(&app.state::<AppState>());
+                // A recording is kept and becomes an interview at the next start.
+                recording::stop_on_exit(&app.state::<AppState>());
             }
         });
 }

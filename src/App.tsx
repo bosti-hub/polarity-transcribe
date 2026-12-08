@@ -2,7 +2,7 @@ import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Tutorial } from "./components/Tutorial";
 import { cx, Spinner, TooltipProvider } from "./components/ui";
-import { errorMessage, events } from "./lib/api";
+import { api, errorMessage, events } from "./lib/api";
 import { translate } from "./lib/i18n";
 import type { TFn } from "./lib/i18n";
 import { useApp } from "./lib/store";
@@ -11,6 +11,7 @@ import { BatchScreen } from "./screens/Batch";
 import { Editor } from "./screens/Editor";
 import { Home } from "./screens/Home";
 import { ProgressScreen } from "./screens/Progress";
+import { RecordScreen } from "./screens/Record";
 import { SettingsScreen } from "./screens/Settings";
 import { HelpScreen } from "./screens/Help";
 import { Setup } from "./screens/Setup";
@@ -92,6 +93,24 @@ export function App() {
     if (settings.showTutorial) setTutorialOpen(true);
   }, [ready, onboarded]);
 
+  // A recording cut short (the app closed or crashed while recording) becomes an interview.
+  useEffect(() => {
+    if (!ready) return;
+    api.recoverRecordings().then(
+      (made) => {
+        const { toast, go, bumpLibrary, settings } = useApp.getState();
+        for (const p of made) {
+          toast(translate(settings.uiLanguage, "record.recovered", { name: p.name }), "ok", {
+            label: translate(settings.uiLanguage, "record.open"),
+            run: () => go({ name: "setup", id: p.id }),
+          });
+        }
+        if (made.length > 0) bumpLibrary();
+      },
+      () => {},
+    );
+  }, [ready]);
+
   // The macOS menu bar: Help > Manual and the app menu's Settings.
   useEffect(() => {
     const un = events.menu((id) => {
@@ -161,6 +180,9 @@ export function App() {
         break;
       case "batch":
         screen = <BatchScreen />;
+        break;
+      case "record":
+        screen = <RecordScreen studyId={route.studyId} />;
         break;
     }
   }

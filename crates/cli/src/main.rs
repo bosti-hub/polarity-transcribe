@@ -134,6 +134,29 @@ enum Cmd {
         #[arg(long, default_value_t = 8)]
         threads: usize,
     },
+    /// Record the microphone and the computer's sound (an online interview) into an .m4a.
+    Record {
+        /// The finished recording (AAC); the tracks are kept next to it in "<name>.rec".
+        #[arg(long, default_value = "bench-out/recording.m4a")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 10.0)]
+        seconds: f64,
+        /// Leave the computer's sound out.
+        #[arg(long)]
+        no_system: bool,
+        /// Microphone id (see --list); default: the system's.
+        #[arg(long)]
+        mic: Option<String>,
+        /// Output whose sound to record (see --list); default: the system's.
+        #[arg(long)]
+        output: Option<String>,
+        /// List the devices and stop.
+        #[arg(long)]
+        list: bool,
+        /// Render an existing recording folder instead of recording.
+        #[arg(long)]
+        render: Option<PathBuf>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -389,6 +412,43 @@ fn main() -> Result<()> {
             if let Some(path) = json {
                 std::fs::write(&path, serde_json::to_vec_pretty(&all)?)?;
             }
+        }
+        Cmd::Record { out, seconds, no_system, mic, output, list, render } => {
+            use pt_core::record::{self, Options, Recorder};
+            if list {
+                println!("computer sound: {:?}", record::system_audio());
+                for d in record::microphones() {
+                    println!("mic    {} {:?} {}", if d.is_default { "*" } else { " " }, d.name, d.id);
+                }
+                for d in record::outputs() {
+                    println!("output {} {:?} {}", if d.is_default { "*" } else { " " }, d.name, d.id);
+                }
+                return Ok(());
+            }
+            let dir = match render {
+                Some(dir) => dir,
+                None => {
+                    let dir = out.with_extension("rec");
+                    let _ = std::fs::remove_dir_all(&dir);
+                    let rec = Recorder::start(&dir, Options { microphone: mic, system: !no_system, output, ..Default::default() })?;
+                    let t = Instant::now();
+                    while t.elapsed().as_secs_f64() < seconds {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                        let s = rec.status();
+                        let levels: Vec<String> = s
+                            .tracks
+                            .iter()
+                            .map(|t| format!("{:?} {:5.3} ({:.1}s){}", t.track, t.level, t.seconds, t.problem.as_deref().map(|p| format!(" !{p}")).unwrap_or_default()))
+                            .collect();
+                        eprintln!("{:6.1}s  {}", s.seconds, levels.join("   "));
+                    }
+                    rec.stop()?;
+                    dir
+                }
+            };
+            let t = Instant::now();
+            let r = record::finish(&dir, &out)?;
+            println!("{}: {} channel(s), {:.2}s, rendered in {:.2}s", out.display(), r.channels, r.seconds, t.elapsed().as_secs_f64());
         }
         Cmd::Voices { dirs, voice_model, threads } => {
             use pt_core::fsutil::read_json;

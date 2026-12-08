@@ -427,3 +427,31 @@ export interface ImportedArchive {
   newStudy: boolean;
   interviews: number;
 }
+
+/** A microphone or a sound output (pt_core::record::Device). */
+export interface AudioDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface RecordingDevices {
+  microphones: AudioDevice[];
+  outputs: AudioDevice[];
+  /** Whether the computer's sound can be recorded here (macOS 14.6 and newer, Windows). */
+  systemAudio: "available" | "needs_newer_macos" | "unavailable";
+}
+
+export type RecordingTrack = "microphone" | "system";
+
+export interface RecordingStatus {
+  seconds: number;
+  tracks: { track: RecordingTrack; level: number; seconds: number; problem: string | null }[];
+}
+
+/** What a recording becomes: stored with it, so a recording cut short still becomes this interview. */
+export interface RecordingContext {
+  name: string;
+  language: InterviewLanguage;
+  studyId: string | null;
+}

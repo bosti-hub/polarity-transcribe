@@ -192,6 +192,8 @@ const projects: Project[] = [
   project("p-failed", "Testopname", "failed", [source("test.ogg", 60), null], 9),
 ];
 let queue: string[] = [];
+/** The online interview being recorded (see the record_* commands). */
+let recording: { started: number; context: { name: string; language: string; studyId: string | null } } | null = null;
 
 function findStudy(id: string): Study {
   const s = studies.find((s) => s.id === id);
@@ -589,6 +591,51 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       return;
     case "reveal_in_folder":
       return;
+    case "recording_devices":
+      return {
+        microphones: [
+          { id: "mic-1", name: "Built-in microphone", isDefault: true },
+          { id: "mic-2", name: "USB headset", isDefault: false },
+        ],
+        outputs: [
+          { id: "out-1", name: "Speakers", isDefault: true },
+          { id: "out-2", name: "USB headset", isDefault: false },
+        ],
+        systemAudio: "available",
+      };
+    case "start_recording":
+      await sleep(400);
+      recording = { started: Date.now(), context: args.context as { name: string; language: string; studyId: string | null } };
+      return;
+    case "recording_status": {
+      if (!recording) return null;
+      const seconds = (Date.now() - recording.started) / 1000;
+      const speech = (k: number) => (Math.sin(seconds * k) > 0.2 ? 0.05 + 0.3 * Math.random() : 0.002 * Math.random());
+      return {
+        seconds,
+        tracks: [
+          { track: "microphone", level: speech(1.3), seconds, problem: null },
+          { track: "system", level: speech(0.9 + Math.PI / 3), seconds, problem: null },
+        ],
+      };
+    }
+    case "stop_recording": {
+      if (!recording) throw "no recording is running";
+      const ctx = recording.context;
+      const seconds = (Date.now() - recording.started) / 1000;
+      recording = null;
+      await sleep(900);
+      const p = (await mockInvoke("create_project", { name: ctx.name, language: ctx.language, studyId: ctx.studyId })) as Project;
+      p.sources[0] = source("recording.m4a", Math.max(60, seconds), "split_speakers");
+      p.splitStereo = true;
+      p.layout = "split_stereo";
+      return p;
+    }
+    case "discard_recording":
+      recording = null;
+      return;
+    case "recover_recordings":
+      return [];
     case "list_media": {
       // A chosen folder holds a term of lectures, one of them in a subfolder and one broken.
       const out: { path: string; root: string | null }[] = [];

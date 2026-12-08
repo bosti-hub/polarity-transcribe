@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
-type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, String>;
 
-fn err(e: anyhow::Error) -> String {
+pub(crate) fn err(e: anyhow::Error) -> String {
     format!("{e:#}")
 }
 
@@ -28,7 +28,7 @@ pub struct ProjectView {
     has_recordings: bool,
 }
 
-fn view(state: &AppState, project: Project) -> CmdResult<ProjectView> {
+pub(crate) fn view(state: &AppState, project: Project) -> CmdResult<ProjectView> {
     let path = state.store.dir(&project.id).map_err(err)?;
     let has_recordings = project
         .sources
@@ -143,29 +143,34 @@ pub fn create_project(
     study_id: Option<String>,
     batch: Option<bool>,
 ) -> CmdResult<ProjectView> {
-    let study = match study_id.as_deref().filter(|s| !s.is_empty()) {
+    let p = new_project(&state, &name, language, study_id.as_deref(), batch == Some(true))?;
+    view(&state, p)
+}
+
+pub(crate) fn new_project(state: &AppState, name: &str, language: Language, study_id: Option<&str>, batch: bool) -> CmdResult<Project> {
+    let study = match study_id.filter(|s| !s.is_empty()) {
         Some(id) => Some(state.studies.load(id).map_err(err)?),
         None => None,
     };
-    let mut p = state.store.create(&name, study.as_ref().map(|s| s.language).unwrap_or(language)).map_err(err)?;
+    let mut p = state.store.create(name, study.as_ref().map(|s| s.language).unwrap_or(language)).map_err(err)?;
     p.tag_language = match &study {
         Some(s) => s.tag_language,
-        None => p.language.tags_for_interface(interface_tags(&state)),
+        None => p.language.tags_for_interface(interface_tags(state)),
     };
     if p.tag_language.is_some() {
         state.store.save(&mut p).map_err(err)?;
     }
-    if batch == Some(true) && study.is_none() {
+    if batch && study.is_none() {
         p.batch = true;
         state.store.save(&mut p).map_err(err)?;
     }
     if let Some(study) = study {
-        join_study(&state, &mut p, &study.id)?;
+        join_study(state, &mut p, &study.id)?;
         p.pause_threshold = study.pause_threshold;
         p.interviewer = study.interviewer.clone();
         state.store.save(&mut p).map_err(err)?;
     }
-    view(&state, p)
+    Ok(p)
 }
 
 /// Put an interview in a study with a new participant of its own.

@@ -12,7 +12,8 @@ export type Route =
   | { name: "editor"; id: string; at?: number }
   | { name: "settings" }
   | { name: "help" }
-  | { name: "batch" };
+  | { name: "batch" }
+  | { name: "record"; studyId: string | null };
 
 export interface Toast {
   id: number;
@@ -60,6 +61,9 @@ interface AppState {
   importing: Record<string, number>;
   /** The tour (a few slides on how to work) is showing. */
   tutorialOpen: boolean;
+  /** Raised when interviews appeared outside the library's view (a recovered recording). */
+  libraryVersion: number;
+  bumpLibrary: () => void;
 
   init: () => Promise<void>;
   queueImports: (projectId: string, paths: string[]) => void;
@@ -112,6 +116,8 @@ export const useApp = create<AppState>((set, get) => ({
   queue: [],
   importing: {},
   tutorialOpen: false,
+  libraryVersion: 0,
+  bumpLibrary: () => set((s) => ({ libraryVersion: s.libraryVersion + 1 })),
 
   queueImports: (projectId, paths) => set((s) => ({ pendingImports: { ...s.pendingImports, [projectId]: paths } })),
   takeImports: (projectId) => {

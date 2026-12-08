@@ -36,6 +36,9 @@ The folder contains:
   resampled working copies used for playback, waveform display and transcription), the transcript
   including edits and annotations, and intermediate state that allows an interrupted transcription
   to resume.
+- **Recordings in progress.** While an online interview is being recorded, its two tracks
+  (microphone and computer sound) in the `recordings` folder. They are removed as soon as the
+  recording has become an interview; see [Recording online interviews](#recording-online-interviews).
 - **Application settings**, such as interface language and preferences.
 - **Voice prints**, only for a study where the optional "Recognise the interviewer by voice" is
   switched on (see [Voice prints](#voice-prints)), in the `voices` folder.
@@ -48,6 +51,29 @@ permissions. See [Recommendations](#recommendations).
 The application opens the original recording files read-only. It does not modify, move, rename or
 copy them. The derived audio described above is a separate, re-encoded representation stored in
 the project folder. The project stores the path of the original file, not a copy of it.
+
+## Recording online interviews
+
+The application can record an online interview (Teams, Zoom, Meet and similar) on the user's own
+computer. It records only while the user has started a recording and the recording screen shows
+that it is running. Nothing joins the call: there is no meeting bot, and nothing is sent anywhere.
+
+- **What is recorded:** the chosen microphone and, if the user leaves it switched on, the sound the
+  computer plays through the chosen output device. That is everything played on that device during
+  the recording, not only the call: notification sounds and other applications are included.
+- **Permission:** the operating system asks the user once whether the application may use the
+  microphone and (on macOS) record system audio. On macOS the computer's sound can only be
+  recorded on version 14.6 and newer.
+- **Where it is stored:** while recording, each track is written to the `recordings` folder in the
+  local data folder, so a recording survives a crash or closing the application. When the
+  recording stops (or at the next start, after a crash), the tracks are combined into one file,
+  `recording.m4a`, in a new project folder, and the tracks are deleted.
+- **Only copy:** unlike an imported recording, this file is the only copy of the recording.
+  Deleting the interview deletes it. Users who must keep the recording should export it (study
+  export with original recordings, or the interview's audio export) to the storage their
+  institution prescribes.
+- Recording people requires their informed consent; the application reminds the user of this but
+  cannot check it.
 
 ## Temporary files
 

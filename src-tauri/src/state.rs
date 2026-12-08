@@ -105,6 +105,8 @@ pub struct AppState {
     pub job: Mutex<Option<JobHandle>>,
     /// Interviews waiting to be transcribed after the running one, in order.
     pub queue: Mutex<VecDeque<String>>,
+    /// The online interview being recorded, if any.
+    pub recorder: Mutex<Option<pt_core::record::Recorder>>,
 }
 
 impl AppState {
@@ -129,7 +131,13 @@ impl AppState {
             downloads: Mutex::new(HashMap::new()),
             job: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
+            recorder: Mutex::new(None),
         })
+    }
+
+    /// Where recordings wait until they are an interview.
+    pub fn recordings_dir(&self) -> PathBuf {
+        self.data_dir.join("recordings")
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

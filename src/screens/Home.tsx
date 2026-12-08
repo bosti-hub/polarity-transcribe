@@ -16,6 +16,7 @@ import {
   Lightbulb,
   MessagesSquare,
   Mic,
+  Circle,
   CircleHelp,
   MoreHorizontal,
   Pencil,
@@ -42,8 +43,8 @@ import { onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { exportShare, importShare } from "@/lib/share";
 import { activeModel, useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
-import { isInterviewLanguage } from "@/lib/languages";
-import type { InterviewLanguage, Language, Project, ProjectPatch, Study } from "@/lib/types";
+import { lastInterviewLanguage } from "@/components/InterviewLanguagePicker";
+import type { Language, Project, ProjectPatch, Study } from "@/lib/types";
 import { ParticipantsTable } from "./Participants";
 import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyDialogs";
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
@@ -66,15 +67,6 @@ function shortDay(d: Date, lang: Language): string {
   return new Intl.DateTimeFormat(locale(lang), { day: "numeric", month: "short", year: sameYear ? undefined : "numeric" }).format(d);
 }
 
-/** The interview language chosen last time: people usually transcribe a series in one language. */
-function lastInterviewLanguage(): InterviewLanguage | null {
-  try {
-    const v = localStorage.getItem("pt.interviewLanguage");
-    return isInterviewLanguage(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * What a new recording is: a conversation (speakers told apart by voice or microphone) or a
@@ -156,7 +148,8 @@ function useProjects() {
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
   }, [load]);
-  useEffect(load, [load, jobKey, queueKey, importKey]);
+  const libraryVersion = useApp((s) => s.libraryVersion);
+  useEffect(load, [load, jobKey, queueKey, importKey, libraryVersion]);
   useEffect(() => {
     if (!processing) return;
     const timer = window.setInterval(load, 4000);
@@ -437,6 +430,10 @@ export function Home() {
         onBatch={() => {
           setImporting(false);
           go({ name: "batch" });
+        }}
+        onRecord={() => {
+          setImporting(false);
+          go({ name: "record", studyId });
         }}
       />
       <TwoFilesDialog
@@ -827,6 +824,7 @@ function ImportDialog({
   onFiles,
   onArchive,
   onBatch,
+  onRecord,
 }: {
   open: boolean;
   title: string;
@@ -838,6 +836,8 @@ function ImportDialog({
   onArchive: () => void;
   /** Many recordings straight to text files instead (batch). */
   onBatch: () => void;
+  /** Record an online interview instead. */
+  onRecord: () => void;
 }) {
   const t = useT();
   const browse = async () => {
@@ -895,6 +895,21 @@ function ImportDialog({
           <span className="mt-3 text-xs text-muted">{t("library.importFormats")}</span>
         </button>
         <p className="text-xs leading-relaxed text-muted">{t(kind === "conversation" ? "library.importTwoMics" : "library.importSeveral")}</p>
+        {kind === "conversation" && (
+          <button
+            type="button"
+            onClick={onRecord}
+            className="-mt-1 flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
+              <Circle className="size-3.5 fill-current" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold">{t("record.entry")}</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{t("record.entryHint")}</span>
+            </span>
+          </button>
+        )}
         <button type="button" onClick={onArchive} className="flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
           <FileArchive className="size-3.5" />
           {t("share.import")}
