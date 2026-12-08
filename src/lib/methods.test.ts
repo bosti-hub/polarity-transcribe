@@ -17,4 +17,13 @@ describe("methods paragraph", () => {
     expect(en).not.toContain("marked as checked");
     expect(en).not.toContain("pseudonyms");
   });
+
+  it("does not report Whisper ASR when all transcripts were imported manually", () => {
+    const manualOnly = methodsText({ ...facts, n: 3, manual: 3, models: [], methods: [], checked: 3 }, "nl");
+    expect(manualOnly).not.toContain("Whisper");
+    expect(manualOnly).toContain("bestaande transcripten");
+    const mixed = methodsText({ ...facts, n: 4, manual: 1, checked: 4 }, "en");
+    expect(mixed).toContain("3 interview(s)");
+    expect(mixed).toContain("1 interview(s) were imported");
+  });
 });

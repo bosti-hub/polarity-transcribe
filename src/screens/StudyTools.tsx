@@ -2,10 +2,11 @@
 // generated methods paragraph.
 
 import { Copy, Download, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
+import { copyText } from "@/lib/clipboard";
 import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
@@ -24,11 +25,18 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
   // An import that only changes interviews' extras (codings) bumps the library version.
   const version = useApp((s) => s.libraryVersion);
+  const studyScope = `${projects[0]?.studyId ?? ""}|${Boolean(need.transcripts)}|${Boolean(need.extras)}`;
   const key = `${version}|${ready.map((p) => `${p.id}:${p.updatedAt}`).join()}`;
   const [data, setData] = useState<{ project: Project; transcript?: Transcript; extras?: ProjectExtras }[] | null>(null);
+  const lastScope = useRef(studyScope);
   useEffect(() => {
     let alive = true;
-    setData(null);
+    // Keep previous data mounted during same-study refreshes (e.g. settling a difference in CompareView)
+    // so scroll position and UI state are not wiped; only reset to loading when switching studies.
+    if (lastScope.current !== studyScope) {
+      lastScope.current = studyScope;
+      setData(null);
+    }
     Promise.all(
       ready.map(async (project) => ({
         project,
@@ -40,7 +48,7 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, need.transcripts, need.extras]);
+  }, [key, studyScope]);
   return data;
 }
 
@@ -253,15 +261,36 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   const [lang, setLang] = useState<Language>(dutchOrEnglish(study?.language ?? uiLanguage, uiLanguage));
   const [facts, setFacts] = useState<MethodsFacts | null>(null);
   const [text, setText] = useState("");
+  const editedRef = useRef(false);
+
+  const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
+  // Stable key so frequent transcription progress ticks for unrelated projects never wipe user edits.
+  const readyKey = useMemo(
+    () => `${study?.id ?? ""}|${study?.pauseThreshold ?? ""}|${study?.pseudonyms.length ?? 0}|${ready.map((p) => `${p.id}:${p.review}:${p.duration}`).join(",")}`,
+    [study?.id, study?.pauseThreshold, study?.pseudonyms.length, ready],
+  );
+
+  useEffect(() => {
+    if (!study) {
+      setFacts(null);
+      editedRef.current = false;
+      return;
+    }
+    setLang(dutchOrEnglish(study.language, uiLanguage));
+    editedRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [study?.id]);
 
   useEffect(() => {
     if (!study) return;
-    setLang(dutchOrEnglish(study.language, uiLanguage));
     let alive = true;
-    const ready = projects.filter((p) => p.status === "ready");
-    Promise.all(ready.map((p) => api.loadReport(p.id).catch(() => null))).then((reports) => {
+    Promise.all(ready.map((p) => Promise.all([api.loadReport(p.id).catch(() => null), api.loadExtras(p.id).catch(() => null)]))).then((loaded) => {
       if (!alive) return;
+      const reports = loaded.map(([r]) => r);
+      const extras = loaded.map(([, ex]) => ex);
       const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+      const hasAnyPseudonyms = study.pseudonyms.length > 0 || extras.some((ex) => (ex?.anonymize.length ?? 0) > 0);
+      const manual = ready.filter((p, i) => !reports[i] && !hasAudio(p)).length;
       setFacts({
         n: ready.length,
         seconds: ready.reduce((sum, p) => sum + p.duration, 0),
@@ -270,21 +299,23 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         models: uniq(reports.map((r) => r?.model as string | undefined)),
         methods: uniq(reports.map((r) => r?.method as string | undefined)),
         pause: study.pauseThreshold,
-        pseudonyms: study.pseudonyms.length > 0,
+        pseudonyms: hasAnyPseudonyms,
+        manual,
       });
     }, fail);
     return () => {
       alive = false;
     };
-  }, [study, projects, version]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyKey, version]);
 
   useEffect(() => {
-    if (facts) setText(methodsText(facts, lang));
+    if (facts && !editedRef.current) setText(methodsText(facts, lang));
   }, [facts, lang]);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       useApp.getState().toast(translate(uiLanguage, "methods.copied"), "ok");
     } catch (e) {
       fail(e);
@@ -304,7 +335,10 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
             <Segmented<Language>
               size="sm"
               value={lang}
-              onChange={setLang}
+              onChange={(nextLang) => {
+                editedRef.current = false;
+                setLang(nextLang);
+              }}
               options={[
                 { value: "nl", label: t("common.dutch") },
                 { value: "en", label: t("common.english") },
@@ -323,7 +357,10 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
       {facts ? (
         <textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            editedRef.current = true;
+            setText(e.target.value);
+          }}
           rows={11}
           className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
         />

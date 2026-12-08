@@ -1,5 +1,6 @@
 // Native dialogs and file drops, with harmless fallbacks for browser development.
 
+import { sanitizeFileName } from "@/export/common";
 import { isTauri } from "./api";
 
 export const AUDIO_EXTENSIONS = ["m4a", "mp3", "wav", "aac", "ogg", "oga", "opus", "flac", "wma", "aiff", "aif", "amr", "caf", "mp4", "mov", "mkv", "webm", "m4v", "3gp"];
@@ -20,10 +21,13 @@ export async function pickAudioFiles(multiple: boolean): Promise<string[]> {
 
 /** Ask where to save a file, starting in `folder` when given. Returns the chosen path or null. */
 export async function pickSavePath(defaultName: string, extension: string, folder?: string | null): Promise<string | null> {
-  if (!isTauri) return `C:/mock/${defaultName}`;
+  const suffix = extension ? `.${extension.replace(/^\./, "")}` : "";
+  const stem = suffix && defaultName.toLowerCase().endsWith(suffix.toLowerCase()) ? defaultName.slice(0, -suffix.length) : defaultName;
+  const safe = extension ? sanitizeFileName(stem, extension.replace(/^\./, "")) : sanitizeFileName(stem, "x").slice(0, -2);
+  if (!isTauri) return `C:/mock/${safe}`;
   const { save } = await import("@tauri-apps/plugin-dialog");
   const sep = folder?.includes("\\") ? "\\" : "/";
-  const defaultPath = folder ? `${folder}${sep}${defaultName}` : defaultName;
+  const defaultPath = folder ? `${folder}${sep}${safe}` : safe;
   return save({ defaultPath, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
 }
 

@@ -3,7 +3,7 @@
 
 import { Download, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, IconButton, TextInput } from "@/components/ui";
+import { Button, Dialog, IconButton, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { csvCell } from "@/lib/csv";
 import { useT } from "@/lib/i18n";
@@ -31,6 +31,7 @@ export function ParticipantsTable({ study, projects }: { study: Study; projects:
   const t = useT();
   const lang = useApp((s) => s.settings.uiLanguage);
   const [newAttribute, setNewAttribute] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState<{ kind: "participant"; p: Participant; count: number } | { kind: "attribute"; name: string; count: number } | null>(null);
 
   const save = async (p: Participant) => {
     try {
@@ -48,12 +49,23 @@ export function ParticipantsTable({ study, projects }: { study: Study; projects:
     }
   };
 
+  const requestRemoveParticipant = (p: Participant, count: number) => {
+    if (count > 0) setConfirmRemove({ kind: "participant", p, count });
+    else void remove(p);
+  };
+
   const setAttributes = async (attributes: string[]) => {
     try {
       useApp.getState().putStudy(await api.updateStudy(study.id, { attributes }));
     } catch (e) {
       fail(e);
     }
+  };
+
+  const requestRemoveAttribute = (name: string) => {
+    const count = study.participants.filter((p) => (p.attributes[name] ?? "").trim() !== "").length;
+    if (count > 0) setConfirmRemove({ kind: "attribute", name, count });
+    else void setAttributes(study.attributes.filter((x) => x !== name));
   };
 
   const addAttribute = () => {
@@ -119,8 +131,8 @@ export function ParticipantsTable({ study, projects }: { study: Study; projects:
                       {a}
                       <button
                         aria-label={`${t("library.removeAttribute")}: ${a}`}
-                        className="rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-surface-3"
-                        onClick={() => void setAttributes(study.attributes.filter((x) => x !== a))}
+                        className="rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 hover:bg-surface-3"
+                        onClick={() => requestRemoveAttribute(a)}
                       >
                         <X className="size-3" />
                       </button>
@@ -133,18 +145,61 @@ export function ParticipantsTable({ study, projects }: { study: Study; projects:
             </thead>
             <tbody>
               {study.participants.map((p) => (
-                <ParticipantRow key={p.id} participant={p} study={study} projects={projects} onSave={save} onRemove={remove} />
+                <ParticipantRow key={p.id} participant={p} study={study} projects={projects} onSave={save} onRemove={requestRemoveParticipant} />
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <Dialog
+        open={confirmRemove !== null}
+        onOpenChange={(o) => !o && setConfirmRemove(null)}
+        title={confirmRemove?.kind === "attribute" ? t("library.removeAttribute") : t("library.deleteParticipant")}
+        description={
+          confirmRemove?.kind === "attribute"
+            ? t("library.removeAttributeConfirm", { name: confirmRemove.name, n: confirmRemove.count })
+            : confirmRemove
+              ? t("library.participantInUse", { n: confirmRemove.count })
+              : undefined
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmRemove(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                const target = confirmRemove;
+                setConfirmRemove(null);
+                if (!target) return;
+                if (target.kind === "attribute") void setAttributes(study.attributes.filter((x) => x !== target.name));
+                else void remove(target.p);
+              }}
+            >
+              {t("common.delete")}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }
 
 /** A table cell that edits one text value and saves when focus leaves it. */
-function Cell({ value, onCommit, label, className }: { value: string; onCommit: (v: string) => void; label: string; className?: string }) {
+function Cell({
+  value,
+  onCommit,
+  label,
+  className,
+  required,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  label: string;
+  className?: string;
+  required?: boolean;
+}) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   return (
@@ -152,7 +207,14 @@ function Cell({ value, onCommit, label, className }: { value: string; onCommit: 
       value={text}
       aria-label={label}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => text.trim() !== value && onCommit(text.trim())}
+      onBlur={() => {
+        const trimmed = text.trim();
+        if (required && !trimmed) {
+          setText(value);
+          return;
+        }
+        if (trimmed !== value) onCommit(trimmed);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") setText(value);
@@ -176,7 +238,7 @@ function ParticipantRow({
   study: Study;
   projects: Project[];
   onSave: (p: Participant) => void;
-  onRemove: (p: Participant) => void;
+  onRemove: (p: Participant, interviewCount: number) => void;
 }) {
   const t = useT();
   const go = useApp((s) => s.go);
@@ -184,7 +246,7 @@ function ParticipantRow({
   return (
     <tr className="group border-b border-line last:border-0 hover:bg-surface-2">
       <td className="px-1 py-1">
-        <Cell value={p.code} label={t("library.code")} className="font-semibold tabular-nums" onCommit={(code) => code && onSave({ ...p, code })} />
+        <Cell value={p.code} required label={t("library.code")} className="font-semibold tabular-nums" onCommit={(code) => code && onSave({ ...p, code })} />
       </td>
       {study.attributes.map((a) => (
         <td key={a} className="px-1 py-1">
@@ -208,8 +270,8 @@ function ParticipantRow({
         <IconButton
           label={interviews.length ? t("library.participantInUse", { n: interviews.length }) : t("library.deleteParticipant")}
           size="sm"
-          className="opacity-0 group-hover:opacity-100"
-          onClick={() => onRemove(p)}
+          className="opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100"
+          onClick={() => onRemove(p, interviews.length)}
         >
           <Trash2 className="size-3.5" />
         </IconButton>

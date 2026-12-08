@@ -290,6 +290,15 @@ export function Home() {
     </Button>
   );
 
+  const methodsProjects = useMemo(
+    () => (projects ?? []).filter((p) => p.studyId === methodsOf?.id),
+    [projects, methodsOf?.id],
+  );
+  const exportProjects = useMemo(
+    () => (projects ?? []).filter((p) => p.studyId === exportingStudy?.id),
+    [projects, exportingStudy?.id],
+  );
+
   return (
     <Frame
       title={study?.name ?? t("library.all")}
@@ -404,9 +413,10 @@ export function Home() {
               <Spinner className="size-5" />
             </div>
           ) : study && tab === "participants" ? (
-            <ParticipantsTable study={study} projects={inView} />
+            <ParticipantsTable key={study.id} study={study} projects={inView} />
           ) : study && tab === "quotes" ? (
             <StudyQuotes
+              key={study.id}
               study={study}
               projects={inView}
               onExport={() => {
@@ -415,13 +425,13 @@ export function Home() {
               }}
             />
           ) : study && tab === "codes" ? (
-            <StudyCodes study={study} projects={inView} onImport={() => setImportingQdpx(true)} />
+            <StudyCodes key={study.id} study={study} projects={inView} onImport={() => setImportingQdpx(true)} />
           ) : study && tab === "search" ? (
-            <StudySearch study={study} projects={inView} />
+            <StudySearch key={study.id} study={study} projects={inView} />
           ) : inView.length === 0 ? (
             <EmptyState study={study} action={newButton} />
           ) : (
-            <InterviewList projects={inView} study={study} studies={studies} stageFor={stageFor} onChanged={reload} />
+            <InterviewList key={study?.id ?? "all"} projects={inView} study={study} studies={studies} stageFor={stageFor} onChanged={reload} />
           )}
         </div>
       </div>
@@ -472,10 +482,10 @@ export function Home() {
       />
       <NewStudyDialog open={newStudy} onClose={() => setNewStudy(false)} />
       <StudySettingsDialog study={settingsOf} onClose={() => setSettingsOf(null)} onDelete={(s) => setDeletingStudy(s)} />
-      <MethodsDialog study={methodsOf} projects={(projects ?? []).filter((p) => p.studyId === methodsOf?.id)} onClose={() => setMethodsOf(null)} />
+      <MethodsDialog study={methodsOf} projects={methodsProjects} onClose={() => setMethodsOf(null)} />
       <StudyExportDialog
         study={exportingStudy}
-        projects={(projects ?? []).filter((p) => p.studyId === exportingStudy?.id)}
+        projects={exportProjects}
         onClose={() => setExportingStudy(null)}
         tab={exportTab}
         onTab={setExportTab}
@@ -681,20 +691,37 @@ function InterviewList({
           </div>
         </div>
       )}
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-        {visible.map((p) => (
-          <InterviewRow
-            key={p.id}
-            project={p}
-            stage={stageFor(p)}
-            study={studies.find((s) => s.id === p.studyId)}
-            showStudy={!study}
-            onRename={() => setRenaming(p)}
-            onMove={() => setMoving(p)}
-            onDelete={() => setDeleting(p)}
-          />
-        ))}
-      </ul>
+      {visible.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center">
+          <p className="text-[13px] text-fg-2">{t("library.noMatches")}</p>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setQuery("");
+              setGroup("all");
+              setTag("");
+            }}
+          >
+            {t("library.clearFilters")}
+          </Button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+          {visible.map((p) => (
+            <InterviewRow
+              key={p.id}
+              project={p}
+              stage={stageFor(p)}
+              study={studies.find((s) => s.id === p.studyId)}
+              showStudy={!study}
+              onRename={() => setRenaming(p)}
+              onMove={() => setMoving(p)}
+              onDelete={() => setDeleting(p)}
+            />
+          ))}
+        </ul>
+      )}
       <RenameDialog project={renaming} onClose={() => setRenaming(null)} onDone={onChanged} />
       <DeleteDialog project={deleting} onClose={() => setDeleting(null)} onDone={onChanged} />
       <MoveDialog project={moving} studies={studies} onClose={() => setMoving(null)} onDone={onChanged} />
