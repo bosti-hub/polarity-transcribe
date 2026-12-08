@@ -145,6 +145,90 @@ Extra: inter-codeurvergelijking 2 tot 3 weken; suggesties van een lokaal taalmod
 4. **Exportpakket voor Copilot Chat (1 tot 2 weken).** Suggesties komen terug als voorstel dat de gebruiker bevestigt.
 5. **Een lokaal model alleen als er vraag naar is.** Een rechtstreekse koppeling met de Copilot-API niet bouwen.
 
+## 5. Test: één codeerprompt, drie modellen (8 december 2026)
+
+Vraag: werkt de kopieer-en-plakroute met één duidelijke prompt in elk taalmodel?
+
+**Opzet:**
+- 15 minuten van een echt interview (3.090 woorden), opgedeeld in 81 genummerde fragmenten (F01 tot F81); 43 daarvan zijn van de deelnemer.
+- Een codeboek van 7 codes en een prompt van 1.479 tekens (zie bijlage A).
+- Het transcript ging als bijlage mee.
+- Drie modellen:
+  - Qwen 3.5 9B lokaal via Ollama, als voorbeeld van een klein of gratis model;
+  - Claude Haiku als kleiner commercieel model;
+  - Claude Sonnet als groot model.
+- Copilot, ChatGPT en Gemini zijn niet getest: daar hadden we geen toegang toe, en echte interviewgegevens gaan niet naar buiten.
+- Elk antwoord is gecontroleerd met een tolerant script.
+
+**Resultaat:**
+
+| | Qwen 9B (lokaal) | Haiku | Sonnet |
+|---|---|---|---|
+| Regels gelezen / onleesbaar | 23 / 0 | 48 / 0 | 65 / 0 |
+| Verzonnen fragmentnummers | 0 | 0 | 0 |
+| Interviewervragen gecodeerd | 0 | 0 | 0 |
+| Codes buiten het codeboek | 0 | 0 | 0 (3 keer NIEUW, zoals gevraagd) |
+| Codeblok en EINDE | nee, nee | ja, ja | ja, ja |
+| Reden langer dan 12 woorden | 18 van 23 | 1 | 0 |
+| Gecodeerde deelnemersfragmenten | 23 van 43 | 35 van 43 | 38 van 43 |
+| Meer dan één code per fragment | nooit | vaak | vaak |
+
+**Overeenstemming tussen de modellen:**
+- Haiku en Sonnet kozen grotendeels dezelfde fragmenten (89%), maar gaven maar voor 64% dezelfde codes.
+- Met het kleine model waren beide cijfers ongeveer 60% en 33%.
+
+**Conclusies:**
+- **Het terugleesformaat is robuust.** Het kleine model negeerde de opmaakregels, en toch waren alle regels leesbaar. De voorwaarde is dat de app tolerant leest en niet op het codeblok rekent.
+- **Nummers in plaats van citaten werken.** Geen enkel model verzon een fragmentnummer, dus de app haalt de tekst zelf op en kan geen verkeerd citaat overnemen.
+- **De kwaliteit hangt sterk af van het model.** Een klein of gratis model codeert ongeveer de helft van de fragmenten en geeft één code per fragment. Een groot model codeert fijner en stelt nieuwe codes voor.
+- **Overeenstemming over codes is matig, ook tussen twee goede modellen.** Dat is interpretatie, geen fout: de suggesties zijn gesprekstof voor de student, geen resultaat. Dat past bij reflexieve thematische analyse.
+
+**Lengte en limieten:**
+- Microsoft schrijft dat Copilot zich bij lange documenten soms op het begin richt, en raadt aan ze op te splitsen [V: support.microsoft.com, "Keep it short and sweet"].
+- Het getal van 2.000 tekens voor een prompt komt uit oudere berichten [Z].
+- Voor bestanden bij een werkaccount circuleren 150 MB en 512 MB [Z], maar Microsoft publiceert geen vaste grens.
+
+**Ontwerpregels die hieruit volgen:**
+1. De app maakt delen van ongeveer 15 minuten, zoals in deze test, en houdt bij welk deel al een antwoord heeft.
+2. De prompt blijft onder 2.000 tekens. Is het codeboek te groot, dan gaat het mee in de bijlage.
+3. Het antwoord bestaat uit fragmentnummers en codes, nooit uit citaten.
+4. De app leest tolerant en markeert wat niet klopt:
+   - onbekende nummers;
+   - interviewerfragmenten;
+   - codes buiten het codeboek;
+   - delen zonder antwoord.
+5. Alles komt binnen als voorstel. De student aanvaardt of verwerpt elk voorstel, en NIEUW-codes worden pas codes na bevestiging.
+
+**Nog te doen:** de prompt in Copilot Chat met KU Leuven-account uitproberen, met een fictief transcript.
+
+### Bijlage A: de geteste prompt
+
+```
+Je helpt bij een kwalitatieve analyse (thematische analyse) voor een masterproef. In de bijlage staat een gepseudonimiseerd interviewtranscript. Elk fragment begint met een nummer, zoals F12.
+
+Taak: ken codes uit het codeboek hieronder toe aan de uitspraken van de deelnemer (P03). Codeer geen vragen van de interviewer.
+
+Codeboek:
+TAAK – Taken afgeschoven: werk of verantwoordelijkheid van anderen komt bij de deelnemer terecht.
+PROC – Procedures: anderen volgen afspraken of procedures niet.
+GRENS – Grenzen: de deelnemer zegt wat wel of niet haar taak is, weigert of escaleert.
+EMO – Emotionele last: boosheid, machteloosheid, stress, piekeren, spanning in het lichaam.
+COLL – Collega's: of collega's voor de deelnemer opkomen; haar oordeel over collega's.
+PLEZIER – Werkplezier: plezier in of motivatie voor het werk, en wat dat aantast.
+OMGAAN – Omgaan met: wat de deelnemer doet of overweegt om met de situatie om te gaan.
+
+Regels:
+1. Gebruik alleen fragmentnummers die in de bijlage staan. Citeer of herschrijf geen tekst uit het transcript.
+2. Een fragment mag meer dan één code krijgen: schrijf dan één regel per code.
+3. Sla fragmenten zonder passende code over.
+4. Past iets belangrijks bij geen enkele code, gebruik dan NIEUW:codenaam met een eigen voorstel voor de naam (hoogstens 3 keer).
+5. Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:
+F12 | EMO | reden in hoogstens 12 woorden
+6. Sluit af met de regel: EINDE
+```
+
+De bijlage begint met de regel "Transcript interview P03 (gepseudonimiseerd). Fragmenten F01 tot en met F81.", gevolgd door één regel per fragment: `F12 [12:44] P03: tekst`.
+
 ## Bronnen
 
 - ICTS Copilot: https://admin.kuleuven.be/icts/english/gen-ai/copilot
@@ -155,5 +239,6 @@ Extra: inter-codeurvergelijking 2 tot 3 weken; suggesties van een lokaal taalmod
 - ICTS-software en licenties [Z]: https://admin.kuleuven.be/icts/services/software/ en https://admin.kuleuven.be/icts/services/software/licenties
 - Copilot-API's van Microsoft: https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/copilot-apis-overview
 - Toestemming in Entra [Z]: https://learn.microsoft.com/entra/identity/enterprise-apps/user-admin-consent-overview
+- Microsoft, lengte van documenten voor Copilot: https://support.microsoft.com/en-au/topic/keep-it-short-and-sweet-a-guide-on-the-length-of-documents-that-you-provide-to-copilot-66de2ffd-deb2-4f0c-8984-098316104389
 - QualCoder: https://github.com/ccbogel/QualCoder
 - Taguette: https://www.taguette.org/
