@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Microsoft Store package (MSIX). scripts/pack-msix.mjs fills in {{VERSION}} and packs it with
+  The Microsoft Store package (MSIX). scripts/pack-msix.mjs fills in the version and packs it with
   the same executable, FFmpeg and DLLs as the installer. The Store signs the package itself.
 
   Identity, Publisher and PublisherDisplayName come from Partner Center (Product identity) and

@@ -72,7 +72,8 @@ copyFileSync(ffmpeg, join(pkg, "ffmpeg.exe"));
 for (const dll of dlls) copyFileSync(join(runtime, dll), join(pkg, dll));
 const msixDir = join(root, "src-tauri", "windows", "msix");
 cpSync(join(msixDir, "Assets"), join(pkg, "Assets"), { recursive: true });
-const manifest = readFileSync(join(msixDir, "AppxManifest.xml"), "utf8").replace("{{VERSION}}", msixVersion);
+const manifest = readFileSync(join(msixDir, "AppxManifest.xml"), "utf8").replaceAll("{{VERSION}}", msixVersion);
+if (!manifest.includes(`Version="${msixVersion}"`)) fail("the manifest has no Version=\"{{VERSION}}\" to fill in");
 writeFileSync(join(pkg, "AppxManifest.xml"), manifest);
 
 // --- Resource index (lets Windows pick the right icon size) and the package ------------------
