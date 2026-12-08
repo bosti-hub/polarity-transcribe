@@ -54,6 +54,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     // A recording still running (the screen was left and opened again) is picked up.
     void api.recordingStatus().then((s) => {
       if (live && s) {
+        heard.current = { microphone: s.seconds, system: s.seconds };
         setStatus(s);
         setPhase("recording");
       }
@@ -100,7 +101,15 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
       if (studyId) void useApp.getState().refreshStudies();
       go({ name: "setup", id: project.id });
     } catch (e) {
-      setPhase("recording");
+      // Recorder may already have stopped (e.g. recording < 1 s or render error): do not trap the user.
+      const still = await api.recordingStatus().catch(() => null);
+      if (still) {
+        setStatus(still);
+        setPhase("recording");
+      } else {
+        setStatus(null);
+        setPhase("setup");
+      }
       useApp.getState().toast(errorMessage(e), "error");
     }
   };
@@ -208,8 +217,8 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
             </section>
 
             <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card">
-              <Meter icon={<Mic />} label={t("record.you")} level={level("microphone")?.level ?? 0} />
-              {level("system") && <Meter icon={<Monitor />} label={t("record.them")} level={level("system")?.level ?? 0} />}
+              <Meter icon={<Mic />} label={t("record.you")} level={level("microphone")?.level ?? 0} tick={seconds} />
+              {level("system") && <Meter icon={<Monitor />} label={t("record.them")} level={level("system")?.level ?? 0} tick={seconds} />}
             </section>
 
             {micSilent && <Callout tone="warn">{t(os === "macos" ? "record.silentMicMac" : "record.silentMicWindows")}</Callout>}
@@ -271,19 +280,22 @@ function TrackRow({ icon, title, children }: { icon: React.ReactNode; title: str
 }
 
 /** A level meter: -60 dB to 0 dB, with a slow fall so short sounds stay visible. */
-function Meter({ icon, label, level }: { icon: React.ReactNode; label: string; level: number }) {
+function Meter({ icon, label, level, tick }: { icon: React.ReactNode; label: string; level: number; tick: number }) {
   const [shown, setShown] = useState(0);
   const target = level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(level) + 60) / 60)) : 0;
   useEffect(() => {
-    setShown((s) => Math.max(target, s * 0.7));
-  }, [target, level]);
+    setShown((s) => {
+      const next = Math.max(target, s * 0.7);
+      return next < 0.005 ? 0 : next;
+    });
+  }, [target, level, tick]);
   return (
     <div className="flex items-center gap-3">
       <span className="flex w-[180px] shrink-0 items-center gap-2 text-[13px] font-medium [&>svg]:size-4 [&>svg]:text-muted">
         {icon}
         {label}
       </span>
-      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3" role="meter" aria-label={label} aria-valuenow={Math.round(shown * 100)}>
+      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}>
         <div
           className={cx("h-full rounded-full transition-[width] duration-150", shown > 0.92 ? "bg-danger" : "bg-ok")}
           style={{ width: `${Math.round(shown * 100)}%` }}

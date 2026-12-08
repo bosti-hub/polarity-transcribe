@@ -111,7 +111,10 @@ export function App() {
             run: () => go({ name: "setup", id: p.id }),
           });
         }
-        if (made.length > 0) bumpLibrary();
+        if (made.length > 0) {
+          bumpLibrary();
+          if (made.some((p) => p.studyId)) void useApp.getState().refreshStudies();
+        }
       },
       () => {},
     );

@@ -25,7 +25,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -240,18 +240,18 @@ impl Recorder {
             bail!("the computer's sound cannot be recorded on this system");
         }
         fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
-        let started = Instant::now();
-        let started_ms = now_ms();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<Vec<(Arc<Shared>, TrackMeta)>>>();
+        let started_cell = Arc::new(OnceLock::<Instant>::new());
+        type Ready = Result<(Instant, u64, Vec<(Arc<Shared>, TrackMeta)>)>;
+        let (ready_tx, ready_rx) = mpsc::channel::<Ready>();
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let folder = dir.to_path_buf();
         let context = opts.context.clone();
         // The streams live on a thread of their own: they are not `Send` on every system.
         let thread = std::thread::Builder::new().name("recorder".into()).spawn(move || {
             let mut writers = Vec::new();
-            match open_streams(&folder, &opts, started, &mut writers) {
-                Ok((streams, tracks)) => {
-                    let _ = ready_tx.send(Ok(tracks));
+            match open_streams(&folder, &opts, &started_cell, &mut writers) {
+                Ok((streams, started, started_ms, tracks)) => {
+                    let _ = ready_tx.send(Ok((started, started_ms, tracks)));
                     let _ = stop_rx.recv();
                     drop(streams);
                 }
@@ -264,8 +264,8 @@ impl Recorder {
                 let _ = w.join();
             }
         })?;
-        let tracks = match ready_rx.recv() {
-            Ok(Ok(tracks)) => tracks,
+        let (started, started_ms, tracks) = match ready_rx.recv() {
+            Ok(Ok(ready)) => ready,
             Ok(Err(e)) => {
                 let _ = thread.join();
                 let _ = fs::remove_dir_all(dir);
@@ -285,7 +285,11 @@ impl Recorder {
             stop: Some(stop_tx),
             thread: Some(thread),
         };
-        write_json(&dir.join(META), &meta)?;
+        if let Err(e) = write_json(&dir.join(META), &meta) {
+            drop(recorder);
+            let _ = fs::remove_dir_all(dir);
+            return Err(e);
+        }
         Ok(recorder)
     }
 
@@ -333,9 +337,9 @@ impl Drop for Recorder {
     }
 }
 
-type Streams = (Vec<cpal::Stream>, Vec<(Arc<Shared>, TrackMeta)>);
+type Streams = (Vec<cpal::Stream>, Instant, u64, Vec<(Arc<Shared>, TrackMeta)>);
 
-fn open_streams(dir: &Path, opts: &Options, started: Instant, writers: &mut Vec<JoinHandle<()>>) -> Result<Streams> {
+fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, writers: &mut Vec<JoinHandle<()>>) -> Result<Streams> {
     let host = cpal::default_host();
     let mut streams = Vec::new();
     let mut tracks = Vec::new();
@@ -346,7 +350,7 @@ fn open_streams(dir: &Path, opts: &Options, started: Instant, writers: &mut Vec<
     }
     .or_else(|| host.default_input_device())
     .context("no microphone found")?;
-    let (stream, track) = open_track(&mic, Track::Microphone, dir, started, writers).context("could not record from the microphone")?;
+    let (stream, track) = open_track(&mic, Track::Microphone, dir, started.clone(), writers).context("could not record from the microphone")?;
     streams.push(stream);
     tracks.push(track);
 
@@ -357,21 +361,25 @@ fn open_streams(dir: &Path, opts: &Options, started: Instant, writers: &mut Vec<
         }
         .or_else(|| host.default_output_device())
         .context("no sound output found")?;
-        let (stream, track) = open_track(&out, Track::System, dir, started, writers).context("could not record the computer's sound")?;
+        let (stream, track) = open_track(&out, Track::System, dir, started.clone(), writers).context("could not record the computer's sound")?;
         streams.push(stream);
         tracks.push(track);
     }
+    // Start the clock only after device opening / OS permission prompts finish, so waiting for
+    // permission does not prepend dead silence to the recording.
+    let t0 = *started.get_or_init(Instant::now);
+    let t0_ms = now_ms();
     for s in &streams {
         s.play().context("could not start recording")?;
     }
-    Ok((streams, tracks))
+    Ok((streams, t0, t0_ms, tracks))
 }
 
 fn open_track(
     device: &cpal::Device,
     track: Track,
     dir: &Path,
-    started: Instant,
+    started: Arc<OnceLock<Instant>>,
     writers: &mut Vec<JoinHandle<()>>,
 ) -> Result<(cpal::Stream, (Arc<Shared>, TrackMeta))> {
     // An output device recorded with an input stream is loopback: what it plays.
@@ -390,7 +398,7 @@ fn open_track(
         let shared = shared.clone();
         move |e: cpal::Error| {
             if !matches!(e.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied) {
-                *shared.problem.lock().unwrap() = Some(e.to_string());
+                *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = Some(e.to_string());
             }
         }
     };
@@ -412,14 +420,14 @@ fn callback<T>(
     tx: mpsc::Sender<Chunk>,
     shared: Arc<Shared>,
     channels: usize,
-    started: Instant,
+    started: Arc<OnceLock<Instant>>,
 ) -> impl FnMut(&[T], &cpal::InputCallbackInfo) + Send + 'static
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
     move |data: &[T], _| {
-        let wall = started.elapsed().as_secs_f64();
+        let wall = started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
         let mut samples = Vec::with_capacity(data.len() / channels);
         let mut peak = 0f32;
         let scale = 1.0 / channels as f32;
@@ -712,6 +720,9 @@ pub fn render(dir: &Path, mut sink: impl FnMut(&[i16]) -> Result<()>) -> Result<
         let len = arrivals.last().map(|a| a.start + a.frames).unwrap_or(0);
         let pcm = dir.join(format!("{}.pcm", t.track.stem()));
         // Samples the arrival file does not cover yet (cut short between two flushes) are left out.
+        if t.rate == 0 {
+            bail!("invalid track sample rate (0 Hz)");
+        }
         let on_disk = fs::metadata(&pcm).map(|m| m.len() / 2).unwrap_or(0);
         placed.push(Placed {
             runs: time_map(&arrivals, t.rate as f64),
@@ -757,6 +768,14 @@ pub fn finish(dir: &Path, out: &Path) -> Result<Rendered> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().context("could not start FFmpeg")?;
     let mut stdin = child.stdin.take().unwrap();
+    // Drain stderr concurrently so FFmpeg never blocks on a full pipe while we feed stdin.
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = err.read_to_string(&mut s);
+            s
+        })
+    });
     let mut bytes = Vec::new();
     let rendered = render(dir, |block| {
         bytes.clear();
@@ -766,7 +785,11 @@ pub fn finish(dir: &Path, out: &Path) -> Result<Rendered> {
         stdin.write_all(&bytes).context("FFmpeg stopped reading")
     });
     drop(stdin);
-    let output = child.wait_with_output()?;
+    if rendered.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait();
+    let stderr = stderr_handle.and_then(|h| h.join().ok()).unwrap_or_default();
     let rendered = match rendered {
         Ok(r) => r,
         Err(e) => {
@@ -774,9 +797,16 @@ pub fn finish(dir: &Path, out: &Path) -> Result<Rendered> {
             return Err(e);
         }
     };
-    if !output.status.success() {
+    let status = match status {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = fs::remove_file(&part);
+            return Err(e.into());
+        }
+    };
+    if !status.success() {
         let _ = fs::remove_file(&part);
-        bail!("FFmpeg failed: {}", String::from_utf8_lossy(&output.stderr).lines().last().unwrap_or(""));
+        bail!("FFmpeg failed: {}", stderr.lines().last().unwrap_or(""));
     }
     fs::rename(&part, out)?;
     Ok(rendered)

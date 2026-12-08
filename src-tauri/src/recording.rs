@@ -2,7 +2,7 @@
 //! computer's sound as two tracks, which become an interview with one speaker per channel.
 
 use crate::commands::{err, new_project, view, CmdResult, ProjectView};
-use crate::state::AppState;
+use crate::state::{AppState, RecorderSlot};
 use pt_core::asr::Language;
 use pt_core::import;
 use pt_core::record::{self, Recorder};
@@ -50,44 +50,69 @@ pub async fn start_recording(
     output: Option<String>,
     context: RecordingContext,
 ) -> CmdResult<()> {
-    if state.recorder.lock().unwrap().is_some() {
-        return Err("a recording is already running".into());
-    }
     let dir = state.recordings_dir().join(uuid_like());
+    {
+        let mut slot = state.recorder.lock().unwrap();
+        if !matches!(*slot, RecorderSlot::Idle) {
+            return Err("a recording is already running".into());
+        }
+        // Claim the folder before spawn_blocking so recover_recordings cannot touch it and
+        // concurrent start_recording calls are rejected immediately.
+        *slot = RecorderSlot::Starting(dir.clone());
+    }
     let opts = record::Options {
         microphone,
         system,
         output,
         context: serde_json::to_value(&context).map_err(|e| e.to_string())?,
     };
+    let dir_for_start = dir.clone();
     // Opening the devices waits for the system's permission question the first time.
-    let recorder = tauri::async_runtime::spawn_blocking(move || Recorder::start(&dir, opts))
+    let started = tauri::async_runtime::spawn_blocking(move || Recorder::start(&dir_for_start, opts))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(err)?;
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(err));
     let mut slot = state.recorder.lock().unwrap();
-    if slot.is_some() {
-        return Err("a recording is already running".into());
+    match started {
+        Ok(recorder) => {
+            *slot = RecorderSlot::Running(recorder);
+            Ok(())
+        }
+        Err(e) => {
+            if matches!(&*slot, RecorderSlot::Starting(p) if p == &dir) {
+                *slot = RecorderSlot::Idle;
+            }
+            Err(e)
+        }
     }
-    *slot = Some(recorder);
-    Ok(())
 }
 
 fn uuid_like() -> String {
-    // The recording folder's name: the start time is unique enough for one recording at a time,
-    // and sorts.
-    format!("rec-{}", pt_core::fsutil::now_ms())
+    format!("rec-{}", pt_core::study::new_id())
 }
 
 #[tauri::command]
 pub fn recording_status(state: State<'_, AppState>) -> Option<record::Status> {
-    state.recorder.lock().unwrap().as_ref().map(Recorder::status)
+    match &*state.recorder.lock().unwrap() {
+        RecorderSlot::Running(r) => Some(r.status()),
+        _ => None,
+    }
 }
 
 /// Stop the recording and turn it into an interview, ready to be checked and transcribed.
 #[tauri::command]
 pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
-    let recorder = app.state::<AppState>().recorder.lock().unwrap().take().ok_or("no recording is running")?;
+    let recorder = {
+        let state = app.state::<AppState>();
+        let mut slot = state.recorder.lock().unwrap();
+        match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
+            RecorderSlot::Running(r) => r,
+            other => {
+                *slot = other;
+                return Err("no recording is running".into());
+            }
+        }
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let dir = recorder.dir().to_path_buf();
         recorder.stop().map_err(err)?;
@@ -101,11 +126,26 @@ pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
 
 /// Stop the recording and throw it away.
 #[tauri::command]
-pub fn discard_recording(state: State<'_, AppState>) -> CmdResult<()> {
-    if let Some(recorder) = state.recorder.lock().unwrap().take() {
-        let dir = recorder.dir().to_path_buf();
-        drop(recorder);
-        std::fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))?;
+pub async fn discard_recording(app: AppHandle) -> CmdResult<()> {
+    let recorder = {
+        let state = app.state::<AppState>();
+        let mut slot = state.recorder.lock().unwrap();
+        match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
+            RecorderSlot::Running(r) => Some(r),
+            other => {
+                *slot = other;
+                None
+            }
+        }
+    };
+    if let Some(recorder) = recorder {
+        tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
+            let dir = recorder.dir().to_path_buf();
+            drop(recorder);
+            std::fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
     }
     Ok(())
 }
@@ -116,10 +156,10 @@ pub fn discard_recording(state: State<'_, AppState>) -> CmdResult<()> {
 pub async fn recover_recordings(app: AppHandle) -> CmdResult<Vec<ProjectView>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let running = state.recorder.lock().unwrap().as_ref().map(|r| r.dir().to_path_buf());
+        let active = state.recorder.lock().unwrap().active_dir().map(Path::to_path_buf);
         let mut out = Vec::new();
         for dir in record::leftovers(&state.recordings_dir()) {
-            if Some(&dir) == running.as_ref() {
+            if Some(&dir) == active.as_ref() {
                 continue;
             }
             match finish(&state, &dir) {
@@ -157,8 +197,10 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
             return Ok(false);
         }
         let mut source = import::import_source(&project_dir, 0, &file, &AtomicBool::new(false), |_| {}).map_err(err)?;
-        // The date of the interview is the day it was recorded.
+        // The date of the interview is the day it was recorded. Clear original_path so export
+        // dialogs do not default to saving files inside the internal project folder.
         source.modified_ms = Some(meta.started_ms);
+        source.original_path.clear();
         p.sources = vec![Some(source), None];
         // Left is the person at this computer, right everyone on the call.
         p.split_stereo = Some(rendered.channels == 2);
@@ -194,7 +236,8 @@ fn discard_project(state: &AppState, p: &pt_core::project::Project) {
 
 /// Stop a recording when the app quits; it is made into an interview at the next start.
 pub fn stop_on_exit(state: &AppState) {
-    if let Some(recorder) = state.recorder.lock().unwrap().take() {
+    let mut slot = state.recorder.lock().unwrap_or_else(|e| e.into_inner());
+    if let RecorderSlot::Running(recorder) = std::mem::replace(&mut *slot, RecorderSlot::Idle) {
         let _ = recorder.stop();
     }
 }

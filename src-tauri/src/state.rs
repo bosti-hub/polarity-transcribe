@@ -102,6 +102,23 @@ pub struct JobHandle {
     pub last: Arc<Mutex<Option<JobProgress>>>,
 }
 
+pub enum RecorderSlot {
+    Idle,
+    /// Opening audio devices / waiting for OS permission prompts into this folder.
+    Starting(PathBuf),
+    Running(pt_core::record::Recorder),
+}
+
+impl RecorderSlot {
+    pub fn active_dir(&self) -> Option<&std::path::Path> {
+        match self {
+            RecorderSlot::Idle => None,
+            RecorderSlot::Starting(dir) => Some(dir.as_path()),
+            RecorderSlot::Running(r) => Some(r.dir()),
+        }
+    }
+}
+
 pub struct AppState {
     pub data_dir: PathBuf,
     pub models_dir: PathBuf,
@@ -123,7 +140,7 @@ pub struct AppState {
     /// Interviews waiting to be transcribed after the running one, in order.
     pub queue: Mutex<VecDeque<String>>,
     /// The online interview being recorded, if any.
-    pub recorder: Mutex<Option<pt_core::record::Recorder>>,
+    pub recorder: Mutex<RecorderSlot>,
 }
 
 impl AppState {
@@ -148,7 +165,7 @@ impl AppState {
             downloads: Mutex::new(HashMap::new()),
             job: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
-            recorder: Mutex::new(None),
+            recorder: Mutex::new(RecorderSlot::Idle),
         })
     }
 
