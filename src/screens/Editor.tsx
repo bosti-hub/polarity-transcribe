@@ -54,7 +54,7 @@ import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
 import { CoderDialog } from "@/editor/CoderDialog";
 import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
-import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName } from "@/lib/coding";
+import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName, proposalColors } from "@/lib/coding";
 import { coderOf, codersIn } from "@/lib/agreement";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
@@ -1210,9 +1210,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       if (code) spans.push({ id: c.id, s: c.s, e: c.e, color: codeColor(code), label: code.name });
     }
     if (panel === "codes") {
+      const fresh = proposalColors(codebook, extras.proposals ?? []);
       for (const p of extras.proposals ?? []) {
         const code = p.code ? byId.get(p.code) : undefined;
-        spans.push({ id: p.id, s: p.s, e: p.e, color: code ? codeColor(code) : "var(--muted)", label: code?.name ?? p.newCode ?? "", proposed: true });
+        const color = code ? codeColor(code) : p.newCode ? codeColor({ color: fresh.get(normalizeName(p.newCode)) ?? 0 }) : "var(--muted)";
+        spans.push({ id: p.id, s: p.s, e: p.e, color, label: code?.name ?? p.newCode ?? "", proposed: true });
       }
     }
     ed.view.dispatch(ed.state.tr.setMeta(codingKey, { on: showCodes, spans }).setMeta("addToHistory", false));

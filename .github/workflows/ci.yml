@@ -27,7 +27,7 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Windows-only build flags for whisper.cpp (mirrors .cargo/config.example.toml).
       # cmake-rs strips MSVC /O flags; cl.exe prepends the CL variable, which restores them.
@@ -48,7 +48,7 @@ jobs:
             echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin"
           } >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

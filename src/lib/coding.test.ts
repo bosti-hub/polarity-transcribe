@@ -9,7 +9,9 @@ import {
   buildPrompt,
   fragmentLabel,
   matchCode,
+  normalizeName,
   parseAnswer,
+  proposalColors,
   partText,
   passageText,
   readAnswer,
@@ -281,6 +283,19 @@ describe("accepting proposals", () => {
     expect(next.proposals.length).toBe(1);
     expect(next.proposals[0].code).toBe(next.codes[2].id);
     expect(next.proposals[0].newCode).toBeUndefined();
+  });
+
+  it("gives each new code the colour its proposals were shown in, whatever is accepted first", () => {
+    const round = roundOf(transcript);
+    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Schuldgevoel | b", round, codes, { codings: [], proposals: [] });
+    const shown = proposalColors(codes, r.proposals);
+    expect([...shown.values()]).toEqual([2, 3]);
+    // Accept the later one first: it still gets the colour it was shown in.
+    const later = r.proposals.find((p) => p.newCode === "Schuldgevoel")!;
+    const next = acceptProposals(new Set([later.id]), { codes, codings: [], proposals: r.proposals });
+    expect(next.codes.find((c) => c.name === "Schuldgevoel")?.color).toBe(shown.get(normalizeName("Schuldgevoel")));
+    // And the one still waiting keeps its colour too.
+    expect(proposalColors(next.codes, next.proposals).get(normalizeName("Machteloosheid"))).toBe(shown.get(normalizeName("Machteloosheid")));
   });
 
   it("does not code the same passage with the same code twice", () => {

@@ -31,6 +31,25 @@ export function nextColor(codes: Code[]): number {
   return used.indexOf(Math.min(...used));
 }
 
+/**
+ * The colour each new code a model proposed will get when it is accepted, so its proposals can
+ * already be shown in that colour. Keyed by the normalised name; assigned in the order the
+ * proposals appear in the transcript, each one the colour used least so far.
+ */
+export function proposalColors(codes: Code[], proposals: Proposal[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const virtual = [...codes];
+  for (const p of [...proposals].sort((a, b) => a.s - b.s || a.n - b.n)) {
+    if (p.code || !p.newCode) continue;
+    const key = normalizeName(p.newCode);
+    if (!key || out.has(key)) continue;
+    const color = nextColor(virtual);
+    out.set(key, color);
+    virtual.push({ id: key, name: p.newCode, description: "", color, memo: "" });
+  }
+  return out;
+}
+
 /** A name compared loosely: no accents, case, punctuation or "NIEUW:" in front. */
 export function normalizeName(name: string): string {
   return name
@@ -515,6 +534,8 @@ export function acceptProposals(
   const codings = [...state.codings];
   const waiting: Proposal[] = [];
   const selfCoder = coder?.trim() || undefined;
+  // A new code keeps the colour its proposals were shown in.
+  const preview = proposalColors(state.codes, state.proposals);
   const resolveOrCreate = (raw: string): string => {
     const exact = codes.find((c) => normalizeName(codeLabel(c, codes)) === normalizeName(raw));
     if (exact) return exact.id;
@@ -528,6 +549,7 @@ export function acceptProposals(
         const sub = codes.find((c) => c.parent === parent.id && normalizeName(c.name) === normalizeName(parts[1]));
         if (sub) return sub.id;
         const made = { ...newCode(parts[1], codes), parent: parent.id };
+        made.color = preview.get(normalizeName(raw)) ?? made.color;
         codes.push(made);
         return made.id;
       }
@@ -535,6 +557,7 @@ export function acceptProposals(
     const existingMain = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(raw));
     if (existingMain) return existingMain.id;
     const made = newCode(raw, codes);
+    made.color = preview.get(normalizeName(raw)) ?? made.color;
     codes.push(made);
     return made.id;
   };

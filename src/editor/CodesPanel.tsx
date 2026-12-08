@@ -7,7 +7,7 @@ import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
-import { CODE_COLORS, codeColor, codeTree, codingCounts } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, normalizeName, proposalColors } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import type { Code, Coding, Proposal } from "@/lib/types";
 
@@ -98,7 +98,7 @@ export function CodesPanel({
         {coders.length > 1 && (
           <label className="flex items-center gap-2 text-xs text-fg-2">
             <span className="shrink-0">{t("coding.showOf")}</span>
-            <Select value={viewCoder} onChange={(e) => onViewCoder(e.target.value)} className="h-7 text-xs">
+            <Select value={viewCoder} onChange={(e) => onViewCoder(e.target.value)} className="h-7 min-w-0 flex-1 text-xs">
               <option value="">{t("studyCoding.allCoders")}</option>
               {coders.map((c) => (
                 <option key={c} value={c}>
@@ -117,7 +117,7 @@ export function CodesPanel({
       </div>
 
       {proposals.length > 0 && (
-        <Proposals proposals={proposals} byId={byId} passage={passage} meta={meta} onPlay={onPlay} onAccept={onAccept} onReject={onReject} />
+        <Proposals proposals={proposals} codes={codes} byId={byId} passage={passage} meta={meta} onPlay={onPlay} onAccept={onAccept} onReject={onReject} />
       )}
 
       <h4 className="mt-4 mb-1.5 text-xs font-semibold text-fg-2">
@@ -245,9 +245,9 @@ function CodeRow({
       {open && (
         <div className="flex flex-col gap-2 px-2.5 pt-1 pb-2.5">
           {!hasSubcodes && mains.length > 0 && (
-            <label className="flex items-center gap-2 text-xs text-fg-2">
-              <span className="shrink-0">{t("coding.under")}</span>
-              <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 text-xs">
+            <label className="flex flex-col gap-0.5 text-[11px] text-muted">
+              {t("coding.under")}
+              <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 w-full min-w-0 text-xs">
                 <option value="">{t("coding.mainCode")}</option>
                 {mains.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -440,6 +440,7 @@ function PassageItem({
 
 function Proposals({
   proposals,
+  codes,
   byId,
   passage,
   meta,
@@ -448,6 +449,7 @@ function Proposals({
   onReject,
 }: {
   proposals: Proposal[];
+  codes: Code[];
   byId: Map<string, Code>;
   passage: (s: number, e: number) => string;
   meta: (speaker: string, s: number) => string;
@@ -459,6 +461,8 @@ function Proposals({
   const [confirmReject, setConfirmReject] = useState(false);
   const sorted = useMemo(() => [...proposals].sort((a, b) => a.s - b.s || a.n - b.n), [proposals]);
   const all = sorted.map((p) => p.id);
+  // The colour each proposed new code will get, so its proposals already show in it.
+  const colors = useMemo(() => proposalColors(codes, proposals), [codes, proposals]);
   useEffect(() => {
     if (proposals.length <= 1) setConfirmReject(false);
   }, [proposals.length]);
@@ -472,7 +476,7 @@ function Proposals({
       {confirmReject ? (
         <div className="mt-2 rounded-lg bg-danger/10 p-2 text-xs text-fg">
           <p>{t("coding.rejectAllConfirm", { n: proposals.length })}</p>
-          <div className="mt-2 flex gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <Button
               size="sm"
               variant="danger"
@@ -489,7 +493,7 @@ function Proposals({
           </div>
         </div>
       ) : (
-        <div className="mt-2 flex gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} onClick={() => onAccept(all)}>
             {t("coding.acceptAll")}
           </Button>
@@ -501,19 +505,23 @@ function Proposals({
       <ul className="mt-2.5 flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
         {sorted.map((p) => {
           const code = p.code ? byId.get(p.code) : undefined;
-          const label = code?.name ?? p.newCode ?? t("coding.deleted");
+          const fresh = !code && p.newCode ? colors.get(normalizeName(p.newCode)) : undefined;
+          const color = code ? codeColor(code) : fresh !== undefined ? codeColor({ color: fresh }) : undefined;
+          // A subcode is shown with its main code, so the whole name can be read.
+          const label = code ? codeLabel(code, codes) : (p.newCode ?? t("coding.deleted"));
           return (
-            <li key={p.id} className="rounded-lg border border-line bg-surface p-2">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={cx("flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium", !code && "border-dashed")}
-                  style={{ borderColor: code ? codeColor(code) : undefined }}
-                >
-                  {code && <Swatch color={codeColor(code)} className="size-2" />}
-                  <span className="truncate">{label}</span>
-                  {!code && p.newCode && <span className="shrink-0 font-normal text-muted">· {t("coding.newCode")}</span>}
-                </span>
-                <span className="flex-1" />
+            <li key={p.id} className="rounded-lg border border-line bg-surface p-2" style={color ? { borderLeft: `3px solid ${color}` } : undefined}>
+              <div className="flex items-start gap-1.5">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5">
+                  <span
+                    className="inline-flex min-w-0 max-w-full items-start gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] leading-snug font-medium"
+                    style={color ? { background: `color-mix(in srgb, ${color} 14%, transparent)` } : undefined}
+                  >
+                    {color && <Swatch color={color} className="mt-[3px] size-2" />}
+                    <span className="break-words">{label}</span>
+                  </span>
+                  {!code && p.newCode && <span className="text-[11px] text-muted">{t("coding.newCode")}</span>}
+                </div>
                 <IconButton label={t("coding.accept")} size="sm" onClick={() => onAccept([p.id])}>
                   <Check className="size-3.5" />
                 </IconButton>

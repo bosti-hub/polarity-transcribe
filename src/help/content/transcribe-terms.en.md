@@ -19,7 +19,7 @@ You can add terms at three levels, separated by commas, semicolons or new lines:
 4. **Add straight from the editor:** fixed a misspelled name or term in a transcript? Select it and click {ui:editor.addTerm} next to {ui:editor.saidBy}. The app adds it straight to the study's names and terms (or to {ui:settings.wordList} outside a study), so later interviews spell it better.
 
 ::: beginner Which words are worth adding?
-Focus on **proper names, acronyms and specialist jargon** that the recogniser would otherwise misspell — such as `KU Leuven`, `ATLAS.ti`, `case manager` or an organisation's name. Do not add everyday words. Keeping your lists short and focused makes sure every important term fits.
+Focus on **proper names, acronyms and specialist jargon** that the recogniser would otherwise misspell — such as `ATLAS.ti`, `case manager` or an organisation's name. Do not add everyday words. Keeping your lists short and focused makes sure every important term fits.
 :::
 
 ::: tip Capture tricky words while proofreading

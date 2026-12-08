@@ -289,6 +289,12 @@ let extras: ProjectExtras = {
     { id: "cd-4", code: "c-emo", s: 74, e: 89, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" },
     { id: "cd-5", code: "c-steun", s: 92, e: 99, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" },
   ],
+  // A language model's proposals waiting in the Codes panel: a subcode, and two new codes.
+  proposals: [
+    { id: "pr-1", round: "r-mock", n: 3, code: "c-over", reason: "Blijft na de dienst om het werk af te maken", s: 10, e: 20, speaker: "S2" },
+    { id: "pr-2", round: "r-mock", n: 5, code: "", newCode: "Rol miskend door leidinggevende", reason: "Voelt zich niet gezien in de eigen rol", s: 30, e: 40, speaker: "S2" },
+    { id: "pr-3", round: "r-mock", n: 8, code: "", newCode: "Schuldgevoel", reason: "Laat collega's achter bij vertrek", s: 74, e: 89, speaker: "S2" },
+  ],
 };
 const jobs = new Map<string, JobProgress>();
 const manuals = new Map<string, ManualText>();

@@ -128,14 +128,17 @@ function CodeLine({
           ))}
         </div>
         {!hasSubcodes && mains.length > 0 && (
-          <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 text-xs" aria-label={t("coding.under")}>
-            <option value="">{t("coding.mainCode")}</option>
-            {mains.map((m) => (
-              <option key={m.id} value={m.id}>
-                {t("coding.under")}: {m.name}
-              </option>
-            ))}
-          </Select>
+          <label className="flex flex-col gap-0.5 text-[11px] text-muted">
+            {t("coding.under")}
+            <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 w-full min-w-0 text-xs">
+              <option value="">{t("coding.mainCode")}</option>
+              {mains.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+          </label>
         )}
       </div>
       <textarea

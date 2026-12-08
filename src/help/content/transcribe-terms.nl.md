@@ -19,7 +19,7 @@ Je kunt termen op drie niveaus invullen, gescheiden door komma's, puntkomma's of
 4. **Direct vanuit de editor toevoegen:** heb je een naam of vakterm in het transcript verbeterd? Selecteer het woord (of een korte term) en klik op {ui:editor.addTerm} naast {ui:editor.saidBy}. De app zet het woord direct bij de studie (of in {ui:settings.wordList} als het interview niet in een studie zit), zodat volgende interviews het beter herkennen.
 
 ::: beginner Welke woorden hebben zin?
-Zet er vooral **eigennamen, afkortingen en jargon** in die het spraakmodel anders verkeerd zou spellen — bijvoorbeeld `KU Leuven`, `Wmo`, `casemanager`, `ATLAS.ti` of de naam van een zorginstelling. Gewone alledaagse woorden hoef je niet op te noemen. Houd je lijsten kort en gericht, zodat de belangrijkste termen altijd passen.
+Zet er vooral **eigennamen, afkortingen en jargon** in die het spraakmodel anders verkeerd zou spellen — bijvoorbeeld `Wmo`, `casemanager`, `ATLAS.ti` of de naam van een zorginstelling. Gewone alledaagse woorden hoef je niet op te noemen. Houd je lijsten kort en gericht, zodat de belangrijkste termen altijd passen.
 :::
 
 ::: tip Voeg lastige woorden meteen tijdens het nakijken toe

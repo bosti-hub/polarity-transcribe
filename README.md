@@ -194,7 +194,7 @@ The app chooses the most reliable method the recording allows, and tells you whi
   to the audio when you edit the text.
 - **Code with a language model** of your choice, without the app connecting to it: it makes a
   package (instructions, codebook and the transcript in numbered fragments, whole or in parts of
-  15 minutes) to paste or attach in a chat your institution allows, such as KU Leuven's Copilot.
+  15 minutes) to paste or attach in a chat your institution allows, such as your university's Copilot.
   The package is always pseudonymised, and you confirm the transcript is checked before you can
   copy it. Paste the answer back: the model names fragments by number, never by quoting, so the
   app looks the text up itself. Every code comes back as a proposal you accept or reject; with an
