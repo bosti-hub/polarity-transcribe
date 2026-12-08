@@ -2293,6 +2293,13 @@ export function translate(lang: Language, key: TKey, params?: Record<string, str
   return text;
 }
 
+/** The text for a key written as a string (for example in the manual), or undefined when there is none. */
+export function lookupKey(lang: Language, key: string): string | undefined {
+  let node: unknown = dicts[lang];
+  for (const part of key.split(".")) node = (node as Record<string, unknown> | undefined)?.[part];
+  return typeof node === "string" ? node : undefined;
+}
+
 /** Translation function bound to the current interface language. */
 export function useT(): TFn {
   const lang = useApp((s) => s.settings.uiLanguage);
