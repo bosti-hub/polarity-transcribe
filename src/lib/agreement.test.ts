@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codersIn, compare, cooccurrence, covers, measures, mergeCoders, settle, together } from "./agreement";
+import { codersIn, compare, cooccurrence, covers, measures, mergeCoders, parseOpinions, settle, together } from "./agreement";
 import type { Code, Coding, Item, Paragraph, Transcript } from "./types";
 
 const words = (text: string, start: number): Item[] => text.split(" ").map((t, i) => ({ k: "w" as const, t, s: start + i, e: start + i + 0.8, c: 1 }));
@@ -138,5 +138,24 @@ describe("comparing two coders", () => {
       [2, 1],
       [1, 2],
     ]);
+  });
+
+  it("reads a language model's third opinions with or without the code name and counts skipped lines", () => {
+    const answer = [
+      "F01 | X | JA | duidelijke match",
+      "F02 | NEE | ja maar past niet bij de beschrijving",
+      "F03 | Y | YES: fits well",
+      "F99 | X | JA | out of range",
+      "F04 | X | misschien",
+      "Losse opmerking",
+      "EINDE",
+    ].join("\n");
+    const r = parseOpinions(answer, 4);
+    expect(r.ended).toBe(true);
+    expect(r.skipped).toBe(3);
+    expect(r.opinions.get(1)).toEqual({ fits: true, reason: "duidelijke match" });
+    expect(r.opinions.get(2)).toEqual({ fits: false, reason: "ja maar past niet bij de beschrijving" });
+    expect(r.opinions.get(3)).toEqual({ fits: true, reason: "fits well" });
+    expect(r.opinions.has(4)).toBe(false);
   });
 });

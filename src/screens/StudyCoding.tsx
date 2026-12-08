@@ -4,13 +4,13 @@
 // model, which can also be asked for a third opinion on the differences).
 
 import { Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
-import { coderOf, codersIn, compare, cooccurrence, mergeCoders, settle, together, type Comparison, type Difference } from "@/lib/agreement";
+import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, parseAnswer, passageText, type CodedRow } from "@/lib/coding";
+import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
 import { prepare } from "@/export/index";
 import { buildQdpx } from "@/export/qdpx";
 import { useT } from "@/lib/i18n";
@@ -91,6 +91,10 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
     () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
     [data],
   );
+  const hasPseudonyms = useMemo(
+    () => study.pseudonyms.length > 0 || items.some((i) => (i.extras.anonymize?.length ?? 0) > 0),
+    [study.pseudonyms, items],
+  );
   const coders = useMemo(() => codersIn(items.flatMap((i) => (i.extras.codings ?? []).filter((c) => ids.has(c.code))), me), [items, ids, me]);
   const coded = useMemo(
     () =>
@@ -160,7 +164,7 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
             ))}
           </Select>
         )}
-        {study.pseudonyms.length > 0 && (
+        {hasPseudonyms && (
           <label className="flex items-center gap-2 text-[13px]">
             {t("export.anonymize")}
             <Switch checked={pseudo} onChange={setPseudo} label={t("export.anonymize")} />
@@ -210,7 +214,7 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
       ) : view === "overview" ? (
         <Overview rows={rows} codes={codes} items={items} study={study} />
       ) : (
-        <CompareView items={items} codes={codes} coders={coders} me={me} study={study} lang={lang} />
+        <CompareView items={items} codes={codes} coders={coders} me={me} study={study} pseudo={pseudo} lang={lang} />
       )}
     </div>
   );
@@ -608,10 +612,12 @@ function pct(x: number | null, lang: Language): string {
 }
 const kap = (x: number | null, lang: Language) => (x === null ? "–" : x.toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-function CompareView({ items, codes, coders, me, study, lang }: { items: Item[]; codes: Code[]; coders: string[]; me: string; study: Study; lang: Language }) {
+function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items: Item[]; codes: Code[]; coders: string[]; me: string; study: Study; pseudo: boolean; lang: Language }) {
   const t = useT();
-  const [a, setA] = useState(coders[0] ?? "");
-  const [b, setB] = useState(coders[1] ?? "");
+  const [pickA, setPickA] = useState(coders[0] ?? "");
+  const [pickB, setPickB] = useState(coders[1] ?? "");
+  const a = coders.includes(pickA) ? pickA : (coders[0] ?? "");
+  const b = coders.includes(pickB) && pickB !== a ? pickB : (coders.find((c) => c !== a) ?? "");
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(40);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -701,9 +707,23 @@ function CompareView({ items, codes, coders, me, study, lang }: { items: Item[];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        {coderSelect(a, setA, t("studyCoding.coderA"))}
+        {coderSelect(
+          a,
+          (v) => {
+            setPickA(v);
+            if (v === b) setPickB(a);
+          },
+          t("studyCoding.coderA"),
+        )}
         <span className="text-muted">{t("studyCoding.versus")}</span>
-        {coderSelect(b, setB, t("studyCoding.coderB"))}
+        {coderSelect(
+          b,
+          (v) => {
+            setPickB(v);
+            if (v === a) setPickA(b);
+          },
+          t("studyCoding.coderB"),
+        )}
       </div>
       {comparison && comparison.interviews.length === 0 && <Callout tone="warn">{t("studyCoding.noOverlap")}</Callout>}
       {comparison && comparison.interviews.length > 0 && (
@@ -768,6 +788,7 @@ function CompareView({ items, codes, coders, me, study, lang }: { items: Item[];
                 const item = byProject.get(d.projectId)!;
                 const code = byId.get(d.code)!;
                 const opinion = opinions.get(opinionKey(d));
+                const rules = pseudo ? rulesOf(study, item.extras) : [];
                 return (
                   <li key={`${d.projectId}-${d.fragment.n}-${d.code}-${i}`} className="flex gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
@@ -779,10 +800,15 @@ function CompareView({ items, codes, coders, me, study, lang }: { items: Item[];
                         <span>{t("studyCoding.onlyBy", { name: d.coder })}</span>
                       </p>
                       <button onClick={() => openAt(d.projectId, d.fragment.s)} className="mt-1 text-left text-[13px] leading-relaxed hover:text-accent">
-                        {d.fragment.text}
+                        {anonymizeText(d.fragment.text, rules)}
                       </button>
                       <p className="mt-0.5 text-xs text-muted">
-                        {[participantCodes(item.project, study), item.project.name, formatClock(d.fragment.s + recordingOffset(item.project)), speakerName(item.transcript, d.fragment.speaker)]
+                        {[
+                          participantCodes(item.project, study),
+                          anonymizeText(item.project.name, rules),
+                          formatClock(d.fragment.s + recordingOffset(item.project)),
+                          anonymizeText(speakerName(item.transcript, d.fragment.speaker), rules),
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -844,6 +870,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
 function MergeDialog({ open, a, b, busy, onClose, onMerge }: { open: boolean; a: string; b: string; busy: boolean; onClose: () => void; onMerge: (name: string) => void }) {
   const t = useT();
   const [name, setName] = useState(`${a} + ${b}`);
+  useEffect(() => {
+    if (open) setName(`${a} + ${b}`);
+  }, [open, a, b]);
   return (
     <Dialog
       open={open}
@@ -870,10 +899,7 @@ function MergeDialog({ open, a, b, busy, onClose, onMerge }: { open: boolean; a:
 
 // ------------------------------------------------------------------ a language model's opinion on the differences
 
-interface Opinion {
-  fits: boolean;
-  reason: string;
-}
+const MAX_ASK_DIFFS = 150;
 
 const opinionKey = (d: { projectId: string; fragment: { s: number }; code: string }) => `${d.projectId}|${d.fragment.s.toFixed(2)}|${d.code}`;
 
@@ -946,34 +972,33 @@ function AskModelDialog({
   const [copied, setCopied] = useState(false);
   const [answer, setAnswer] = useState("");
   const [context, setContext] = useState(() => localStorage.getItem(`pt.coding.context:${study.id}`) ?? "");
-  const diffs = comparison.differences.slice(0, 150);
+  const diffs = comparison.differences.slice(0, MAX_ASK_DIFFS);
+  const truncated = comparison.differences.length > MAX_ASK_DIFFS;
   const byId = new Map(codes.map((c) => [c.id, c]));
 
   const text = useMemo(() => {
     const total = diffs.length;
+    const extraRules = diffs.flatMap((d) => items.get(d.projectId)?.extras.anonymize ?? []);
     const lines = diffs.map((d, i) => {
       const item = items.get(d.projectId)!;
       const rules = rulesOf(study, item.extras);
       const who = anonymizeText(speakerName(item.transcript, d.fragment.speaker), rules);
       return `${fragmentLabel(i + 1, total)} (${codeLabel(byId.get(d.code)!, codes)}) ${who}: ${anonymizeText(d.fragment.text, rules)}`;
     });
-    const rulesAll = study.pseudonyms.length > 0 ? study.pseudonyms : [];
+    const rulesAll = mergeRules(extraRules, study.pseudonyms);
     return `${tiePrompt(lang, codes, anonymizeText(context, rulesAll))}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diffs, context, lang, codes, study]);
 
   const read = useMemo(() => {
     if (!answer.trim()) return null;
-    const parsed = parseAnswer(answer);
-    const out = new Map<string, Opinion>();
-    for (const l of parsed.lines) {
-      const d = diffs[l.n - 1];
-      if (!d) continue;
-      const verdict = l.reason.match(/^\s*(ja|nee|yes|no)\b\s*\|?\s*(.*)$/i);
-      if (!verdict) continue;
-      out.set(opinionKey(d), { fits: /^(ja|yes)$/i.test(verdict[1]), reason: verdict[2].trim().slice(0, 200) });
+    const parsed = parseOpinions(answer, diffs.length);
+    const map = new Map<string, Opinion>();
+    for (const [n, opinion] of parsed.opinions) {
+      const d = diffs[n - 1];
+      if (d) map.set(opinionKey(d), opinion);
     }
-    return out;
+    return { map, skipped: parsed.skipped };
   }, [answer, diffs]);
 
   return (
@@ -989,21 +1014,22 @@ function AskModelDialog({
             {t("common.close")}
           </Button>
           <Button
-            disabled={!read || read.size === 0}
+            disabled={!read || read.map.size === 0}
             onClick={() => {
-              if (read) onOpinions(read);
-              useApp.getState().toast(t("studyCoding.opinionsRead", { n: read?.size ?? 0 }), "ok");
+              if (read) onOpinions(read.map);
+              useApp.getState().toast(t("studyCoding.opinionsRead", { n: read?.map.size ?? 0 }), "ok");
               setAnswer("");
               onClose();
             }}
           >
-            {t("studyCoding.useAnswers", { n: read?.size ?? 0 })}
+            {t("studyCoding.useAnswers", { n: read?.map.size ?? 0 })}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
         <Callout>{t("model.which")}</Callout>
+        {truncated && <Callout tone="warn">{t("studyCoding.askTruncated", { n: MAX_ASK_DIFFS, total: comparison.differences.length })}</Callout>}
         <Field label={t("model.context")}>
           <TextInput value={context} onChange={(e) => setContext(e.target.value)} placeholder={t("model.contextPlaceholder")} />
         </Field>
@@ -1039,7 +1065,12 @@ function AskModelDialog({
           placeholder="F012 | … | JA | …"
           className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
         />
-        {read && <p className="text-xs text-fg-2">{t("studyCoding.opinionsFound", { n: read.size, m: diffs.length })}</p>}
+        {read && (
+          <p className="text-xs text-fg-2">
+            {t("studyCoding.opinionsFound", { n: read.map.size, m: diffs.length })}
+            {read.skipped > 0 && <span className="ml-2 text-warn">{t("studyCoding.opinionsSkipped", { n: read.skipped })}</span>}
+          </p>
+        )}
       </div>
     </Dialog>
   );

@@ -12,7 +12,7 @@
 //   that occur rarely, agreement and kappa are dominated by the many fragments nobody coded;
 //   positive agreement is not.
 
-import { buildFragments, type Fragment } from "./coding";
+import { buildFragments, parseAnswer, type Fragment } from "./coding";
 import type { Code, Coding, Transcript } from "./types";
 
 /** The coder of a coding: its name, or the researcher using this copy of the app. */
@@ -245,4 +245,47 @@ export function cooccurrence(interviews: { codings: Coding[] }[], codes: Code[])
     }
   }
   return m;
+}
+
+// ------------------------------------------------------------------ a language model's third opinion
+
+export interface Opinion {
+  fits: boolean;
+  reason: string;
+}
+
+const STRICT_VERDICT = /^\s*(ja|nee|yes|no)\s*(?:\|\s*(.*))?$/i;
+const BARE_VERDICT = /^(ja|nee|yes|no)$/i;
+const LOOSE_VERDICT = /^\s*(ja|nee|yes|no)\b\s*(?:[:–—-]\s*)?(.*)$/i;
+
+/**
+ * Reads a language model's third opinion on differences `1..count`. Accepts both the requested
+ * `F012 | Code | YES | reason` and `F012 | YES | reason` when the model leaves out the code name.
+ */
+export function parseOpinions(answer: string, count: number): { opinions: Map<number, Opinion>; skipped: number; ended: boolean } {
+  const parsed = parseAnswer(answer);
+  const opinions = new Map<number, Opinion>();
+  let skipped = parsed.unread.length;
+  for (const l of parsed.lines) {
+    if (l.n < 1 || l.n > count) {
+      skipped++;
+      continue;
+    }
+    const strict = l.reason.match(STRICT_VERDICT);
+    if (strict) {
+      opinions.set(l.n, { fits: /^(ja|yes)$/i.test(strict[1]), reason: (strict[2] ?? "").trim().slice(0, 200) });
+      continue;
+    }
+    if (BARE_VERDICT.test(l.code)) {
+      opinions.set(l.n, { fits: /^(ja|yes)$/i.test(l.code), reason: l.reason.trim().slice(0, 200) });
+      continue;
+    }
+    const loose = l.reason.match(LOOSE_VERDICT);
+    if (loose) {
+      opinions.set(l.n, { fits: /^(ja|yes)$/i.test(loose[1]), reason: loose[2].trim().slice(0, 200) });
+      continue;
+    }
+    skipped++;
+  }
+  return { opinions, skipped, ended: parsed.ended };
 }

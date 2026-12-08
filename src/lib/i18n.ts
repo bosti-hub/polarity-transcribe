@@ -385,6 +385,8 @@ const nl = {
     useAnswers: "{n} oordelen tonen",
     opinionsRead: "{n} oordelen van het taalmodel staan bij de verschillen.",
     opinionsFound: "{n} van de {m} verschillen beoordeeld.",
+    opinionsSkipped: "{n} regels niet begrepen.",
+    askTruncated: "Alleen de eerste {n} van {total} verschillen gaan in één keer mee. Werk deze eerst bij om de rest voor te leggen.",
   },
   studySearch: {
     placeholder: "Zoeken in alle transcripten van deze studie",
@@ -1471,6 +1473,8 @@ const en: Dict = {
     useAnswers: "Show {n} verdicts",
     opinionsRead: "{n} verdicts of the language model are shown with the differences.",
     opinionsFound: "{n} of the {m} differences judged.",
+    opinionsSkipped: "{n} lines not understood.",
+    askTruncated: "Only the first {n} of {total} differences are included at once. Settle these first to ask about the rest.",
   },
   studySearch: {
     placeholder: "Search all transcripts of this study",
