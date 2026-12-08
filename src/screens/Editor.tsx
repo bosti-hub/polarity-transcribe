@@ -52,6 +52,7 @@ import { useTagDrag } from "@/editor/tagDrag";
 import { DetailCheck, type CheckSession } from "@/editor/DetailCheck";
 import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
+import { CoderDialog } from "@/editor/CoderDialog";
 import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
 import { acceptProposals, adoptCodes, codeColor, newCode, normalizeName } from "@/lib/coding";
 import { coderOf, codersIn } from "@/lib/agreement";
@@ -99,7 +100,7 @@ interface Loaded {
   at?: number;
 }
 
-export function Editor({ projectId, at }: { projectId: string; at?: number }) {
+export function Editor({ projectId, at, model }: { projectId: string; at?: number; model?: boolean }) {
   const go = useApp((s) => s.go);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,13 +157,13 @@ export function Editor({ projectId, at }: { projectId: string; at?: number }) {
       </div>
     );
   }
-  return <EditorScreen {...data} />;
+  return <EditorScreen {...data} openModel={model} />;
 }
 
 type PanelId = "speakers" | "tags" | "anonymize" | "quotes" | "codes" | "details" | "info";
 
 
-function EditorScreen({ project, transcript, extras: initialExtras, report, at }: Loaded) {
+function EditorScreen({ project, transcript, extras: initialExtras, report, at, openModel }: Loaded & { openModel?: boolean }) {
   const t = useT();
   const go = useApp((s) => s.go);
   const toast = useApp((s) => s.toast);
@@ -1032,7 +1033,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
   const extrasRef = useRef(extras);
   extrasRef.current = extras;
-  const [modelOpen, setModelOpen] = useState(false);
+  // Opened from the library's "Code with a language model": the dialog opens with the editor.
+  const [modelOpen, setModelOpen] = useState(!!openModel);
   const [showCodes, setShowCodes] = useState(true);
   // With more than one coder: whose coding is shown ("" = everyone's).
   const [viewCoder, setViewCoder] = useState("");
@@ -1145,10 +1147,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
     },
     [codebook, commitCoding, project.id],
   );
+  // The first time someone codes without a coder's name: ask once (it can be skipped).
+  const [askCoder, setAskCoder] = useState<Code | null>(null);
   const applyCode = useCallback(
-    (code: Code) => {
+    (code: Code, name?: string) => {
       const ed = editorRef.current;
       if (!ed) return;
+      if (name === undefined && !settingsRef.current.coderName && localStorage.getItem("pt.coderAsked") !== "1") {
+        setAskCoder(code);
+        return;
+      }
       let { state } = ed;
       if (!state.selection.empty) {
         const r = wholeWords(state.doc, state.selection.from, state.selection.to);
@@ -1167,7 +1175,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         return;
       }
       const speaker = (state.doc.resolve(state.selection.from).node(1)?.attrs.speaker as string | undefined) ?? "";
-      const coder = settingsRef.current.coderName || undefined;
+      const coder = (name ?? settingsRef.current.coderName) || undefined;
       const coding: Coding = { id: crypto.randomUUID(), code: code.id, s: span.s, e: span.e, speaker, memo: "", createdAt: Date.now(), ...(coder ? { coder } : {}) };
       commitCoding({ codings: [...codings, coding].sort((a, b) => a.s - b.s) });
       toast(t("coding.applied", { name: code.name }), "ok");
@@ -1435,6 +1443,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
           >
             <MenuItem icon={<RotateCcw />} disabled={!project.hasRecordings} onSelect={() => void leave({ name: "setup", id: project.id })}>
               {t(project.hasRecordings ? "editor.retranscribe" : "editor.retranscribeNoRecordings")}
+            </MenuItem>
+            <MenuItem icon={<Sparkles />} onSelect={() => void flush().then(() => setModelOpen(true))}>
+              {t("coding.withModel")}
             </MenuItem>
             <MenuItem icon={<Share2 />} onSelect={() => void flush().then(() => exportShare(t, { project }))}>
               {t("share.export")}
@@ -1704,7 +1715,6 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 onAddCode={addCode}
                 onChangeCode={changeCode}
                 coderName={settings.coderName}
-                onCoderName={(coderName) => void updateSettings({ coderName })}
                 onDeleteCode={deleteCode}
                 onRemoveCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).filter((c) => c.id !== id) })}
                 onChangeCodingMemo={(id, memo) =>
@@ -1755,6 +1765,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         quotes={quoteSource}
         tab={exportTab}
         onTab={setExportTab}
+      />
+      <CoderDialog
+        code={askCoder}
+        onDone={(name) => {
+          const code = askCoder;
+          setAskCoder(null);
+          localStorage.setItem("pt.coderAsked", "1");
+          if (name) updateSettings({ coderName: name });
+          if (code) applyCode(code, name);
+        }}
       />
       <ModelDialog
         open={modelOpen}

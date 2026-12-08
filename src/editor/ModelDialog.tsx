@@ -24,6 +24,7 @@ import {
 } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { copyText } from "@/lib/clipboard";
+import { FirstTime } from "@/components/FirstTime";
 import { api, errorMessage } from "@/lib/api";
 import { participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
@@ -293,6 +294,7 @@ export function ModelDialog({
 
       {step === "package" && anon && (
         <div className="flex flex-col gap-4">
+          <FirstTime id="model" text={t("tips.model")} />
           <Callout>{t("model.which")}</Callout>
           {codes.length === 0 && <Callout tone="warn">{t("model.openCoding")}</Callout>}
 

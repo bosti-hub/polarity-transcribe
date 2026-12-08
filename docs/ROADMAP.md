@@ -276,7 +276,10 @@ What a small study cannot do without, kept small:
 - Subcodes: one level under a main code (deeper levels from other programs go under the main code
   with the levels in between in front of the name). In the prompt for a language model as
   "Main / Sub"; in REFI-QDA nested both ways.
-- Analysis in the study's Codes tab: a matrix per interview or per participant attribute, codes
+- The study's coding in three tabs: Codes (the codebook, managed for the whole study), Analysis
+  and Coders; the coder's name is asked once on first coding and kept in Settings; short
+  explanations the first time; "Code with a language model" also from an interview's ⋯ menu.
+- Analysis in the study's Analysis tab: a matrix per interview or per participant attribute, codes
   that occur together (code × code), queries (code with or without another code, by participant
   attribute, by word), and an overview of how often and in how many interviews each code occurs.
   Two coders' overlapping passages of the same code count once.

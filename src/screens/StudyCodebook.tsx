@@ -1,0 +1,177 @@
+// The study's codebook, managed in one place: names, descriptions (also given to a language
+// model), colours, subcodes and memos, with how often each code is used across the interviews.
+// Coding itself happens in the editor's Codes panel.
+
+import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button, cx, Select, TextInput } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import { CODE_COLORS, codeColor, codeTree, newCode, normalizeName } from "@/lib/coding";
+import { useT } from "@/lib/i18n";
+import { useApp } from "@/lib/store";
+import type { Code, Study } from "@/lib/types";
+
+const AREA =
+  "w-full resize-y rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
+
+export function StudyCodebook({ study, counts }: { study: Study; counts: Map<string, { passages: number; interviews: number }> }) {
+  const t = useT();
+  const codes = useMemo(() => study.codes ?? [], [study.codes]);
+  const [draft, setDraft] = useState("");
+
+  const save = async (next: Code[]) => {
+    const { putStudy, toast } = useApp.getState();
+    putStudy({ ...study, codes: next });
+    try {
+      putStudy(await api.updateStudy(study.id, { codes: next }));
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
+  const add = () => {
+    const name = draft.trim();
+    if (!name) return;
+    if (codes.some((c) => normalizeName(c.name) === normalizeName(name) && !c.parent)) {
+      useApp.getState().toast(t("coding.exists", { name }), "info");
+      return;
+    }
+    void save([...codes, newCode(name, codes)]);
+    setDraft("");
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-fg-2">{t("studyCoding.codebookHint")}</p>
+      {codes.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-8 text-center text-[13px] text-fg-2">{t("coding.empty")}</p>}
+      {codes.length > 0 && (
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+          {codeTree(codes).map(({ code, sub }) => (
+            <CodeLine
+              key={code.id}
+              code={code}
+              sub={sub}
+              mains={codes.filter((c) => !c.parent && c.id !== code.id)}
+              hasSubcodes={codes.some((c) => c.parent === code.id)}
+              count={counts.get(code.id)}
+              onChange={(c) => void save(codes.map((x) => (x.id === c.id ? c : x)))}
+              onDelete={() => void save(codes.filter((x) => x.id !== code.id).map((x) => (x.parent === code.id ? { ...x, parent: undefined } : x)))}
+            />
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex max-w-md gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("coding.newPlaceholder")} aria-label={t("coding.add")} className="h-9" />
+        <Button type="submit" variant="secondary" icon={<Plus className="size-4" />} disabled={!draft.trim()}>
+          {t("coding.add")}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function CodeLine({
+  code,
+  sub,
+  mains,
+  hasSubcodes,
+  count,
+  onChange,
+  onDelete,
+}: {
+  code: Code;
+  sub: boolean;
+  mains: Code[];
+  hasSubcodes: boolean;
+  count?: { passages: number; interviews: number };
+  onChange: (code: Code) => void;
+  onDelete: () => void;
+}) {
+  const t = useT();
+  const [name, setName] = useState(code.name);
+  const [description, setDescription] = useState(code.description);
+  const [memo, setMemo] = useState(code.memo);
+  const [deleting, setDeleting] = useState(false);
+  const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
+  return (
+    <li className={cx("grid gap-2 px-4 py-3 md:grid-cols-[minmax(12rem,16rem)_1fr_1fr_auto]", sub && "bg-surface-2/50 md:pl-10")}>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <span className="size-3 shrink-0 rounded-full" style={{ background: codeColor(code) }} />
+          <TextInput
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name.trim() !== code.name && save({ name: name.trim() })}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            aria-label={t("coding.name")}
+            className="h-8 text-[13px] font-medium"
+          />
+        </div>
+        <p className="text-xs text-muted">{count ? t("studyCoding.used", { n: count.passages, k: count.interviews }) : t("studyCoding.unused")}</p>
+        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("coding.color")}>
+          {CODE_COLORS.map((c, i) => (
+            <button
+              key={c}
+              role="radio"
+              aria-checked={code.color % CODE_COLORS.length === i}
+              aria-label={`${t("coding.color")} ${i + 1}`}
+              onClick={() => save({ color: i })}
+              className={cx("size-3.5 rounded-full ring-offset-1 ring-offset-surface", code.color % CODE_COLORS.length === i && "ring-2 ring-fg-2")}
+              style={{ background: c }}
+            />
+          ))}
+        </div>
+        {!hasSubcodes && mains.length > 0 && (
+          <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 text-xs" aria-label={t("coding.under")}>
+            <option value="">{t("coding.mainCode")}</option>
+            {mains.map((m) => (
+              <option key={m.id} value={m.id}>
+                {t("coding.under")}: {m.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+      <textarea
+        value={description}
+        rows={3}
+        spellCheck
+        onChange={(e) => setDescription(e.target.value)}
+        onBlur={() => description !== code.description && save({ description })}
+        placeholder={t("coding.descriptionPlaceholder")}
+        aria-label={t("coding.description")}
+        className={AREA}
+      />
+      <textarea
+        value={memo}
+        rows={3}
+        spellCheck
+        onChange={(e) => setMemo(e.target.value)}
+        onBlur={() => memo !== code.memo && save({ memo })}
+        placeholder={t("coding.memoPlaceholder")}
+        aria-label={t("coding.memo")}
+        className={AREA}
+      />
+      <div className="flex items-start">
+        {deleting ? (
+          <div className="flex flex-col gap-1">
+            <Button size="sm" variant="danger" onClick={onDelete}>
+              {t("coding.remove")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDeleting(false)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        ) : (
+          <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={t("coding.remove")} onClick={() => setDeleting(true)} />
+        )}
+      </div>
+    </li>
+  );
+}

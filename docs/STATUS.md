@@ -16,8 +16,9 @@ release build (`.github/workflows/release.yml`); every other push starts CI
 - Batch transcription, 30 interview languages, recording online interviews (two tracks), focus
   groups up to 8 speakers, subtitles to broadcast rules, Print / PDF, a personal word list, a
   watched folder.
-- Coding: a codebook per study with subcodes, coding in the editor, the study's Codes tab
-  (passages, matrix per interview or attribute, codes together, queries, overview), CSV and
+- Coding: a codebook per study with subcodes, coding in the editor, the study's Codes
+  (codebook), Analysis (passages, matrix per interview or attribute, codes together, queries,
+  overview) and Coders tabs, CSV and
   REFI-QDA (.qdpx) export and import.
 - Coding with any language model by copy and paste (always pseudonymised, confirmed first):
   proposals, a second coder, or a third opinion on differences.

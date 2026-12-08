@@ -199,7 +199,9 @@ The app chooses the most reliable method the recording allows, and tells you whi
   copy it. Paste the answer back: the model names fragments by number, never by quoting, so the
   app looks the text up itself. Every code comes back as a proposal you accept or reject; with an
   empty codebook the model proposes codes (open coding).
-- In the study, the **Codes** tab shows every passage per code across the interviews (click to
+- In the study, **Codes** manages the codebook (names, descriptions, colours, subcodes, memos,
+  with how often each code is used), **Coders** compares and merges two coders' work, and
+  **Analysis** shows every passage per code across the interviews (click to
   open it at that moment); a matrix of codes per interview or per participant attribute (such as
   function or age group); which codes occur together on the same passages; queries (passages with
   a code, together with or without another, for participants with an attribute, containing a

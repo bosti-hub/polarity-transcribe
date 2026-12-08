@@ -20,8 +20,10 @@ import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
 import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 import { Loading, openAt, useStudyData } from "./StudyTools";
+import { StudyCodebook } from "./StudyCodebook";
+import { FirstTime } from "@/components/FirstTime";
 
-type View = "passages" | "matrix" | "together" | "query" | "overview" | "compare";
+type View = "passages" | "matrix" | "together" | "query" | "overview";
 const ALL = "";
 
 interface Item {
@@ -113,7 +115,10 @@ function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes:
   return out.map(({ order: _o, when: _w, ...row }) => row);
 }
 
-export function StudyCodes({ study, projects, onImport }: { study: Study; projects: Project[]; onImport: () => void }) {
+/** Which part of the study's coding: the codebook, the analysis views, or the coders. */
+export type CodingSection = "codebook" | "analysis" | "coders";
+
+export function StudyCodes({ study, projects, onImport, section }: { study: Study; projects: Project[]; onImport: () => void; section: CodingSection }) {
   const t = useT();
   const lang = useApp((s) => s.settings.uiLanguage);
   const me = useApp((s) => s.settings.coderName) || t("coding.me");
@@ -155,6 +160,23 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
     [items, ids, coder, me],
   );
   const rows = useMemo(() => rowsOf(coded, study, codes, pseudo), [coded, study, codes, pseudo]);
+  // How often each code is used, all coders together (for the codebook).
+  const usage = useMemo(() => {
+    const m = new Map<string, { passages: number; interviews: number }>();
+    for (const i of items) {
+      const here = new Set<string>();
+      for (const c of together((i.extras.codings ?? []).filter((x) => ids.has(x.code)))) {
+        const u = m.get(c.code) ?? { passages: 0, interviews: 0 };
+        u.passages++;
+        if (!here.has(c.code)) {
+          u.interviews++;
+          here.add(c.code);
+        }
+        m.set(c.code, u);
+      }
+    }
+    return m;
+  }, [items, ids]);
   const onlyHasSubcodes = useMemo(() => Boolean(only && codes.some((c) => c.parent === only)), [only, codes]);
   const visibleRows = useMemo(() => {
     const allowedCodes = only ? matchingCodeIds(only, codes, includeSubcodes && onlyHasSubcodes) : null;
@@ -232,14 +254,53 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
     { value: "together", label: t("studyCoding.together") },
     { value: "query", label: t("studyCoding.query") },
     { value: "overview", label: t("studyCoding.overview") },
-    { value: "compare", label: t("studyCoding.compare") },
   ];
+  const exchange = (
+    <>
+      <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
+        {t("qdpxImport.button")}
+      </Button>
+      <Button size="sm" variant="ghost" icon={<FileOutput className="size-3.5" />} disabled={!items.some((i) => i.extras.codings?.length)} onClick={() => void exportWork()}>
+        {t("studyCoding.exportWork")}
+      </Button>
+    </>
+  );
+  if (section === "codebook") {
+    return (
+      <div className="flex flex-col gap-3">
+        <FirstTime id="codebook" text={t("tips.codebook")} />
+        <div className="flex flex-wrap items-center justify-end gap-2.5">{exchange}</div>
+        <StudyCodebook study={study} counts={usage} />
+      </div>
+    );
+  }
+  if (section === "coders") {
+    return (
+      <div className="flex flex-col gap-3">
+        <FirstTime id="coders" text={t("tips.coders")} />
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {hasPseudonyms && (
+            <label className="flex items-center gap-2 text-[13px]">
+              {t("export.anonymize")}
+              <Switch checked={pseudo} onChange={setPseudo} label={t("export.anonymize")} />
+            </label>
+          )}
+          {exchange}
+        </div>
+        {codes.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("coding.studyEmpty")}</p>
+        ) : (
+          <CompareView items={items} codes={codes} coders={coders} me={me} study={study} pseudo={pseudo} lang={lang} />
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2.5">
         <Segmented size="sm" value={view} onChange={setView} options={views} />
         <div className="flex-1" />
-        {view !== "compare" && coders.length > 1 && (
+        {coders.length > 1 && (
           <Select value={coder} onChange={(e) => setCoder(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("coding.coder")}>
             <option value={ALL}>{t("studyCoding.allCoders")}</option>
             {coders.map((c) => (
@@ -255,12 +316,7 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
             <Switch checked={pseudo} onChange={setPseudo} label={t("export.anonymize")} />
           </label>
         )}
-        <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
-          {t("qdpxImport.button")}
-        </Button>
-        <Button size="sm" variant="ghost" icon={<FileOutput className="size-3.5" />} disabled={!items.some((i) => i.extras.codings?.length)} onClick={() => void exportWork()}>
-          {t("studyCoding.exportWork")}
-        </Button>
+        {exchange}
       </div>
 
       {codes.length === 0 ? (
@@ -361,9 +417,7 @@ export function StudyCodes({ study, projects, onImport }: { study: Study; projec
             setView("passages");
           }}
         />
-      ) : (
-        <CompareView items={items} codes={codes} coders={coders} me={me} study={study} pseudo={pseudo} lang={lang} />
-      )}
+      ) : null}
     </div>
   );
 }

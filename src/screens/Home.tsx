@@ -62,6 +62,8 @@ const TAB_LABELS = {
   participants: "library.tabParticipants",
   quotes: "library.tabQuotes",
   codes: "library.tabCodes",
+  analysis: "library.tabAnalysis",
+  coders: "library.tabCoders",
   search: "library.tabSearch",
 } as const;
 
@@ -187,7 +189,7 @@ export function Home() {
 
   const study = studies.find((s) => s.id === library);
   const studyId = study?.id ?? null;
-  const [tab, setTab] = useState<"interviews" | "participants" | "quotes" | "codes" | "search">("interviews");
+  const [tab, setTab] = useState<"interviews" | "participants" | "quotes" | "codes" | "analysis" | "coders" | "search">("interviews");
   const [methodsOf, setMethodsOf] = useState<Study | null>(null);
   const [dragging, setDragging] = useState(false);
   const [twoFiles, setTwoFiles] = useState<string[] | null>(null);
@@ -378,7 +380,7 @@ export function Home() {
             <div className="flex flex-wrap items-center gap-3">
               {study && (
                 <div className="inline-flex rounded-lg bg-surface-3 p-0.5" role="tablist">
-                  {(["interviews", "participants", "quotes", "codes", "search"] as const).map((id) => (
+                  {(["interviews", "participants", "quotes", "codes", "analysis", "coders", "search"] as const).map((id) => (
                     <button
                       key={id}
                       role="tab"
@@ -424,8 +426,14 @@ export function Home() {
                 setExportingStudy(study);
               }}
             />
-          ) : study && tab === "codes" ? (
-            <StudyCodes key={study.id} study={study} projects={inView} onImport={() => setImportingQdpx(true)} />
+          ) : study && (tab === "codes" || tab === "analysis" || tab === "coders") ? (
+            <StudyCodes
+              key={`${study.id}-${tab}`}
+              study={study}
+              projects={inView}
+              onImport={() => setImportingQdpx(true)}
+              section={tab === "codes" ? "codebook" : tab === "analysis" ? "analysis" : "coders"}
+            />
           ) : study && tab === "search" ? (
             <StudySearch key={study.id} study={study} projects={inView} />
           ) : inView.length === 0 ? (
@@ -851,6 +859,9 @@ function InterviewRow({
           <MenuItem icon={<FolderInput />} onSelect={onMove}>
             {t("library.moveTo")}
           </MenuItem>
+          <MenuItem icon={<Sparkles />} disabled={project.status !== "ready"} onSelect={() => useApp.getState().go({ name: "editor", id: project.id, model: true })}>
+            {t("coding.withModel")}
+          </MenuItem>
           <MenuItem icon={<Share2 />} disabled={project.status !== "ready"} onSelect={() => void exportShare(t, { project })}>
             {t("share.export")}
           </MenuItem>
@@ -916,6 +927,7 @@ function ImportDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={title} width={560}>
       <div className="flex flex-col gap-4 pb-3">
+        <div className="-mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{t("library.transcribeNew")}</div>
         <div>
           <div id="import-kind" className="mb-2 text-[13px] font-medium">
             {t("library.importKind")}
@@ -971,34 +983,34 @@ function ImportDialog({
             </span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onTranscript}
-          className="-mt-1 flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-            <FileText className="size-4" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold">{t("transcriptImport.entry")}</span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{t("transcriptImport.entryHint")}</span>
-          </span>
-        </button>
-        <button type="button" onClick={onArchive} className="flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
-          <FileArchive className="size-3.5" />
-          {t("share.import")}
-          <span className="font-normal text-muted">{t("share.importHint")}</span>
-        </button>
-        <button type="button" onClick={onQdpx} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
-          <FileInput className="size-3.5" />
-          {t("qdpxImport.entry")}
-          <span className="font-normal text-muted">{t("qdpxImport.entryHint")}</span>
-        </button>
         <button type="button" onClick={onBatch} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
           <Layers className="size-3.5" />
           {t("batch.entry")}
           <span className="font-normal text-muted">{t("batch.entryHint")}</span>
         </button>
+
+        {/* The second group: work made elsewhere, brought in. */}
+        <div className="mt-1 border-t border-line pt-4">
+          <div className="mb-2 text-[13px] font-medium">{t("library.bringIn")}</div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[
+              { onClick: onTranscript, icon: <FileText className="size-4" />, label: t("transcriptImport.entry"), hint: t("transcriptImport.entryHint") },
+              { onClick: onQdpx, icon: <FileInput className="size-4" />, label: t("qdpxImport.entryShort"), hint: t("qdpxImport.entryHint") },
+              { onClick: onArchive, icon: <FileArchive className="size-4" />, label: t("share.import"), hint: t("share.importHint") },
+            ].map((x) => (
+              <button
+                key={x.label}
+                type="button"
+                onClick={x.onClick}
+                className="flex flex-col gap-1.5 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
+              >
+                <span className="flex size-7 items-center justify-center rounded-lg bg-accent-soft text-accent">{x.icon}</span>
+                <span className="text-[13px] font-semibold">{x.label}</span>
+                <span className="text-xs leading-relaxed text-fg-2">{x.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </Dialog>
   );

@@ -9,7 +9,7 @@ export type Route =
   | { name: "home" }
   | { name: "setup"; id: string }
   | { name: "progress"; id: string }
-  | { name: "editor"; id: string; at?: number }
+  | { name: "editor"; id: string; at?: number; model?: boolean }
   | { name: "settings" }
   | { name: "help" }
   | { name: "batch" }

@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronRight, Play, Plus, Sparkles, StickyNote, Tra
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
+import { FirstTime } from "@/components/FirstTime";
 import { CODE_COLORS, codeColor, codeTree, codingCounts } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import type { Code, Coding, Proposal } from "@/lib/types";
@@ -32,7 +33,6 @@ export function CodesPanel({
   onReject,
   onModel,
   coderName,
-  onCoderName,
   coders,
   viewCoder,
   onViewCoder,
@@ -60,7 +60,6 @@ export function CodesPanel({
   onModel: () => void;
   /** The researcher's name as a coder ("" = not given). */
   coderName: string;
-  onCoderName: (name: string) => void;
   /** The coders who coded in this interview. */
   coders: string[];
   /** Whose coding is shown ("" = everyone's). */
@@ -69,8 +68,6 @@ export function CodesPanel({
 }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
-  const [coder, setCoder] = useState(coderName);
-  useEffect(() => setCoder(coderName), [coderName]);
   // More than one coder in this interview: show who coded what.
   const several = useMemo(() => new Set(codings.map((c) => c.coder ?? "")).size > 1, [codings]);
   const [draft, setDraft] = useState("");
@@ -91,17 +88,8 @@ export function CodesPanel({
         <Button variant="secondary" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel} className="self-start">
           {t("coding.withModel")}
         </Button>
-        <label className="flex items-center gap-2 text-xs text-fg-2">
-          <span className="shrink-0">{t("coding.coder")}</span>
-          <TextInput
-            value={coder}
-            onChange={(e) => setCoder(e.target.value)}
-            onBlur={() => coder.trim() !== coderName && onCoderName(coder.trim())}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            placeholder={t("coding.coderPlaceholder")}
-            className="h-7 text-xs"
-          />
-        </label>
+        <FirstTime id="coding" text={t("tips.coding")} />
+        {coderName && <p className="text-xs text-muted">{t("coding.codingAs", { name: coderName })}</p>}
         {coders.length > 1 && (
           <label className="flex items-center gap-2 text-xs text-fg-2">
             <span className="shrink-0">{t("coding.showOf")}</span>

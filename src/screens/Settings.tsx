@@ -4,7 +4,7 @@ import { FolderOpen, Monitor, Moon, Sun, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Frame } from "@/components/Frame";
 import { ModelManager } from "@/components/ModelManager";
-import { Button, cx, Dialog, IconButton, Segmented, Select, Slider, Switch } from "@/components/ui";
+import { Button, cx, Dialog, IconButton, Segmented, Select, Slider, Switch, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { comboLabel, isModifierOnly, isTypingKey, keyCombo, keyName } from "@/lib/keys";
@@ -152,6 +152,12 @@ export function SettingsScreen() {
           </Row>
         </Section>
 
+        <Section title={t("coding.title")}>
+          <Row label={t("settings.coderName")} hint={t("settings.coderNameHint")}>
+            <CoderName value={settings.coderName} onChange={(coderName) => update({ coderName })} />
+          </Row>
+        </Section>
+
         <Section title={t("watch.title")}>
           <WatchedFolder />
         </Section>
@@ -283,6 +289,24 @@ function SystemInfo() {
  * The researcher's own names and terms, given to the recogniser in every transcription after
  * those of the interview and its study. Saved shortly after typing stops, not on every key.
  */
+/** The coder's name, saved when the field is left. */
+function CoderName({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const t = useT();
+  const [name, setName] = useState(value);
+  useEffect(() => setName(value), [value]);
+  return (
+    <TextInput
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => name.trim() !== value && onChange(name.trim())}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      placeholder={t("coding.coderPlaceholder")}
+      aria-label={t("settings.coderName")}
+      className="min-w-56"
+    />
+  );
+}
+
 function WordList({ value, onChange }: { value: string[]; onChange: (words: string[]) => void }) {
   const t = useT();
   const [text, setText] = useState(value.join(", "));
