@@ -1,0 +1,467 @@
+// Transcripts made outside the app: typed by hand, or exported and corrected in Word. They come
+// in as an interview without audio (to read, edit and code), and can be linked to the recording
+// later or straight away ("sync"): the app transcribes the recording as usual and then gives
+// the researcher's own words the recogniser's times (see align.ts). The text stays the
+// researcher's; only the times come from the recording.
+
+import { unzipSync, strFromU8 } from "fflate";
+import { alignWords, clockMap, timesFor, type Span } from "./align";
+import { PAUSE_RE } from "./transcript";
+import type { Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
+
+// ------------------------------------------------------------------ reading files
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function unescapeXml(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {
+    if (e[0] === "#") return String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    return ENTITIES[e.toLowerCase()] ?? _;
+  });
+}
+
+/**
+ * The paragraphs of a Word document as lines of text. Text that was deleted with track changes
+ * is left out and inserted text is kept (as Word shows it with all changes accepted); a table
+ * row becomes one line with its cells separated by tabs.
+ */
+export function docxParagraphs(bytes: Uint8Array): string[] {
+  const files = unzipSync(bytes, { filter: (f) => f.name === "word/document.xml" });
+  const xml = files["word/document.xml"];
+  if (!xml) throw new Error("not a Word document");
+  const doc = strFromU8(xml);
+  const lines: string[] = [];
+  let line = "";
+  let cells: string[] | null = null;
+  let cell = "";
+  const tokens = /<(\/?)w:(p|tr|tc|t|tab|br|cr|delText|del)\b[^>]*?(\/?)>|([^<]+)/g;
+  let inText = false;
+  let deleted = 0;
+  for (const m of doc.matchAll(tokens)) {
+    const [, close, tag, selfClose, text] = m;
+    if (text !== undefined) {
+      if (inText && deleted === 0) {
+        if (cells) cell += unescapeXml(text);
+        else line += unescapeXml(text);
+      }
+      continue;
+    }
+    const opening = !close && !selfClose;
+    switch (tag) {
+      case "t":
+        inText = opening;
+        break;
+      case "delText":
+        inText = false;
+        break;
+      case "del":
+        if (!selfClose) deleted += close ? -1 : 1;
+        break;
+      case "tab":
+        if (cells) cell += "\t";
+        else line += "\t";
+        break;
+      case "br":
+      case "cr":
+        if (cells) cell += " ";
+        else {
+          lines.push(line);
+          line = "";
+        }
+        break;
+      case "p":
+        if (close) {
+          if (cells) cell += cell && !cell.endsWith(" ") ? " " : "";
+          else {
+            lines.push(line);
+            line = "";
+          }
+        }
+        break;
+      case "tr":
+        if (opening) cells = [];
+        else if (close && cells) {
+          lines.push(cells.join("\t"));
+          cells = null;
+        }
+        break;
+      case "tc":
+        if (opening) cell = "";
+        else if (close && cells) cells.push(cell.trim());
+        break;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.map((l) => l.replace(/[  ]+/g, " ").trim());
+}
+
+/** The lines of a plain text file (UTF-8, with or without a byte order mark). */
+export function textParagraphs(bytes: Uint8Array): string[] {
+  return new TextDecoder("utf-8")
+    .decode(bytes)
+    .replace(/^﻿/, "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[  ]+/g, " ").trim());
+}
+
+// ------------------------------------------------------------------ turns
+
+export interface ManualTurn {
+  /** The speaker as written ("I", "R02", "Interviewer"), or "" when the text has no speakers. */
+  label: string;
+  text: string;
+  /** Time written at the turn, in seconds, if any. */
+  time?: number;
+}
+
+export interface ManualDoc {
+  /** Lines before the first turn (title, date, participants): kept as the interview's notes. */
+  header: string[];
+  turns: ManualTurn[];
+  /** Speakers in order of first appearance. */
+  labels: string[];
+}
+
+/** "1:02:03", "02:03", "00:02:03.4" or "00:02:03-4" (f4 / MAXQDA) in seconds. */
+export function parseTime(s: string): number | null {
+  const m = s.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,-](\d{1,3}))?$/);
+  if (!m) return null;
+  const frac = m[4] ? Number(`0.${m[4]}`) : 0;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + frac;
+}
+
+const TIME = String.raw`\d{1,2}:\d{2}(?::\d{2})?(?:[.,-]\d{1,3})?`;
+/** A speaker label: a word or a few (a name, a code like "R02"), not a sentence. */
+const LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{N} ._'’()-]{0,30}?`;
+const BRACKET_TIME = String.raw`(?:[\[(#]\s*(${TIME})\s*[\])#]|(${TIME}))`;
+
+/** "R02: text", "[00:01:23] I: text", "Speaker 1 [0:22]: text", "I: text #00:01:23-4#". */
+const LABELLED = new RegExp(String.raw`^(?:${BRACKET_TIME}\s+)?(${LABEL})\s*(?:${BRACKET_TIME}\s*)?:\s*(.*)$`, "u");
+/** A time on its own at the end of a turn (f4, MAXQDA). */
+const TRAILING_TIME = new RegExp(String.raw`\s*#\s*(${TIME})\s*#\s*$`);
+
+interface Candidate {
+  label: string;
+  text: string;
+  time?: number;
+}
+
+function candidate(line: string): Candidate | null {
+  // A table row or tab-separated line: [time,] speaker, text.
+  if (line.includes("\t")) {
+    const cells = line.split("\t").map((c) => c.trim());
+    const time = cells.length >= 3 ? parseTime(cells[0].replace(/^[\[(#]|[\])#]$/g, "")) : null;
+    const rest = time !== null ? cells.slice(1) : cells;
+    if (rest.length >= 2 && rest[0] && rest[0].length <= 32 && !/[.?!]$/.test(rest[0])) {
+      return { label: rest[0].replace(/:$/, ""), text: rest.slice(1).join(" ").trim(), ...(time !== null ? { time } : {}) };
+    }
+  }
+  const m = line.match(LABELLED);
+  if (!m) return null;
+  const label = m[3].trim();
+  if (label.split(/\s+/).length > 4) return null;
+  const at = m[1] ?? m[2] ?? m[4] ?? m[5];
+  let text = m[6];
+  let time = at ? parseTime(at) : null;
+  const trailing = text.match(TRAILING_TIME);
+  if (trailing) {
+    text = text.slice(0, trailing.index);
+    time ??= parseTime(trailing[1]);
+  }
+  return { label, text: text.trim(), ...(time !== null ? { time } : {}) };
+}
+
+/** Labels that look like a speaker code ("I", "R02", "P3", "Interviewer", "Spreker 2"). */
+const CODE_LIKE = /^(?:[A-Z]{1,3}\s?\d{0,3}|(?:interviewer|interviewster|respondent|participant|deelnemer|spreker|speaker|moderator|onderzoeker)\s*\d{0,3})$/i;
+
+/**
+ * The turns of a transcript. A speaker label is a short name before a colon at the start of a
+ * line that occurs at least twice, so "Interviewer: Tristan" in a heading or "Ik zei: …" in the
+ * text is not taken for one; after the first turn, a label that looks like a speaker code
+ * ("R02") counts even once. Lines without a label belong to the speaker before them; lines
+ * before the first turn are the header.
+ */
+export function parseTurns(lines: string[]): ManualDoc {
+  const found = lines.map((l) => (l ? candidate(l) : null));
+  const counts = new Map<string, number>();
+  for (const c of found) if (c) counts.set(c.label.toLowerCase(), (counts.get(c.label.toLowerCase()) ?? 0) + 1);
+  const accepted = new Set([...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([l]) => l));
+  // A short text where each speaker speaks once: labels that look like speaker codes.
+  if (accepted.size === 0 && found.filter((c) => c && CODE_LIKE.test(c.label)).length >= 2) {
+    for (const c of found) if (c && CODE_LIKE.test(c.label)) accepted.add(c.label.toLowerCase());
+  }
+  const first = found.findIndex((c) => c && accepted.has(c.label.toLowerCase()));
+  if (first >= 0) found.forEach((c, i) => i > first && c && CODE_LIKE.test(c.label) && accepted.size < 12 && accepted.add(c.label.toLowerCase()));
+
+  const header: string[] = [];
+  const turns: ManualTurn[] = [];
+  const labels: string[] = [];
+  const names = new Map<string, string>();
+  lines.forEach((line, i) => {
+    const c = found[i];
+    if (c && accepted.has(c.label.toLowerCase())) {
+      const key = c.label.toLowerCase();
+      if (!names.has(key)) {
+        names.set(key, c.label);
+        labels.push(c.label);
+      }
+      turns.push({ label: names.get(key)!, text: c.text, ...(c.time !== undefined ? { time: c.time } : {}) });
+      return;
+    }
+    if (!line) return;
+    if (accepted.size > 0 && turns.length === 0) {
+      header.push(line);
+      return;
+    }
+    if (accepted.size === 0) {
+      // No speakers at all (a lecture, or a text without labels): one paragraph per line.
+      turns.push({ label: "", text: line });
+      return;
+    }
+    // A new paragraph of the same speaker.
+    turns.push({ label: turns[turns.length - 1].label, text: line });
+  });
+  return { header, turns: turns.filter((t) => t.text || t.label), labels };
+}
+
+// ------------------------------------------------------------------ the transcript
+
+/** Speaking pace for text without times: about 170 words a minute. */
+const PACE = 0.35;
+/** Silence between turns, for text without times. */
+const TURN_GAP = 0.6;
+
+interface Piece {
+  item: Item;
+  /** A word to align by (words and fillers). */
+  word: boolean;
+}
+
+/** Words of a turn as items: words, fillers ("[uhm]"), annotations ("[lacht]"), pauses and listening sounds. */
+/** Annotations written in brackets, in Dutch and English (the app's own and other common ones). */
+const ANNOTATIONS = new Set([
+  "lacht", "lachen", "gelach", "zucht", "zuchten", "emotioneel", "stilte", "onverstaanbaar", "onhoorbaar", "pauze", "huilt",
+  "kucht", "hoest", "door elkaar", "laughs", "laughter", "laughing", "sighs", "emotional", "silence", "inaudible", "unclear",
+  "crosstalk", "pause", "cries", "coughs",
+]);
+
+function pieces(text: string, speakerOf: (label: string) => string | null): Piece[] {
+  const out: Piece[] = [];
+  for (const m of text.matchAll(/\[[^\]]*\][^\s[]*|\S+/g)) {
+    const token = m[0];
+    // Times written in the text ("#00:01:23-4#", "[12:31]", "00:12:31") are not words; "12:30" in a sentence is.
+    if (/^(?:[#[(]\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,-]\d{1,3})?\s*[#\])]|\d{1,2}:\d{2}:\d{2}(?:[.,-]\d{1,3})?)[.,]?$/.test(token)) continue;
+    if (!token.startsWith("[")) {
+      out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1 }, word: true });
+      continue;
+    }
+    const inner = token.slice(1, token.indexOf("]")).trim();
+    const pause = `[${inner}]`.match(PAUSE_RE);
+    if (pause) {
+      out.push({ item: { k: "p", s: 0, e: Number(pause[1]) }, word: false });
+      continue;
+    }
+    const said = inner.match(/^([^:]{1,32}):\s*(.+)$/);
+    const sp = said ? speakerOf(said[1].trim()) : null;
+    if (said && sp) {
+      out.push({ item: { k: "b", sp, t: said[2].trim(), s: 0, e: 0 }, word: false });
+      continue;
+    }
+    const lower = inner.toLowerCase();
+    // A known annotation, or a description of several words ("[spreekt over haar moeder]").
+    if (ANNOTATIONS.has(lower) || ANNOTATIONS.has(lower.split(/\s+/)[0]) || lower.split(/\s+/).length > 2) {
+      out.push({ item: { k: "n", t: `[${inner}]` }, word: false });
+      continue;
+    }
+    // Anything else in brackets is a filler or a short sound by the speaker ("[uhm]", "[u-huh]").
+    out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1, f: true }, word: true });
+  }
+  return out;
+}
+
+/**
+ * A transcript from the turns of a document. Without audio the times are made up from a usual
+ * speaking pace (or taken from times written at the turns), so codings and quotes have a place;
+ * linking the audio later replaces them.
+ */
+export function manualTranscript(doc: ManualDoc, language: string, tagLanguage?: Language): Transcript {
+  const lang: Language = tagLanguage ?? (language === "nl" ? "nl" : "en");
+  const speakers: Speaker[] = doc.labels.length
+    ? doc.labels.map((name, i) => ({ id: `S${i + 1}`, name }))
+    : [{ id: "S1", name: lang === "nl" ? "Spreker 1" : "Speaker 1" }];
+  const idOf = new Map(speakers.map((s) => [s.name.toLowerCase(), s.id]));
+  const speakerOf = (label: string) => idOf.get(label.toLowerCase()) ?? null;
+  const timed = doc.turns.filter((t) => t.time !== undefined).length >= Math.max(2, doc.turns.length / 2);
+
+  const paragraphs: Paragraph[] = [];
+  let clock = 0;
+  doc.turns.forEach((turn, i) => {
+    const items = pieces(turn.text, speakerOf);
+    if (items.length === 0) return;
+    let at = timed && turn.time !== undefined ? Math.max(turn.time, clock) : clock;
+    const next = timed ? doc.turns.slice(i + 1).find((t) => t.time !== undefined)?.time : undefined;
+    const words = items.filter((p) => p.word).length || 1;
+    // With times in the text, the words fill the turn up to the next time (at most at a slow pace).
+    const pace = next !== undefined && next > at ? Math.min(PACE * 2, Math.max(0.1, (next - at - TURN_GAP) / words)) : PACE;
+    const start = at;
+    for (const { item } of items) {
+      if (item.k === "w" || item.k === "b") {
+        item.s = at;
+        item.e = at + pace * 0.9;
+        at += pace;
+      } else if (item.k === "p") {
+        const length = item.e;
+        item.s = at;
+        item.e = at + length;
+        at += length;
+      } else {
+        item.s = at;
+      }
+    }
+    paragraphs.push({ id: `m${paragraphs.length + 1}`, speaker: speakerOf(turn.label) ?? speakers[0].id, start, end: Math.max(start, at - pace * 0.1), items: items.map((p) => p.item) });
+    clock = at + (timed ? 0 : TURN_GAP);
+  });
+  return {
+    version: 1,
+    language,
+    ...(tagLanguage ? { tagLanguage } : {}),
+    duration: Math.ceil(clock),
+    speakers,
+    paragraphs,
+  };
+}
+
+// ------------------------------------------------------------------ linking to the audio
+
+export interface Synced {
+  transcript: Transcript;
+  /** Moves a time on the old clock (made-up times) to the recording's. */
+  remap: (t: number) => number;
+  /** Words found in the recogniser's text, and all words. */
+  matched: number;
+  words: number;
+}
+
+/** Word and filler items in document order, with where they are. */
+function wordItems(t: Transcript): { p: number; i: number; text: string; s: number; e: number; first: boolean }[] {
+  const out: { p: number; i: number; text: string; s: number; e: number; first: boolean }[] = [];
+  t.paragraphs.forEach((para, p) => {
+    let first = true;
+    para.items.forEach((it, i) => {
+      if (it.k !== "w") return;
+      out.push({ p, i, text: it.t, s: it.s, e: it.e, first });
+      first = false;
+    });
+  });
+  return out;
+}
+
+/**
+ * The researcher's transcript with the recording's times: its words are matched to the
+ * recogniser's (`asr`), words without a match get a share of the time around them, and
+ * annotations, pauses and listening sounds follow the words next to them.
+ */
+export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
+  const mine = wordItems(manual);
+  const theirs = wordItems(asr).sort((a, b) => a.s - b.s);
+  const match = alignWords(
+    mine.map((w) => w.text),
+    theirs.map((w) => w.text),
+  );
+  const times: Span[] = timesFor(
+    mine.map((w) => w.text),
+    match,
+    theirs.map((w) => ({ s: w.s, e: w.e })),
+    undefined,
+    mine.map((w) => w.first),
+  );
+  const next: Paragraph[] = manual.paragraphs.map((p) => ({ ...p, items: p.items.map((it) => ({ ...it })) }));
+  mine.forEach((w, k) => {
+    const it = next[w.p].items[w.i] as Extract<Item, { k: "w" }>;
+    it.s = round(times[k].s);
+    it.e = round(Math.max(times[k].s, times[k].e));
+  });
+  // Everything else sits between the words around it.
+  for (const p of next) {
+    p.items.forEach((it, i) => {
+      if (it.k === "w") return;
+      const before = lastTime(p.items, i);
+      const after = nextTime(p.items, i);
+      if (it.k === "n") it.s = before ?? after ?? p.start;
+      else if (it.k === "p") {
+        it.s = before ?? after ?? p.start;
+        it.e = Math.max(it.s, after ?? it.s + (it.e - it.s));
+      } else {
+        const at = before ?? after ?? p.start;
+        it.s = at;
+        it.e = at + 0.3;
+      }
+    });
+    const timedItems = p.items.filter((it): it is Extract<Item, { s: number }> => "s" in it && typeof it.s === "number");
+    if (timedItems.length) {
+      p.start = round(Math.min(...timedItems.map((x) => x.s)));
+      p.end = round(Math.max(...timedItems.map((x) => ("e" in x && typeof x.e === "number" ? x.e : x.s))));
+    }
+  }
+  const remap = clockMap(
+    mine.map((w) => ({ s: w.s, e: w.e })),
+    times,
+  );
+  let matched = 0;
+  for (const j of match) if (j >= 0) matched++;
+  return {
+    transcript: { ...manual, duration: Math.max(asr.duration, ...next.map((p) => p.end)), paragraphs: next },
+    remap,
+    matched,
+    words: mine.length,
+  };
+}
+
+function round(x: number): number {
+  return Math.round(x * 1000) / 1000;
+}
+
+function lastTime(items: Item[], i: number): number | null {
+  for (let k = i - 1; k >= 0; k--) {
+    const it = items[k];
+    if (it.k === "w") return it.e;
+  }
+  return null;
+}
+
+function nextTime(items: Item[], i: number): number | null {
+  for (let k = i + 1; k < items.length; k++) {
+    const it = items[k];
+    if (it.k === "w") return it.s;
+  }
+  return null;
+}
+
+/** The file kinds that can be read as a transcript. */
+export const TRANSCRIPT_EXTENSIONS = ["docx", "txt", "md"];
+
+/** A transcript file's lines, by its extension. */
+export function readTranscriptFile(name: string, bytes: Uint8Array): string[] {
+  return name.toLowerCase().endsWith(".docx") ? docxParagraphs(bytes) : textParagraphs(bytes);
+}
+
+/** Codings, quotes, proposals and packages moved to the recording's clock after linking. */
+export function remapExtras(extras: ProjectExtras, f: (t: number) => number): ProjectExtras {
+  const span = <T extends { s: number; e: number }>(x: T): T => {
+    const s = f(x.s);
+    return { ...x, s, e: Math.max(s, f(x.e)) };
+  };
+  return {
+    ...extras,
+    quotes: extras.quotes?.map(span),
+    codings: extras.codings?.map(span),
+    proposals: extras.proposals?.map(span),
+    rounds: extras.rounds?.map((r) => ({ ...r, fragments: r.fragments.map(span) })),
+    reviewedUntil: extras.reviewedUntil != null ? f(extras.reviewedUntil) : extras.reviewedUntil,
+  };
+}
+
+/** Whether an interview has a recording (an imported transcript may have none). */
+export function hasAudio(project: Pick<Project, "sources">): boolean {
+  return project.sources.some((s) => s !== null);
+}

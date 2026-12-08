@@ -387,6 +387,12 @@ export interface ProjectExtras {
   rounds?: Round[];
 }
 
+/** A transcript of the researcher's own (typed or corrected outside the app), and whether it still has to be linked to the recording. */
+export interface ManualText {
+  transcript: Transcript;
+  pending: boolean;
+}
+
 // ---------------------------------------------------------------- coding
 
 /** A code of the codebook. Codings refer to it by id, so renaming keeps its passages. */

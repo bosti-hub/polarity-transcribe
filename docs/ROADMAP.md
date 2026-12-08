@@ -248,6 +248,26 @@ QDA software" on purpose, with a fixed limit on what comes (see "Deliberately no
 - Deliberately not: inter-coder agreement and kappa, networks, word clouds, automatic coding
   without review, team work.
 
+## 14. Transcripts and projects made elsewhere (done, December 2026)
+
+For students who transcribe by hand or correct in Word first, and for coding started in other
+software.
+
+- Import a typed or corrected transcript (.docx, .txt, .md): speakers from labels before a colon
+  (a label must occur twice, or look like a code such as "R02", so a heading line like
+  "Interviewer: name" is not taken for a turn), times when written, the heading as notes.
+- Without the recording: an interview to read, edit, pseudonymise and code.
+- With the recording: transcribed as usual, then the typed words get the recogniser's times by
+  aligning the two texts word by word (unique words as anchors, longest run in order, small tables
+  in between; unique word pairs or a band along the diagonal for text that repeats itself). A
+  recording can also be linked later; codings, quotes and model packages move to the new times.
+  Transcribing again links the current text again (`manual.json`).
+- Import a REFI-QDA project: codebook into the study, coded passages placed on the matching
+  interviews by aligning the project's text with the transcript (robust to pseudonyms and a clean
+  reading version), other documents as interviews without a recording.
+- Not yet: PDF or picture sources, memos (NoteRef) beyond a passage's description, and a .qdc
+  codebook on its own.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December

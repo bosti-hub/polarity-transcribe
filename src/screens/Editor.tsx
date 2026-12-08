@@ -81,7 +81,9 @@ import { participantCodes, recordingOffset } from "@/lib/interviews";
 import { isModifierOnly, keyCombo } from "@/lib/keys";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
-import { DEFAULT_TAGS, useT } from "@/lib/i18n";
+import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
+import { hasAudio, remapExtras, syncTranscript } from "@/lib/manual";
+import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
 import type { AnonymizeRule, Code, Coding, Project, ProjectExtras, Proposal, Round, Speaker, Transcript } from "@/lib/types";
@@ -103,8 +105,21 @@ export function Editor({ projectId, at }: { projectId: string; at?: number }) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.getProject(projectId), api.loadTranscript(projectId), api.loadExtras(projectId), api.loadReport(projectId)])
-      .then(([project, transcript, extras, report]) => {
+    Promise.all([api.getProject(projectId), api.loadTranscript(projectId), api.loadExtras(projectId), api.loadReport(projectId), api.loadManual(projectId)])
+      .then(async ([project, recognised, loadedExtras, report, manual]) => {
+        let transcript = recognised;
+        let extras = loadedExtras;
+        // The researcher's own transcript, transcribed only to link it: give its words the recording's times.
+        if (manual?.pending && project.status === "ready" && hasAudio(project)) {
+          const synced = syncTranscript(manual.transcript, recognised);
+          transcript = synced.transcript;
+          extras = remapExtras(loadedExtras, synced.remap);
+          await api.saveTranscript(projectId, transcript);
+          await api.saveExtras(projectId, extras);
+          await api.saveManual(projectId, { transcript, pending: false });
+          const { toast, settings } = useApp.getState();
+          toast(translate(settings.uiLanguage, "transcriptImport.synced", { pct: Math.round((100 * synced.matched) / Math.max(1, synced.words)) }), "ok");
+        }
         if (alive)
           setData({
             project,
@@ -919,6 +934,23 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   );
   useEffect(() => () => window.clearTimeout(studySaveTimer.current), []);
 
+  // ---------------------------------------------------------------- a transcript without audio
+  const audio = hasAudio(project);
+  /** Link a recording to an imported transcript: transcribe it, then give the words its times. */
+  const linkAudio = useCallback(async () => {
+    const [path] = await pickAudioFiles(false);
+    if (!path) return;
+    try {
+      await flush();
+      const current = fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current);
+      await api.saveManual(project.id, { transcript: current, pending: true });
+      useApp.getState().queueImports(project.id, [path]);
+      go({ name: "setup", id: project.id });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }, [flush, transcript, project.id, go, toast]);
+
   // ---------------------------------------------------------------- coding
   // The codebook is the study's when the interview is in one, else the interview's own.
   const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
@@ -1081,6 +1113,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
           s: q.s,
           e: q.e,
           spans: pseudonymSpans(current, previewRules, q.s - 2, q.e + 2),
+          noAudio: !hasAudio(project),
           line: {
             text: anonymizeText(q.text, rules),
             participant: participantCodes(details, study) || anonymizeText(nameOf(q.speaker), rules),
@@ -1345,6 +1378,15 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
           </Button>
         </div>
       )}
+      {!audio && (
+        <div className="flex shrink-0 items-center gap-3 border-b border-line bg-accent-soft px-4 py-2.5 text-[13px] leading-relaxed">
+          <Info className="size-4 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">{t("transcriptImport.noAudio")}</span>
+          <Button variant="secondary" size="sm" onClick={() => void linkAudio()}>
+            {t("transcriptImport.linkAudio")}
+          </Button>
+        </div>
+      )}
       {search.open && editor && <SearchBar editor={editor} focus={search.focus} onClose={() => setSearch((s) => ({ ...s, open: false }))} />}
 
       <div className="flex min-h-0 flex-1">
@@ -1522,7 +1564,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         </aside>
       </div>
 
-      <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} duration={ps.duration || transcript.duration} />
+      {audio && <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} duration={ps.duration || transcript.duration} />}
 
       {saidByMenu && (
         <SpeakerMenu

@@ -11,6 +11,7 @@ import { exportContext } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
+import { hasAudio } from "@/lib/manual";
 import type { AnonymizeRule, Project, Transcript } from "@/lib/types";
 
 export interface FormatInfo {
@@ -226,7 +227,10 @@ export function ExportDialog({
   const [clean, setClean] = useState(false);
   const [anonymize, setAnonymize] = useState(true);
   const [notation, setNotation] = useNotation();
-  const [withAudio, setWithAudio] = useRemembered<boolean>("pt.exportAudio", false);
+  const [audioWanted, setWithAudio] = useRemembered<boolean>("pt.exportAudio", false);
+  // An imported transcript without a recording has no audio to put alongside.
+  const audioAvailable = hasAudio(project);
+  const withAudio = audioWanted && audioAvailable;
   const [audioFormat, setAudioFormat] = useRemembered<AudioFormat>("pt.exportAudioFormat", "mp3");
   const [busy, setBusy] = useState(false);
   const context = exportContext(project, study);
@@ -318,27 +322,29 @@ export function ExportDialog({
           onNotation={setNotation}
         />
         {/* Not a <label>: that would hand clicks on the text to the format list instead of the switch. */}
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
-          <span className="cursor-default" onClick={() => setWithAudio(!withAudio)}>
-            {t("export.withAudio")}
-            <span className="block text-xs text-muted">{t("export.withAudioHint")}</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {withAudio && (
-              <Select
-                aria-label={t("quoteExport.audioFormat")}
-                value={audioFormat}
-                onChange={(e) => setAudioFormat(e.target.value as AudioFormat)}
-                className="h-8 text-[13px]"
-              >
-                <option value="mp3">MP3</option>
-                <option value="m4a">M4A (AAC)</option>
-                <option value="wav">WAV</option>
-              </Select>
-            )}
-            <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
-          </span>
-        </div>
+        {audioAvailable && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
+            <span className="cursor-default" onClick={() => setWithAudio(!withAudio)}>
+              {t("export.withAudio")}
+              <span className="block text-xs text-muted">{t("export.withAudioHint")}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {withAudio && (
+                <Select
+                  aria-label={t("quoteExport.audioFormat")}
+                  value={audioFormat}
+                  onChange={(e) => setAudioFormat(e.target.value as AudioFormat)}
+                  className="h-8 text-[13px]"
+                >
+                  <option value="mp3">MP3</option>
+                  <option value="m4a">M4A (AAC)</option>
+                  <option value="wav">WAV</option>
+                </Select>
+              )}
+              <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
+            </span>
+          </div>
+        )}
         {offset > 0.5 && (
           <p className="flex gap-2 text-xs leading-relaxed text-muted">
             <Info className="mt-0.5 size-3.5 shrink-0" />

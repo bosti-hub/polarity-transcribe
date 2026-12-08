@@ -1,13 +1,14 @@
 // Study-wide tools in the library: all saved quotes, search across every transcript, and a
 // generated methods paragraph.
 
-import { Copy, Download, Search } from "lucide-react";
+import { Copy, Download, FileInput, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Dialog, Segmented, Select, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, anonymizeTranscript, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import { codeColor, codedRowsCsv, codeMatrix, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
 import { pickSavePath } from "@/lib/platform";
+import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
 import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/interviews";
@@ -23,7 +24,9 @@ const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 /** Transcripts and extras of the transcribed interviews, loaded once per view. */
 export function useStudyData(projects: Project[], need: { transcripts?: boolean; extras?: boolean }) {
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
-  const key = ready.map((p) => `${p.id}:${p.updatedAt}`).join();
+  // An import that only changes interviews' extras (codings) bumps the library version.
+  const version = useApp((s) => s.libraryVersion);
+  const key = `${version}|${ready.map((p) => `${p.id}:${p.updatedAt}`).join()}`;
   const [data, setData] = useState<{ project: Project; transcript?: Transcript; extras?: ProjectExtras }[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -62,6 +65,7 @@ export function studyQuoteItems(data: { project: Project; transcript?: Transcrip
         e: q.e,
         // Without the transcript (the study's quote list), nothing to beep.
         spans: transcript ? pseudonymSpans(transcript, all, q.s - 2, q.e + 2) : [],
+        noAudio: !hasAudio(project),
         date: interviewDate(project).getTime(),
         line: {
           text: anonymizeText(q.text, rules),
@@ -152,7 +156,7 @@ export function studyCodedRows(data: { project: Project; transcript?: Transcript
   return out.map(({ order: _o, when: _w, ...row }) => row);
 }
 
-export function StudyCodes({ study, projects }: { study: Study; projects: Project[] }) {
+export function StudyCodes({ study, projects, onImport }: { study: Study; projects: Project[]; onImport: () => void }) {
   const t = useT();
   const lang = useApp((s) => s.settings.uiLanguage);
   const data = useStudyData(projects, { transcripts: true, extras: true });
@@ -217,6 +221,9 @@ export function StudyCodes({ study, projects }: { study: Study; projects: Projec
             <Switch checked={pseudonymise} onChange={setPseudonymise} label={t("export.anonymize")} />
           </label>
         )}
+        <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
+          {t("qdpxImport.button")}
+        </Button>
         <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!rows.length} onClick={() => void save(view === "passages" ? "rows" : "matrix")}>
           {t(view === "passages" ? "coding.exportRows" : "coding.exportMatrix")}
         </Button>

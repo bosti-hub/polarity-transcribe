@@ -10,6 +10,7 @@ import type {
   Participant,
   Project,
   ProjectExtras,
+  ManualText,
   Settings,
   Source,
   Study,
@@ -283,6 +284,19 @@ let extras: ProjectExtras = {
   ],
 };
 const jobs = new Map<string, JobProgress>();
+const manuals = new Map<string, ManualText>();
+/** What "reading" a transcript file gives in the browser preview. */
+const SAMPLE_TRANSCRIPT = [
+  "Interview R05",
+  "Datum: 2 december 2026",
+  "",
+  "I: Hoe ziet een gewone werkdag er voor jou uit?",
+  "R05: Nou, [uhm], ik begin meestal om half acht met de overdracht. [lacht] Dan weet je meteen wat er speelt.",
+  "I: En hoe druk is het dan?",
+  "R05: Heel wisselend. Soms valt het mee, maar vaak moet ik taken van collega's overnemen. [I: ja] Dat geeft wel stress.",
+  "I: Wat doe je dan?",
+  "R05: Ik probeer het bespreekbaar te maken met mijn teamleider.",
+].join("\n");
 /** Files "written" by exports, so a batch run on the same folder sees them as done. */
 const written = new Set<string>();
 
@@ -670,6 +684,32 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       const path = String(args.path);
       if (/kapot/.test(path)) return null;
       return 2400 + ([...path].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) * 72;
+    }
+    case "load_manual":
+      return manuals.get(id) ?? null;
+    case "save_manual":
+      manuals.set(id, args.manual as ManualText);
+      return;
+    case "import_text_project": {
+      const p = project(`p-${Date.now()}`, args.name as string, "ready", [null, null], 0);
+      const t = args.transcript as Transcript;
+      Object.assign(p, { language: args.language, duration: t.duration, notes: args.notes as string });
+      const studyId = args.studyId as string | null;
+      if (studyId) Object.assign(p, { studyId, participantIds: [] });
+      transcript = t;
+      extras = { anonymize: [], customTags: [] };
+      projects.push(p);
+      return p;
+    }
+    case "read_file_bytes": {
+      if (!String(args.path).toLowerCase().endsWith(".qdpx")) return new TextEncoder().encode(SAMPLE_TRANSCRIPT).buffer;
+      // A project as MAXQDA might give it back: the study's interview, coded with one known and one new code.
+      const { buildQdpx } = await import("../export/qdpx");
+      const base = studies[0];
+      const coded = { ...base, codes: [...(base.codes ?? []), { id: "c-coll", name: "Collegialiteit", description: "Hoe collega's elkaar helpen.", color: 4, memo: "" }] };
+      const p = projects.find((x) => x.id === "p-ready")!;
+      const bytes = buildQdpx(coded, [{ project: p, transcript: buildTranscript(), date: "2026-11-03", codings: [{ code: "c-druk", s: 1, e: 9 }, { code: "c-coll", s: 92, e: 99 }] }], { uiLanguage: "nl", projectName: "Werkdruk (MAXQDA)", version: "mock" });
+      return bytes.buffer;
     }
     case "file_sizes":
       return (args.paths as string[]).map(() => 1_000_000);

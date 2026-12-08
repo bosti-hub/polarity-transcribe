@@ -21,6 +21,8 @@ export interface QuoteExportItem {
   line: QuoteLine;
   /** When pseudonymised names are spoken in it (transcript timeline), to beep them out of the audio. */
   spans: [number, number][];
+  /** The interview has no recording (an imported transcript): no audio fragment. */
+  noAudio?: boolean;
 }
 
 /** What the export dialogs need to offer the quotes tab. */
@@ -79,13 +81,14 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
     const number = numbered || audio;
     const lines: QuoteLine[] = items.map((it, i) => {
       const label = number ? quoteLabel(i, items.length, lang) : undefined;
-      return { ...it.line, label, audio: audio && label ? `${label}.${audioFormat}` : undefined };
+      return { ...it.line, label, audio: audio && label && !it.noAudio ? `${label}.${audioFormat}` : undefined };
     });
     try {
       setProgress({ done: 0, total: audio ? items.length : 0 });
       if (audio) {
         for (let i = 0; i < items.length; i++) {
           const it = items[i];
+          if (it.noAudio) continue;
           const bleeps = source.hasPseudonyms && bleep ? it.spans : [];
           await api.exportClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, `${dir}${sep}${lines[i].audio}`, voice === "original" ? null : voice, bleeps);
           setProgress({ done: i + 1, total: items.length });

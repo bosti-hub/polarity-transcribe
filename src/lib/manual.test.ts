@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import type { Item, Transcript } from "./types";
+import { docxParagraphs, manualTranscript, parseTime, parseTurns, syncTranscript, textParagraphs } from "./manual";
+
+/** A minimal Word document with the given body XML. */
+function docx(body: string): Uint8Array {
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+  return zipSync({ "word/document.xml": strToU8(xml), "[Content_Types].xml": strToU8("<Types/>") });
+}
+const p = (...runs: string[]) => `<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr>${runs.join("")}</w:p>`;
+const r = (text: string, bold = false) => `<w:r>${bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+
+describe("reading Word documents", () => {
+  it("reads paragraphs, keeps inserted and drops deleted text, and joins split runs", () => {
+    const bytes = docx(
+      p(r("Interview 2:", true)) +
+        p(r("I: So do you "), r("remember")) +
+        p(r("R02: First time, "), `<w:del w:id="1" w:author="x"><w:r><w:delText>like </w:delText></w:r></w:del>`, `<w:ins w:id="2" w:author="x">${r("really ")}</w:ins>`, r("yes &amp; no.")) +
+        p() +
+        p(r("Line one"), "<w:r><w:br/></w:r>", r("line two")),
+    );
+    expect(docxParagraphs(bytes)).toEqual(["Interview 2:", "I: So do you remember", "R02: First time, really yes & no.", "", "Line one", "line two"]);
+  });
+
+  it("reads a table row as one line with its cells separated by tabs", () => {
+    const cell = (t: string) => `<w:tc><w:tcPr/>${p(r(t))}</w:tc>`;
+    const bytes = docx(`<w:tbl><w:tblGrid/><w:tr>${cell("00:01:23")}${cell("I")}${cell("How are you?")}</w:tr><w:tr>${cell("00:01:26")}${cell("R")}${cell("Fine.")}</w:tr></w:tbl>`);
+    expect(docxParagraphs(bytes)).toEqual(["00:01:23\tI\tHow are you?", "00:01:26\tR\tFine."]);
+  });
+
+  it("reads a text file with a byte order mark and Windows line ends", () => {
+    expect(textParagraphs(strToU8("﻿I: Hallo\r\nR: Dag\r\n"))).toEqual(["I: Hallo", "R: Dag", ""]);
+  });
+});
+
+describe("turns", () => {
+  it("finds the speakers and keeps the heading apart", () => {
+    const doc = parseTurns([
+      "Interview 2:",
+      "Datum: 18 november 2026",
+      "Interviewer: Iemand Anders",
+      "",
+      "I: So do you remember the first time?",
+      "R02: First time? Or just any kind of?",
+      "I: Whatever counts for you: anything.",
+      "R02: I think it started early.",
+      "And then it went on.",
+    ]);
+    expect(doc.header).toEqual(["Interview 2:", "Datum: 18 november 2026", "Interviewer: Iemand Anders"]);
+    expect(doc.labels).toEqual(["I", "R02"]);
+    expect(doc.turns.map((t) => [t.label, t.text])).toEqual([
+      ["I", "So do you remember the first time?"],
+      ["R02", "First time? Or just any kind of?"],
+      ["I", "Whatever counts for you: anything."],
+      ["R02", "I think it started early."],
+      ["R02", "And then it went on."],
+    ]);
+  });
+
+  it("reads times before, after or at the end of a label", () => {
+    const doc = parseTurns(["[00:01:23] I: Hoe gaat het?", "R [0:05]: Goed.", "I: En verder? #00:02:10-4#", "Speaker 1 [1:02:03]: Ja.", "Speaker 1 [1:02:09]: Nee."]);
+    expect(doc.turns.map((t) => [t.label, t.text, t.time])).toEqual([
+      ["I", "Hoe gaat het?", 83],
+      ["R", "Goed.", 5],
+      ["I", "En verder?", 130.4],
+      ["Speaker 1", "Ja.", 3723],
+      ["Speaker 1", "Nee.", 3729],
+    ]);
+    // "R" occurs once, but after the first turn and looking like a speaker code.
+    expect(doc.labels).toEqual(["I", "R", "Speaker 1"]);
+  });
+
+  it("reads tab-separated rows with a time, a speaker and the text", () => {
+    const doc = parseTurns(["00:01:23\tI\tHow are you?", "00:01:26\tR\tFine.", "00:01:30\tI\tGood."]);
+    expect(doc.turns.map((t) => [t.label, t.text, t.time])).toEqual([
+      ["I", "How are you?", 83],
+      ["R", "Fine.", 86],
+      ["I", "Good.", 90],
+    ]);
+  });
+
+  it("takes a text without speakers as one speaker's paragraphs", () => {
+    const doc = parseTurns(["Een lezing over werkdruk.", "", "Tweede alinea."]);
+    expect(doc.labels).toEqual([]);
+    expect(doc.turns.map((t) => t.text)).toEqual(["Een lezing over werkdruk.", "Tweede alinea."]);
+  });
+
+  it("parses times in the usual notations", () => {
+    expect(parseTime("1:02:03")).toBe(3723);
+    expect(parseTime("02:03")).toBe(123);
+    expect(parseTime("00:02:03-4")).toBeCloseTo(123.4);
+    expect(parseTime("00:02:03.25")).toBeCloseTo(123.25);
+    expect(parseTime("twee")).toBeNull();
+  });
+});
+
+describe("transcript from turns", () => {
+  it("makes words, fillers, annotations, pauses and listening sounds, with times at a speaking pace", () => {
+    const doc = parseTurns(["I: [u-huh], right. [lacht]", "R02: Yes [stilte 2.5s] indeed. [I: mm-hmm] Okay #00:00:09-1#", "I: Thanks."]);
+    const t = manualTranscript(doc, "en");
+    expect(t.speakers).toEqual([
+      { id: "S1", name: "I" },
+      { id: "S2", name: "R02" },
+    ]);
+    const kinds = t.paragraphs.map((p) => p.items.map((it) => (it.k === "w" ? (it.f ? `f:${it.t}` : it.t) : it.k === "b" ? `b:${it.sp}:${it.t}` : it.k === "n" ? `n:${it.t}` : `p:${(it.e - it.s).toFixed(1)}`)));
+    expect(kinds).toEqual([["f:[u-huh],", "right.", "n:[lacht]"], ["Yes", "p:2.5", "indeed.", "b:S1:mm-hmm", "Okay"], ["Thanks."]]);
+    // Times go forward, turn after turn.
+    const starts = t.paragraphs.map((p) => p.start);
+    expect(starts[1]).toBeGreaterThan(t.paragraphs[0].end);
+    expect(starts[2]).toBeGreaterThan(t.paragraphs[1].end);
+    expect(t.duration).toBeGreaterThan(t.paragraphs[2].end);
+  });
+
+  it("uses the times written at the turns when most turns have one", () => {
+    const doc = parseTurns(["[00:00:10] I: Hoe gaat het met je?", "[00:00:14] R: Goed.", "[00:00:20] I: Mooi."]);
+    const t = manualTranscript(doc, "nl");
+    expect(t.paragraphs.map((p) => p.start)).toEqual([10, 14, 20]);
+    expect(t.paragraphs[0].end).toBeLessThan(14);
+  });
+});
+
+describe("linking to the recording", () => {
+  const word = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.3, c: 0.9 });
+  const asr: Transcript = {
+    version: 1,
+    language: "en",
+    duration: 60,
+    speakers: [
+      { id: "S1", name: "Speaker 1" },
+      { id: "S2", name: "Speaker 2" },
+    ],
+    paragraphs: [
+      { id: "a", speaker: "S1", start: 20, end: 22, items: [word("Questions?", 20), word("okay", 21)] },
+      { id: "b", speaker: "S2", start: 30, end: 33, items: [word("so", 30), word("do", 30.4), word("you", 30.8), word("remember", 31.2), word("it", 31.6)] },
+      { id: "c", speaker: "S1", start: 34, end: 37, items: [word("first", 34), word("time", 34.4), word("like", 34.8), word("videos", 35.2)] },
+    ],
+  };
+
+  it("gives the typed words the recording's times and keeps the typed text and speakers", () => {
+    const manual = manualTranscript(parseTurns(["I: So do you remember? [lacht]", "R02: First time, pornographic videos?", "I: Yes."]), "en");
+    const synced = syncTranscript(manual, asr);
+    const t = synced.transcript;
+    expect(t.speakers.map((s) => s.name)).toEqual(["I", "R02"]);
+    expect(t.paragraphs[0].items.map((it) => (it.k === "w" ? [it.t, it.s] : [it.k, it.s]))).toEqual([
+      ["So", 30],
+      ["do", 30.4],
+      ["you", 30.8],
+      ["remember?", 31.2],
+      ["n", 31.5],
+    ]);
+    const second = t.paragraphs[1].items as Extract<Item, { k: "w" }>[];
+    expect(second.map((w) => w.t)).toEqual(["First", "time,", "pornographic", "videos?"]);
+    expect(second[0].s).toBe(34);
+    // "pornographic" was not heard: it gets the time between "time" and "videos".
+    expect(second[2].s).toBeGreaterThanOrEqual(34.7);
+    expect(second[2].e).toBeLessThanOrEqual(35.2);
+    expect(t.paragraphs[1].start).toBe(34);
+    expect(synced.matched).toBe(7);
+    expect(synced.words).toBe(9);
+    expect(t.duration).toBe(60);
+  });
+
+  it("moves times on the old clock to the recording's", () => {
+    const manual = manualTranscript(parseTurns(["I: So do you remember?", "R02: First time, like videos?"]), "en");
+    const synced = syncTranscript(manual, asr);
+    const old = manual.paragraphs[1].items[0] as Extract<Item, { k: "w" }>;
+    expect(synced.remap(old.s)).toBeCloseTo(34);
+  });
+});

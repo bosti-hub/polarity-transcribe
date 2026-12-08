@@ -25,6 +25,7 @@ import type {
   RecordingContext,
   RecordingDevices,
   RecordingStatus,
+  ManualText,
 } from "./types";
 
 /** False when the UI runs in a plain browser for development; a mock backend is used then. */
@@ -100,6 +101,14 @@ export const api = {
   loadExtras: (id: string) => invoke<ProjectExtras>("load_extras", { id }),
   saveExtras: (id: string, extras: ProjectExtras) => invoke<void>("save_extras", { id, extras }),
   loadReport: (id: string) => invoke<Record<string, unknown> | null>("load_report", { id }),
+  /** The researcher's own transcript waiting to be (or already) linked to the recording. */
+  loadManual: (id: string) => invoke<ManualText | null>("load_manual", { id }),
+  saveManual: (id: string, manual: ManualText) => invoke<void>("save_manual", { id, manual }),
+  /** A new interview holding a transcript without audio. */
+  importTextProject: (name: string, language: InterviewLanguage, studyId: string | null, transcript: Transcript, notes: string) =>
+    invoke<Project>("import_text_project", { name, language, studyId, transcript, notes }),
+  /** The bytes of a file the user picked. */
+  readFileBytes: async (path: string) => new Uint8Array(await invoke<ArrayBuffer>("read_file_bytes", { path })),
 
   /** Write an exported file to a path the user picked in the save dialog. */
   writeFile: (path: string, bytes: Uint8Array) => invoke<void>("write_file", { path, bytes: Array.from(bytes) }),

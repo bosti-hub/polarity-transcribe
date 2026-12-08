@@ -1,0 +1,304 @@
+// Reading a REFI-QDA project (.qdpx) back: the codebook and the coded passages of its text
+// sources, made in ATLAS.ti, MAXQDA, NVivo, QualCoder or in this app. A source that is one of
+// the study's interviews (exported from here, then coded elsewhere) gets its codings back on
+// the transcript, placed by matching its words to the transcript's, so pseudonyms, a clean
+// reading version or small edits do not get in the way. Other text sources can become new
+// interviews without audio.
+
+import { strFromU8, unzipSync } from "fflate";
+import { alignWords, wordKey } from "./align";
+import { CODE_COLORS, matchCode, newCode, normalizeName } from "./coding";
+import type { Code, Coding, Transcript } from "./types";
+import { child, children, parseXml, type XmlElement } from "./xml";
+
+export interface QdaCode {
+  guid: string;
+  /** With its parents in front for a subcode ("Emoties / Boosheid"): the app's codebook is flat. */
+  name: string;
+  description: string;
+  /** "#RRGGBB", if given. */
+  color?: string;
+}
+
+export interface QdaSelection {
+  /** Character positions in the source text (Unicode code points). */
+  start: number;
+  end: number;
+  /** Guids of the codes applied to it. */
+  codes: string[];
+  memo: string;
+}
+
+export interface QdaSource {
+  guid: string;
+  name: string;
+  text: string;
+  selections: QdaSelection[];
+}
+
+export interface QdaProject {
+  name: string;
+  /** The program that wrote it. */
+  origin: string;
+  codes: QdaCode[];
+  sources: QdaSource[];
+  /** Sources that are not text (PDF, audio, video, pictures): not imported. */
+  skipped: number;
+}
+
+function decode(bytes: Uint8Array): string {
+  return strFromU8(bytes).replace(/^﻿/, "");
+}
+
+function flattenCodes(el: XmlElement | undefined, parent: string, out: QdaCode[]) {
+  for (const c of children(el, "Code")) {
+    const name = (c.attrs.name ?? "").trim();
+    const full = parent && name ? `${parent} / ${name}` : name || parent;
+    if (c.attrs.guid && full) {
+      out.push({ guid: c.attrs.guid, name: full, description: (child(c, "Description")?.text ?? "").trim(), ...(c.attrs.color ? { color: c.attrs.color } : {}) });
+    }
+    flattenCodes(c, full, out);
+  }
+}
+
+/** The codebook and the text sources with their coded passages. */
+export function readQdpx(bytes: Uint8Array): QdaProject {
+  const files = unzipSync(bytes);
+  const qdeName = Object.keys(files).find((f) => f.toLowerCase().endsWith(".qde"));
+  if (!qdeName) throw new Error("project.qde not found: not a REFI-QDA project");
+  const project = parseXml(decode(files[qdeName]));
+  if (project.name !== "Project") throw new Error("not a REFI-QDA project");
+  const byPath = new Map(Object.keys(files).map((f) => [f.split("/").pop()!.toLowerCase(), f]));
+
+  const codes: QdaCode[] = [];
+  flattenCodes(child(child(project, "CodeBook"), "Codes"), "", codes);
+
+  const sources: QdaSource[] = [];
+  let skipped = 0;
+  for (const s of child(project, "Sources")?.children ?? []) {
+    if (s.name !== "TextSource") {
+      skipped++;
+      continue;
+    }
+    let text = child(s, "PlainTextContent")?.text;
+    const path = s.attrs.plainTextPath ?? "";
+    if (text === undefined && path.startsWith("internal://")) {
+      const file = byPath.get(path.slice("internal://".length).toLowerCase());
+      if (file) text = decode(files[file]);
+    }
+    if (text === undefined) {
+      skipped++;
+      continue;
+    }
+    const selections: QdaSelection[] = [];
+    for (const sel of children(s, "PlainTextSelection")) {
+      const start = Number(sel.attrs.startPosition);
+      const end = Number(sel.attrs.endPosition);
+      const refs = children(sel, "Coding")
+        .map((c) => child(c, "CodeRef")?.attrs.targetGUID)
+        .filter((g): g is string => !!g);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || refs.length === 0) continue;
+      selections.push({ start, end, codes: refs, memo: (child(sel, "Description")?.text ?? "").trim() });
+    }
+    sources.push({ guid: s.attrs.guid ?? "", name: s.attrs.name ?? "", text, selections });
+  }
+  return { name: project.attrs.name ?? "", origin: project.attrs.origin ?? "", codes, sources, skipped };
+}
+
+/**
+ * Leaves out the codes that only mark annotations such as "[lacht]" (as this app exports them):
+ * they are already in the text, and do not belong in the codebook.
+ */
+export function withoutAnnotations(project: QdaProject): QdaProject {
+  const name = new Map(project.codes.map((c) => [c.guid, c.name.toLowerCase()]));
+  const used = new Map<string, boolean>();
+  for (const s of project.sources) {
+    const chars = Array.from(s.text);
+    for (const sel of s.selections) {
+      const picked = chars.slice(sel.start, sel.end).join("").trim().toLowerCase();
+      for (const g of sel.codes) {
+        const isAnnotation = picked === `[${name.get(g)}]`;
+        used.set(g, (used.get(g) ?? true) && isAnnotation);
+      }
+    }
+  }
+  const drop = new Set([...used].filter(([, only]) => only).map(([g]) => g));
+  if (drop.size === 0) return project;
+  return {
+    ...project,
+    codes: project.codes.filter((c) => !drop.has(c.guid)),
+    sources: project.sources.map((s) => ({
+      ...s,
+      selections: s.selections.map((sel) => ({ ...sel, codes: sel.codes.filter((g) => !drop.has(g)) })).filter((sel) => sel.codes.length > 0),
+    })),
+  };
+}
+
+// ------------------------------------------------------------------ placing passages
+
+/**
+ * The words of a text with where each starts and ends (in code points), leaving out a speaker's
+ * name with a colon at the start of a line ("Interviewer: …"), which is not spoken.
+ */
+function tokens(text: string, speakers: string[]): { word: string; start: number; end: number }[] {
+  const chars = Array.from(text);
+  const labels = speakers.filter(Boolean).map((s) => `${s.toLowerCase()}:`);
+  const out: { word: string; start: number; end: number }[] = [];
+  let start = -1;
+  let lineStart = true;
+  for (let i = 0; i <= chars.length; i++) {
+    if (lineStart && i < chars.length && !/\s/.test(chars[i])) {
+      const rest = chars.slice(i, i + 40).join("").toLowerCase();
+      const label = labels.find((l) => rest.startsWith(l));
+      if (label) i += Array.from(label).length;
+      lineStart = false;
+      if (i >= chars.length) break;
+    }
+    const space = i === chars.length || /\s/.test(chars[i]);
+    if (space && start >= 0) {
+      out.push({ word: chars.slice(start, i).join(""), start, end: i });
+      start = -1;
+    } else if (!space && start < 0) start = i;
+    if (i < chars.length && chars[i] === "\n") lineStart = true;
+  }
+  return out;
+}
+
+export interface Placed {
+  s: number;
+  e: number;
+  speaker: string;
+}
+
+/**
+ * Where each selection of a source text is in a transcript: the source's words are matched to
+ * the transcript's, and a selection runs from its first matched word to its last. Also how much
+ * of the source's text was found (to tell which interview a source is).
+ */
+export function placeSelections(text: string, selections: Pick<QdaSelection, "start" | "end">[], transcript: Transcript): { places: (Placed | null)[]; found: number } {
+  const src = tokens(text, transcript.speakers.map((s) => s.name));
+  const words: { t: string; s: number; e: number; speaker: string; para: number }[] = [];
+  transcript.paragraphs.forEach((p, para) => {
+    for (const it of p.items) if (it.k === "w") words.push({ t: it.t, s: it.s, e: it.e, speaker: p.speaker, para });
+  });
+  const match = alignWords(
+    src.map((w) => w.word),
+    words.map((w) => w.t),
+  );
+  let counted = 0;
+  let hit = 0;
+  src.forEach((w, i) => {
+    if (!wordKey(w.word) || w.word.endsWith(":")) return;
+    counted++;
+    if (match[i] >= 0) hit++;
+  });
+  const places = selections.map((sel) => {
+    const inside = src.map((_, i) => i).filter((i) => src[i].end > sel.start && src[i].start < sel.end);
+    if (inside.length === 0) return null;
+    const a = inside[0];
+    const b = inside[inside.length - 1];
+    let first = -1;
+    let last = -1;
+    for (const i of inside) {
+      if (match[i] < 0) continue;
+      if (first < 0) first = match[i];
+      last = match[i];
+    }
+    // Words at the edges that were not found (a pseudonym, a typo): as many of the transcript's
+    // words next to the found ones, within the same turn and not past a found word outside.
+    const before = [...match.slice(0, a)].reverse().find((j) => j >= 0) ?? -1;
+    const after = match.slice(b + 1).find((j) => j >= 0) ?? words.length;
+    if (first < 0) {
+      // Nothing inside was found: the words between the found words around it, if few.
+      if (after - before - 1 < 1 || after - before - 1 > inside.length + 2) return null;
+      first = before + 1;
+      last = after - 1;
+    } else {
+      const lead = inside.findIndex((i) => match[i] >= 0);
+      const trail = inside.length - 1 - inside.findLastIndex((i) => match[i] >= 0);
+      for (let k = 0; k < lead && first - 1 > before && words[first - 1].para === words[first].para; k++) first--;
+      for (let k = 0; k < trail && last + 1 < after && words[last + 1].para === words[last].para; k++) last++;
+    }
+    if (first > last || first >= words.length) return null;
+    return { s: words[first].s, e: Math.max(words[first].s, words[last].e), speaker: words[first].speaker };
+  });
+  return { places, found: counted ? hit / counted : 0 };
+}
+
+// ------------------------------------------------------------------ codebook and codings
+
+/** The palette colour closest to "#RRGGBB". */
+export function nearestColor(hex: string | undefined, fallback: number): number {
+  const m = hex?.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return fallback;
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  let best = fallback;
+  let dist = Infinity;
+  CODE_COLORS.forEach((c, i) => {
+    const [cr, cg, cb] = rgb(c);
+    const d = (cr - r) ** 2 + (cg - g) ** 2 + (cb - b) ** 2;
+    if (d < dist) {
+      dist = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** The project's codes taken into a codebook: a code with the same name is the same code. */
+export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: Code[]; idFor: Map<string, string>; added: number } {
+  const codes = [...existing];
+  const idFor = new Map<string, string>();
+  let added = 0;
+  for (const q of incoming) {
+    const same = matchCode(q.name, codes);
+    if (same && normalizeName(same.name) === normalizeName(q.name)) {
+      idFor.set(q.guid, same.id);
+      if (!same.description && q.description) codes[codes.indexOf(same)] = { ...same, description: q.description };
+      continue;
+    }
+    const made = newCode(q.name, codes);
+    made.description = q.description;
+    made.color = nearestColor(q.color, made.color);
+    codes.push(made);
+    idFor.set(q.guid, made.id);
+    added++;
+  }
+  return { codes, idFor, added };
+}
+
+/** The selections as codings, leaving out what is already coded with the same code there. */
+export function codingsFrom(selections: QdaSelection[], places: (Placed | null)[], idFor: Map<string, string>, existing: Coding[]): { codings: Coding[]; unplaced: number } {
+  const out: Coding[] = [];
+  let unplaced = 0;
+  selections.forEach((sel, i) => {
+    const at = places[i];
+    if (!at) {
+      unplaced += sel.codes.length;
+      return;
+    }
+    for (const guid of sel.codes) {
+      const code = idFor.get(guid);
+      if (!code) continue;
+      const clash = [...existing, ...out].some((c) => c.code === code && Math.min(c.e, at.e) - Math.max(c.s, at.s) > 0.05 && Math.abs(c.s - at.s) < 1);
+      if (clash) continue;
+      out.push({ id: crypto.randomUUID(), code, s: at.s, e: at.e, speaker: at.speaker, memo: sel.memo, createdAt: Date.now() });
+    }
+  });
+  return { codings: out, unplaced };
+}
+
+/** The interview a source most likely is: by its name, else by how much of its text is found. */
+export function suggestInterview(source: QdaSource, candidates: { id: string; name: string; transcript: Transcript }[]): { id: string; found: number } | null {
+  const key = normalizeName(source.name);
+  let best: { id: string; found: number } | null = null;
+  for (const c of candidates) {
+    const found = placeSelections(source.text, [], c.transcript).found;
+    const named = key !== "" && normalizeName(c.name) === key;
+    if ((named && found >= 0.3) || found >= 0.6) {
+      if (!best || found > best.found) best = { id: c.id, found };
+    }
+  }
+  return best;
+}

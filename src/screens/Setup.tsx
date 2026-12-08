@@ -1,7 +1,7 @@
 // Recording setup: import one or two recordings, choose start and end, set options and start
 // the transcription. Trim editing itself lives in components/setup/TrimPanel + Waveform.
 
-import { AlertCircle, ArrowLeft, ArrowRight, AudioLines, Clock, Download, Info, Pencil } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, AudioLines, Clock, Download, FileText, Info, Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
 import { InterviewDetails } from "@/components/InterviewDetails";
@@ -70,6 +70,11 @@ export function Setup({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  // The researcher's own transcript: transcribing links it to the recording instead of replacing it.
+  const [ownText, setOwnText] = useState(false);
+  useEffect(() => {
+    api.loadManual(projectId).then((m) => setOwnText(m !== null), () => setOwnText(false));
+  }, [projectId]);
 
   const mounted = useRef(true);
   const projectRef = useRef<Project | null>(null);
@@ -246,7 +251,8 @@ export function Setup({ projectId }: { projectId: string }) {
 
   const onStart = () => {
     if (!canStart) return;
-    if (project?.status === "ready") setConfirmOpen(true);
+    // Transcribing again replaces the text, unless it is the researcher's own (then it is linked again).
+    if (project?.status === "ready" && !ownText) setConfirmOpen(true);
     else void start();
   };
 
@@ -272,6 +278,11 @@ export function Setup({ projectId }: { projectId: string }) {
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-6 px-6 pt-8 pb-12">
+          {ownText && (
+            <Callout tone="accent" icon={<FileText />}>
+              {t("transcriptImport.setupNotice")}
+            </Callout>
+          )}
           {project.status === "failed" && (
             <Callout tone="danger" icon={<AlertCircle />}>
               <div className="font-medium">{t("progress.failed")}</div>

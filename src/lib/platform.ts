@@ -35,6 +35,22 @@ export async function pickFolder(start?: string | null): Promise<string | null> 
   return typeof picked === "string" ? picked : null;
 }
 
+/** Ask for a REFI-QDA project (.qdpx) to import. */
+export async function pickQdpxFile(): Promise<string | null> {
+  if (!isTauri) return "C:/mock/Werkdruk uit MAXQDA.qdpx";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, filters: [{ name: "REFI-QDA", extensions: ["qdpx"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** Ask for a transcript made outside the app (Word or text). */
+export async function pickTranscriptFile(extensions: string[]): Promise<string | null> {
+  if (!isTauri) return "C:/mock/Interview R05 handmatig.txt";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ multiple: false, filters: [{ name: "Transcript", extensions }] });
+  return typeof picked === "string" ? picked : null;
+}
+
 /** Ask for a single file of the given kind (used for importing a model file). */
 export async function pickFile(name: string, extensions: string[]): Promise<string | null> {
   if (!isTauri) return null;

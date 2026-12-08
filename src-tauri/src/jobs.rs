@@ -160,6 +160,10 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
         extra_glossary,
     };
     let store = state.store.clone();
+    // A text of the researcher's own that was linked before: link that text again afterwards.
+    if let Ok(dir) = store.dir(&id) {
+        crate::manual::before_transcribe(&dir);
+    }
 
     std::thread::Builder::new()
         .name("transcription".into())

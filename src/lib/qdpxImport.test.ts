@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import { buildQdpx } from "../export/qdpx";
+import { anonymizeTranscript } from "./anonymize";
+import { codingsFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
+import type { Code, Item, Project, Study, Transcript } from "./types";
+
+const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 1 });
+const transcript: Transcript = {
+  version: 1,
+  language: "nl",
+  duration: 30,
+  speakers: [
+    { id: "S1", name: "Interviewer" },
+    { id: "S2", name: "R01" },
+  ],
+  paragraphs: [
+    { id: "a", speaker: "S1", start: 1, end: 3, items: [w("Hoe", 1), w("gaat", 1.5), w("het", 2), w("met", 2.5), w("Jan?", 3)] },
+    {
+      id: "b",
+      speaker: "S2",
+      start: 5,
+      end: 9,
+      items: [w("Jan", 5), w("is", 5.5), w("moe.", 6), { k: "n", t: "[zucht]", s: 6.5 }, w("Hij", 7), w("werkt", 7.5), w("te", 8), w("veel.", 8.5)],
+    },
+  ],
+};
+
+const study: Study = {
+  id: "s",
+  name: "Werkdruk",
+  createdAt: 0,
+  updatedAt: 0,
+  language: "nl",
+  glossary: [],
+  pauseThreshold: 3,
+  interviewer: "",
+  interviewerLabel: "Interviewer",
+  participantPrefix: "R",
+  attributes: [],
+  tags: [],
+  participants: [],
+  notes: "",
+  pseudonyms: [{ find: "Jan", replace: "[naam 1]" }],
+  keepTerms: [],
+  voiceRecognition: false,
+  codes: [
+    { id: "c1", name: "Vermoeidheid", description: "Moe zijn", color: 2, memo: "" },
+    { id: "c2", name: "Werkdruk", description: "", color: 0, memo: "" },
+  ],
+};
+const project = { id: "p", name: "Interview R01", participantIds: [], tags: [], notes: "", interviewer: "" } as unknown as Project;
+
+describe("reading a REFI-QDA project back", () => {
+  it("gets back the codes and passages this app exported, also from a pseudonymised text", () => {
+    const codings = [
+      { code: "c1", s: 5, e: 6.4, memo: "moe" },
+      { code: "c2", s: 7, e: 8.9 },
+    ];
+    const exported = anonymizeTranscript(transcript, study.pseudonyms).transcript;
+    const bytes = buildQdpx(study, [{ project, transcript: exported, date: "2026-12-01", codings }], { uiLanguage: "nl", projectName: "Werkdruk", version: "0.2.0" });
+    const raw = readQdpx(bytes);
+    expect(raw.codes.map((c) => c.name)).toEqual(["Vermoeidheid", "Werkdruk", "zucht"]);
+    // The annotation [zucht] is in the text already: it does not come back as a code.
+    const qda = withoutAnnotations(raw);
+    expect(qda.name).toBe("Werkdruk");
+    expect(qda.codes.map((c) => c.name)).toEqual(["Vermoeidheid", "Werkdruk"]);
+    expect(qda.sources).toHaveLength(1);
+    const source = qda.sources[0];
+    expect(source.text.startsWith("Interviewer: Hoe gaat het met [naam 1]?")).toBe(true);
+    // Placed on the original (not pseudonymised) transcript, by the words.
+    const coded = source.selections;
+    expect(coded).toHaveLength(2);
+    const { places, found } = placeSelections(source.text, coded, transcript);
+    // The pseudonyms and the annotation are not in the transcript's words; the rest is.
+    expect(found).toBeGreaterThan(0.6);
+    expect(places).toEqual([
+      { s: 5, e: 6.4, speaker: "S2" },
+      { s: 7, e: 8.9, speaker: "S2" },
+    ]);
+    // Same names: the study's own codes are reused, nothing is added twice.
+    const merged = mergeCodebook(study.codes!, qda.codes);
+    expect(merged.added).toBe(0);
+    expect(merged.idFor.get(qda.codes[0].guid)).toBe("c1");
+    const { codings: back } = codingsFrom(coded, places, merged.idFor, []);
+    expect(back.map((c) => [c.code, c.s, c.e, c.memo])).toEqual([
+      ["c1", 5, 6.4, "moe"],
+      ["c2", 7, 8.9, ""],
+    ]);
+    // Imported again: nothing new.
+    expect(codingsFrom(coded, places, merged.idFor, back).codings).toEqual([]);
+  });
+
+  it("reads nested codes, text inside the project file, and skips other sources", () => {
+    const qde = `<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="urn:QDA-XML:project:1.0" name="Uit MAXQDA" origin="MAXQDA 2024">
+  <CodeBook><Codes>
+    <Code guid="g1" name="Emoties" isCodable="false" color="#ff0000"><Description>Gevoelens</Description>
+      <Code guid="g2" name="Boosheid" isCodable="true" color="#be185d"/>
+    </Code>
+  </Codes></CodeBook>
+  <Sources>
+    <TextSource guid="t1" name="Interview R01">
+      <PlainTextContent>R01: Ik word boos &amp; moe.</PlainTextContent>
+      <PlainTextSelection guid="x" startPosition="5" endPosition="18"><Description>boos</Description><Coding guid="y"><CodeRef targetGUID="g2"/></Coding></PlainTextSelection>
+    </TextSource>
+    <PDFSource guid="p1" name="Artikel" path="relative://a.pdf"/>
+  </Sources>
+</Project>`;
+    const qda = readQdpx(zipSync({ "project.qde": strToU8(qde) }));
+    expect(qda.origin).toBe("MAXQDA 2024");
+    expect(qda.codes).toEqual([
+      { guid: "g1", name: "Emoties", description: "Gevoelens", color: "#ff0000" },
+      { guid: "g2", name: "Emoties / Boosheid", description: "", color: "#be185d" },
+    ]);
+    expect(qda.skipped).toBe(1);
+    expect(qda.sources[0].text).toBe("R01: Ik word boos & moe.");
+    expect(qda.sources[0].selections).toEqual([{ start: 5, end: 18, codes: ["g2"], memo: "boos" }]);
+    expect(nearestColor("#be185d", 0)).toBe(3);
+    expect(nearestColor(undefined, 5)).toBe(5);
+  });
+
+  it("tells which interview a source is", () => {
+    const other: Transcript = { ...transcript, paragraphs: [{ id: "z", speaker: "S1", start: 0, end: 2, items: [w("Iets", 0), w("heel", 0.5), w("anders.", 1)] }] };
+    const source = { guid: "t", name: "Ander naam", text: "R01: Jan is moe. Hij werkt te veel.", selections: [] };
+    expect(suggestInterview(source, [{ id: "x", name: "Iets", transcript: other }, { id: "p", name: "Interview R01", transcript }])).toEqual({ id: "p", found: 1 });
+    expect(suggestInterview(source, [{ id: "x", name: "Iets", transcript: other }])).toBeNull();
+  });
+
+  it("refuses a file that is not a REFI-QDA project", () => {
+    expect(() => readQdpx(zipSync({ "a.txt": strToU8("x") }))).toThrow(/REFI-QDA/);
+  });
+
+  it("keeps a code's description when it has one", () => {
+    const own: Code[] = [{ id: "c", name: "Steun", description: "Eigen", color: 1, memo: "" }];
+    const merged = mergeCodebook(own, [{ guid: "g", name: "steun", description: "Anders" }]);
+    expect(merged.codes).toEqual(own);
+  });
+});

@@ -6,6 +6,8 @@ import {
   AudioLines,
   Download,
   FileArchive,
+  FileText,
+  FileInput,
   FileAudio,
   FileVideo,
   FolderOpen,
@@ -47,6 +49,8 @@ import { lastInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import type { Language, Project, ProjectPatch, Study } from "@/lib/types";
 import { ParticipantsTable } from "./Participants";
 import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyDialogs";
+import { TranscriptImportDialog } from "@/components/TranscriptImport";
+import { QdpxImportDialog } from "@/components/QdpxImport";
 import { exportPseudonymKey, StudyExportDialog } from "./StudyExport";
 import type { ExportTab } from "@/editor/ExportDialog";
 import { MethodsDialog, StudyCodes, StudyQuotes, StudySearch } from "./StudyTools";
@@ -187,6 +191,8 @@ export function Home() {
   const [dragging, setDragging] = useState(false);
   const [twoFiles, setTwoFiles] = useState<string[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [importingTranscript, setImportingTranscript] = useState(false);
+  const [importingQdpx, setImportingQdpx] = useState(false);
   const [kind, setKind] = useState<RecordingKind>(lastKind);
   const [newStudy, setNewStudy] = useState(false);
   const [settingsOf, setSettingsOf] = useState<Study | null>(null);
@@ -408,7 +414,7 @@ export function Home() {
               }}
             />
           ) : study && tab === "codes" ? (
-            <StudyCodes study={study} projects={inView} />
+            <StudyCodes study={study} projects={inView} onImport={() => setImportingQdpx(true)} />
           ) : study && tab === "search" ? (
             <StudySearch study={study} projects={inView} />
           ) : inView.length === 0 ? (
@@ -438,7 +444,25 @@ export function Home() {
           setImporting(false);
           go({ name: "record", studyId });
         }}
+        onTranscript={() => {
+          setImporting(false);
+          setImportingTranscript(true);
+        }}
+        onQdpx={() => {
+          setImporting(false);
+          setImportingQdpx(true);
+        }}
       />
+      <QdpxImportDialog
+        open={importingQdpx}
+        study={study ?? null}
+        projects={projects ?? []}
+        onClose={() => {
+          setImportingQdpx(false);
+          reload();
+        }}
+      />
+      <TranscriptImportDialog open={importingTranscript} studyId={studyId} onClose={() => setImportingTranscript(false)} />
       <TwoFilesDialog
         paths={twoFiles}
         onClose={() => setTwoFiles(null)}
@@ -828,6 +852,8 @@ function ImportDialog({
   onArchive,
   onBatch,
   onRecord,
+  onTranscript,
+  onQdpx,
 }: {
   open: boolean;
   title: string;
@@ -841,6 +867,10 @@ function ImportDialog({
   onBatch: () => void;
   /** Record an online interview instead. */
   onRecord: () => void;
+  /** Import a transcript made outside the app instead. */
+  onTranscript: () => void;
+  /** Import a REFI-QDA project instead. */
+  onQdpx: () => void;
 }) {
   const t = useT();
   const browse = async () => {
@@ -913,10 +943,28 @@ function ImportDialog({
             </span>
           </button>
         )}
+        <button
+          type="button"
+          onClick={onTranscript}
+          className="-mt-1 flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <FileText className="size-4" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[13px] font-semibold">{t("transcriptImport.entry")}</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{t("transcriptImport.entryHint")}</span>
+          </span>
+        </button>
         <button type="button" onClick={onArchive} className="flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
           <FileArchive className="size-3.5" />
           {t("share.import")}
           <span className="font-normal text-muted">{t("share.importHint")}</span>
+        </button>
+        <button type="button" onClick={onQdpx} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
+          <FileInput className="size-3.5" />
+          {t("qdpxImport.entry")}
+          <span className="font-normal text-muted">{t("qdpxImport.entryHint")}</span>
         </button>
         <button type="button" onClick={onBatch} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
           <Layers className="size-3.5" />

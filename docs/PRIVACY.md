@@ -149,6 +149,14 @@ pseudonym) is exported only on request, as a separate file; it should be stored 
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
 and the audio is not altered.
 
+## Importing transcripts and REFI-QDA projects
+
+A transcript made outside the application (Word or text) and a REFI-QDA project (.qdpx) are read
+from the location the user picks; the files themselves are not changed, copied or moved. What is
+imported is stored with the interview in the local data folder. When a typed transcript is linked
+to its recording, the typed text is kept in `manual.json` next to the transcript until it has been
+linked, so a transcription never overwrites it. Nothing is sent anywhere.
+
 ## Coding with a language model
 
 The coding feature can prepare a package for a chat-based language model (for example Microsoft

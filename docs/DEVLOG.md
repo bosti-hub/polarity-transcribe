@@ -3,6 +3,34 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: typed transcripts linked to the recording, and REFI-QDA projects read back
+
+Built (ROADMAP.md, section 14). Measured on a real case: a one-hour English interview (65.6
+minutes of recording) that students had typed and corrected in Word (156 turns, 7,835 words, a
+heading of six lines, speakers "I" and "R02"), against the app's own transcription of the
+recording (9,669 words; the typed text leaves out fillers, the chat before the interview, and two
+passages of about three minutes near the end).
+
+- **Parsing**: the six heading lines (including "Interviewer: <name>", which looks like a turn)
+  were kept apart; all 156 turns were read with the right speaker.
+- **Linking**: 93.9% of the typed words were found in the recogniser's words, in 27 ms. The
+  stretches without a match are short (at most five words). The two left-out passages show as
+  jumps of about 170 seconds between consecutive found words, as they should.
+- **Words without a match**: to see how well they are placed, 10% of the found words were hidden
+  and placed again from their neighbours: median error 0 s, 90% within 0.69 s, 99% within 1.9 s.
+  One hidden word next to a left-out passage landed on the wrong side of it (168 s off): a word
+  that cannot be found next to a gap of minutes is a guess. Unmatched words in such a gap now stay
+  with the word before them, or with the word after them when they start a turn.
+- **REFI-QDA round trip** on the linked transcript: 200 random coded passages (3 to 40 words),
+  exported pseudonymised and as a clean reading version, read back: 199 placed exactly, one 1.3 s
+  off at its end (a filler the clean version leaves out).
+- **The aligner** is "patience diff" on normalised words: words unique on both sides are anchors,
+  the longest increasing run of anchors is kept, and the stretches between are aligned again,
+  down to a full table below 250,000 cells (with words one or two letters apart counting as half
+  a match). For a text that repeats itself (the browser preview's sample transcript is one
+  paragraph block six times over) there are no unique words: then unique pairs or triples, and
+  else a band of ±100 to ±400 words along the diagonal.
+
 ## December 2026: coding with any language model, by copy and paste
 
 Built (ROADMAP.md, section 13). Choices that are not obvious from the code:

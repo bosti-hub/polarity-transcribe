@@ -94,6 +94,29 @@ For a precise statement you can give to an ethics committee or supervisor, see
 - Microphone-bleed handling, so speech picked up by both microphones is not transcribed twice,
   down to a single word.
 
+**Transcripts made elsewhere**
+- **Import an existing transcript** (in **New transcription**): a transcript you typed yourself or
+  corrected in Word (.docx, .txt or .md). Speakers are recognised from a label before a colon at
+  the start of each turn ("I: …", "R02: …", "Interviewer [00:01:23]: …", f4/MAXQDA times such as
+  `#00:01:23-4#`, or a table with time, speaker and text); lines above the first turn go to the
+  interview's notes. Annotations in brackets, fillers, pauses and short reactions written as
+  `[R02: yes]` become what they are in the app's own transcripts.
+- **Without the recording**: read, edit, pseudonymise and code it straight away.
+- **With the recording (sync)**: the app transcribes the recording as usual and then gives your own
+  words the recording's times, so clicking a word plays it again. Your text and speakers stay; only
+  the times come from the recording. Words the recogniser heard differently get a time in between
+  their neighbours. A transcript imported without its recording can be linked later
+  (**Link recording…** in the editor); codes and quotes move along. Measured on a typed one-hour
+  interview: 94% of the typed words were found in the recording, and the rest landed within 0.7
+  seconds for 90% of them. Transcribing such an interview again links your current text again
+  instead of replacing it.
+- **Import a REFI-QDA project (.qdpx)** from ATLAS.ti, MAXQDA, NVivo, QualCoder or this app: the
+  codebook goes into the study (codes with the same name are merged; subcodes become "Parent /
+  Child"), and the coded passages go back onto the interviews they belong to, found by name or by
+  their text, also when the export was pseudonymised or a clean reading version. Other text
+  documents can become interviews without a recording. Annotation codes such as `[laughs]` that
+  this app exported are not taken back as codes.
+
 **Recording online interviews**
 - **Record an online interview** (in **New transcription**) records a Teams, Zoom or Meet call on
   your own computer: your microphone on one track and the computer's sound (the other person) on
@@ -348,6 +371,10 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 - Recording an online interview records everything the chosen output plays, notification sounds
   included. Several people on the other side of the call share one track: they are not told apart
   yet. Recording the computer's sound has not been tested on Windows yet.
+- Linking a typed transcript to its recording needs a transcription of the recording first (as
+  long as a normal one). Where the typed text and the recording differ a lot, times are estimates.
+  A REFI-QDA import reads text documents only (no PDF, audio or picture coding), and memos other
+  than a passage's description are not taken along.
 - A language model's coding suggestions depend on the model: in a test a small model coded about
   half as many passages as a large one, and two good models agreed on only about two thirds of
   the codes. Treat them as a second opinion, not a result. Passages coded in typed text that has

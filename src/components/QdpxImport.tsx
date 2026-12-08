@@ -1,0 +1,185 @@
+// Importing a REFI-QDA project (.qdpx): its codebook into a study, and its coded passages onto
+// the study's interviews (found by name or by their text), or as new interviews without audio.
+
+import { FileInput } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Button, Callout, Dialog, Select, Spinner } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import { useT } from "@/lib/i18n";
+import { lastInterviewLanguage } from "@/lib/languages";
+import { manualTranscript, parseTurns } from "@/lib/manual";
+import { pickQdpxFile } from "@/lib/platform";
+import { codingsFrom, mergeCodebook, placeSelections, readQdpx, suggestInterview, withoutAnnotations, type QdaProject } from "@/lib/qdpxImport";
+import { useApp } from "@/lib/store";
+import type { Project, Study, Transcript } from "@/lib/types";
+
+const NEW = "new";
+const SKIP = "skip";
+
+export function QdpxImportDialog({ open, study, projects, onClose }: { open: boolean; study: Study | null; projects: Project[]; onClose: () => void }) {
+  const t = useT();
+  const [path, setPath] = useState<string | null>(null);
+  const [qda, setQda] = useState<QdaProject | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<{ id: string; name: string; transcript: Transcript }[] | null>(null);
+  const [choice, setChoice] = useState<Record<string, string>>({});
+  const [found, setFound] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+
+  const inStudy = useMemo(() => projects.filter((p) => p.status === "ready" && (!study || p.studyId === study.id)), [projects, study]);
+
+  useEffect(() => {
+    if (!open) {
+      setPath(null);
+      setQda(null);
+      setError(null);
+      setCandidates(null);
+      setChoice({});
+      setFound({});
+    }
+  }, [open]);
+
+  const choose = async () => {
+    const picked = await pickQdpxFile();
+    if (!picked) return;
+    setPath(picked);
+    setError(null);
+    setQda(null);
+    try {
+      const project = withoutAnnotations(readQdpx(await api.readFileBytes(picked)));
+      if (project.sources.length === 0) throw new Error(t("qdpxImport.noText"));
+      setQda(project);
+      const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await api.loadTranscript(p.id) }))) : [];
+      setCandidates(loaded);
+      const next: Record<string, string> = {};
+      const share: Record<string, number> = {};
+      const taken = new Set<string>();
+      for (const s of project.sources) {
+        const best = suggestInterview(
+          s,
+          loaded.filter((c) => !taken.has(c.id)),
+        );
+        if (best) {
+          taken.add(best.id);
+          next[s.guid] = best.id;
+          share[s.guid] = best.found;
+        } else next[s.guid] = NEW;
+      }
+      setChoice(next);
+      setFound(share);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const run = async () => {
+    if (!qda || !candidates) return;
+    const { toast, putStudy, refreshStudies, bumpLibrary, settings } = useApp.getState();
+    setBusy(true);
+    try {
+      let target = study;
+      if (!target) target = await api.createStudy(qda.name || t("qdpxImport.studyName"), lastInterviewLanguage() ?? settings.uiLanguage);
+      const merged = mergeCodebook(target.codes ?? [], qda.codes);
+      target = await api.updateStudy(target.id, { codes: merged.codes });
+      putStudy(target);
+      let codings = 0;
+      let unplaced = 0;
+      let interviews = 0;
+      for (const source of qda.sources) {
+        const where = choice[source.guid] ?? NEW;
+        if (where === SKIP || source.text.trim() === "") continue;
+        let id = where;
+        let transcript = candidates.find((c) => c.id === where)?.transcript;
+        if (where === NEW || !transcript) {
+          transcript = manualTranscript(parseTurns(source.text.split(/\r?\n/)), target.language);
+          const made = await api.importTextProject(source.name || t("qdpxImport.untitled"), target.language, target.id, transcript, t("qdpxImport.notes", { name: qda.name }));
+          id = made.id;
+          interviews++;
+        }
+        const { places } = placeSelections(source.text, source.selections, transcript);
+        const extras = await api.loadExtras(id);
+        const result = codingsFrom(source.selections, places, merged.idFor, extras.codings ?? []);
+        codings += result.codings.length;
+        unplaced += result.unplaced;
+        if (result.codings.length) await api.saveExtras(id, { ...extras, codings: [...(extras.codings ?? []), ...result.codings].sort((a, b) => a.s - b.s) });
+      }
+      void refreshStudies();
+      bumpLibrary();
+      toast(t("qdpxImport.done", { codes: merged.added, codings, interviews }), "ok");
+      if (unplaced > 0) toast(t("qdpxImport.unplaced", { n: unplaced }), "info");
+      onClose();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selections = qda?.sources.reduce((n, s) => n + s.selections.length, 0) ?? 0;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("qdpxImport.title")}
+      description={t("qdpxImport.description")}
+      width={600}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button onClick={() => void run()} disabled={!qda || !candidates} loading={busy}>
+            {t("qdpxImport.run")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 pb-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" icon={<FileInput className="size-4" />} onClick={() => void choose()}>
+            {path ? t("transcriptImport.other") : t("qdpxImport.choose")}
+          </Button>
+          {path && <span className="min-w-0 truncate text-sm">{path.split(/[\\/]/).pop()}</span>}
+        </div>
+        {error && <Callout tone="danger">{error}</Callout>}
+        {qda && !candidates && <Spinner className="size-5" />}
+        {qda && candidates && (
+          <>
+            <Callout tone="ok">
+              {t("qdpxImport.summary", { name: qda.name || "—", origin: qda.origin || "?", codes: qda.codes.length, sources: qda.sources.length, selections })}
+              {qda.skipped > 0 && <> {t("qdpxImport.skipped", { n: qda.skipped })}</>}
+            </Callout>
+            <p className="text-[13px] text-fg-2">{study ? t("qdpxImport.intoStudy", { name: study.name }) : t("qdpxImport.newStudy", { name: qda.name || t("qdpxImport.studyName") })}</p>
+            <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
+              {qda.sources.map((s) => (
+                <li key={s.guid} className="flex items-center gap-3 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium">{s.name || t("qdpxImport.untitled")}</p>
+                    <p className="text-xs text-muted">
+                      {t("qdpxImport.passages", { n: s.selections.length })}
+                      {found[s.guid] !== undefined && choice[s.guid] !== NEW && choice[s.guid] !== SKIP && <> · {t("qdpxImport.found", { pct: Math.round(found[s.guid] * 100) })}</>}
+                    </p>
+                  </div>
+                  <Select
+                    value={choice[s.guid] ?? NEW}
+                    onChange={(e) => setChoice({ ...choice, [s.guid]: e.target.value })}
+                    className="h-8 w-56 text-xs"
+                    aria-label={t("qdpxImport.target")}
+                  >
+                    {candidates.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                    <option value={NEW}>{t("qdpxImport.asNew")}</option>
+                    <option value={SKIP}>{t("qdpxImport.skip")}</option>
+                  </Select>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

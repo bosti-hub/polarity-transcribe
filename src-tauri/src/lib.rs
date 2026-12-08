@@ -4,6 +4,7 @@ mod batch;
 mod commands;
 mod diagnostics;
 mod jobs;
+mod manual;
 #[cfg(target_os = "macos")]
 mod menu;
 mod models;
@@ -62,6 +63,10 @@ pub fn run() {
             batch::media_duration,
             batch::files_exist,
             batch::file_sizes,
+            manual::load_manual,
+            manual::save_manual,
+            manual::import_text_project,
+            manual::read_file_bytes,
             commands::copy_original,
             commands::export_clip,
             commands::export_recording,

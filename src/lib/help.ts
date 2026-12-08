@@ -67,7 +67,8 @@ export function helpSections(lang: Language): HelpSection[] {
         points: [
           "Paneel Codes: maak een codeboek, selecteer tekst en klik op + bij een code. In een studie gebruiken alle interviews hetzelfde codeboek.",
           "Coderen met een taalmodel: de app maakt een gepseudonimiseerd pakket voor een chatmodel naar keuze (zoals de Copilot van je universiteit). Je plakt het antwoord terug en beslist per voorstel.",
-          "In de studie, tabblad Codes: alle fragmenten per code en een matrix per interview, ook als CSV. REFI-QDA (.qdpx) neemt codes en gecodeerde fragmenten mee.",
+          "In de studie, tabblad Codes: alle fragmenten per code en een matrix per interview, ook als CSV. REFI-QDA (.qdpx) neemt codes en gecodeerde fragmenten mee, en Importeren (.qdpx) haalt codes uit ATLAS.ti, MAXQDA of NVivo terug.",
+          "Zelf getypt of in Word verbeterd? Nieuwe transcriptie > Bestaand transcript importeren. Zonder opname kun je meteen lezen en coderen; met opname krijgen je eigen woorden de tijden uit de opname (synchroniseren). Later koppelen kan ook: Opname koppelen… in de editor.",
         ],
       },
       {
@@ -153,7 +154,8 @@ export function helpSections(lang: Language): HelpSection[] {
       points: [
         "Codes panel: make a codebook, select text and click + next to a code. In a study all interviews share one codebook.",
         "Code with a language model: the app makes a pseudonymised package for a chat model of your choice (such as your university's Copilot). You paste the answer back and decide on each proposal.",
-        "In the study, Codes tab: every passage per code and a matrix per interview, also as CSV. REFI-QDA (.qdpx) takes codes and coded passages along.",
+        "In the study, Codes tab: every passage per code and a matrix per interview, also as CSV. REFI-QDA (.qdpx) takes codes and coded passages along, and Import (.qdpx) brings codes back from ATLAS.ti, MAXQDA or NVivo.",
+        "Typed yourself or corrected in Word? New transcription > Import an existing transcript. Without the recording you can read and code at once; with it, your own words get the recording's times (sync). Linking later works too: Link recording… in the editor.",
       ],
     },
     {
