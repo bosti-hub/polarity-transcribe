@@ -310,6 +310,32 @@ describe("subcodes", () => {
     expect(matchCode("boosheid", book)?.id).toBe("b");
     expect(matchCode("Emoties", book)?.id).toBe("e");
     expect(matchCode("Werk/Druk", book)?.id).toBe("d");
+    // Explicit NEW: proposals with a parent prefix must NOT collapse into the parent code.
+    expect(matchCode("NEW: Emoties / Schaamte", book)).toBeNull();
+    expect(matchCode("NIEUW: Emoties bij werk", book)).toBeNull();
+  });
+
+  it("creates real subcodes when accepting NEW: Parent / Child proposals and scopes overlap check per coder", () => {
+    const prop = { id: "p1", round: "r", n: 1, code: "", newCode: "Emoties / Schaamte", reason: "schaamte", s: 3, e: 5, speaker: "S2" };
+    const colleague = { id: "c0", code: "b", s: 3, e: 5, speaker: "S2", memo: "", createdAt: 0, coder: "Bram" };
+    const prop2 = { id: "p2", round: "r", n: 1, code: "b", reason: "boos", s: 3, e: 5, speaker: "S2" };
+    const next = acceptProposals(new Set(["p1", "p2"]), { codes: book, codings: [colleague], proposals: [prop, prop2] }, "Anna");
+    const created = next.codes.find((c) => c.name === "Schaamte");
+    expect(created?.parent).toBe("e");
+    // Anna's coding for "b" is added alongside Bram's coding on the same passage.
+    expect(next.codings.filter((c) => c.code === "b")).toHaveLength(2);
+    expect(next.codings.find((c) => c.code === created?.id)?.coder).toBe("Anna");
+  });
+
+  it("remaps subcode parents when adopting an interview's codes into a study", () => {
+    const own: Code[] = [
+      { id: "om", name: "Emoties", description: "", color: 0, memo: "" },
+      { id: "os", name: "Schaamte", description: "", color: 1, memo: "", parent: "om" },
+    ];
+    const r = adoptCodes(own, book, [{ id: "c1", code: "os", s: 1, e: 2, speaker: "S2", memo: "", createdAt: 0 }], []);
+    const adopted = r.codes.find((c) => c.name === "Schaamte");
+    expect(adopted?.parent).toBe("e");
+    expect(r.codings[0].code).toBe("os");
   });
 });
 

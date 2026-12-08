@@ -1,8 +1,8 @@
 // The Codes panel: the codebook, coding the selected text with a code, the passages each code
 // has in this interview, and a language model's proposals waiting to be accepted or rejected.
 
-import { Check, ChevronDown, ChevronRight, Play, Plus, Sparkles, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
 import { CODE_COLORS, codeColor, codeTree, codingCounts } from "@/lib/coding";
@@ -27,6 +27,7 @@ export function CodesPanel({
   onChangeCode,
   onDeleteCode,
   onRemoveCoding,
+  onChangeCodingMemo,
   onAccept,
   onReject,
   onModel,
@@ -50,9 +51,10 @@ export function CodesPanel({
   /** Code the selected text. */
   onApply: (code: Code) => void;
   onAddCode: (name: string) => void;
-  onChangeCode: (code: Code) => void;
+  onChangeCode: (code: Code) => boolean | void;
   onDeleteCode: (id: string) => void;
   onRemoveCoding: (id: string) => void;
+  onChangeCodingMemo: (id: string, memo: string) => void;
   onAccept: (ids: string[]) => void;
   onReject: (ids: string[]) => void;
   onModel: () => void;
@@ -68,6 +70,7 @@ export function CodesPanel({
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const [coder, setCoder] = useState(coderName);
+  useEffect(() => setCoder(coderName), [coderName]);
   // More than one coder in this interview: show who coded what.
   const several = useMemo(() => new Set(codings.map((c) => c.coder ?? "")).size > 1, [codings]);
   const [draft, setDraft] = useState("");
@@ -152,6 +155,7 @@ export function CodesPanel({
             meta={meta}
             onPlay={onPlay}
             onRemoveCoding={onRemoveCoding}
+            onChangeCodingMemo={onChangeCodingMemo}
           />
         ))}
       </ul>
@@ -193,6 +197,7 @@ function CodeRow({
   meta,
   onPlay,
   onRemoveCoding,
+  onChangeCodingMemo,
 }: {
   code: Code;
   /** A subcode: shown indented under its main code. */
@@ -208,21 +213,27 @@ function CodeRow({
   inStudy: boolean;
   onToggle: () => void;
   onApply: () => void;
-  onChange: (code: Code) => void;
+  onChange: (code: Code) => boolean | void;
   onDelete: () => void;
   codings: Coding[];
   passage: (s: number, e: number) => string;
   meta: (speaker: string, s: number) => string;
   onPlay: (s: number) => void;
   onRemoveCoding: (id: string) => void;
+  onChangeCodingMemo: (id: string, memo: string) => void;
 }) {
   const t = useT();
   const [name, setName] = useState(code.name);
   const [description, setDescription] = useState(code.description);
   const [memo, setMemo] = useState(code.memo);
   const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    setName(code.name);
+    setDescription(code.description);
+    setMemo(code.memo);
+  }, [code.id, code.name, code.description, code.memo]);
   const color = codeColor(code);
-  const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
+  const save = (patch: Partial<Code>) => onChange({ ...code, ...patch }) !== false;
 
   return (
     <li className={cx("rounded-lg", open && "mb-1 border border-line bg-surface-2", sub && "ml-4")}>
@@ -256,7 +267,11 @@ function CodeRow({
           <TextInput
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name.trim() !== code.name && save({ name: name.trim() })}
+            onBlur={() => {
+              const trimmed = name.trim();
+              if (!trimmed) setName(code.name);
+              else if (trimmed !== code.name && !save({ name: trimmed })) setName(code.name);
+            }}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             aria-label={t("coding.name")}
             className="h-8 text-xs"
@@ -301,20 +316,17 @@ function CodeRow({
             ) : (
               <ul className="flex flex-col gap-1.5">
                 {codings.map((c) => (
-                  <li key={c.id} className="group/p flex items-start gap-1 rounded-md border-l-2 bg-surface px-2 py-1.5" style={{ borderColor: color }}>
-                    <button onClick={() => onPlay(c.s)} className="min-w-0 flex-1 text-left">
-                      <p className="line-clamp-3 text-xs leading-relaxed">{passage(c.s, c.e)}</p>
-                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
-                        <Play className="size-2.5" />
-                        {meta(c.speaker, c.s)}
-                        {c.origin === "model" && <Sparkles className="size-2.5" aria-label={t("coding.fromModel")} />}
-                        {showCoder && <span>· {c.coder || t("coding.me")}</span>}
-                      </p>
-                    </button>
-                    <IconButton label={t("coding.removeCoding")} size="sm" className="opacity-0 group-hover/p:opacity-100 focus:opacity-100" onClick={() => onRemoveCoding(c.id)}>
-                      <X className="size-3.5" />
-                    </IconButton>
-                  </li>
+                  <PassageItem
+                    key={c.id}
+                    coding={c}
+                    color={color}
+                    showCoder={showCoder}
+                    text={passage(c.s, c.e)}
+                    meta={meta(c.speaker, c.s)}
+                    onPlay={() => onPlay(c.s)}
+                    onRemove={() => onRemoveCoding(c.id)}
+                    onMemo={(m) => onChangeCodingMemo(c.id, m)}
+                  />
                 ))}
               </ul>
             )}
@@ -342,6 +354,97 @@ function CodeRow({
   );
 }
 
+function PassageItem({
+  coding: c,
+  color,
+  showCoder,
+  text,
+  meta,
+  onPlay,
+  onRemove,
+  onMemo,
+}: {
+  coding: Coding;
+  color: string;
+  showCoder: boolean;
+  text: string;
+  meta: string;
+  onPlay: () => void;
+  onRemove: () => void;
+  onMemo: (memo: string) => void;
+}) {
+  const t = useT();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(c.memo);
+  useEffect(() => {
+    if (!editing) setDraft(c.memo);
+  }, [c.memo, editing]);
+  const commit = () => {
+    setEditing(false);
+    const next = draft.trim();
+    if (next !== c.memo) onMemo(next);
+  };
+  return (
+    <li className="group/p flex flex-col gap-1 rounded-md border-l-2 bg-surface px-2 py-1.5" style={{ borderColor: color }}>
+      <div className="flex items-start gap-1">
+        <button onClick={onPlay} className="min-w-0 flex-1 text-left">
+          <p className="line-clamp-3 text-xs leading-relaxed">{text}</p>
+          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
+            <Play className="size-2.5" />
+            {meta}
+            {c.origin === "model" && <Sparkles className="size-2.5" aria-label={t("coding.fromModel")} />}
+            {showCoder && <span>· {c.coder || t("coding.me")}</span>}
+          </p>
+        </button>
+        <IconButton
+          label={t("coding.passageMemo")}
+          size="sm"
+          active={editing || !!c.memo}
+          className={cx(!editing && !c.memo && "opacity-0 group-hover/p:opacity-100 focus:opacity-100")}
+          onClick={() => setEditing((v) => !v)}
+        >
+          <StickyNote className="size-3.5" />
+        </IconButton>
+        <IconButton label={t("coding.removeCoding")} size="sm" className="opacity-0 group-hover/p:opacity-100 focus:opacity-100" onClick={onRemove}>
+          <X className="size-3.5" />
+        </IconButton>
+      </div>
+      {editing ? (
+        <textarea
+          autoFocus
+          rows={2}
+          spellCheck
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setDraft(c.memo);
+              setEditing(false);
+            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              commit();
+            }
+          }}
+          placeholder={t("coding.passageMemoPlaceholder")}
+          aria-label={t("coding.passageMemo")}
+          className={AREA}
+        />
+      ) : (
+        c.memo && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="rounded px-1 py-0.5 text-left text-[11px] leading-snug text-fg-2 italic hover:bg-surface-2"
+            title={t("coding.passageMemo")}
+          >
+            {c.memo}
+          </button>
+        )
+      )}
+    </li>
+  );
+}
+
 function Proposals({
   proposals,
   byId,
@@ -360,8 +463,12 @@ function Proposals({
   onReject: (ids: string[]) => void;
 }) {
   const t = useT();
+  const [confirmReject, setConfirmReject] = useState(false);
   const sorted = useMemo(() => [...proposals].sort((a, b) => a.s - b.s || a.n - b.n), [proposals]);
   const all = sorted.map((p) => p.id);
+  useEffect(() => {
+    if (proposals.length <= 1) setConfirmReject(false);
+  }, [proposals.length]);
   return (
     <section className="rounded-xl border border-accent/30 bg-accent/5 p-2.5">
       <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -369,14 +476,35 @@ function Proposals({
         {t("coding.proposals", { n: proposals.length })}
       </h4>
       <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("coding.proposalsHint")}</p>
-      <div className="mt-2 flex gap-1.5">
-        <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} onClick={() => onAccept(all)}>
-          {t("coding.acceptAll")}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => onReject(all)}>
-          {t("coding.rejectAll")}
-        </Button>
-      </div>
+      {confirmReject ? (
+        <div className="mt-2 rounded-lg bg-danger/10 p-2 text-xs text-fg">
+          <p>{t("coding.rejectAllConfirm", { n: proposals.length })}</p>
+          <div className="mt-2 flex gap-1.5">
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                setConfirmReject(false);
+                onReject(all);
+              }}
+            >
+              {t("coding.rejectAll")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmReject(false)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2 flex gap-1.5">
+          <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} onClick={() => onAccept(all)}>
+            {t("coding.acceptAll")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => (proposals.length > 1 ? setConfirmReject(true) : onReject(all))}>
+            {t("coding.rejectAll")}
+          </Button>
+        </div>
+      )}
       <ul className="mt-2.5 flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
         {sorted.map((p) => {
           const code = p.code ? byId.get(p.code) : undefined;

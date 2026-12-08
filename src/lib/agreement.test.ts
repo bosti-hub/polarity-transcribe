@@ -125,11 +125,15 @@ describe("comparing two coders", () => {
     expect(codersIn(codings, "Anna")).toEqual(["Anna", "Bram", "Carla"]);
   });
 
-  it("counts two coders' overlapping passages once in analysis", () => {
-    expect(together([coding("x", 0, 4), coding("x", 2, 6, "Bram"), coding("y", 2, 3)]).map((c) => [c.code, c.s, c.e])).toEqual([
+  it("counts two coders' overlapping passages once in analysis and preserves distinct memos", () => {
+    const a = { ...coding("x", 0, 4), memo: "eerste noot" };
+    const b = { ...coding("x", 2, 6, "Bram"), memo: "tweede noot" };
+    const out = together([a, b, coding("y", 2, 3)]);
+    expect(out.map((c) => [c.code, c.s, c.e])).toEqual([
       ["x", 0, 6],
       ["y", 2, 3],
     ]);
+    expect(out[0].memo).toBe("eerste noot\ntweede noot");
   });
 
   it("counts codes that occur on the same passages", () => {

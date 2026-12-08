@@ -8,6 +8,7 @@ import { Check, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented } from "@/components/ui";
 import { anonymizeText, anonymizeTranscript, findDetails } from "@/lib/anonymize";
+import { coderOf } from "@/lib/agreement";
 import {
   buildFragments,
   buildPrompt,
@@ -95,6 +96,7 @@ export function ModelDialog({
     const real = getTranscript();
     const anon = anonymizeTranscript(real, rules).transcript;
     return {
+      realSpeakers: real.speakers,
       anon,
       fragments: buildFragments(anon),
       details: findDetails(real, { glossary, rules, keep }).length,
@@ -110,9 +112,12 @@ export function ModelDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
-  // Read the answer as proposals to decide on, or as a second coder to compare with.
+  // Read the answer as proposals to decide on, or as a second coder to compare with (only inside a study with a codebook).
+  const canSecondCoder = !!study && codes.length > 0;
   const [as, setAs] = useState<"proposals" | "coder">("proposals");
+  const effectiveAs = canSecondCoder ? as : "proposals";
   const modelName = t("studyCoding.modelName");
+  const meName = useApp((s) => s.settings.coderName) || t("coding.me");
 
   useEffect(() => {
     if (!open || !snapshot) return;
@@ -120,31 +125,43 @@ export function ModelDialog({
     setCopied(null);
     setContext(localStorage.getItem(contextKey) ?? "");
     const all = snapshot.anon.speakers.filter((s) => snapshot.anon.paragraphs.some((p) => p.speaker === s.id));
-    const coded = all.filter((s) => !looksLikeInterviewer(s.name, study, project));
+    // Check interviewer identity against both the original and pseudonymised names so a pseudonymised
+    // interviewer ("Floris" -> "[I]") is still recognised as interviewer and excluded from coding.
+    const realName = (id: string) => snapshot.realSpeakers.find((x) => x.id === id)?.name ?? "";
+    const coded = all.filter((s) => !looksLikeInterviewer(realName(s.id), study, project) && !looksLikeInterviewer(s.name, study, project));
     setSpeakers((coded.length ? coded : all).map((s) => s.id));
     setInParts(snapshot.anon.duration > PARTS_FROM_MINUTES * 60);
     if (rounds.length > 0 && proposals.length === 0 && codings.length === 0) setStep("answer");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshot]);
 
+  // Clear "Copied" badge when package contents change so the researcher knows to copy again.
+  useEffect(() => {
+    setCopied(null);
+  }, [speakers, context, inParts, how]);
+
   const anon = snapshot?.anon;
   const fragments = useMemo(() => snapshot?.fragments ?? [], [snapshot]);
   const parts = useMemo(() => splitParts(fragments, inParts ? PART_MINUTES : null), [fragments, inParts]);
   const names = (id: string) => anon?.speakers.find((s) => s.id === id)?.name || id;
   const present = anon ? anon.speakers.filter((s) => anon.paragraphs.some((p) => p.speaker === s.id)) : [];
+  const safeCodes = useMemo(
+    () => (rules.length ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules), description: anonymizeText(c.description, rules) })) : codes),
+    [codes, rules],
+  );
 
   const prompt = useMemo(
     () =>
       buildPrompt({
         lang,
-        codes,
+        codes: safeCodes,
         coded: present.filter((s) => speakers.includes(s.id)).map((s) => s.name),
         others: present.filter((s) => !speakers.includes(s.id)).map((s) => s.name),
         context: anonymizeText(context, rules),
         parts: parts.length,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, codes, speakers, context, rules, parts.length, anon],
+    [lang, safeCodes, speakers, context, rules, parts.length, anon],
   );
   const texts = useMemo(() => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang)), [parts, fragments, lang, anon]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -190,23 +207,26 @@ export function ModelDialog({
   // ---- step 2: the answer, read against the package it fits best (the newest on a tie)
   const read = useMemo((): { result: ReadAnswer; round: Round } | null => {
     if (!answer.trim() || rounds.length === 0) return null;
+    const myCodings = codings.filter((c) => coderOf(c, meName) === meName);
     let best: { result: ReadAnswer; round: Round } | null = null;
     for (const round of [...rounds].reverse()) {
       const result = readAnswer(
         answer,
         round,
-        codes,
-        as === "coder" ? { codings: codings.filter((c) => c.coder === modelName), proposals: [] } : { codings, proposals },
+        safeCodes,
+        effectiveAs === "coder" ? { codings: codings.filter((c) => c.coder === modelName), proposals: [] } : { codings: myCodings, proposals },
       );
       const score = result.proposals.length + result.known;
       if (!best || score > best.result.proposals.length + best.result.known) best = { result, round };
     }
     return best;
-  }, [answer, rounds, codes, codings, proposals, as, modelName]);
+  }, [answer, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
+
+  const addableCount = read ? (effectiveAs === "coder" ? read.result.proposals.filter((p) => p.code).length : read.result.proposals.length) : 0;
 
   const add = () => {
-    if (!read || read.result.proposals.length === 0) return;
-    if (as === "coder") {
+    if (!read || addableCount === 0) return;
+    if (effectiveAs === "coder") {
       // Only codes of the codebook: a model's new code names are not added to it this way.
       const made: Coding[] = read.result.proposals
         .filter((p) => p.code)
@@ -244,8 +264,8 @@ export function ModelDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               {t("common.close")}
             </Button>
-            <Button onClick={add} disabled={!read || read.result.proposals.length === 0}>
-              {t("model.addProposals", { n: read?.result.proposals.length ?? 0 })}
+            <Button onClick={add} disabled={addableCount === 0}>
+              {t(effectiveAs === "coder" ? "model.addCodings" : "model.addProposals", { n: addableCount })}
             </Button>
           </>
         ) : (
@@ -364,6 +384,7 @@ export function ModelDialog({
                     <span className="flex-1 truncate text-xs text-muted tabular-nums">{partLabel(i)}</span>
                     <Button
                       size="sm"
+                      disabled={!ready}
                       variant={copied === `part${i}` ? "soft" : "secondary"}
                       icon={copied === `part${i}` ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
                       onClick={() => void copy(`part${i}`, pasteText(prompt, text, i, texts.length, lang))}
@@ -379,13 +400,14 @@ export function ModelDialog({
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
+                    disabled={!ready}
                     variant={copied === "prompt" ? "soft" : "secondary"}
                     icon={copied === "prompt" ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
                     onClick={() => void copy("prompt", prompt)}
                   >
                     {copied === "prompt" ? t("model.copied") : t("model.copyPrompt")}
                   </Button>
-                  <Button size="sm" variant="secondary" icon={<FolderDown className="size-3.5" />} onClick={() => void save()}>
+                  <Button size="sm" disabled={!ready} variant="secondary" icon={<FolderDown className="size-3.5" />} onClick={() => void save()}>
                     {texts.length > 1 ? t("model.saveFiles") : t("model.saveFile")}
                   </Button>
                 </div>
@@ -415,17 +437,19 @@ export function ModelDialog({
           ) : (
             <>
               <p className="text-sm text-fg-2">{t("model.answerHint")}</p>
-              <Field label={t("model.readAs")} hint={as === "coder" ? t("model.readAsCoderHint") : t("model.readAsProposalsHint")}>
-                <Segmented
-                  size="sm"
-                  value={as}
-                  onChange={setAs}
-                  options={[
-                    { value: "proposals", label: t("model.readAsProposals") },
-                    { value: "coder", label: t("model.readAsCoder", { name: modelName }) },
-                  ]}
-                />
-              </Field>
+              {canSecondCoder && (
+                <Field label={t("model.readAs")} hint={effectiveAs === "coder" ? t("model.readAsCoderHint") : t("model.readAsProposalsHint")}>
+                  <Segmented
+                    size="sm"
+                    value={effectiveAs}
+                    onChange={setAs}
+                    options={[
+                      { value: "proposals", label: t("model.readAsProposals") },
+                      { value: "coder", label: t("model.readAsCoder", { name: modelName }) },
+                    ]}
+                  />
+                </Field>
+              )}
               <textarea
                 value={answer}
                 rows={10}
@@ -434,7 +458,7 @@ export function ModelDialog({
                 placeholder="F012 | … | …"
                 className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
-              {read && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} />}
+              {read && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} />}
             </>
           )}
         </div>
@@ -443,9 +467,10 @@ export function ModelDialog({
   );
 }
 
-function AnswerSummary({ read, latest }: { read: { result: ReadAnswer; round: Round }; latest: Round }) {
+function AnswerSummary({ read, latest, asCoder }: { read: { result: ReadAnswer; round: Round }; latest: Round; asCoder: boolean }) {
   const t = useT();
   const { result, round } = read;
+  const shownCount = asCoder ? result.proposals.filter((p) => p.code).length : result.proposals.length;
   const count = (kind: string) => result.problems.filter((p) => p.kind === kind);
   const done = round.parts.map((_, i) => i).filter((i) => result.covered[i]);
   const missing = round.parts.map((_, i) => i).filter((i) => !result.covered[i]);
@@ -453,11 +478,15 @@ function AnswerSummary({ read, latest }: { read: { result: ReadAnswer; round: Ro
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p>
-        <strong>{result.proposals.length > 0 ? t("model.found", { n: result.proposals.length }) : t("model.nothing")}</strong>
+        <strong>{shownCount > 0 ? t("model.found", { n: shownCount }) : t("model.nothing")}</strong>
         {result.known > 0 && <span className="text-muted"> · {t("model.known", { n: result.known })}</span>}
       </p>
       {round.id !== latest.id && <Callout tone="warn">{t("model.olderRound", { date: new Date(round.createdAt).toLocaleString() })}</Callout>}
-      {result.newCodes.length > 0 && <p className="text-xs text-fg-2">{t("model.newCodes", { list: result.newCodes.map((c) => `${c.name} (${c.count})`).join(", ") })}</p>}
+      {result.newCodes.length > 0 && (
+        <p className="text-xs text-fg-2">
+          {t(asCoder ? "model.newCodesSkipped" : "model.newCodes", { list: result.newCodes.map((c) => `${c.name} (${c.count})`).join(", ") })}
+        </p>
+      )}
       {round.parts.length > 1 && (
         <p className="text-xs text-fg-2">
           {done.length > 0 && t("model.partsDone", { list: list(done) })} {missing.length > 0 && <span className="text-warn">{t("model.partsMissing", { list: list(missing) })}</span>}

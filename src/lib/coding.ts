@@ -57,6 +57,7 @@ export function codeTree(codes: Code[]): { code: Code; sub: boolean }[] {
 
 /** The code a name from a model's answer means, if any (a subcode by its own name or with its main code). */
 export function matchCode(name: string, codes: Code[]): Code | null {
+  const explicitNew = /^\s*(?:nieuw|new)\s*[:\-–]\s*/i.test(name);
   const key = normalizeName(name);
   if (!key) return null;
   const keys = codes.map((c) => ({ c, label: normalizeName(codeLabel(c, codes)), own: normalizeName(c.name) }));
@@ -64,6 +65,9 @@ export function matchCode(name: string, codes: Code[]): Code | null {
   if (byLabel) return byLabel.c;
   const byName = keys.filter((k) => k.own === key);
   if (byName.length === 1) return byName[0].c;
+  // Never collapse an explicit "NEW: ..." proposal or a hierarchical "Parent / Child" name onto
+  // an unrelated prefix match (e.g. "NEW: Emoties / Schaamte" must stay a new subcode, not "Emoties").
+  if (explicitNew || /\//.test(name)) return null;
   // "Emotionele last (EMO)" or "Emotionele": one code that the name starts with, or the reverse.
   const near = keys.filter(({ label: k }) => k && (key.startsWith(`${k} `) || k.startsWith(`${key} `)));
   return near.length === 1 ? near[0].c : null;
@@ -499,39 +503,69 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
 
 /**
  * Accept proposals: each becomes a coding, and a proposed new code becomes a code first (one
- * per name). Returns the codebook and codings after it, and the proposals still waiting.
+ * per name; "Main / Sub" becomes a subcode when Main already exists as a main code). Returns
+ * the codebook and codings after it, and the proposals still waiting.
  */
 export function acceptProposals(
   ids: Set<string>,
   state: { codes: Code[]; codings: Coding[]; proposals: Proposal[] },
+  coder?: string,
 ): { codes: Code[]; codings: Coding[]; proposals: Proposal[] } {
   const codes = [...state.codes];
   const codings = [...state.codings];
   const waiting: Proposal[] = [];
+  const selfCoder = coder?.trim() || undefined;
+  const resolveOrCreate = (raw: string): string => {
+    const exact = codes.find((c) => normalizeName(codeLabel(c, codes)) === normalizeName(raw));
+    if (exact) return exact.id;
+    const parts = raw
+      .split(/\s*\/\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 2) {
+      const parent = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0]));
+      if (parent) {
+        const sub = codes.find((c) => c.parent === parent.id && normalizeName(c.name) === normalizeName(parts[1]));
+        if (sub) return sub.id;
+        const made = { ...newCode(parts[1], codes), parent: parent.id };
+        codes.push(made);
+        return made.id;
+      }
+    }
+    const existingMain = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(raw));
+    if (existingMain) return existingMain.id;
+    const made = newCode(raw, codes);
+    codes.push(made);
+    return made.id;
+  };
   for (const p of state.proposals) {
     if (!ids.has(p.id)) {
       waiting.push(p);
       continue;
     }
     let codeId = p.code;
-    if (!codeId && p.newCode) {
-      const found = matchCode(p.newCode, codes);
-      if (found && normalizeName(found.name) === normalizeName(p.newCode)) codeId = found.id;
-      else {
-        const made = newCode(p.newCode, codes);
-        codes.push(made);
-        codeId = made.id;
-      }
-    }
+    if (!codeId && p.newCode) codeId = resolveOrCreate(p.newCode);
     if (!codes.some((c) => c.id === codeId)) continue;
-    if (codings.some((c) => c.code === codeId && overlaps(c, p))) continue;
-    codings.push({ id: crypto.randomUUID(), code: codeId, s: p.s, e: p.e, speaker: p.speaker, memo: p.reason, createdAt: Date.now(), origin: "model" });
+    // Scope overlap deduplication to the accepting coder so a colleague's coding does not block acceptance.
+    if (codings.some((c) => c.code === codeId && (c.coder || undefined) === selfCoder && overlaps(c, p))) continue;
+    codings.push({
+      id: crypto.randomUUID(),
+      code: codeId,
+      s: p.s,
+      e: p.e,
+      speaker: p.speaker,
+      memo: p.reason,
+      createdAt: Date.now(),
+      origin: "model",
+      ...(selfCoder ? { coder: selfCoder } : {}),
+    });
   }
   codings.sort((a, b) => a.s - b.s);
   // Proposals for a new code that now exists point at that code from here on.
   const pending = waiting.map((p) => {
     if (p.code || !p.newCode) return p;
-    const made = codes.find((c) => normalizeName(c.name) === normalizeName(p.newCode!));
+    const norm = normalizeName(p.newCode);
+    const made = codes.find((c) => normalizeName(codeLabel(c, codes)) === norm || (!c.parent && normalizeName(c.name) === norm));
     return made ? { ...p, code: made.id, newCode: undefined } : p;
   });
   return { codes, codings, proposals: pending };
@@ -562,17 +596,24 @@ export function codingCounts(codings: Coding[]): Map<string, number> {
 
 /**
  * An interview's own codes taken into its study's codebook (an interview coded before it was
- * added to a study): codes with the same name become one, and codings follow.
+ * added to a study): codes with the same name (under the same main code) become one, subcode
+ * parent references are remapped, and codings follow.
  */
 export function adoptCodes(own: Code[], study: Code[], codings: Coding[], proposals: Proposal[]): { codes: Code[]; codings: Coding[]; proposals: Proposal[]; changed: boolean } {
   if (own.length === 0) return { codes: study, codings, proposals, changed: false };
   const codes = [...study];
   const map = new Map<string, string>();
-  for (const c of own) {
-    const same = codes.find((x) => normalizeName(x.name) === normalizeName(c.name));
+  const ordered = [...own.filter((c) => !c.parent), ...own.filter((c) => c.parent)];
+  for (const c of ordered) {
+    const parent = c.parent ? (map.get(c.parent) ?? (codes.some((x) => x.id === c.parent) ? c.parent : undefined)) : undefined;
+    const same = codes.find((x) => normalizeName(x.name) === normalizeName(c.name) && (x.parent || undefined) === parent);
     if (same) map.set(c.id, same.id);
     else {
-      codes.push({ ...c, color: codes.some((x) => x.color === c.color) ? nextColor(codes) : c.color });
+      codes.push({
+        ...c,
+        ...(parent ? { parent } : { parent: undefined }),
+        color: codes.some((x) => x.color === c.color) ? nextColor(codes) : c.color,
+      });
       map.set(c.id, c.id);
     }
   }
@@ -617,7 +658,26 @@ export function codedRowsCsv(rows: CodedRow[], codes: Code[], lang: Language): s
 
 /** How often each code (row) is used in each column (the interviews in it: one, or a group), and in all. */
 export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[][]): { counts: number[][]; totals: number[] } {
-  const counts = codes.map((c) => columns.map((col) => rows.filter((r) => r.code === c.id && col.includes(r.projectId)).length));
+  const codeIdx = new Map(codes.map((c, i) => [c.id, i]));
+  const colsByProject = new Map<string, number[]>();
+  columns.forEach((col, j) => {
+    for (const pid of col) {
+      let list = colsByProject.get(pid);
+      if (!list) {
+        list = [];
+        colsByProject.set(pid, list);
+      }
+      list.push(j);
+    }
+  });
+  const counts = codes.map(() => new Array<number>(columns.length).fill(0));
+  for (const r of rows) {
+    const i = codeIdx.get(r.code);
+    if (i === undefined) continue;
+    const cols = colsByProject.get(r.projectId);
+    if (!cols) continue;
+    for (const j of cols) counts[i][j]++;
+  }
   return { counts, totals: counts.map((r) => r.reduce((a, b) => a + b, 0)) };
 }
 

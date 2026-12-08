@@ -1082,14 +1082,68 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
   }, [study?.id]);
 
   const addCode = useCallback(
-    (name: string) => {
-      if (codebook.some((c) => normalizeName(c.name) === normalizeName(name))) {
+    (raw: string) => {
+      // Typing "Main / Sub" where Main exists creates a subcode directly; duplicates are checked per parent.
+      const parts = raw
+        .split(/\s*\/\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const parent = parts.length === 2 ? codebook.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0])) : undefined;
+      const name = parent ? parts[1] : raw.trim();
+      const parentId = parent?.id;
+      if (codebook.some((c) => (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(name))) {
         toast(t("coding.exists", { name }), "info");
         return;
       }
-      commitCoding({ codes: [...codebook, newCode(name, codebook)] });
+      const made = parentId ? { ...newCode(name, codebook), parent: parentId } : newCode(name, codebook);
+      commitCoding({ codes: [...codebook, made] });
     },
     [codebook, commitCoding, toast, t],
+  );
+  const changeCode = useCallback(
+    (code: Code) => {
+      const parentId = code.parent || undefined;
+      if (codebook.some((c) => c.id !== code.id && (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(code.name))) {
+        toast(t("coding.exists", { name: code.name }), "info");
+        return false;
+      }
+      commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) });
+      return true;
+    },
+    [codebook, commitCoding, toast, t],
+  );
+  const deleteCode = useCallback(
+    (id: string) => {
+      commitCoding({
+        // Its subcodes become main codes.
+        codes: codebook.filter((c) => c.id !== id).map((c) => (c.parent === id ? { ...c, parent: undefined } : c)),
+        codings: (extrasRef.current.codings ?? []).filter((c) => c.code !== id),
+        proposals: (extrasRef.current.proposals ?? []).filter((p) => p.code !== id),
+      });
+      // Inside a study, also remove codings and proposals of this code from the other interviews.
+      const studyId = detailsRef.current.studyId;
+      if (studyId) {
+        void api
+          .listProjects()
+          .then((list) =>
+            Promise.all(
+              list
+                .filter((p) => p.studyId === studyId && p.id !== project.id)
+                .map(async (p) => {
+                  const ex = await api.loadExtras(p.id).catch(() => null);
+                  if (!ex) return;
+                  const nextCodings = (ex.codings ?? []).filter((c) => c.code !== id);
+                  const nextProposals = (ex.proposals ?? []).filter((x) => x.code !== id);
+                  if (nextCodings.length !== (ex.codings?.length ?? 0) || nextProposals.length !== (ex.proposals?.length ?? 0)) {
+                    await api.saveExtras(p.id, { ...ex, codings: nextCodings, proposals: nextProposals });
+                  }
+                }),
+            ),
+          )
+          .catch(() => {});
+      }
+    },
+    [codebook, commitCoding, project.id],
   );
   const applyCode = useCallback(
     (code: Code) => {
@@ -1130,10 +1184,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
         if (ids.length > 1) toast(t("coding.rejected", { n: ids.length }), "ok");
         return;
       }
-      const next = acceptProposals(new Set(ids), { codes: codebook, codings: current.codings ?? [], proposals });
-      // Accepted proposals are the researcher's own decisions.
-      const coder = settingsRef.current.coderName;
-      if (coder) next.codings = next.codings.map((c) => (c.origin === "model" && !c.coder && !current.codings?.some((x) => x.id === c.id) ? { ...c, coder } : c));
+      const coder = settingsRef.current.coderName.trim() || undefined;
+      const next = acceptProposals(new Set(ids), { codes: codebook, codings: current.codings ?? [], proposals }, coder);
       commitCoding({ ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}), codings: next.codings, proposals: next.proposals });
       if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
     },
@@ -1650,18 +1702,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at }
                 onPlay={jumpAndPlay}
                 onApply={applyCode}
                 onAddCode={addCode}
-                onChangeCode={(code) => commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) })}
+                onChangeCode={changeCode}
                 coderName={settings.coderName}
                 onCoderName={(coderName) => void updateSettings({ coderName })}
-                onDeleteCode={(id) =>
-                  commitCoding({
-                    // Its subcodes become main codes.
-                    codes: codebook.filter((c) => c.id !== id).map((c) => (c.parent === id ? { ...c, parent: undefined } : c)),
-                    codings: (extras.codings ?? []).filter((c) => c.code !== id),
-                    proposals: (extras.proposals ?? []).filter((p) => p.code !== id),
-                  })
+                onDeleteCode={deleteCode}
+                onRemoveCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).filter((c) => c.id !== id) })}
+                onChangeCodingMemo={(id, memo) =>
+                  commitCoding({ codings: (extrasRef.current.codings ?? []).map((c) => (c.id === id ? { ...c, memo } : c)) })
                 }
-                onRemoveCoding={(id) => commitCoding({ codings: (extras.codings ?? []).filter((c) => c.id !== id) })}
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
                 onModel={() => void flush().then(() => setModelOpen(true))}

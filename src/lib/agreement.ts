@@ -206,6 +206,7 @@ export function together(codings: Coding[]): Coding[] {
     const last = out[out.length - 1];
     if (last && last.code === c.code && c.s < last.e) {
       last.e = Math.max(last.e, c.e);
+      if (c.memo && !last.memo.includes(c.memo)) last.memo = last.memo ? `${last.memo}\n${c.memo}` : c.memo;
       continue;
     }
     out.push({ ...c });
