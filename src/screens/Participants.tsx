@@ -5,16 +5,13 @@ import { Download, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, IconButton, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { csvCell } from "@/lib/csv";
 import { useT } from "@/lib/i18n";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import type { Participant, Project, Study } from "@/lib/types";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
-
-function csvCell(v: string): string {
-  return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
 
 /** The participants as CSV (semicolon-separated in Dutch, as Excel expects there). */
 export function participantsCsv(study: Study, projects: Project[], sep: "," | ";"): string {

@@ -13,6 +13,7 @@
 // no model invented a fragment number, but a small model codes about half as much.
 
 import type { Code, Coding, Language, Paragraph, Proposal, Round, RoundFragment, Transcript } from "./types";
+import { formatCsv } from "./csv";
 import { formatClock, itemText, speakerName } from "./transcript";
 
 // ------------------------------------------------------------------ codebook
@@ -608,20 +609,10 @@ const CSV_HEAD: Record<Language, string[]> = {
   en: ["Code", "Participant", "Interview", "Date", "Time", "Speaker", "Passage", "Memo"],
 };
 
-function cell(v: string): string {
-  return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
-
-/** Separator Excel expects: a semicolon in Dutch, a comma in English. A BOM so it reads UTF-8. */
-function csv(rows: string[][], lang: Language): string {
-  const sep = lang === "nl" ? ";" : ",";
-  return "﻿" + rows.map((r) => r.map(cell).join(sep)).join("\r\n") + "\r\n";
-}
-
 /** Every coded passage, in codebook order (a subcode with its main code in front). */
 export function codedRowsCsv(rows: CodedRow[], codes: Code[], lang: Language): string {
   const name = new Map(codes.map((c) => [c.id, codeLabel(c, codes)]));
-  return csv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, r.time, r.speaker, r.text, r.memo])], lang);
+  return formatCsv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, r.time, r.speaker, r.text, r.memo])], lang);
 }
 
 /** How often each code (row) is used in each column (the interviews in it: one, or a group), and in all. */
@@ -631,5 +622,5 @@ export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[][])
 }
 
 export function matrixCsv(codes: Code[], labels: string[], matrix: { counts: number[][]; totals: number[] }, total: string, lang: Language): string {
-  return csv([["Code", ...labels, total], ...codes.map((c, i) => [codeLabel(c, codes), ...matrix.counts[i].map(String), String(matrix.totals[i])])], lang);
+  return formatCsv([["Code", ...labels, total], ...codes.map((c, i) => [codeLabel(c, codes), ...matrix.counts[i].map(String), String(matrix.totals[i])])], lang);
 }

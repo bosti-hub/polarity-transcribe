@@ -2,6 +2,7 @@
 // optionally numbered and with the name of its audio fragment.
 
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { formatCsv } from "../lib/csv";
 import type { Language } from "../lib/types";
 
 export interface QuoteLine {
@@ -55,8 +56,6 @@ export async function quotesDocx(title: string, lines: QuoteLine[], lang: Langua
 
 export function quotesCsv(lines: QuoteLine[], lang: Language): string {
   const h = HEADERS[lang];
-  const sep = lang === "nl" ? ";" : ",";
-  const cell = (v: string) => (/[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const numbered = lines.some((q) => q.label);
   const withAudio = lines.some((q) => q.audio);
   const header = [...(numbered ? [h.label] : []), h.quote, h.participant, h.interview, h.time, h.note, ...(withAudio ? [h.audio] : [])];
@@ -64,7 +63,7 @@ export function quotesCsv(lines: QuoteLine[], lang: Language): string {
     header,
     ...lines.map((q) => [...(numbered ? [q.label ?? ""] : []), q.text, q.participant, q.interview, q.time, q.note, ...(withAudio ? [q.audio ?? ""] : [])]),
   ];
-  return "﻿" + rows.map((r) => r.map(cell).join(sep)).join("\r\n") + "\r\n";
+  return formatCsv(rows, lang);
 }
 
 /** Plain text, one quote per block; pastes cleanly into any document. */

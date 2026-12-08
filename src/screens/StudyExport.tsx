@@ -10,6 +10,7 @@ import { EXTENSION, exportTranscript, prepare, type ExportFormat, type ExportOpt
 import { sanitizeFileName } from "@/export/common";
 import { buildQdpx, type QdpxInterview } from "@/export/qdpx";
 import { anonymizeText, anonymizeTranscript, mergeRules } from "@/lib/anonymize";
+import { formatCsv } from "@/lib/csv";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
 import { exportContext, isoDay, interviewDate, participantCodes } from "@/lib/interviews";
@@ -229,8 +230,6 @@ export async function exportPseudonymKey(study: Study, projects: Project[], uiLa
   const { pickSavePath } = await import("@/lib/platform");
   const { toast } = useApp.getState();
   const t = (k: "nl" | "en") => (k === "nl" ? ["Origineel", "Vervanging", "Geldt voor", "Aantal"] : ["Original", "Replacement", "Applies to", "Count"]);
-  const sep = uiLanguage === "nl" ? ";" : ",";
-  const cell = (v: string) => (/[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const rows: string[][] = [t(uiLanguage)];
   const studyCounts = study.pseudonyms.map(() => 0);
   for (const p of projects.filter((x) => x.status === "ready")) {
@@ -243,7 +242,7 @@ export async function exportPseudonymKey(study: Study, projects: Project[], uiLa
   study.pseudonyms.forEach((r, i) => rows.splice(1 + i, 0, [r.find, r.replace, study.name, String(studyCounts[i])]));
   const path = await pickSavePath(`${study.name} - ${uiLanguage === "nl" ? "pseudoniemensleutel" : "pseudonym key"}.csv`, "csv");
   if (!path) return;
-  await api.writeFile(path, new TextEncoder().encode("\ufeff" + rows.map((r) => r.map(cell).join(sep)).join("\r\n") + "\r\n"));
+  await api.writeFile(path, new TextEncoder().encode(formatCsv(rows, uiLanguage)));
   toast(translate(uiLanguage, "studyExport.keySaved"), "ok");
 }
 
