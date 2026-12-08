@@ -4,6 +4,7 @@
 import { AlertCircle, ArrowLeft, Check, Laptop, Layers, LogOut, Pause, Play, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Frame } from "@/components/Frame";
+import { HelpButton } from "@/help/HelpLink";
 import { Button, Callout, Progress, Spinner, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useT, type TFn } from "@/lib/i18n";
@@ -92,7 +93,7 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
   const errorText = job?.error ?? project?.error ?? null;
 
   return (
-    <Frame title={project?.name ?? ""} subtitle={t("progress.title")} onBack={() => go({ name: "home" })}>
+    <Frame title={project?.name ?? ""} subtitle={t("progress.title")} onBack={() => go({ name: "home" })} actions={<HelpButton topic="transcribe-queue" />}>
       <div className="flex min-h-full items-center justify-center px-6 py-10">
         {!loaded ? (
           <Spinner className="size-6" />

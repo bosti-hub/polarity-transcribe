@@ -1428,7 +1428,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       actions={
         <>
           <OfflineBadge />
-          <IconButton label={t("help.title")} onClick={() => void leave({ name: "help" })}>
+          <IconButton label={t("help.title")} onClick={() => void leave({ name: "help", topic: "check-editor" })}>
             <CircleHelp className="size-[18px]" />
           </IconButton>
           <IconButton label={t("common.settings")} onClick={() => void leave({ name: "settings" })}>
@@ -1665,6 +1665,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onShowInText={setShowPseudonyms}
                 onJump={jumpToTerm}
                 selection={() => (editorRef.current ? selectedPhrase(editorRef.current.state) : "")}
+                onHelp={(topic) => void leave({ name: "help", topic })}
                 check={
                   <DetailCheck
                     session={check}
@@ -1695,6 +1696,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                   setExportTab("quotes");
                   setExportOpen(true);
                 })}
+                onHelp={(topic) => void leave({ name: "help", topic })}
               />
             )}
             {panel === "codes" && (
@@ -1723,6 +1725,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
                 onModel={() => void flush().then(() => setModelOpen(true))}
+                onHelp={(topic) => void leave({ name: "help", topic })}
               />
             )}
             {panel === "details" && <InterviewDetails project={details} onChange={setDetails} compact />}
@@ -1765,6 +1768,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         quotes={quoteSource}
         tab={exportTab}
         onTab={setExportTab}
+        onHelp={(topic) => void leave({ name: "help", topic })}
       />
       <CoderDialog
         code={askCoder}
@@ -1803,6 +1807,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           setModelOpen(false);
           setPanel("anonymize");
         }}
+        onHelp={(topic) => void leave({ name: "help", topic })}
       />
     </Frame>
   );

@@ -6,6 +6,7 @@
 import { Circle, Headphones, Mic, Monitor, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
+import { HelpButton } from "@/help/HelpLink";
 import { InterviewLanguagePicker, lastInterviewLanguage, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import { Button, Callout, cx, Dialog, Field, Select, Spinner, Switch, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
@@ -137,7 +138,12 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
       title={t("record.title")}
       subtitle={study ? t("record.inStudy", { study: study.name }) : t("record.subtitle")}
       onBack={recording || busy ? undefined : () => go({ name: "home" })}
-      actions={<OfflineBadge />}
+      actions={
+        <>
+          <OfflineBadge />
+          <HelpButton topic="record-online" />
+        </>
+      }
     >
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 py-6">
         {!recording ? (

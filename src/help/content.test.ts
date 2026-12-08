@@ -114,4 +114,20 @@ describe("manual content", () => {
     const bad = registry.topics.flatMap((t) => LANGS.filter((l) => textOf(t, l).title.length < 2 || textOf(t, l).summary.length < 10).map((l) => `${t.id}.${l}`));
     expect(bad).toEqual([]);
   });
+
+  it("maps every screen route to an existing topic", async () => {
+    const { topicForRoute } = await import("./HelpLink");
+    const routes = [
+      { name: "record" as const, studyId: null },
+      { name: "batch" as const },
+      { name: "setup" as const, id: "x" },
+      { name: "progress" as const, id: "x" },
+      { name: "editor" as const, id: "x" },
+      { name: "settings" as const },
+    ];
+    for (const r of routes) {
+      const id = topicForRoute(r);
+      expect(id && registry.byId.has(id), `route ${r.name} -> ${id}`).toBe(true);
+    }
+  });
 });

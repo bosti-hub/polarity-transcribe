@@ -25,6 +25,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { copyText } from "@/lib/clipboard";
 import { FirstTime } from "@/components/FirstTime";
+import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
 import { participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
@@ -64,6 +65,7 @@ export function ModelDialog({
   onProposals,
   onCoder,
   onCheck,
+  onHelp,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -86,6 +88,7 @@ export function ModelDialog({
   onCoder: (codings: Coding[]) => void;
   /** Close and open the pseudonymisation check. */
   onCheck: () => void;
+  onHelp?: (topic: string) => void;
 }) {
   const t = useT();
   const toast = useApp((s) => s.toast);
@@ -262,6 +265,15 @@ export function ModelDialog({
       footer={
         step === "answer" ? (
           <>
+            <HelpLink
+              topic="coding-llm"
+              className="mr-auto"
+              onOpen={(topic) => {
+                onOpenChange(false);
+                if (onHelp) onHelp(topic);
+                else useApp.getState().go({ name: "help", topic });
+              }}
+            />
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               {t("common.close")}
             </Button>
@@ -271,6 +283,15 @@ export function ModelDialog({
           </>
         ) : (
           <>
+            <HelpLink
+              topic="coding-llm"
+              className="mr-auto"
+              onOpen={(topic) => {
+                onOpenChange(false);
+                if (onHelp) onHelp(topic);
+                else useApp.getState().go({ name: "help", topic });
+              }}
+            />
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               {t("common.close")}
             </Button>
@@ -294,7 +315,16 @@ export function ModelDialog({
 
       {step === "package" && anon && (
         <div className="flex flex-col gap-4">
-          <FirstTime id="model" text={t("tips.model")} />
+          <FirstTime
+            id="model"
+            text={t("tips.model")}
+            topic="coding-llm"
+            onHelp={(topic) => {
+              onOpenChange(false);
+              if (onHelp) onHelp(topic);
+              else useApp.getState().go({ name: "help", topic });
+            }}
+          />
           <Callout>{t("model.which")}</Callout>
           {codes.length === 0 && <Callout tone="warn">{t("model.openCoding")}</Callout>}
 

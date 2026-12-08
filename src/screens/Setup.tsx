@@ -4,6 +4,7 @@
 import { AlertCircle, ArrowLeft, ArrowRight, AudioLines, Clock, Download, FileText, Info, Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
+import { HelpButton } from "@/help/HelpLink";
 import { InterviewDetails } from "@/components/InterviewDetails";
 import { Options, type PatchFn } from "@/components/setup/Options";
 import { Recordings, type ImportState } from "@/components/setup/Recordings";
@@ -273,7 +274,12 @@ export function Setup({ projectId }: { projectId: string }) {
     <Frame
       title={<ProjectName name={project.name} onRename={(name) => patch({ name })} />}
       onBack={() => go({ name: "home" })}
-      actions={<OfflineBadge />}
+      actions={
+        <>
+          <OfflineBadge />
+          <HelpButton topic="transcribe-options" />
+        </>
+      }
       bodyClassName="flex min-h-0 flex-1 flex-col"
     >
       <div className="min-h-0 flex-1 overflow-y-auto">

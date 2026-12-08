@@ -5,6 +5,7 @@ import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
 import { printHtml } from "@/export/print";
 import { exportTranscript, HAS_LAYOUT, type ExportFormat, type ExportOptions } from "@/export";
 import type { PauseNotation } from "@/export/notation";
+import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage, sourceFolderOf } from "@/lib/api";
 import { useT, type TKey } from "@/lib/i18n";
 import { exportContext } from "@/lib/interviews";
@@ -203,6 +204,7 @@ export function ExportDialog({
   quotes,
   tab,
   onTab,
+  onHelp,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -216,6 +218,7 @@ export function ExportDialog({
   quotes: QuoteSource;
   tab: ExportTab;
   onTab: (tab: ExportTab) => void;
+  onHelp?: (topic: string) => void;
 }) {
   const t = useT();
   const uiLanguage = useApp((s) => s.settings.uiLanguage);
@@ -285,6 +288,16 @@ export function ExportDialog({
       dismissable={!anyBusy}
       footer={
         <>
+          <HelpLink
+            topic={onQuotes ? "quotes-make-export" : "export-formats"}
+            className="mr-auto"
+            onOpen={(topic) => {
+              if (anyBusy) return;
+              onOpenChange(false);
+              if (onHelp) onHelp(topic);
+              else useApp.getState().go({ name: "help", topic });
+            }}
+          />
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={anyBusy}>
             {t("common.cancel")}
           </Button>

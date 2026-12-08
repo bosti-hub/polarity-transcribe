@@ -22,6 +22,7 @@ import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript 
 import { Loading, openAt, useStudyData } from "./StudyTools";
 import { StudyCodebook } from "./StudyCodebook";
 import { FirstTime } from "@/components/FirstTime";
+import { HelpLink } from "@/help/HelpLink";
 
 type View = "passages" | "matrix" | "together" | "query" | "overview";
 const ALL = "";
@@ -268,8 +269,11 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   if (section === "codebook") {
     return (
       <div className="flex flex-col gap-3">
-        <FirstTime id="codebook" text={t("tips.codebook")} />
-        <div className="flex flex-wrap items-center justify-end gap-2.5">{exchange}</div>
+        <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <HelpLink topic="coding-codebook" className="mr-auto" />
+          {exchange}
+        </div>
         <StudyCodebook study={study} counts={usage} />
       </div>
     );
@@ -277,8 +281,9 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   if (section === "coders") {
     return (
       <div className="flex flex-col gap-3">
-        <FirstTime id="coders" text={t("tips.coders")} />
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <FirstTime id="coders" text={t("tips.coders")} topic="coding-two-coders" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <HelpLink topic="coding-two-coders" className="mr-auto" />
           {hasPseudonyms && (
             <label className="flex items-center gap-2 text-[13px]">
               {t("export.anonymize")}
@@ -299,6 +304,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2.5">
         <Segmented size="sm" value={view} onChange={setView} options={views} />
+        <HelpLink topic="coding-analysis" />
         <div className="flex-1" />
         {coders.length > 1 && (
           <Select value={coder} onChange={(e) => setCoder(e.target.value)} className="h-8 w-auto text-xs" aria-label={t("coding.coder")}>

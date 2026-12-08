@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Tutorial } from "./components/Tutorial";
 import { cx, Spinner, TooltipProvider } from "./components/ui";
+import { topicForRoute } from "./help/HelpLink";
 import { api, errorMessage, events } from "./lib/api";
 import { translate } from "./lib/i18n";
 import type { TFn } from "./lib/i18n";
@@ -123,9 +124,9 @@ export function App() {
   // The macOS menu bar: Help > Manual and the app menu's Settings.
   useEffect(() => {
     const un = events.menu((id) => {
-      const { go, settings } = useApp.getState();
+      const { go, route, settings } = useApp.getState();
       if (!settings.onboarded) return;
-      if (id === "help") go({ name: "help" });
+      if (id === "help") go({ name: "help", topic: topicForRoute(route) });
       else if (id === "settings") go({ name: "settings" });
     });
     return () => void un.then((f) => f());

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
+import { HelpLink } from "@/help/HelpLink";
 import { CODE_COLORS, codeColor, codeTree, codingCounts } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import type { Code, Coding, Proposal } from "@/lib/types";
@@ -36,6 +37,7 @@ export function CodesPanel({
   coders,
   viewCoder,
   onViewCoder,
+  onHelp,
 }: {
   codes: Code[];
   inStudy: boolean;
@@ -65,6 +67,7 @@ export function CodesPanel({
   /** Whose coding is shown ("" = everyone's). */
   viewCoder: string;
   onViewCoder: (coder: string) => void;
+  onHelp?: (topic: string) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
@@ -83,12 +86,14 @@ export function CodesPanel({
 
   return (
     <div>
-      <PanelTitle hint={inStudy ? t("coding.hintStudy") : t("coding.hintAlone")}>{t("coding.title")}</PanelTitle>
+      <PanelTitle hint={inStudy ? t("coding.hintStudy") : t("coding.hintAlone")} action={<HelpLink topic="coding-in-editor" onOpen={onHelp} />}>
+        {t("coding.title")}
+      </PanelTitle>
       <div className="mb-3 flex flex-col gap-2.5">
         <Button variant="secondary" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel} className="self-start">
           {t("coding.withModel")}
         </Button>
-        <FirstTime id="coding" text={t("tips.coding")} />
+        <FirstTime id="coding" text={t("tips.coding")} topic="coding-what-is" onHelp={onHelp} />
         {coderName && <p className="text-xs text-muted">{t("coding.codingAs", { name: coderName })}</p>}
         {coders.length > 1 && (
           <label className="flex items-center gap-2 text-xs text-fg-2">

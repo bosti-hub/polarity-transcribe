@@ -11,6 +11,7 @@ import { sanitizeFileName } from "@/export/common";
 import { buildQdpx, type QdpxInterview } from "@/export/qdpx";
 import { anonymizeText, anonymizeTranscript, mergeRules } from "@/lib/anonymize";
 import { formatCsv } from "@/lib/csv";
+import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
 import { exportContext, isoDay, interviewDate, participantCodes } from "@/lib/interviews";
@@ -209,7 +210,17 @@ export function StudyExportDialog({
       dismissable={!busy}
       footer={
         <>
-          {!onQuotes && <span className="mr-auto text-xs text-muted">{t("studyExport.count", { n: selected.length, total: projects.length })}</span>}
+          <div className="mr-auto flex items-center gap-3">
+            <HelpLink
+              topic={onQuotes ? "quotes-make-export" : "export-study"}
+              onOpen={(topic) => {
+                if (busy) return;
+                onClose();
+                useApp.getState().go({ name: "help", topic });
+              }}
+            />
+            {!onQuotes && <span className="text-xs text-muted">{t("studyExport.count", { n: selected.length, total: projects.length })}</span>}
+          </div>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
+import { HelpButton } from "@/help/HelpLink";
 import { InterviewLanguagePicker, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import { Badge, Button, Callout, cx, IconButton, Progress, Segmented, Select, Switch, TextInput, Tooltip } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
@@ -84,7 +85,12 @@ export function BatchScreen() {
       }
       subtitle={subtitle}
       onBack={() => go({ name: "home" })}
-      actions={<OfflineBadge />}
+      actions={
+        <>
+          <OfflineBadge />
+          <HelpButton topic="record-batch" />
+        </>
+      }
       bodyClassName="flex min-h-0 flex-1 flex-col"
     >
       {phase === "setup" ? <SetupView /> : <RunView />}

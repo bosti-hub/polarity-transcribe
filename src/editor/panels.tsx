@@ -12,12 +12,16 @@ import type { AnonymizeRule, InterviewLanguage, Quote, Speaker, VoiceNaming } fr
 import { formatScore } from "@/lib/voices";
 
 export { MOD } from "@/lib/keys";
+import { HelpLink } from "@/help/HelpLink";
 import { MOD, orderKeys, shortcutLabel } from "@/lib/keys";
 
-export function PanelTitle({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) {
+export function PanelTitle({ children, hint, action }: { children: React.ReactNode; hint?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="mb-3">
-      <h3 className="text-[13px] font-semibold">{children}</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold">{children}</h3>
+        {action}
+      </div>
       {hint && <p className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</p>}
     </div>
   );
@@ -313,6 +317,7 @@ export function AnonymizePanel({
   onJump,
   selection,
   check,
+  onHelp,
 }: {
   /** Null when the interview is not in a study. */
   studyName: string | null;
@@ -330,12 +335,15 @@ export function AnonymizePanel({
   selection: () => string;
   /** The pseudonymisation check (finds names and goes through them). */
   check?: React.ReactNode;
+  onHelp?: (topic: string) => void;
 }) {
   const t = useT();
   const total = [...studyCounts, ...interviewCounts].reduce((a, b) => a + b, 0);
   return (
     <div className="flex flex-col gap-5">
-      <PanelTitle hint={t("editor.anonymizeHint")}>{t("editor.anonymize")}</PanelTitle>
+      <PanelTitle hint={t("editor.anonymizeHint")} action={<HelpLink topic="privacy-pseudonyms" onOpen={onHelp} />}>
+        {t("editor.anonymize")}
+      </PanelTitle>
 
       <label className="-mt-2 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 py-2">
         <span className="text-[13px]">{t("editor.anonShowInText")}</span>
@@ -393,6 +401,7 @@ export function QuotesPanel({
   onChange,
   onAdd,
   onExport,
+  onHelp,
 }: {
   quotes: Quote[];
   speakerName: (id: string) => string;
@@ -402,11 +411,14 @@ export function QuotesPanel({
   /** Save the selected text as a quote (as the shortcut does). */
   onAdd: () => void;
   onExport: () => void;
+  onHelp?: (topic: string) => void;
 }) {
   const t = useT();
   return (
     <div>
-      <PanelTitle hint={t("quotes.hint", { key: shortcutLabel(`${MOD}+U`) })}>{t("quotes.title")}</PanelTitle>
+      <PanelTitle hint={t("quotes.hint", { key: shortcutLabel(`${MOD}+U`) })} action={<HelpLink topic="quotes-make-export" onOpen={onHelp} />}>
+        {t("quotes.title")}
+      </PanelTitle>
       <div className="mb-3 flex flex-wrap gap-2">
         {/* Keeps the selection in the transcript: the button must not take the focus on press. */}
         <Button variant="secondary" size="sm" icon={<QuoteIcon className="size-3.5" />} onMouseDown={(e) => e.preventDefault()} onClick={onAdd}>
