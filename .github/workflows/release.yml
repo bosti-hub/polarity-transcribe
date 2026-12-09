@@ -340,6 +340,38 @@ jobs:
           npm run tauri -- build ${{ steps.flavour.outputs.args }} ${{ steps.macsign.outputs.args }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Tauri notarises the app inside the DMG, not the DMG itself. A downloaded DMG that is not
+      # notarised can already be refused when it is opened, so the DMG is notarised and stapled
+      # too, and in a release the one tauri-action uploaded is replaced (same asset name).
+      - name: Notarise the DMG (macOS)
+        if: runner.os == 'macOS' && steps.macsign.outputs.args != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "$APPLE_API_KEY_PATH" ]; then
+            creds=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          elif [ -n "$APPLE_ID" ]; then
+            creds=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          else
+            echo "::warning::no notarisation credentials: the DMG is signed but not notarised"
+            exit 0
+          fi
+          shopt -s nullglob
+          dmgs=(${{ matrix.installers }})
+          [ ${#dmgs[@]} -eq 1 ] || { echo "::error::expected one DMG, found ${#dmgs[@]}"; exit 1; }
+          dmg="${dmgs[0]}"
+          xcrun notarytool submit "$dmg" "${creds[@]}" --wait --timeout 2h | tee "$RUNNER_TEMP/notary.txt"
+          grep -q "status: Accepted" "$RUNNER_TEMP/notary.txt" || { echo "::error::the DMG was not accepted"; exit 1; }
+          xcrun stapler staple "$dmg"
+          spctl -a -vv -t open --context context:primary-signature "$dmg"
+          if [ "${{ steps.flavour.outputs.release }}" = "true" ]; then
+            version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+            named="$RUNNER_TEMP/Polarity-Transcribe-$version-${{ matrix.asset }}.dmg"
+            cp "$dmg" "$named"
+            gh release upload "v$version" "$named" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+
       - name: Keep the test installers
         if: steps.flavour.outputs.release != 'true'
         uses: actions/upload-artifact@v7

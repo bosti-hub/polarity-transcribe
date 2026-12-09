@@ -137,6 +137,8 @@ notary-api)
   [ "$(cd "$(dirname "$p8")" && pwd)" = "$DIR" ] || cp "$p8" "$DIR/"
   chmod 600 "$DIR/$(basename "$p8")"
   xcrun notarytool store-credentials "$PROFILE" --key "$DIR/$(basename "$p8")" --key-id "$keyid" --issuer "$issuer"
+  # Not secret: lets 'build' notarise with the key file if the keychain profile goes missing.
+  printf 'KEY_ID=%s\nISSUER=%s\nKEY=%s\n' "$keyid" "$issuer" "$DIR/$(basename "$p8")" > "$DIR/notary-api.txt"
   printf '%s' "$keyid" | gh_secret APPLE_API_KEY
   printf '%s' "$issuer" | gh_secret APPLE_API_ISSUER
   gh_secret APPLE_API_KEY_P8 < "$p8"
@@ -172,7 +174,16 @@ build)
   zip="$tmp/app.zip"
   ditto -c -k --keepParent "$app" "$zip"
   say "Sending to Apple's notary service (usually a few minutes)…"
-  xcrun notarytool submit "$zip" --keychain-profile "$PROFILE" --wait
+  if xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
+    creds=(--keychain-profile "$PROFILE")
+  elif [ -f "$DIR/notary-api.txt" ]; then
+    # shellcheck disable=SC1091
+    . "$DIR/notary-api.txt"
+    creds=(--key "$KEY" --key-id "$KEY_ID" --issuer "$ISSUER")
+  else
+    die "no notarytool profile '$PROFILE' and no $DIR/notary-api.txt (run 'notary-api' again)"
+  fi
+  xcrun notarytool submit "$zip" "${creds[@]}" --wait
   rm -rf "$tmp"
   xcrun stapler staple "$app"
   "$0" check "$app"

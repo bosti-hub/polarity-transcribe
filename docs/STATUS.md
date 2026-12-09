@@ -62,7 +62,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
    `polarity-notary`.
 9. ~~A local check~~ **done 9 December 2026**: a local build signed with the Developer ID was
    accepted by the notary service without issues (the first submission took about 40 minutes),
-   stapled, and `spctl` says "source=Notarized Developer ID".
+   stapled, and `spctl` says "source=Notarized Developer ID". The first test run on GitHub
+   (48348436987) signed and notarised the app (accepted in 25 seconds), but not the DMG around
+   it; the workflow now notarises and staples the DMG too (checked locally on that run's DMG).
 10. **A test build** (only with the researcher's go-ahead: Actions → Release → Run workflow).
     On the Mac: open the DMG from the run's artifacts; macOS must open the app without any
     warning. Check with `spctl -a -vvv "/Applications/Polarity Transcribe.app"` (expects

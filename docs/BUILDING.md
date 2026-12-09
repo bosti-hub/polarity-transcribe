@@ -330,6 +330,10 @@ password is typed in the terminal and goes straight to the keychain and GitHub:
    (`spctl` must say "source=Notarized Developer ID"). After that, a test run of the release
    workflow does the same on GitHub.
 
+Tauri notarises the app inside the DMG but not the DMG itself; a downloaded DMG that is not
+notarised can be refused when it is opened. The workflow's step "Notarise the DMG" therefore
+notarises and staples the DMG too, and in a release replaces the one tauri-action uploaded.
+
 Keep the `.p12`, its password and the `.p8` in a password manager: Apple does not let you
 download them again. A Developer ID certificate is valid for five years; apps signed and
 notarised before it expires keep opening. Tauri signs the FFmpeg sidecar with the same identity
