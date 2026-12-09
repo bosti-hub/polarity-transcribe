@@ -43,6 +43,9 @@ import {
   restoreKeptRounds,
   isDoubt,
   reasonText,
+  packageTag,
+  answerTags,
+  roundHasTag,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -299,6 +302,61 @@ describe("reading the answer", () => {
     expect(again.proposals).toEqual([]);
   });
 
+  it("reads a range over a short question of the interviewer as one passage, without problems", () => {
+    const round = roundOf(transcript);
+    const r = readAnswer("```\nF02-F04 | Emotionele last | boos en alleen\nEINDE\n```", round, codes, { codings: [], proposals: [] });
+    expect(r.problems).toEqual([]);
+    expect(r.proposals.map((p) => [p.n, p.code, p.s, p.speaker])).toEqual([[2, "emo", 3, "S2"]]);
+    expect(r.proposals[0].e).toBeCloseTo(round.fragments[3].e);
+    // Two lines with the same code around the question are one passage too.
+    const two = readAnswer("F02 | Emotionele last | a\nF04 | Emotionele last | b", round, codes, { codings: [], proposals: [] });
+    expect(two.proposals.map((p) => [p.n, p.reason])).toEqual([[2, "a; b"]]);
+    // With both speakers coded: one passage per speaker.
+    const both = readAnswer("F01-F04 | Emotionele last | x", roundOf(transcript, ["S1", "S2"]), codes, { codings: [], proposals: [] });
+    expect(both.proposals.map((p) => [p.n, p.speaker])).toEqual([
+      [1, "S1"],
+      [2, "S2"],
+    ]);
+  });
+
+  it("still reports a line that only names the interviewer, once", () => {
+    const round = roundOf(transcript);
+    const r = readAnswer("F01 | Emotionele last | vraag\nF01-F01 | Emotionele last | vraag\nF03, F03 | Emotionele last | x", round, codes, { codings: [], proposals: [] });
+    expect(r.problems.map((p) => [p.kind, p.line])).toEqual([
+      ["notCoded", "F01 | Emotionele last | vraag"],
+      ["notCoded", "F01-F01 | Emotionele last | vraag"],
+      ["notCoded", "F03, F03 | Emotionele last | x"],
+    ]);
+  });
+
+  it("does not join over a fragment of the same speaker that the model left out", () => {
+    const t: Transcript = {
+      ...transcript,
+      paragraphs: [...transcript.paragraphs, turn("p5", "S1", "Ja?", 15), turn("p6", "S2", "En dat maakt me moe.", 17)],
+    };
+    const round = roundOf(t);
+    const r = readAnswer("F02 | Emotionele last | a\nF06 | Emotionele last | b", round, codes, { codings: [], proposals: [] });
+    expect(r.proposals.map((p) => p.n)).toEqual([2, 6]);
+  });
+
+  it("puts a reference on each part and reads it back from the answer", () => {
+    const round = roundOf(transcript);
+    const tag = packageTag(round.id, 1);
+    expect(tag).toMatch(/^PT-[0-9A-F]{4}-2$/);
+    const text = partText(buildFragments(transcript), [1, 4], 1, 2, (id) => id, "nl", undefined, tag);
+    expect(text.split("\n")[2]).toBe(`Kenmerk: ${tag}`);
+    const answer = `\`\`\`\nKenmerk: ${tag.toLowerCase()}\nF02 | Emotionele last | boos\nEINDE\n\`\`\``;
+    expect(answerTags(answer)).toEqual([{ round: round.id.slice(0, 4), part: 1 }]);
+    expect(roundHasTag(round, answerTags(answer)[0])).toBe(true);
+    expect(roundHasTag({ id: "ffff0000-0000" }, answerTags(answer)[0])).toBe(round.id.startsWith("ffff"));
+    // The reference line is not an unread line.
+    expect(readAnswer(answer, round, codes, { codings: [], proposals: [] }).problems).toEqual([]);
+    expect(answerTags("F02 | Emotionele last | boos")).toEqual([]);
+    const p = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 2, tagged: true });
+    expect(p).toContain("het kenmerk dat boven het transcript staat");
+    expect(buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 2 })).not.toContain("kenmerk");
+  });
+
   it("tells which parts the answer covers", () => {
     const many: Transcript = { ...transcript, paragraphs: Array.from({ length: 80 }, (_, i) => turn(`p${i}`, "S2", "woorden", i * 30)) };
     const round = roundOf(many, ["S2"], 15);
@@ -336,8 +394,9 @@ describe("accepting proposals", () => {
   });
 
   it("keeps the others waiting, pointing at a code made meanwhile", () => {
-    const round = roundOf(transcript);
-    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Machteloosheid | b", round, codes, { codings: [], proposals: [] });
+    // Two passages apart (F04 between them is left out), so they stay two proposals.
+    const round = roundOf({ ...transcript, paragraphs: [...transcript.paragraphs, turn("p5", "S1", "Ja?", 15), turn("p6", "S2", "En dat maakt me moe.", 17)] });
+    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF06 | NIEUW: Machteloosheid | b", round, codes, { codings: [], proposals: [] });
     const next = acceptProposals(new Set([r.proposals[0].id]), { codes, codings: [], proposals: r.proposals });
     expect(next.codings.length).toBe(1);
     expect(next.proposals.length).toBe(1);

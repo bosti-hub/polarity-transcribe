@@ -375,6 +375,10 @@ What a small study cannot do without, kept small:
   codes go under the target's with a dated note; subcodes move under the target (or its main
   code). Undo from the toast (toasts with an action stay 10 s). A fill-in round skips parts
   without open fragments.
+- Reading a model's answer: the interviewer's fragments in a range are no longer counted as lines
+  not read, and one code over an answer with a short interviewer turn in it ("mm-hmm") is one
+  passage, not several. Each package part has a reference (PT-3F7A-1) that the model repeats; an
+  answer pasted into the wrong interview is recognised by it and not read in.
 - A build number in Settings (number of commits, short hash, build time) and in the name of a local
   test installer (`scripts/build-win-local.ps1`), so test builds of the same version can be told
   apart. Deleting all codes of a study is noted (in red) in the language model log of every

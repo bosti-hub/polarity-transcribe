@@ -13,12 +13,15 @@ import {
   answeredParts,
   buildFragments,
   partsToCode,
+  answerTags,
   buildPrompt,
   codedMarks,
   earlierCodeNames,
   fragmentLabel,
   keepRounds,
   normalizeName,
+  packageTag,
+  roundHasTag,
   partText,
   pasteText,
   readAnswer,
@@ -246,17 +249,27 @@ export function ModelDialog({
         scope,
         fill,
         extra: anonymizeText(extra, rules),
+        tagged: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, codes.length, scope, fill, extra],
   );
-  const texts = useMemo(() => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks)), [parts, fragments, lang, anon, shownMarks]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The round this package belongs to, or will be once shared: its id is in each part's reference.
+  const planned = useMemo(
+    () => roundFor(fragments, parts, speakers, rounds, roundHow),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fragments, parts, speakers, rounds, scope, openList, extra, rules],
+  );
+  const texts = useMemo(
+    () => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks, packageTag(planned.round.id, i))),
+    [parts, fragments, lang, anon, shownMarks, planned], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const ready = confirmed && speakers.length > 0 && fragments.length > 0 && (!fill || (openList?.length ?? 0) > 0);
 
   /** Remember which fragment is which passage, so the answer can be read back. */
   const remember = (shared: string, part?: number) => {
-    const { round, isNew } = roundFor(fragments, parts, speakers, rounds, roundHow);
+    const { round, isNew } = planned;
     if (isNew) onRounds(keepRounds([...rounds, round], codings, proposals));
     localStorage.setItem(contextKey, context);
     localStorage.setItem(pseudoKey, fingerprint);
@@ -269,11 +282,7 @@ export function ModelDialog({
   };
 
   // The round this package belongs to (null while nothing of it was shared yet).
-  const current = useMemo(() => {
-    const { round, isNew } = roundFor(fragments, parts, speakers, rounds, roundHow);
-    return isNew ? null : round;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fragments, parts, speakers, rounds, scope, openList, extra, rules]);
+  const current = planned.isNew ? null : planned.round;
 
   // Which parts of this package were copied, and which came back answered (from the log).
   const progress = useMemo(() => {
@@ -355,11 +364,16 @@ export function ModelDialog({
   };
 
   // ---- step 2: the answer, read against the package it fits best (the newest on a tie)
+  const tags = useMemo(() => answerTags(answer), [answer]);
+  // References that point at no package of this interview: the answer belongs somewhere else.
+  const foreign = tags.filter((tag) => !rounds.some((r) => roundHasTag(r, tag)));
   const read = useMemo((): { result: ReadAnswer; round: Round } | null => {
     if (!answer.trim() || rounds.length === 0) return null;
     const myCodings = codings.filter((c) => coderOf(c, meName) === meName);
+    const tagged = rounds.filter((r) => tags.some((tag) => roundHasTag(r, tag)));
+    if (tags.length > 0 && tagged.length === 0) return null;
     let best: { result: ReadAnswer; round: Round } | null = null;
-    for (const round of [...rounds].reverse()) {
+    for (const round of [...(tagged.length ? tagged : rounds)].reverse()) {
       const result = readAnswer(
         answer,
         round,
@@ -370,9 +384,9 @@ export function ModelDialog({
       if (!best || score > best.result.proposals.length + best.result.known) best = { result, round };
     }
     return best;
-  }, [answer, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
+  }, [answer, tags, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
 
-  const addableCount = read ? (effectiveAs === "coder" ? read.result.proposals.filter((p) => p.code).length : read.result.proposals.length) : 0;
+  const addableCount = read && foreign.length === 0 ? (effectiveAs === "coder" ? read.result.proposals.filter((p) => p.code).length : read.result.proposals.length) : 0;
 
   const add = () => {
     if (!read || addableCount === 0) return;
@@ -758,7 +772,10 @@ export function ModelDialog({
                 placeholder="F012 | … | …"
                 className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
-              {read && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} before={answeredParts(log, read.round)} />}
+              {foreign.length > 0 && (
+                <Callout tone="danger">{t("model.foreignTag", { tag: foreign.map((x) => `PT-${x.round.toUpperCase()}-${x.part + 1}`).join(", ") })}</Callout>
+              )}
+              {read && foreign.length === 0 && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} before={answeredParts(log, read.round)} />}
             </>
           )}
         </div>

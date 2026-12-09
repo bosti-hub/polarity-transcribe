@@ -325,6 +325,8 @@ const nl = {
     notCoded: "Over uitspraken die niet gecodeerd moesten worden (overgeslagen): {n}",
     alreadyCoded: "Over fragmenten die al een code hadden (overgeslagen): {n}",
     olderRound: "Dit antwoord hoort bij een ouder pakket, van {date}.",
+    foreignTag:
+      "Dit antwoord hoort niet bij dit interview: het kenmerk {tag} staat op geen pakket dat hier gemaakt is. Plak het bij het interview waarvoor je het pakket maakte. Er wordt niets ingelezen.",
     addProposals: "{n} voorstellen toevoegen",
     addCodings: "{n} coderingen toevoegen",
     newCodesSkipped: "Nieuwe codevoorstellen worden overgeslagen als tweede codeur: {list}.",
@@ -1665,6 +1667,8 @@ const en: Dict = {
     notCoded: "About words that were not to be coded (skipped): {n}",
     alreadyCoded: "About fragments that had a code already (skipped): {n}",
     olderRound: "This answer belongs to an older package, of {date}.",
+    foreignTag:
+      "This answer does not belong to this interview: the reference {tag} is on no package made here. Paste it in the interview you made the package for. Nothing is read in.",
     addProposals: "Add {n} proposals",
     addCodings: "Add {n} codings",
     newCodesSkipped: "Proposed new codes are skipped in second-coder mode: {list}.",

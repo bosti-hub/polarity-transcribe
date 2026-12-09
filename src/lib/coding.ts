@@ -428,6 +428,8 @@ export interface PackageOptions {
   fill?: boolean;
   /** The researcher's extra instruction for this round. */
   extra?: string;
+  /** Each part carries a reference (see packageTag) that the answer is asked to repeat. */
+  tagged?: boolean;
 }
 
 /** New code names a model may make per part, by scope. */
@@ -473,6 +475,8 @@ const P = {
     exampleOpen: "codenaam",
     exampleGroups: "hoofdcode / subcode",
     r6: "Sluit af met de regel: EINDE",
+    tag: "Zet als eerste regel in het codeblok het kenmerk dat boven het transcript staat, zoals het daar staat (Kenmerk: PT-…).",
+    tagLine: (tag: string) => `Kenmerk: ${tag}`,
     and: "en",
     header: "Transcript (gepseudonimiseerd)",
     part: (i: number, n: number, a: string, b: string, from: string, to: string) =>
@@ -520,6 +524,8 @@ const P = {
     exampleOpen: "code name",
     exampleGroups: "main code / subcode",
     r6: "End with the line: END",
+    tag: "Put the reference shown above the transcript as the first line of the code block, exactly as it is shown there (Reference: PT-…).",
+    tagLine: (tag: string) => `Reference: ${tag}`,
     and: "and",
     header: "Transcript (pseudonymised)",
     part: (i: number, n: number, a: string, b: string, from: string, to: string) => `Part ${i} of ${n}: fragments ${a} to ${b} (${from} to ${to})`,
@@ -560,7 +566,7 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push("", L.codebook);
     // Subcodes with their main code in front, so the model can tell them apart.
     for (const { code } of codeTree(o.codes)) lines.push(`${safe(codeLabel(code, o.codes))} – ${code.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
-    const rules = numbered([...coding, L.r4(NEW_CODES[scope]), L.r5, L.r6]);
+    const rules = numbered([...coding, L.r4(NEW_CODES[scope]), ...(o.tagged ? [L.tag] : []), L.r5, L.r6]);
     rules.splice(rules.length - 1, 0, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))));
     lines.push("", L.rules, ...rules);
   } else {
@@ -568,7 +574,7 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push(L.open(coded, others));
     lines.push(o.groups ? L.groups(grouped) : L.limit(limit));
     if (o.parts > 1) lines.push(L.parts(o.parts));
-    const rules = numbered([...coding, L.r5, L.r6]);
+    const rules = numbered([...coding, ...(o.tagged ? [L.tag] : []), L.r5, L.r6]);
     rules.splice(rules.length - 1, 0, L.example(o.groups ? L.exampleGroups : L.exampleOpen));
     lines.push("", L.rules, ...rules);
   }
@@ -585,6 +591,8 @@ export function partText(
   lang: Language,
   /** Fill-in round: what fragments already coded are coded with, as context. */
   marks?: Map<number, string[]>,
+  /** The part's reference (see packageTag). */
+  tag?: string,
 ): string {
   const L = P[lang];
   const total = fragments.length ? fragments[fragments.length - 1].n : 0;
@@ -595,7 +603,7 @@ export function partText(
     count > 1 && inPart.length
       ? L.part(index + 1, count, a, b, formatClock(inPart[0].s), formatClock(inPart[inPart.length - 1].e))
       : L.whole(a, b);
-  const lines = [L.header, head, ""];
+  const lines = [L.header, head, ...(tag ? [L.tagLine(tag)] : []), ""];
   for (const f of inPart) {
     const mark = marks?.get(f.n);
     lines.push(`${fragmentLabel(f.n, total)} [${formatClock(f.s)}] ${names(f.speaker)}: ${f.text}${mark ? ` ${L.coded(mark.map(safe).join("; "))}` : ""}`);
@@ -764,6 +772,30 @@ export interface AnswerLine {
   reason: string;
   /** The line as it was pasted. */
   raw: string;
+  /** Which line of the answer it came from (a range such as F033-F036 gives several). */
+  line: number;
+  /** Whether the line named a range: its fragments of other speakers are passed over silently. */
+  range: boolean;
+}
+
+/** The reference of a package part, shown above its transcript and repeated in the answer. */
+export function packageTag(roundId: string, part: number): string {
+  return `PT-${roundId.replace(/-/g, "").slice(0, 4).toUpperCase()}-${part + 1}`;
+}
+
+/** The package references in an answer: the start of the round id (lower case) and the part (from 0). */
+export function answerTags(text: string): { round: string; part: number }[] {
+  const out: { round: string; part: number }[] = [];
+  for (const m of text.matchAll(/\bPT-([0-9A-F]{4})-(\d{1,2})\b/gi)) {
+    const tag = { round: m[1].toLowerCase(), part: Number(m[2]) - 1 };
+    if (!out.some((x) => x.round === tag.round && x.part === tag.part)) out.push(tag);
+  }
+  return out;
+}
+
+/** Whether a round is the one a reference points at. */
+export function roundHasTag(round: Pick<Round, "id">, tag: { round: string }): boolean {
+  return round.id.replace(/-/g, "").toLowerCase().startsWith(tag.round);
 }
 
 /** Lines that hold no answer: code fences, END, table rules and headers, empty lines. */
@@ -772,6 +804,8 @@ function ignorable(s: string): boolean {
   if (/^`{3,}/.test(s)) return true;
   if (/^(?:einde|end)\.?$/i.test(s)) return true;
   if (/^\|?[\s:|-]+\|?$/.test(s) && s.includes("-")) return true;
+  // The package reference, as in "Kenmerk: PT-3F7A-1".
+  if (/\bPT-[0-9A-F]{4}-\d{1,2}\b/i.test(s) && !s.includes("|")) return true;
   return false;
 }
 
@@ -797,7 +831,7 @@ export function parseAnswer(text: string): { lines: AnswerLine[]; unread: string
   const lines: AnswerLine[] = [];
   const unread: string[] = [];
   let ended = false;
-  for (const rawLine of text.split(/\r?\n/)) {
+  for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
     let s = rawLine.trim();
     if (/^(?:einde|end)\.?$/i.test(s)) ended = true;
     if (ignorable(s)) continue;
@@ -821,7 +855,8 @@ export function parseAnswer(text: string): { lines: AnswerLine[]; unread: string
     }
     const code = fields[1].replace(/^["'`]+|["'`]+$/g, "").trim();
     const reason = fields.slice(2).join(" | ").trim();
-    for (const n of numbers) lines.push({ n, code, reason, raw: rawLine.trim() });
+    const range = numbers.length > 1;
+    for (const n of numbers) lines.push({ n, code, reason, raw: rawLine.trim(), line: index, range });
   }
   return { lines, unread, ended };
 }
@@ -866,30 +901,39 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
   const seen = new Set<string>();
   const covered = round.parts.map(() => false);
   let known = 0;
+  // Per line of the answer: whether it gave anything, and what was passed over in it. A line is
+  // reported once, and a range only when none of it could be used: "F040-F042" around a short
+  // question of the interviewer is how the model was asked to answer, not a mistake.
+  const used = new Set<number>();
+  const skipped = new Map<number, Problem>();
+  const skip = (l: AnswerLine, kind: ProblemKind) => {
+    if (!skipped.has(l.line)) skipped.set(l.line, { kind, line: l.raw });
+  };
   for (const l of parsed.lines) {
     const f = byN.get(l.n);
     if (!f) {
-      problems.push({ kind: "unknownFragment", line: l.raw });
+      skip(l, "unknownFragment");
       continue;
     }
     round.parts.forEach(([a, b], i) => {
       if (l.n >= a && l.n <= b) covered[i] = true;
     });
     if (round.speakers.length > 0 && !round.speakers.includes(f.speaker)) {
-      problems.push({ kind: "notCoded", line: l.raw });
+      skip(l, "notCoded");
       continue;
     }
     // A round that fills in: fragments coded before were context only.
     if (open && !open.has(l.n)) {
-      problems.push({ kind: "alreadyCoded", line: l.raw });
+      skip(l, "alreadyCoded");
       continue;
     }
     const code = matchCode(l.code, codes);
     const newName = code ? "" : tidyName(l.code);
     if (!code && !newName) {
-      problems.push({ kind: "unread", line: l.raw });
+      skip(l, "unread");
       continue;
     }
+    used.add(l.line);
     const key = `${l.n}|${code?.id ?? normalizeName(newName)}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -912,7 +956,13 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
       speaker: f.speaker,
     });
   }
-  const merged = mergeNeighbours(proposals);
+  const ranges = new Set(parsed.lines.filter((l) => l.range).map((l) => l.line));
+  for (const [line, problem] of skipped) {
+    // An unknown fragment number is always worth a look; the rest only when the range gave nothing.
+    if (ranges.has(line) && used.has(line) && problem.kind !== "unknownFragment") continue;
+    problems.push(problem);
+  }
+  const merged = mergeNeighbours(proposals, round.fragments);
   const counts = new Map<string, { name: string; count: number }>();
   for (const p of merged) {
     if (!p.newCode) continue;
@@ -927,14 +977,20 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
 /**
  * Proposals of the same code on fragments that follow each other (same speaker) as one passage:
  * with fragments of a sentence or two, one idea over three sentences is one coding, not three.
+ * A short turn of someone else in between ("mm-hmm", "Which one?") does not split the passage.
  */
-function mergeNeighbours(proposals: Proposal[]): Proposal[] {
+export const BRIDGE_SECONDS = 20;
+
+function mergeNeighbours(proposals: Proposal[], fragments: RoundFragment[]): Proposal[] {
   const key = (p: Proposal) => p.code || `new:${normalizeName(p.newCode ?? "")}`;
-  const sorted = [...proposals].sort((a, b) => key(a).localeCompare(key(b)) || a.n - b.n);
+  const sorted = [...proposals].sort((a, b) => key(a).localeCompare(key(b)) || a.speaker.localeCompare(b.speaker) || a.n - b.n);
   const out: (Proposal & { to: number })[] = [];
   let last: (Proposal & { to: number }) | null = null;
+  /** Whether only other speakers, briefly, speak between fragment `a` and `b` of this speaker. */
+  const bridged = (a: number, b: number, speaker: string, gapStart: number, gapEnd: number) =>
+    gapEnd - gapStart <= BRIDGE_SECONDS && !fragments.some((f) => f.n > a && f.n < b && f.speaker === speaker);
   for (const p of sorted) {
-    if (last && key(last) === key(p) && p.n === last.to + 1 && p.speaker === last.speaker) {
+    if (last && key(last) === key(p) && p.speaker === last.speaker && (p.n === last.to + 1 || bridged(last.to, p.n, p.speaker, last.e, p.s))) {
       last.e = Math.max(last.e, p.e);
       last.to = p.n;
       if (p.reason && !last.reason.includes(p.reason)) last.reason = `${last.reason}; ${p.reason}`.slice(0, 300);

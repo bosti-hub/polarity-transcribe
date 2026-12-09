@@ -135,8 +135,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
   codes and the duration groups it showed are gone since. The .qdc is checked against the
   official Codebook.xsd rules in a unit test only.
 - Merging codes in a real study (several interviews, a model layer, two coders), and Undo.
-- Coding levels and the fill-in round with a real model: does Normal code the experiences without
-  noise, do ranges stay short, and how much does filling in P02 of "Methoden Coderen" add.
+- Coding levels and the fill-in round with a real model: Normal measured on "Methoden Coderen"
+  (DEVLOG); still open how much filling in P02 adds, and whether models repeat the package
+  reference (PT-…) at the top of their answer.
 - The code matrix as .xlsx opened in Excel itself (checked with openpyxl only: values, fills,
   font colours and the frozen pane read back right) and as .docx in Word.
 - Two coders on two computers.

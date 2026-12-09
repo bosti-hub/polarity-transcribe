@@ -199,8 +199,35 @@ researcher judged good.
 - An optional extra instruction per round, pseudonymised with the rules, kept on the round and in
   the package's log line with the level.
 
-**Not measured yet.** Whether ranges make passages too long, and how much a fill-in round of P02
-adds; to be checked with the researcher's next run.
+**Measured with Normal** (P01 recoded open, then filled in as one part; P02 deductive in 4 parts):
+
+| | P01 | P02 |
+|---|---|---|
+| Fragments with a code | 87% (95% of the words) | 81% (97% of the words) |
+| Open fragments of 12+ words | 4 (was 20) | 4 (was 116) |
+| Passage length, median / longest | 12 s / 48 s | 32 s / 183 s |
+
+Parts of P02 are now even (45-51 coded fragments each, was 14-27). P01's fill-in round had 24 open
+fragments, almost all filler; the model coded three ranges, all with "Doubt:". In P02 eleven
+passages are over a minute; the longest joins two ideas under one code. What is left is in the
+codebook rather than the coverage: made by open coding of P01, its names carry P01's stance into
+P02 ("Morals / Disapproval of partner's use" for a participant who is fine with it), and no code
+has a description.
+
+Two things in reading the answer showed up. A range such as F040-F042 also names the interviewer's
+F041; each of those counted as a line "not read", so a good answer for P01 part 1 said "17 lines
+not read". And same-code proposals were joined only when their numbers followed each other, so a
+range around an interviewer's "mm-hmm" became two codings: P01 had 81 codings for what are 36
+passages, which inflates the counts in the codebook and the code matrix.
+
+**Changed.** In a range (or a list of numbers) the fragments of speakers not coded, and in a
+fill-in round those coded before, are passed over silently; a line is reported once, and a range
+only when none of it could be used. Same-code proposals of one speaker are one passage when only
+other speakers talk between them, for at most 20 s. Read again, the real answers give 0 problems
+and 36 passages for P01's 81 codings. Codings made before stay as they are.
+Each part now carries a reference (`Kenmerk: PT-3F7A-1`: the start of the round id and the part)
+that the model is asked to put first in its code block. An answer whose reference belongs to no
+round of the interview is not read in, with a message; an answer without one is read as before.
 
 ## December 2026: a demo project with a generated interview
 
