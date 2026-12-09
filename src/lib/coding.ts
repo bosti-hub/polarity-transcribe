@@ -895,21 +895,22 @@ export function withoutRound(c: Coding): Coding {
 }
 
 /**
- * Undo a round: its codings still in the model's layer and its waiting proposals go. Outside a
- * study, so do the codes the round made that nothing uses any more (inside a study the codebook
- * is shared with other interviews, so those stay).
+ * Undo a round: its codings still in the model's layer and its waiting proposals go, and so do
+ * the codes the round made that nothing uses any more. `usedElsewhere` are the codes used in the
+ * study's other interviews (the codebook is shared): those stay, as do all codes when it is null
+ * (the other interviews could not be read).
  */
 export function undoRound(
   round: string,
   state: { codes: Code[]; codings: Coding[]; proposals: Proposal[] },
   made: string[],
-  inStudy: boolean,
+  usedElsewhere: Set<string> | null,
 ): { codes: Code[]; codings: Coding[]; proposals: Proposal[]; removed: number; withdrawn: number; codesRemoved: number } {
   const codings = state.codings.filter((c) => c.round !== round);
   const proposals = state.proposals.filter((p) => p.round !== round);
   let codes = state.codes;
-  if (!inStudy && made.length > 0) {
-    const used = new Set([...codings.map((c) => c.code), ...proposals.map((p) => p.code)]);
+  if (usedElsewhere && made.length > 0) {
+    const used = new Set([...codings.map((c) => c.code), ...proposals.map((p) => p.code), ...usedElsewhere]);
     const madeSet = new Set(made);
     // A main code the round made stays when a code it does not remove still hangs under it.
     const drop = new Set(state.codes.filter((c) => madeSet.has(c.id) && !used.has(c.id)).map((c) => c.id));

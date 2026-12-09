@@ -29,7 +29,7 @@ What you accept goes into a layer of its own: one per round (package), like laye
 - The eye hides a layer or shows it again. Hide the language model layer and you see only your own coding; hide your own coding and you see only what the model did. Hiding removes nothing and lasts only while the interview is open.
 - Change a coding (a memo, for example) or click {ui:coding.keepCoding}, and it moves to your own coding. The star stays, as a reminder that it came from a language model.
 - {ui:coding.layerKeep} moves all codings of a round to your own coding in one go. After that you can no longer delete them as a layer.
-- {ui:coding.layerUndo} removes the codings of that round still in the layer, and the proposals of that round still waiting. Outside a study, the new codes the round made that nothing uses any more go too. In a study they stay in the codebook, because other interviews may use them.
+- {ui:coding.layerUndo} removes the codings of that round still in the layer, and the proposals of that round still waiting. The new codes the round made go too, if nothing uses them any more: no other layer, no own coding and, in a study, no other interview. Codes you made yourself always stay.
 
 ## Colours
 

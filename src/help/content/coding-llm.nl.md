@@ -29,7 +29,7 @@ Wat je aanvaardt, komt in een eigen laag: één per ronde (pakket), zoals lagen 
 - Met het oogje verberg je een laag of toon je hem weer. Verberg je de taalmodel-laag, dan zie je alleen je eigen codering; verberg je je eigen codering, dan zie je alleen wat het taalmodel deed. Verbergen haalt niets weg en geldt alleen zolang het interview open is.
 - Pas je een codering aan (bijvoorbeeld een memo), of klik je op {ui:coding.keepCoding}, dan gaat ze naar je eigen codering. Het sterretje blijft staan als herinnering dat ze van een taalmodel kwam.
 - {ui:coding.layerKeep} zet alle coderingen van een ronde in één keer over naar je eigen codering. Daarna kun je ze niet meer als laag verwijderen.
-- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die nog in de laag staan, en ook de voorstellen van die ronde die nog wachten. Buiten een studie verdwijnen ook de nieuwe codes die de ronde maakte en die niets meer gebruikt. In een studie blijven die in het codeboek staan, omdat andere interviews ze kunnen gebruiken.
+- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die nog in de laag staan, en ook de voorstellen van die ronde die nog wachten. De nieuwe codes die de ronde maakte verdwijnen ook, als niets ze nog gebruikt: geen andere laag, geen eigen codering en, in een studie, geen ander interview. Codes die je zelf maakte blijven altijd staan.
 
 ## Kleuren
 

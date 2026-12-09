@@ -344,6 +344,14 @@ What a small study cannot do without, kept small:
   sentences instead of about 60 words, the package asks to code sparingly, and the same code on
   fragments that follow each other becomes one passage. Before, a model that coded three
   sentences of one block with three codes put all three on the whole block.
+- Deleting a language model layer also takes the codes that round made out of the codebook when
+  nothing uses them any more: no other layer, no own coding and, in a study, no other interview
+  (read when the layer is deleted; if one cannot be read, the codes stay). Codes the researcher
+  made always stay. Before, inside a study, they all stayed, which left a cluttered codebook.
+- "Delete all codes" in a study's codebook, to start the coding again (for example before
+  importing someone else's work): the codebook, every coding and the waiting proposals in all
+  its interviews go; transcripts, quotes and the model log stay. Confirmed twice, with "Export
+  first" in the first step.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

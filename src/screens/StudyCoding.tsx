@@ -3,7 +3,7 @@
 // is used, and comparing and merging the work of two coders (one of them may be a language
 // model, which can also be asked for a third opinion on the differences).
 
-import { Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, X } from "lucide-react";
+import { Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
@@ -21,6 +21,7 @@ import { formatClock, speakerName } from "@/lib/transcript";
 import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 import { Loading, openAt, useStudyData } from "./StudyTools";
 import { StudyCodebook } from "./StudyCodebook";
+import { ClearCodesDialog } from "./StudyClearCodes";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
 
@@ -133,6 +134,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   const [query, setQuery] = useState<Query>({ a: "", relation: "with", b: "", attribute: "", value: "", text: "", includeSubcodes: false });
   const codes = useMemo(() => codeTree(study.codes ?? []).map((x) => x.code), [study.codes]);
   const ids = useMemo(() => new Set(codes.map((c) => c.id)), [codes]);
+  const [clearing, setClearing] = useState(false);
 
   const items = useMemo(
     () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
@@ -267,14 +269,27 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     </>
   );
   if (section === "codebook") {
+    const withCodings = items.filter((i) => (i.extras.codings?.length ?? 0) > 0);
+    const clearCounts = { codes: study.codes?.length ?? 0, codings: withCodings.reduce((n, i) => n + (i.extras.codings?.length ?? 0), 0), interviews: withCodings.length };
     return (
       <div className="flex flex-col gap-3">
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         <div className="flex flex-wrap items-center gap-2.5">
           <HelpLink topic="coding-codebook" className="mr-auto" />
           {exchange}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-danger"
+            icon={<Trash2 className="size-3.5" />}
+            disabled={clearCounts.codes === 0 && clearCounts.codings === 0 && !items.some((i) => i.extras.proposals?.length)}
+            onClick={() => setClearing(true)}
+          >
+            {t("studyCoding.clear")}
+          </Button>
         </div>
         <StudyCodebook study={study} counts={usage} />
+        <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
       </div>
     );
   }

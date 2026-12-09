@@ -478,7 +478,7 @@ describe("the language model's layer and log", () => {
 
   it("undoes a round: its codings, waiting proposals and the codes only it used", () => {
     const waiting = { id: "p", round: "r1", n: 1, code: "m3", reason: "", s: 1, e: 2, speaker: "S2" };
-    const r = undoRound("r1", { codes: book, codings, proposals: [waiting] }, ["m1", "m2", "m3"], false);
+    const r = undoRound("r1", { codes: book, codings, proposals: [waiting] }, ["m1", "m2", "m3"], new Set());
     expect(r.codings.map((c) => c.id)).toEqual(["c", "d"]);
     expect(r.proposals).toEqual([]);
     // m3 is still used by round r2; m1 and m2 are not used any more.
@@ -486,14 +486,18 @@ describe("the language model's layer and log", () => {
     expect([r.removed, r.withdrawn, r.codesRemoved]).toEqual([2, 1, 2]);
   });
 
-  it("leaves the codebook alone when undoing inside a study", () => {
-    const r = undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], true);
-    expect(r.codes).toBe(book);
+  it("inside a study, keeps the codes the other interviews use", () => {
+    const r = undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], new Set(["m2"]));
+    // m2 stays, and so does its main code m1.
+    expect(r.codes.map((c) => c.id)).toEqual(["own", "m1", "m2", "m3"]);
+    expect(undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], new Set(["m3"])).codes.map((c) => c.id)).toEqual(["own", "m3"]);
+    // The other interviews could not be read: nothing is removed from the codebook.
+    expect(undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], null).codes).toBe(book);
   });
 
   it("keeps a main code that a code it does not remove still hangs under", () => {
     const withOwnSub = [...book, { id: "s", name: "Eigen sub", description: "", color: 4, memo: "", parent: "m1" }];
-    const r = undoRound("r1", { codes: withOwnSub, codings, proposals: [] }, ["m1", "m2"], false);
+    const r = undoRound("r1", { codes: withOwnSub, codings, proposals: [] }, ["m1", "m2"], new Set());
     expect(r.codes.map((c) => c.id)).toEqual(["own", "m1", "m3", "s"]);
   });
 

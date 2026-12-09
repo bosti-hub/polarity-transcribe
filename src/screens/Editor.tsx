@@ -1092,6 +1092,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // ---------------------------------------------------------------- coding
   // The codebook is the study's when the interview is in one, else the interview's own.
   const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
+  const codebookRef = useRef(codebook);
+  codebookRef.current = codebook;
   const extrasRef = useRef(extras);
   extrasRef.current = extras;
   // Opened from the library's "Code with a language model": the dialog opens with the editor.
@@ -1310,9 +1312,32 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     },
     [codebook, commitCoding, toast, t],
   );
+  /**
+   * Of these codes, the ones the study's other interviews use (codings or proposals). Empty
+   * outside a study; null when an interview could not be read, so nothing is removed.
+   */
+  const codesUsedElsewhere = useCallback(
+    async (ids: string[]): Promise<Set<string> | null> => {
+      const studyId = detailsRef.current.studyId;
+      if (!studyId || ids.length === 0) return new Set();
+      try {
+        const want = new Set(ids);
+        const others = (await api.listProjects()).filter((p) => p.studyId === studyId && p.id !== project.id);
+        const used = new Set<string>();
+        for (const ex of await Promise.all(others.map((p) => api.loadExtras(p.id)))) {
+          for (const c of ex.codings ?? []) if (want.has(c.code)) used.add(c.code);
+          for (const p of ex.proposals ?? []) if (want.has(p.code)) used.add(p.code);
+        }
+        return used;
+      } catch {
+        return null;
+      }
+    },
+    [project.id],
+  );
   /** Keep a round's codings as the researcher's own, or undo the round. */
   const decideLayer = useCallback(
-    (round: string, keep: boolean) => {
+    async (round: string, keep: boolean) => {
       const current = extrasRef.current;
       const codings = current.codings ?? [];
       const count = codings.filter((c) => c.round === round).length;
@@ -1322,17 +1347,20 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         return;
       }
       const made = (current.rounds ?? []).find((r) => r.id === round)?.createdCodes ?? [];
-      const next = undoRound(round, { codes: codebook, codings, proposals: current.proposals ?? [] }, made, !!study);
-      const detail = t(study ? "coding.layerUndoneStudy" : "coding.layerUndone", { n: next.removed, p: next.withdrawn, c: next.codesRemoved });
+      // Inside a study the codebook is shared: a code the round made stays if another interview uses it.
+      const usedElsewhere = await codesUsedElsewhere(made);
+      const latest = extrasRef.current;
+      const next = undoRound(round, { codes: codebookRef.current, codings: latest.codings ?? [], proposals: latest.proposals ?? [] }, made, usedElsewhere);
+      const detail = t(usedElsewhere ? "coding.layerUndone" : "coding.layerUndoneStudy", { n: next.removed, p: next.withdrawn, c: next.codesRemoved });
       commitCoding({
-        ...(next.codes.length !== codebook.length ? { codes: next.codes } : {}),
+        ...(next.codes.length !== codebookRef.current.length ? { codes: next.codes } : {}),
         codings: next.codings,
         proposals: next.proposals,
         log: { kind: "undone", round, n: next.removed, detail },
       });
       toast(detail, "ok");
     },
-    [codebook, commitCoding, study, toast, t],
+    [codesUsedElsewhere, commitCoding, toast, t],
   );
   // The coded passages (and, with the panel open, the proposals) drawn in the text.
   const drawn = useMemo(() => {

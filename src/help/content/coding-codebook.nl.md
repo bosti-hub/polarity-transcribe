@@ -3,7 +3,7 @@ title: Het codeboek van een studie
 category: coding
 order: 30
 summary: Alle codes van een studie op één plek beheren: namen, beschrijvingen, kleuren, subcodes en memo's.
-keywords: codeboek, codes, beschrijving, subcode, hoofdcode, kleur, memo, verwijderen, studie
+keywords: codeboek, codes, beschrijving, subcode, hoofdcode, kleur, memo, verwijderen, alle codes verwijderen, opnieuw beginnen, studie
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -17,6 +17,7 @@ Alle interviews in een studie delen hetzelfde codeboek. In het tabblad {ui:libra
 4. Kies een kleur uit de tien kleurstippen om codes in het transcript uit elkaar te houden.
 5. Maak van een code een subcode door bij de keuzelijst onder de kleurstippen een hoofdcode te kiezen in plaats van {ui:coding.mainCode}.
 6. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
+7. Wil je het coderen van de hele studie opnieuw beginnen, bijvoorbeeld voordat je codeerwerk van iemand anders importeert? Kies bovenaan {ui:studyCoding.clear}. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en het logboek van het taalmodel blijven.
 
 Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews die code gebruikt is (alle codeurs samen).
 
