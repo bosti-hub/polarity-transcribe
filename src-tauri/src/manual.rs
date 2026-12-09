@@ -83,6 +83,63 @@ pub fn before_transcribe(dir: &Path) {
     let _ = pt_core::fsutil::write_json(&path, &manual);
 }
 
+/// The text of an interview as it was before a corrected version was read in, so that can be undone.
+/// Stays next to the transcript only: a shared project does not take it along (see share.rs).
+pub const BEFORE_IMPORT: &str = "before-import.json";
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BeforeImport {
+    transcript: Transcript,
+    manual: Option<Manual>,
+}
+
+/// Keeps the current text (and the researcher's text waiting to be linked, if any) aside.
+pub fn keep_before_import(dir: &Path) -> Result<(), String> {
+    let transcript: Transcript = pt_core::fsutil::read_json(&dir.join(files::TRANSCRIPT)).map_err(err)?;
+    let manual = pt_core::fsutil::read_json::<Manual>(&dir.join(MANUAL)).ok();
+    pt_core::fsutil::write_json(&dir.join(BEFORE_IMPORT), &BeforeImport { transcript, manual }).map_err(err)
+}
+
+/// Puts the text kept aside back; false when there is none.
+pub fn restore_before_import(dir: &Path) -> Result<bool, String> {
+    let path = dir.join(BEFORE_IMPORT);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let kept: BeforeImport = pt_core::fsutil::read_json(&path).map_err(err)?;
+    pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &kept.transcript).map_err(err)?;
+    match kept.manual {
+        Some(m) => pt_core::fsutil::write_json(&dir.join(MANUAL), &m).map_err(err)?,
+        None => {
+            let _ = std::fs::remove_file(dir.join(MANUAL));
+        }
+    }
+    std::fs::remove_file(&path).map_err(|e| err(e.into()))?;
+    Ok(true)
+}
+
+/// Before a corrected version replaces the text: keep the current one aside.
+#[tauri::command]
+pub fn save_before_import(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let dir = state.store.dir(&id).map_err(err)?;
+    keep_before_import(&dir)
+}
+
+/// Undo reading in a corrected version: the text from before it comes back.
+#[tauri::command]
+pub fn undo_import(state: State<'_, AppState>, id: String) -> CmdResult<bool> {
+    let dir = state.store.dir(&id).map_err(err)?;
+    restore_before_import(&dir)
+}
+
+/// Whether the text from before a corrected version was read in is still kept.
+#[tauri::command]
+pub fn has_before_import(state: State<'_, AppState>, id: String) -> CmdResult<bool> {
+    let dir = state.store.dir(&id).map_err(err)?;
+    Ok(dir.join(BEFORE_IMPORT).is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +178,24 @@ mod tests {
         std::fs::remove_file(dir.join(MANUAL)).unwrap();
         before_transcribe(&dir);
         assert!(!dir.join(MANUAL).exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_corrected_version_can_be_undone() {
+        let dir = std::env::temp_dir().join(format!("pt-before-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("recognised")).unwrap();
+        assert!(!restore_before_import(&dir).unwrap(), "nothing kept yet");
+        keep_before_import(&dir).unwrap();
+        // The corrected version replaces the text and becomes the researcher's own.
+        pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("corrected")).unwrap();
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: transcript("corrected"), pending: false }).unwrap();
+        assert!(restore_before_import(&dir).unwrap());
+        let t: Transcript = pt_core::fsutil::read_json(&dir.join(files::TRANSCRIPT)).unwrap();
+        assert_eq!(word(&t), "recognised");
+        assert!(!dir.join(MANUAL).exists(), "there was no text of the researcher's own before");
+        assert!(!dir.join(BEFORE_IMPORT).exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

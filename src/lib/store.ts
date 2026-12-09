@@ -9,7 +9,7 @@ export type Route =
   | { name: "home" }
   | { name: "setup"; id: string }
   | { name: "progress"; id: string }
-  | { name: "editor"; id: string; at?: number; model?: boolean }
+  | { name: "editor"; id: string; at?: number; model?: boolean; /** Read the interview from disk again (after its text was replaced). */ reload?: number }
   | { name: "settings" }
   | { name: "help"; topic?: string; anchor?: string }
   | { name: "batch" }

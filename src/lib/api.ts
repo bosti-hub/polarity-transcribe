@@ -104,6 +104,11 @@ export const api = {
   /** The researcher's own transcript waiting to be (or already) linked to the recording. */
   loadManual: (id: string) => invoke<ManualText | null>("load_manual", { id }),
   saveManual: (id: string, manual: ManualText) => invoke<void>("save_manual", { id, manual }),
+  /** Before a corrected version replaces the text: keep the current text aside. */
+  saveBeforeImport: (id: string) => invoke<void>("save_before_import", { id }),
+  /** Puts the text from before the last corrected version back; false when none is kept. */
+  undoImport: (id: string) => invoke<boolean>("undo_import", { id }),
+  hasBeforeImport: (id: string) => invoke<boolean>("has_before_import", { id }),
   /** A new interview holding a transcript without audio. */
   importTextProject: (name: string, language: InterviewLanguage, studyId: string | null, transcript: Transcript, notes: string) =>
     invoke<Project>("import_text_project", { name, language, studyId, transcript, notes }),

@@ -180,7 +180,7 @@ export function App() {
         screen = <ProgressScreen key={route.id} projectId={route.id} />;
         break;
       case "editor":
-        screen = <Editor key={`${route.id}:${route.at ?? ""}:${route.model ? "m" : ""}`} projectId={route.id} at={route.at} model={route.model} />;
+        screen = <Editor key={`${route.id}:${route.at ?? ""}:${route.model ? "m" : ""}:${route.reload ?? ""}`} projectId={route.id} at={route.at} model={route.model} />;
         break;
       case "settings":
         screen = <SettingsScreen />;

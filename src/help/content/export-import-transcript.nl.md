@@ -3,7 +3,7 @@ title: Een eigen transcript importeren of koppelen
 category: export
 order: 40
 summary: Breng een zelf getypt transcript (.docx, .txt, .md) of een REFI-QDA-project (.qdpx) binnen en koppel desgewenst de opname.
-keywords: transcript importeren, word, docx, txt, md, synchroniseren, sync, opname koppelen, qdpx, refi-qda, maxqda, atlas.ti, nvivo
+keywords: transcript importeren, gecorrigeerde versie, terugzetten, word, docx, txt, md, synchroniseren, sync, opname koppelen, qdpx, refi-qda, maxqda, atlas.ti, nvivo
 related: coding-qdpx, coding-two-coders, record-new, export-formats
 ---
 
@@ -19,6 +19,18 @@ Heb je een interview al zelf uitgetypt, in Word verbeterd of elders gecodeerd? J
 ## Later een opname koppelen
 
 Een transcript zonder opname kun je later alsnog koppelen. Open het in de editor, klik bovenin op {ui:transcriptImport.linkAudio}, kies de opname en start de transcriptie. Je tekst, sprekers, codes, citaten en voortgangsmarkering blijven staan; alleen de woordtijden komen uit de opname.
+
+## Een in Word gecorrigeerde versie terugzetten
+
+Heb je een interview uit de app naar Word geëxporteerd en daar verbeterd? Dan lees je die versie terug in hetzelfde interview, bijvoorbeeld voordat je gaat coderen.
+
+1. Open het interview in de editor, klik rechtsboven op {ui:home.more} en kies {ui:corrected.menu}.
+2. Kies het verbeterde bestand (`.docx`, `.txt` of `.md`). De app toont hoeveel beurten hij las en hoeveel van de woorden hij in de huidige tekst terugvond.
+3. Klik op {ui:corrected.run}.
+
+De verbeterde tekst is daarna leidend: de woorden krijgen de tijden van de opname, dus meeluisteren blijft werken. De kop van de export (titel, datum, sprekers) wordt overgeslagen. Heb je het begin of eind weggeknipt, dan verdwijnt dat deel uit de tekst; de opname blijft heel. Sprekers worden herkend op naam, en anders op wie die woorden zei. Exporteerde je met pseudoniemen, dan worden plaatshouders als `[naam 1]` weer de echte namen in je eigen versie.
+
+De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of later in hetzelfde menu op {ui:corrected.undoMenu}. Coderingen en citaten blijven op hun tijd staan; coderingen op een stuk dat je wegknipte, worden gemeld.
 
 ## Een REFI-QDA-project (.qdpx) importeren
 

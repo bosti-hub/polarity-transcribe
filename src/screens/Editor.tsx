@@ -40,6 +40,8 @@ import {
   Undo2,
   Loader2,
   Highlighter,
+  FileInput,
+  History,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
@@ -52,6 +54,7 @@ import { useTagDrag } from "@/editor/tagDrag";
 import { DetailCheck, type CheckSession } from "@/editor/DetailCheck";
 import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
+import { CorrectedImportDialog } from "@/components/CorrectedImport";
 import { CoderDialog } from "@/editor/CoderDialog";
 import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
 import {
@@ -99,7 +102,7 @@ import { isModifierOnly, keyCombo } from "@/lib/keys";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
-import { hasAudio, remapExtras, syncTranscript } from "@/lib/manual";
+import { hasAudio, remapExtras, syncTranscript, type Resync } from "@/lib/manual";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
@@ -1043,6 +1046,46 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     }
   }, [flush, transcript, project.id, go, toast]);
 
+  // ---------------------------------------------------------------- a corrected version
+  // The text exported, corrected elsewhere (Word) and read back in: it takes the place of the
+  // current text, which is kept aside until the next corrected version, so this can be undone.
+  const [corrected, setCorrected] = useState<Transcript | null>(null);
+  const [canUndoImport, setCanUndoImport] = useState(false);
+  useEffect(() => {
+    api.hasBeforeImport(project.id).then(setCanUndoImport, () => setCanUndoImport(false));
+  }, [project.id]);
+  const openCorrected = useCallback(async () => {
+    await flush();
+    setCorrected(fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current));
+  }, [flush, transcript]);
+  const applyCorrected = useCallback(
+    async (result: Resync) => {
+      await flush();
+      await api.saveBeforeImport(project.id);
+      await api.saveTranscript(project.id, result.transcript);
+      // The corrected text is the researcher's own: transcribing again links it again instead of replacing it.
+      await api.saveManual(project.id, { transcript: result.transcript, pending: false });
+      go({ name: "editor", id: project.id, reload: Date.now() });
+      toast(t("corrected.done", { turns: result.turns }), "ok", {
+        label: t("corrected.undo"),
+        run: () => void undoCorrected(),
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [flush, project.id, go, toast, t],
+  );
+  const undoCorrected = async () => {
+    const { go: goTo, toast: say } = useApp.getState();
+    try {
+      if (await api.undoImport(project.id)) {
+        goTo({ name: "editor", id: project.id, reload: Date.now() });
+        say(translate(useApp.getState().settings.uiLanguage, "corrected.undone"), "ok");
+      }
+    } catch (e) {
+      say(errorMessage(e), "error");
+    }
+  };
+
   // ---------------------------------------------------------------- coding
   // The codebook is the study's when the interview is in one, else the interview's own.
   const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
@@ -1525,6 +1568,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
             <MenuItem icon={<Sparkles />} onSelect={() => void flush().then(() => setModelOpen(true))}>
               {t("coding.withModel")}
             </MenuItem>
+            <MenuItem icon={<FileInput />} onSelect={() => void openCorrected()}>
+              {t("corrected.menu")}
+            </MenuItem>
+            {canUndoImport && (
+              <MenuItem icon={<History />} onSelect={() => void flush().then(undoCorrected)}>
+                {t("corrected.undoMenu")}
+              </MenuItem>
+            )}
             <MenuItem icon={<Share2 />} onSelect={() => void flush().then(() => exportShare(t, { project }))}>
               {t("share.export")}
             </MenuItem>
@@ -1871,6 +1922,15 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           if (name) updateSettings({ coderName: name });
           if (code) applyCode(code, name);
         }}
+      />
+      <CorrectedImportDialog
+        open={!!corrected}
+        current={corrected}
+        codings={extras.codings ?? []}
+        rules={previewRules}
+        offset={recordingOffset(details)}
+        onClose={() => setCorrected(null)}
+        onApply={applyCorrected}
       />
       <ModelDialog
         open={modelOpen}

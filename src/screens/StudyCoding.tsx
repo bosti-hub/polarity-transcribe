@@ -261,7 +261,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
       <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
         {t("qdpxImport.button")}
       </Button>
-      <Button size="sm" variant="ghost" icon={<FileOutput className="size-3.5" />} disabled={!items.some((i) => i.extras.codings?.length)} onClick={() => void exportWork()}>
+      <Button size="sm" variant="ghost" icon={<FileOutput className="size-3.5" />} disabled={!study.codes?.length && !items.some((i) => i.extras.codings?.length)} onClick={() => void exportWork()}>
         {t("studyCoding.exportWork")}
       </Button>
     </>

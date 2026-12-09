@@ -34,6 +34,8 @@ release is made, so installed apps are not offered anything.
   kappa, positive agreement), settle differences, merge.
 - Transcripts made elsewhere (.docx, .txt, .md): imported without audio, or linked to the
   recording ("sync"): the typed words get the recogniser's times; the text is never added to.
+  A corrected version (exported, corrected in Word) can be read back into the same interview
+  and undone.
 - A hardening pass on 8 December 2026 (21 commits, see DEVLOG): privacy across exports and
   shares, voice prints, atomic writes and the job queue, recording races, the editor, and the
   coding and import code.
@@ -53,6 +55,8 @@ release is made, so installed apps are not offered anything.
 - After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
 - The layers (hide, merge, delete), colour shades, main codes and the log in the built app
   with a real model's answer (only tested with the mock backend and unit tests).
+- Reading back a version corrected in Word in the built app, with a real interview whose start
+  and end were cut (unit tests use the app's own Word and Markdown exports).
 
 A local test build: `npx tauri build --bundles app --features metal --config <a config without
 updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,

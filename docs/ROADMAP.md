@@ -263,6 +263,13 @@ software.
   in between; unique word pairs or a band along the diagonal for text that repeats itself). A
   recording can also be linked later; codings, quotes and model packages move to the new times.
   Transcribing again links the current text again (`manual.json`).
+- Read a corrected version back into the same interview (editor, More actions): the exported and
+  corrected text takes the place of the current one and gets its times by the same alignment.
+  The export's heading is skipped (by Word style, else by its "Datum:"/"Duur:" lines), turn
+  numbers are dropped, placeholders of a pseudonymised export become the names again, and
+  speakers are matched by name, else by who said the words. A cut start or end leaves the text;
+  codings stay on their times (those that no longer fall on text are reported). The previous
+  text is kept in `before-import.json` (not shared) so the import can be undone.
 - Import a REFI-QDA project: codebook into the study, coded passages placed on the matching
   interviews by aligning the project's text with the transcript (robust to pseudonyms and a clean
   reading version), other documents as interviews without a recording.

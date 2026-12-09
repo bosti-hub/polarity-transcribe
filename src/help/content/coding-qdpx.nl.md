@@ -15,6 +15,7 @@ REFI-QDA (`.qdpx`) is een open uitwisselingsformaat voor kwalitatief onderzoek. 
 
 1. Open je studie en ga naar {ui:library.tabCodes}, {ui:library.tabAnalysis} of {ui:library.tabCoders}.
 2. Laat {ui:export.anonymize} aan (standaard aan zodra je regels hebt) en klik op {ui:studyCoding.exportWork}.
+   Dat kan ook voordat er iets gecodeerd is: dan gaan het codeboek en de interviews mee, zodat een medecodeur met hetzelfde codeboek kan beginnen.
 3. Sla het `.qdpx`-bestand op. Je kunt `.qdpx` ook meenemen via {ui:studyExport.title} met {ui:studyExport.qdpx} aan ([[export-study]]).
 
 ### Importeren

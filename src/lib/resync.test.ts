@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { toDocx } from "../export/docx";
+import { toMarkdown } from "../export/text";
+import type { Coding, Item, Paragraph, Transcript } from "./types";
+import { docxParagraphs, dropExportHeader, EXPORT_HEADER_STYLES, resyncTranscript, restorePseudonyms } from "./manual";
+
+// An interview of a minute and a half: the interviewer and Anna take turns, about two words a second.
+const said = [
+  ["S1", "Goedemorgen, fijn dat je er bent. Zullen we beginnen met een korte kennismaking?"],
+  ["S2", "Ja hoor, ik ben Anna en ik werk al twaalf jaar als verpleegkundige in het ziekenhuis."],
+  ["S1", "Hoe ervaar je de werkdruk de laatste tijd op jouw afdeling?"],
+  ["S2", "Eerlijk gezegd erg hoog, we hebben te weinig collega's en de diensten worden steeds langer."],
+  ["S1", "Wat doet dat met je, thuis en op het werk?"],
+  ["S2", "Ik ben vaak moe en ik twijfel soms of ik dit nog jaren volhoud, maar ik hou van het vak."],
+  ["S1", "Dank je wel, dan stoppen we hier. Wil je nog iets kwijt over het onderzoek?"],
+  ["S2", "Nee hoor, succes ermee en bedankt voor het gesprek."],
+] as const;
+
+function interview(): Transcript {
+  let at = 2;
+  const paragraphs: Paragraph[] = said.map(([speaker, text], i) => {
+    const start = at;
+    const items: Item[] = text.split(" ").map((t) => {
+      const w: Item = { k: "w", t, s: at, e: at + 0.4, c: 0.9 };
+      at += 0.5;
+      return w;
+    });
+    const p: Paragraph = { id: `p${i}`, speaker, start, end: at - 0.1, items };
+    at += 1;
+    return p;
+  });
+  return {
+    version: 1,
+    language: "nl",
+    duration: at + 5,
+    speakers: [
+      { id: "S1", name: "Interviewer" },
+      { id: "S2", name: "Anna" },
+    ],
+    paragraphs,
+  };
+}
+
+const options = {
+  projectName: "Interview Anna",
+  timestamps: true,
+  numbering: "paragraph" as const,
+  date: new Date(2026, 11, 9),
+  uiLanguage: "nl" as const,
+  meta: { study: "Werkdruk", participant: "Anna", interviewer: "Floris" },
+};
+
+const text = (t: Transcript) => t.paragraphs.map((p) => p.items.map((it) => (it.k === "w" ? it.t : "")).join(" ")).join(" | ");
+
+describe("reading a corrected version back in", () => {
+  it("leaves out the header of the app's own Word export, and turn numbers and times", async () => {
+    const t = interview();
+    const lines = docxParagraphs(await toDocx(t, options), EXPORT_HEADER_STYLES);
+    expect(lines[0]).toMatch(/^1\tInterviewer: \[0:02\] Goedemorgen/);
+    const back = resyncTranscript(lines, t);
+    expect(back.turns).toBe(8);
+    expect(back.matched).toBe(back.words);
+    expect(text(back.transcript)).toBe(text(t));
+    expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(t.paragraphs.map((p) => p.speaker));
+    expect(back.transcript.paragraphs[3].start).toBe(t.paragraphs[3].start);
+    expect(back.newSpeakers).toEqual([]);
+  });
+
+  it("drops the header also when Word's styles are gone (text copied into a new document)", async () => {
+    const t = interview();
+    const lines = dropExportHeader(docxParagraphs(await toDocx(t, options)));
+    // Without the header, "Interviewer: Floris" would have become the interviewer's first turn.
+    expect(lines.some((l) => l.includes("Floris"))).toBe(false);
+    expect(resyncTranscript(lines, t).turns).toBe(8);
+  });
+
+  it("drops the Markdown header, and keeps a text that starts with a turn whole", () => {
+    const t = interview();
+    const md = toMarkdown(t, options).split("\n");
+    expect(dropExportHeader(md).find((l) => l.trim())).toMatch(/^1\. \*\*Interviewer\*\*/);
+    const plain = ["Interviewer: hallo", "Anna: dag", "Interviewer: Duur: twee uur?"];
+    expect(dropExportHeader(plain)).toEqual(plain);
+  });
+
+  it("takes the corrections, and leaves out the start and end that were cut", async () => {
+    const t = interview();
+    const lines = docxParagraphs(await toDocx(t, options), EXPORT_HEADER_STYLES);
+    const corrected = lines
+      .slice(1, 6)
+      .map((l) => l.replace("twaalf", "dertien").replace("werkdruk", "werkdruk eigenlijk"));
+    const codings: Coding[] = [
+      { id: "a", code: "k1", s: t.paragraphs[3].start, e: t.paragraphs[3].end, speaker: "S2", memo: "", createdAt: 0 },
+      { id: "b", code: "k1", s: t.paragraphs[7].start, e: t.paragraphs[7].end, speaker: "S2", memo: "", createdAt: 0 },
+    ];
+    const back = resyncTranscript(corrected, t, codings);
+    expect(back.turns).toBe(5);
+    expect(back.transcript.paragraphs[0].items[0]).toMatchObject({ t: "Ja", s: t.paragraphs[1].start });
+    expect(text(back.transcript)).toContain("dertien jaar");
+    expect(text(back.transcript)).toContain("werkdruk eigenlijk de laatste");
+    // The goodbye at the end is gone, so its coding no longer falls on any text.
+    expect(back.orphaned).toBe(1);
+    expect(back.transcript.duration).toBe(t.duration);
+  });
+
+  it("finds the speakers by what they said when the names were changed", () => {
+    const t = interview();
+    const lines = said.map(([sp, s]) => `${sp === "S1" ? "I" : "R01"}: ${s}`);
+    const back = resyncTranscript(lines, t);
+    expect(back.transcript.speakers.map((s) => s.name)).toEqual(["Interviewer", "Anna"]);
+    expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(t.paragraphs.map((p) => p.speaker));
+    expect(back.newSpeakers).toEqual([]);
+  });
+
+  it("keeps who said a paragraph when the text has no speakers", () => {
+    const t = interview();
+    const back = resyncTranscript(said.map(([, s]) => s), t);
+    expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(t.paragraphs.map((p) => p.speaker));
+  });
+
+  it("puts the names back for placeholders of a pseudonymised export", () => {
+    const rules = [
+      { find: "Anna", replace: "[naam 1]" },
+      { find: "Ann", replace: "[naam 1]" },
+      { find: "Antwerpen", replace: "Stad" },
+    ];
+    expect(restorePseudonyms(["[naam 1]: ik ben [Naam 1] uit Stad"], rules)).toEqual(["Anna: ik ben Anna uit Stad"]);
+  });
+});

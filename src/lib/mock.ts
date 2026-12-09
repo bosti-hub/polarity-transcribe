@@ -298,6 +298,7 @@ let extras: ProjectExtras = {
 };
 const jobs = new Map<string, JobProgress>();
 const manuals = new Map<string, ManualText>();
+const beforeImport = new Map<string, { transcript: Transcript; manual?: ManualText }>();
 /** What "reading" a transcript file gives in the browser preview. */
 const SAMPLE_TRANSCRIPT = [
   "Interview R05",
@@ -704,6 +705,20 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "save_manual":
       manuals.set(id, args.manual as ManualText);
       return;
+    case "save_before_import":
+      beforeImport.set(id, { transcript, manual: manuals.get(id) });
+      return;
+    case "undo_import": {
+      const kept = beforeImport.get(id);
+      if (!kept) return false;
+      transcript = kept.transcript;
+      if (kept.manual) manuals.set(id, kept.manual);
+      else manuals.delete(id);
+      beforeImport.delete(id);
+      return true;
+    }
+    case "has_before_import":
+      return beforeImport.has(id);
     case "import_text_project": {
       const p = project(`p-${Date.now()}`, args.name as string, "ready", [null, null], 0);
       const t = args.transcript as Transcript;

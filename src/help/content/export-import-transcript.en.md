@@ -3,7 +3,7 @@ title: Importing or linking your own transcript
 category: export
 order: 40
 summary: Bring in a transcript you typed yourself (.docx, .txt, .md) or a REFI-QDA project (.qdpx), and optionally link it to its recording.
-keywords: import transcript, word, docx, txt, md, sync, synchronise, link recording, qdpx, refi-qda, maxqda, atlas.ti, nvivo
+keywords: import transcript, corrected version, read back, word, docx, txt, md, sync, synchronise, link recording, qdpx, refi-qda, maxqda, atlas.ti, nvivo
 related: coding-qdpx, coding-two-coders, record-new, export-formats
 ---
 
@@ -19,6 +19,18 @@ Already typed an interview yourself, edited it in Word or coded it elsewhere? Br
 ## Linking a recording later
 
 You can link a recording to a text-only transcript later. Open it in the editor, click {ui:transcriptImport.linkAudio} in the top banner, pick the recording and start transcription. Your text, speakers, codes, quotes and progress marker stay intact; only the word timings come from the recording.
+
+## Reading back a version corrected in Word
+
+Exported an interview from the app and corrected it in Word? Read that version back into the same interview, for example before you start coding.
+
+1. Open the interview in the editor, click {ui:home.more} at the top right and choose {ui:corrected.menu}.
+2. Pick the corrected file (`.docx`, `.txt` or `.md`). The app shows how many turns it read and how many of the words it found in the current text.
+3. Click {ui:corrected.run}.
+
+From then on the corrected text leads: its words get the recording's times, so listening along keeps working. The export's heading (title, date, speakers) is skipped. If you cut off the start or end, that part leaves the text; the recording stays whole. Speakers are matched by name, and otherwise by who said those words. If you exported with pseudonyms, placeholders such as `[name 1]` become the real names again in your own copy.
+
+The previous text is kept. Click {ui:corrected.undo} in the message, or later {ui:corrected.undoMenu} in the same menu. Codings and quotes stay on their times; codings on a part you cut are reported.
 
 ## Importing a REFI-QDA project (.qdpx)
 

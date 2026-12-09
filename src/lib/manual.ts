@@ -7,7 +7,7 @@
 import { unzipSync, strFromU8 } from "fflate";
 import { alignWords, clockMap, timesFor, type Span } from "./align";
 import { PAUSE_RE } from "./transcript";
-import type { Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
+import type { AnonymizeRule, Coding, Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
 import { unescapeXml } from "./xml";
 
 // ------------------------------------------------------------------ reading files
@@ -15,9 +15,10 @@ import { unescapeXml } from "./xml";
 /**
  * The paragraphs of a Word document as lines of text. Text that was deleted with track changes
  * is left out and inserted text is kept (as Word shows it with all changes accepted); a table
- * row becomes one line with its cells separated by tabs.
+ * row becomes one line with its cells separated by tabs. With `skipStyles`, paragraphs in those
+ * paragraph styles (Word's style ids, lower case) are left out.
  */
-export function docxParagraphs(bytes: Uint8Array): string[] {
+export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): string[] {
   const files = unzipSync(bytes, { filter: (f) => f.name === "word/document.xml" });
   const xml = files["word/document.xml"];
   if (!xml) throw new Error("not a Word document");
@@ -26,11 +27,12 @@ export function docxParagraphs(bytes: Uint8Array): string[] {
   let line = "";
   let cells: string[] | null = null;
   let cell = "";
-  const tokens = /<(\/?)w:(p|tr|tc|t|tab|br|cr|delText|del)\b[^>]*?(\/?)>|([^<]+)/g;
+  let style = "";
+  const tokens = /<(\/?)w:(pStyle|p|tr|tc|t|tab|br|cr|delText|del)\b([^>]*?)(\/?)>|([^<]+)/g;
   let inText = false;
   let deleted = 0;
   for (const m of doc.matchAll(tokens)) {
-    const [, close, tag, selfClose, text] = m;
+    const [, close, tag, attrs, selfClose, text] = m;
     if (text !== undefined) {
       if (inText && deleted === 0) {
         if (cells) cell += unescapeXml(text);
@@ -61,11 +63,15 @@ export function docxParagraphs(bytes: Uint8Array): string[] {
           line = "";
         }
         break;
+      case "pStyle":
+        style = (attrs.match(/w:val="([^"]*)"/)?.[1] ?? "").toLowerCase();
+        break;
       case "p":
+        if (opening) style = "";
         if (close) {
           if (cells) cell += cell && !cell.endsWith(" ") ? " " : "";
           else {
-            lines.push(line);
+            if (!skipStyles?.has(style)) lines.push(line);
             line = "";
           }
         }
@@ -211,7 +217,9 @@ const CODE_LIKE = /^(?:[A-Z]{1,3}\s?\d{0,3}|(?:interviewer|interviewster|respond
  * ("R02") counts even once. Lines without a label belong to the speaker before them; lines
  * before the first turn are the header.
  */
-export function parseTurns(lines: string[]): ManualDoc {
+export function parseTurns(input: string[]): ManualDoc {
+  // A turn number and a tab before the text (the app's Word export, numbered by paragraph).
+  const lines = input.map((l) => l.replace(/^\d+\.?\t(?=[^\t]*$)/, ""));
   const found = lines.map((l) => (l ? candidate(l) : null));
   const counts = new Map<string, number>();
   for (const c of found) if (c) counts.set(c.label.toLowerCase(), (counts.get(c.label.toLowerCase()) ?? 0) + 1);
@@ -551,4 +559,167 @@ export function remapExtras(extras: ProjectExtras, f: (t: number) => number): Pr
 /** Whether an interview has a recording (an imported transcript may have none). */
 export function hasAudio(project: Pick<Project, "sources">): boolean {
   return project.sources.some((s) => s !== null);
+}
+
+// ------------------------------------------------------------------ a corrected version
+
+/** Paragraph styles of the header of the app's own Word export (Word's style ids, lower case). */
+export const EXPORT_HEADER_STYLES = new Set(["title", "titel", "metadata"]);
+
+/** Labels of the details in the app's own export header, in Dutch and English. */
+const HEADER_LABEL = /^(?:studie|deelnemer|datum|interviewer|duur|sprekers|taal|study|participant|date|duration|speakers|language)\s*:/i;
+/** Details every export header has: the date and the duration. */
+const HEADER_ALWAYS = /^(?:datum|date|duur|duration)\s*:/i;
+
+/**
+ * The lines without the header of the app's own export (a title, then "Datum: …", "Duur: …" and
+ * the other details; in Markdown "- **Datum:** …"), so "Interviewer: Anna" there is not taken for
+ * a turn. Only a header with a date or duration is dropped: a text that starts with a turn stays whole.
+ */
+export function dropExportHeader(lines: string[]): string[] {
+  let last = -1;
+  let always = false;
+  let seen = 0;
+  for (let i = 0; i < lines.length && seen < 12; i++) {
+    const line = lines[i].replace(/^#+\s*|^[-*]\s+/, "").replace(/\*\*/g, "");
+    if (!line) continue;
+    seen++;
+    if (HEADER_LABEL.test(line)) {
+      last = i;
+      if (HEADER_ALWAYS.test(line)) always = true;
+    } else if (last >= 0) break;
+  }
+  return always ? lines.slice(last + 1) : lines;
+}
+
+/**
+ * Pseudonyms of an export put back: a placeholder like "[naam 1]" becomes the name it stands for,
+ * so the interview keeps the real text and exports keep pseudonymising it.
+ */
+export function restorePseudonyms(lines: string[], rules: AnonymizeRule[]): string[] {
+  const back = new Map<string, string>();
+  for (const r of rules) {
+    const placeholder = r.replace.trim();
+    if (/^\[.+\]$/.test(placeholder) && r.find.trim() && !back.has(placeholder.toLowerCase())) back.set(placeholder.toLowerCase(), r.find.trim());
+  }
+  if (back.size === 0) return lines;
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp([...back.keys()].sort((a, b) => b.length - a.length).map(escape).join("|"), "gi");
+  return lines.map((l) => l.replace(re, (m) => back.get(m.toLowerCase()) ?? m));
+}
+
+export interface Resync {
+  /** The corrected text with the interview's times and speakers. */
+  transcript: Transcript;
+  /** Words found in the interview's current text, and all words. */
+  matched: number;
+  words: number;
+  /** Stretches of the current text the corrected one leaves out (a cut start or end, say). */
+  missing: Span[];
+  /** Labels that became new speakers (no speaker of that name, nor one that said those words). */
+  newSpeakers: string[];
+  /** Codings that no longer fall on any text. */
+  orphaned: number;
+  turns: number;
+}
+
+/** The speaker of the turn at a time (the nearest turn when the time falls between two). */
+function speakerAt(paragraphs: Paragraph[], t: number): string | null {
+  let best: Paragraph | null = null;
+  let gap = Infinity;
+  for (const p of paragraphs) {
+    const d = t < p.start ? p.start - t : t > p.end ? t - p.end : 0;
+    if (d < gap) {
+      gap = d;
+      best = p;
+      if (d === 0) break;
+    }
+  }
+  return best?.speaker ?? null;
+}
+
+function majority(votes: Map<string, number>, taken?: Set<string>): string | null {
+  let best: string | null = null;
+  let n = 0;
+  for (const [id, c] of votes) if (c > n && !taken?.has(id)) [best, n] = [id, c];
+  return best;
+}
+
+/**
+ * A corrected version of an interview (exported, corrected in Word, read back in) in place of its
+ * current text: the corrected text leads, its words get the times of the current text by aligning
+ * the two, and its speakers are the interview's own: by name, else whoever said those words.
+ * Codings, quotes and the rest stay on their times, so they stay on the same passages.
+ */
+export function resyncTranscript(lines: string[], current: Transcript, codings: Coding[] = []): Resync {
+  const doc = parseTurns(lines);
+  if (doc.turns.length === 0) throw new Error("no text");
+  const manual = manualTranscript(doc, current.language, current.tagLanguage);
+  const synced = syncTranscript(manual, current);
+  const paragraphs = synced.transcript.paragraphs;
+
+  // Who said the words of each of the document's speakers, by the current text.
+  const votes = new Map<string, Map<string, number>>();
+  const vote = (key: string, p: Paragraph) => {
+    const v = votes.get(key) ?? new Map<string, number>();
+    for (const it of p.items) {
+      if (it.k !== "w") continue;
+      const sp = speakerAt(current.paragraphs, (it.s + it.e) / 2);
+      if (sp) v.set(sp, (v.get(sp) ?? 0) + 1);
+    }
+    votes.set(key, v);
+  };
+
+  const speakers = current.speakers.map((s) => ({ ...s }));
+  const map = new Map<string, string>();
+  const newSpeakers: string[] = [];
+  if (doc.labels.length === 0) {
+    // No speakers written: each paragraph keeps whoever said it.
+    paragraphs.forEach((p, i) => vote(String(i), p));
+  } else {
+    paragraphs.forEach((p) => vote(p.speaker, p));
+    const byName = new Map(current.speakers.map((s) => [s.name.trim().toLowerCase(), s.id]));
+    const taken = new Set<string>();
+    for (const s of manual.speakers) {
+      const id = byName.get(s.name.trim().toLowerCase());
+      if (id) {
+        map.set(s.id, id);
+        taken.add(id);
+      }
+    }
+    for (const s of manual.speakers) {
+      if (map.has(s.id)) continue;
+      const id = majority(votes.get(s.id) ?? new Map(), taken);
+      if (id) {
+        map.set(s.id, id);
+        taken.add(id);
+        continue;
+      }
+      let n = speakers.length + 1;
+      while (speakers.some((x) => x.id === `S${n}`)) n++;
+      speakers.push({ id: `S${n}`, name: s.name });
+      map.set(s.id, `S${n}`);
+      newSpeakers.push(s.name);
+    }
+  }
+  const fallback = current.speakers[0]?.id ?? "S1";
+  const next: Paragraph[] = paragraphs.map((p, i) => {
+    const speaker = doc.labels.length === 0 ? (majority(votes.get(String(i)) ?? new Map()) ?? fallback) : (map.get(p.speaker) ?? fallback);
+    return {
+      ...p,
+      id: `c${i + 1}`,
+      speaker,
+      items: p.items.map((it) => (it.k === "b" ? { ...it, sp: map.get(it.sp) ?? it.sp } : it)),
+    };
+  });
+  const orphaned = codings.filter((c) => !next.some((p) => p.start < c.e && p.end > c.s)).length;
+  return {
+    transcript: { ...current, duration: Math.max(current.duration, synced.transcript.duration), speakers, paragraphs: next },
+    matched: synced.matched,
+    words: synced.words,
+    missing: synced.missing,
+    newSpeakers,
+    orphaned,
+    turns: next.length,
+  };
 }
