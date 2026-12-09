@@ -3345,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "polarity-transcribe"
-version = "0.1.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "keepawake",
@@ -3494,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "pt-cli"
-version = "0.1.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3505,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "pt-core"
-version = "0.1.4"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "cpal",

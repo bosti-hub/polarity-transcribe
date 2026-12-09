@@ -3,6 +3,49 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: getting ready for 1.0 (Store, signed Mac build)
+
+The next public release is the first final one, so the version went from 0.1.4 to **1.0.0** on 9
+December 2026 (`Cargo.toml` and `package.json`; the Store package becomes 1.0.0.0). A Store
+package's version can only go up, so going to 1.0 now rather than after a first 0.1.4 submission
+keeps "first Store release = 1.0". The in-app updater compares versions, so 0.1.3 installs see
+1.0.0 as newer.
+
+**Store package, tried locally.** `scripts/pack-msix.mjs` also works after a local build
+(`CARGO_TARGET_DIR=C:\Developer\ptvk`), so no Actions run is needed for a Store test. The
+researcher installed the 0.1.4 package from its loose files: microphone permission, the
+"Microsoft Store" updates line and the icons were fine. Listing texts for Partner Center are in
+[STORE-LISTING.md](STORE-LISTING.md).
+
+**Found while preparing:**
+- The record screen read the devices once, so a headset plugged in afterwards did not appear. It
+  now asks every 3 seconds while setting up (and on `devicechange` and window focus).
+- The recording test played its chime through the web view, which always uses the *default*
+  output, while it recorded the *chosen* output: with earbuds chosen but the speakers as default
+  it reported "no computer sound" wrongly. The chime now comes from the backend on the output
+  being recorded (`record::play_chime`); a hand-run test (`--ignored`) checks that the loopback
+  hears it, and did on the Windows PC.
+- Bluetooth earphones whose own microphone is opened switch to the hands-free profile (mono,
+  phone quality). Not testable here; the manual now advises the laptop's microphone with the
+  earphones only playing. Whether the loopback still hears the call in hands-free mode is a hand
+  test.
+- A Store app's writes under `%LOCALAPPDATA%` go to the package's folder, which Windows deletes
+  on uninstall: all projects, including the only copy of recorded online interviews. Not
+  changed yet; the recommended fix (write virtualisation off) is step 1 of "Launch of 1.0" in
+  STATUS.
+- Nothing stops two copies of the app from running on the same data; a single-instance plugin is
+  step 2 there.
+
+**Mac signing, prepared.** The release workflow now imports a Developer ID certificate from the
+`APPLE_CERTIFICATE` secret into a temporary keychain, finds the "Developer ID Application"
+identity and passes it as an extra `--config` (Tauri's documentation does not say whether
+`APPLE_SIGNING_IDENTITY` beats the config's ad-hoc "-", so the later config file settles it).
+Notarisation uses the Apple ID route (`APPLE_ID`, `APPLE_PASSWORD` as an app-specific password,
+`APPLE_TEAM_ID`), exported only when signing, so an unsigned build never tries to notarise. The
+API-key route mentioned earlier works too but needs a key file in CI; the Apple ID route needs
+three secrets and nothing else. Hardened runtime is on (Tauri's default), and the entitlement for
+the microphone was already there. Not run yet: there is no certificate.
+
 ## December 2026: whisper and TV voice sometimes only noise or silence
 
 Exporting the demo study's quotes with the whisper voice gave some fragments with only noise and no

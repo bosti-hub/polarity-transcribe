@@ -111,7 +111,7 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 
 **What's new in this version** [1,500]:
 
-> First release in the Microsoft Store. Includes an example study to try every feature, recording
+> Version 1.0, the first release in the Microsoft Store. Includes an example study to try every feature, recording
 > of online interviews on two tracks, coding with your own codebook, and quotes exported as audio
 > in a disguised voice.
 
@@ -196,7 +196,7 @@ their licences: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD
 
 **Nieuw in deze versie** [1.500]:
 
-> Eerste versie in de Microsoft Store. Met een voorbeeldstudie om alles uit te proberen, online
+> Versie 1.0, de eerste in de Microsoft Store. Met een voorbeeldstudie om alles uit te proberen, online
 > interviews opnemen op twee sporen, coderen met je eigen codeboek, en citaten als audio met een
 > onherkenbare stem.
 

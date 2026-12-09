@@ -6,13 +6,93 @@ measured and decided).
 
 ## Version
 
-Everything below is part of **0.1.4** (version in `package.json` and `Cargo.toml`). It is on
-`main` on GitHub, but **not released**: no `v0.1.4` tag yet. Pushing a `v*` tag starts the
+Everything below is part of **1.0.0** (version in `package.json` and `Cargo.toml`; it was 0.1.4
+until 9 December 2026, when the next public release was made the first final one). It is on
+`main` on GitHub, but **not released**: no `v1.0.0` tag yet. See "Launch of 1.0" below for
+what comes first. Pushing a `v*` tag starts the
 release build (`.github/workflows/release.yml`); every other push starts CI
 (`.github/workflows/ci.yml`) unless the last commit's title contains `[skip ci]`.
 Started by hand (Actions → Release → Run workflow) the release workflow is a **test build**:
 the Windows installer, the Mac DMG and the Store package are kept as the run's artifacts and no
 release is made, so installed apps are not offered anything.
+
+## Launch of 1.0 (to do, in this order)
+
+The first final release goes out three ways at once: the GitHub installer (Windows, unsigned),
+the Microsoft Store (Windows, signed by the Store) and a signed and notarised Mac DMG. Nothing is
+tagged before the steps marked **before tagging** are done.
+
+**Windows and the Store (on the Windows PC)**
+
+1. **Decide: where the Store build keeps its data** (before tagging; recommended: change it).
+   Windows redirects what a Store app writes under `%LOCALAPPDATA%` into the package's own
+   folder and **deletes that folder when the app is uninstalled**: every study, transcript and
+   the only copy of online-interview recordings would go with it, without a warning. A user who
+   moves from the GitHub installer to the Store would also see their old projects next to new
+   ones kept elsewhere. Recommended: turn write virtualisation off in the manifest
+   (`desktop6:FileSystemWriteVirtualization` disabled with the restricted capability
+   `unvirtualizedResources`, Windows 10 2004 / build 19041 and later), so both builds use the
+   real `%LOCALAPPDATA%\nl.polarity.transcribe` and nothing is lost on uninstall; the folder
+   mapping in `src-tauri/src/package.rs` then goes, `MinVersion` becomes 10.0.19041.0 (1809 is
+   out of support, and WebView2 is only certain on newer Windows 10), and the capability gets a
+   line in the Store's justification. The alternative is to keep it and warn in the manual, the
+   privacy statement and the listing.
+2. **One window at a time** (before tagging; recommended). Nothing stops the app from running
+   twice (two double-clicks, or the GitHub and Store builds side by side after step 1), and two
+   processes would write the same projects and job queue. `tauri-plugin-single-instance` brings
+   the open window to the front instead.
+3. **The hand tests** (before tagging): "Not yet tested by hand" and "Testing on Windows" below,
+   with the installer and the Store package of the same build, and the Bluetooth earphones
+   (recording test with the laptop microphone, and with the earphones' own microphone).
+4. **Screenshots** for the Store (the list in [STORE-LISTING.md](STORE-LISTING.md)), from the
+   example study, in English and Dutch.
+5. **Submit to the Store** (after the tag's build): upload the release's MSIX (artifact
+   `microsoft-store-msix`), paste the listing, and choose "available but not discoverable" if
+   the first days should be quiet. Certification takes hours to a few days. Then put the Store
+   link (https://apps.microsoft.com/detail/9NLP1J76H5GW) in the README and the release text.
+6. Later, not for 1.0: apply to the SignPath Foundation (free code signing for open source) so the
+   GitHub installer stops warning too. Windows on ARM PCs get the x64 package under emulation;
+   not tested.
+
+**Mac (on the Mac, best in a separate session there)**
+
+The Apple Developer account (individual) is active. The release workflow is ready for it since
+9 December 2026: with the secrets below it signs the app with the Developer ID certificate and
+has Apple notarise it; without them it builds as before (ad hoc).
+
+7. **Developer ID Application certificate** (needs the Mac's Keychain): Keychain Access →
+   Certificate Assistant → Request a Certificate From a Certificate Authority (saved to disk);
+   developer.apple.com → Certificates → + → Developer ID Application (G2 Sub-CA), upload the
+   request, download the certificate and double-click it. Then in Keychain Access, My
+   Certificates: export the certificate *with* its private key as a .p12 with a strong password.
+   Keep the .p12 and its password in a password manager: it cannot be downloaded again.
+8. **An app-specific password** for notarisation: account.apple.com → Sign-In and Security →
+   App-Specific Passwords (works from any browser). And the **team ID**: developer.apple.com →
+   Account → Membership details.
+9. **GitHub secrets** (repository → Settings → Secrets and variables → Actions, or `gh secret
+   set` on the Mac): `APPLE_CERTIFICATE` (`base64 -i DeveloperID.p12 | pbcopy`),
+   `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID` (the Apple Account's e-mail address),
+   `APPLE_PASSWORD` (the app-specific password) and `APPLE_TEAM_ID`.
+10. **A test build** (only with the researcher's go-ahead: Actions → Release → Run workflow).
+    On the Mac: open the DMG from the run's artifacts; macOS must open the app without any
+    warning. Check with `spctl -a -vvv "/Applications/Polarity Transcribe.app"` (expects
+    "source=Notarized Developer ID") and `xcrun stapler validate` on the app. Then the Mac
+    tests: microphone and system-audio permission when recording (hardened runtime), a Metal
+    transcription, FFmpeg import, Print / PDF, the example study.
+11. **Words**: the Mac part of the README's install section and of the troubleshooting page
+    (`ref-troubleshooting`, nl and en) no longer needs the Gatekeeper workaround.
+
+**The release itself**
+
+12. Tag `v1.0.0` (the release workflow makes a draft), read the draft's text (it says the Mac
+    app is signed and notarised: true only after steps 7–10), add what is new since 0.1.3, and
+    publish.
+13. After publishing: a computer with 0.1.3 (Windows and Mac) must offer 1.0.0 and install it.
+    On the Mac the signature changes from ad hoc to Developer ID, so macOS asks once more for the
+    microphone and system audio; expected, worth a line in the release text.
+14. Backups, if not done yet: the updater key (`~/.tauri`, without it installed apps can never
+    be updated again), the Developer ID .p12, and the recovery details of the Partner Center
+    and Apple accounts.
 
 ## Built since 0.1.3 (ROADMAP sections 8 to 15)
 
@@ -44,7 +124,7 @@ release is made, so installed apps are not offered anything.
   `?` / "More help" links) and a six-slide first-start tour covering everything the app can do.
   See [HELP-AUTHORING.md](HELP-AUTHORING.md).
 
-## Not yet tested by hand (do before tagging v0.1.4)
+## Not yet tested by hand (do before tagging v1.0.0)
 
 - In the built app on macOS: recording an online interview (permission prompts, both tracks),
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
@@ -127,8 +207,8 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
   terms, the `runFullTrust` justification, notes for certification, age rating answers, the
   screenshot list) is in [STORE-LISTING.md](STORE-LISTING.md).
 - Not yet done: the screenshots and the first submission.
-- macOS signing and notarisation (Apple Developer, individual, paid 8 December 2026) are not
-  set up yet either; the steps are in DEVLOG ("signing").
+- macOS signing and notarisation: the workflow is ready, the certificate and secrets are not
+  there yet ("Launch of 1.0", steps 7–10).
 
 ## Testing on Windows (next session, on the Windows PC)
 
@@ -137,7 +217,7 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
    about 30 minutes and makes no release.
 2. Download the artifacts: `gh run download <run id> -n test-build-Windows -n
    microsoft-store-msix` (or from the run's page on GitHub).
-3. **The installer** (`Polarity-Transcribe-0.1.4-…-setup.exe`): SmartScreen will warn (More
+3. **The installer** (`Polarity-Transcribe-1.0.0-…-setup.exe`): SmartScreen will warn (More
    info → Run anyway). This is the build GitHub users get.
 4. **The Store package** cannot be installed as it is: it is unsigned, and only the Store signs
    it. To try it before submitting, install it from loose files: turn on Developer Mode
@@ -161,7 +241,7 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
      LocalCache\Local\nl.polarity.transcribe`; the taskbar and Start icons look right;
      uninstalling removes that folder;
    - installer build only: "Check now" in Settings works and says this is the newest version
-     (the published 0.1.3 is older than the 0.1.4 test build).
+     (the published 0.1.3 is older than the 1.0.0 test build).
 6. If the Store build works: in Partner Center, Apps and games → Polarity Transcribe → Start
    your submission; upload the `.msix` under Packages and fill in the listing (Dutch and
    English), age rating and privacy policy URL.
