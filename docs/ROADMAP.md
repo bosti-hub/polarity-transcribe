@@ -368,6 +368,13 @@ What a small study cannot do without, kept small:
   longer codes (ATLAS.ti listed "laughs" and "short pause" next to the real codes), and the
   interview's duration is no longer a document variable (ATLAS.ti makes a document group of every
   variable value, so "Duur (min)::28.8"). Participant, date and interviewer stay.
+- Merging codes: tick codes in the study's codebook and "Merge…", or "Merge with…" on a code in
+  the editor's Codes panel. The researcher picks the code that stays (default the most used) and
+  may rename it. Codings and waiting proposals move in every interview of the study; passages of
+  the same coder and speaker that then overlap become one; descriptions and memos of the merged
+  codes go under the target's with a dated note; subcodes move under the target (or its main
+  code). Undo from the toast (toasts with an action stay 10 s). A fill-in round skips parts
+  without open fragments.
 - A build number in Settings (number of commits, short hash, build time) and in the name of a local
   test installer (`scripts/build-win-local.ps1`), so test builds of the same version can be told
   apart. Deleting all codes of a study is noted (in red) in the language model log of every

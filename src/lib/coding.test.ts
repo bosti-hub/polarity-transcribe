@@ -17,6 +17,9 @@ import {
   buildFragments,
   buildPrompt,
   codedMarks,
+  mergeCodebook,
+  mergeCodings,
+  mergeProposals,
   NEW_CODES,
   fragmentLabel,
   matchCode,
@@ -722,5 +725,55 @@ describe("how broadly to code, and filling in", () => {
     expect(roundFor(fragments, parts, ["S2"], [first], { scope: "broad" }).isNew).toBe(true);
     expect(roundFor(fragments, parts, ["S2"], [first], { scope: "normal", open: [4] }).isNew).toBe(true);
     expect(roundFor(fragments, parts, ["S2"], [first], { scope: "normal", extra: "x" }).isNew).toBe(true);
+  });
+});
+
+describe("merging codes", () => {
+  const book: Code[] = [
+    { id: "g", name: "Gebruik", description: "Hoe en wanneer", color: 0, memo: "" },
+    { id: "s", name: "Stress", description: "Om te ontspannen", color: 1, memo: "veel bij P02", parent: "g" },
+    { id: "v", name: "Verveling", description: "", color: 2, memo: "" },
+    { id: "v1", name: "Avond", description: "", color: 2, memo: "", parent: "v" },
+    { id: "b", name: "Beleving", description: "", color: 3, memo: "" },
+  ];
+
+  it("keeps the target, adds the sources' texts and note, and rehomes their subcodes", () => {
+    const out = mergeCodebook(book, ["s", "v"], "s", { name: "Stress en verveling", note: "Samengevoegd met Verveling" });
+    expect(out.map((c) => c.id)).toEqual(["g", "s", "v1", "b"]);
+    const s = out.find((c) => c.id === "s")!;
+    expect(s).toMatchObject({ name: "Stress en verveling", parent: "g", description: "Om te ontspannen" });
+    expect(s.memo).toBe("veel bij P02\n\nSamengevoegd met Verveling");
+    // Avond was under Verveling; Stress is a subcode, so Avond goes under its main code.
+    expect(out.find((c) => c.id === "v1")?.parent).toBe("g");
+  });
+
+  it("makes the target a main code when it was a subcode of a merged code", () => {
+    const out = mergeCodebook(book, ["g", "s"], "s", { note: "x" });
+    const s = out.find((c) => c.id === "s")!;
+    expect(s.parent).toBeUndefined();
+    expect(s.description).toBe("Om te ontspannen\n\nGebruik: Hoe en wanneer");
+  });
+
+  it("joins passages that now overlap, per coder, and moves waiting proposals", () => {
+    const c = (id: string, code: string, s: number, e: number, more: Partial<Coding> = {}): Coding => ({ id, code, s, e, speaker: "S2", memo: id, createdAt: s, ...more });
+    const codings = [c("a", "s", 0, 5, { round: "r1", origin: "model" }), c("b", "v", 4, 8, { round: "r1", origin: "model" }), c("c", "v", 20, 22), c("d", "v", 1, 3, { coder: "Anna" }), c("e", "b", 0, 9)];
+    const out = mergeCodings(codings, ["s", "v"], "s");
+    expect(out.filter((x) => x.code === "s").map((x) => [x.s, x.e, x.coder ?? "", x.round ?? ""])).toEqual([
+      [0, 8, "", "r1"],
+      [1, 3, "Anna", ""],
+      [20, 22, "", ""],
+    ]);
+    expect(out.find((x) => x.s === 0 && x.code === "s")?.memo).toBe("a; b");
+    expect(out.find((x) => x.code === "b")).toBeDefined();
+    const props = mergeProposals([{ id: "p", round: "r", n: 1, code: "v", reason: "", s: 0, e: 1, speaker: "S2" }], ["s", "v"], "s");
+    expect(props[0].code).toBe("s");
+  });
+});
+
+describe("fill-in parts", () => {
+  it("needs no answer for a part without open fragments", () => {
+    const round = { id: "r", createdAt: 0, fragments: [], parts: [[1, 10], [11, 20], [21, 30]] as [number, number][], speakers: ["S2"], open: [3, 25] };
+    expect(answeredParts([], round)).toEqual(new Set([1]));
+    expect(answeredParts([{ id: "a", at: 1, kind: "answer", round: "r", parts: [0] }], round)).toEqual(new Set([0, 1]));
   });
 });

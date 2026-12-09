@@ -637,9 +637,18 @@ export function earlierCodeNames(round: Round, part: number, proposals: Proposal
     .map((x) => x.name);
 }
 
-/** The parts of a round that an answer has been read in for (from the log). */
+/** Per part of a round: whether it has fragments to code (a fill-in round's part may have none). */
+export function partsToCode(round: Pick<Round, "parts" | "open">): boolean[] {
+  return round.parts.map(([a, b]) => !round.open || round.open.some((n) => n >= a && n <= b));
+}
+
+/**
+ * The parts of a round that an answer has been read in for (from the log). In a fill-in round, a
+ * part without open fragments needs no answer and counts as done.
+ */
 export function answeredParts(log: ModelLogEntry[], round: Round): Set<number> {
   const out = new Set<number>();
+  partsToCode(round).forEach((todo, i) => !todo && out.add(i));
   for (const e of log) {
     if (e.kind !== "answer" || e.round !== round.id) continue;
     for (const i of e.parts ?? (round.parts.length === 1 ? [0] : [])) out.add(i);
@@ -1116,6 +1125,81 @@ export function appendLog(log: ModelLogEntry[], entry: Omit<ModelLogEntry, "id" 
   }
   if (entry.kind === "package" && log.some((e) => e.kind === "package" && e.round === entry.round && e.text === entry.text)) return log;
   return [...log, { ...entry, id: crypto.randomUUID(), at: now }].slice(-KEEP_LOG);
+}
+
+// ------------------------------------------------------------------ merging codes
+
+/**
+ * The codebook after merging `sources` into `target`: the sources go, their descriptions and memos
+ * are added under the target's (with the source's name in front), the memo gets `note` (who was
+ * merged, and when), and the target can get a new name. Subcodes of a source move under the
+ * target, or under the target's main code when the target is a subcode (two levels at most).
+ * When the target was a subcode of a source, it becomes a main code.
+ */
+export function mergeCodebook(codes: Code[], sources: string[], target: string, o: { name?: string; note: string }): Code[] {
+  const gone = new Set(sources.filter((id) => id !== target));
+  const t = codes.find((c) => c.id === target);
+  if (!t || gone.size === 0) return codes;
+  const merged = codes.filter((c) => gone.has(c.id));
+  const addText = (own: string, pick: (c: Code) => string) =>
+    [own.trim(), ...merged.filter((c) => pick(c).trim()).map((c) => `${c.name}: ${pick(c).trim()}`)].filter(Boolean).join("\n\n");
+  const parent = t.parent && gone.has(t.parent) ? undefined : t.parent;
+  const home = parent ?? t.id;
+  const next: Code = {
+    ...t,
+    name: o.name?.trim() || t.name,
+    description: addText(t.description, (c) => c.description),
+    memo: [addText(t.memo, (c) => c.memo), o.note].filter(Boolean).join("\n\n"),
+    ...(parent ? { parent } : { parent: undefined }),
+  };
+  if (!next.parent) delete next.parent;
+  let out = codes
+    .filter((c) => !gone.has(c.id))
+    .map((c) => {
+      if (c.id === target) return next;
+      // A subcode of a merged code goes under the target (or the target's main code).
+      if (c.parent && gone.has(c.parent)) return { ...c, parent: home };
+      return c;
+    });
+  // The target was a subcode and is now a main code: its own colour family.
+  if (t.parent && !next.parent) out = out.map((c) => (c.id === target ? { ...c, color: nextColor(out.filter((x) => x.id !== target)) } : c));
+  return harmonizeColors(out) ?? out;
+}
+
+/**
+ * Codings after merging codes: the sources' codings get the target code, and passages of the
+ * target that now overlap (same coder and speaker) become one passage, their memos joined. A
+ * merged passage stays in a language model's layer only when all its parts were in that layer.
+ */
+export function mergeCodings(codings: Coding[], sources: string[], target: string): Coding[] {
+  const ids = new Set([...sources, target]);
+  const others = codings.filter((c) => !ids.has(c.code));
+  const moved = codings
+    .filter((c) => ids.has(c.code))
+    .map((c) => ({ ...c, code: target }))
+    .sort((a, b) => (a.coder ?? "").localeCompare(b.coder ?? "") || a.speaker.localeCompare(b.speaker) || a.s - b.s);
+  const out: Coding[] = [];
+  for (const c of moved) {
+    const last = out[out.length - 1];
+    if (last && (last.coder ?? "") === (c.coder ?? "") && last.speaker === c.speaker && overlaps(last, c)) {
+      last.e = Math.max(last.e, c.e);
+      last.s = Math.min(last.s, c.s);
+      const memos = [last.memo, c.memo].map((m) => m.trim()).filter(Boolean);
+      last.memo = [...new Set(memos)].join("; ");
+      last.createdAt = Math.min(last.createdAt, c.createdAt);
+      if (last.round !== c.round) delete last.round;
+      if (last.origin !== c.origin) delete last.origin;
+      continue;
+    }
+    out.push({ ...c });
+  }
+  return [...others, ...out].sort((a, b) => a.s - b.s);
+}
+
+/** Waiting proposals after merging codes: those for a source code are for the target. */
+export function mergeProposals(proposals: Proposal[], sources: string[], target: string): Proposal[] {
+  const gone = new Set(sources.filter((id) => id !== target));
+  return proposals.map((p) => (gone.has(p.code) ? { ...p, code: target } : p));
 }
 
 // ------------------------------------------------------------------ passages

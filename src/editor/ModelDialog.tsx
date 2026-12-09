@@ -12,6 +12,7 @@ import { coderOf } from "@/lib/agreement";
 import {
   answeredParts,
   buildFragments,
+  partsToCode,
   buildPrompt,
   codedMarks,
   earlierCodeNames,
@@ -285,7 +286,9 @@ export function ModelDialog({
     }
     return { sent, answered: answeredParts(log, current) };
   }, [current, parts, log]);
-  const nextPart = parts.findIndex((_, i) => !progress.answered.has(i));
+  // A fill-in round: parts without open fragments need nothing.
+  const todo = useMemo(() => partsToCode({ parts, open: openList }), [parts, openList]);
+  const nextPart = parts.findIndex((_, i) => todo[i] && !progress.answered.has(i));
 
   /** Part i as one message: the instructions, the new codes proposed for the other parts, the part. */
   const partPaste = (i: number) => {
@@ -639,19 +642,27 @@ export function ModelDialog({
                   <Callout tone="ok">
                     {nextPart < 0
                       ? t("model.partsAllDone")
-                      : t("model.partsNext", { done: [...progress.answered].sort((a, b) => a - b).map((i) => i + 1).join(", "), next: nextPart + 1 })}
+                      : t("model.partsNext", { done: [...progress.answered].filter((i) => todo[i]).sort((a, b) => a - b).map((i) => i + 1).join(", "), next: nextPart + 1 })}
                   </Callout>
                 )}
                 {texts.map((_, i) => (
-                  <div key={i} className={cx("flex items-center gap-2 rounded-lg border px-3 py-1.5", progress.answered.has(i) ? "border-ok/40 bg-ok/5" : "border-line")}>
+                  <div key={i} className={cx("flex items-center gap-2 rounded-lg border px-3 py-1.5", !todo[i] ? "border-line opacity-60" : progress.answered.has(i) ? "border-ok/40 bg-ok/5" : "border-line")}>
                     {progress.answered.has(i) && <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden />}
                     <span className="text-sm font-medium">{texts.length > 1 ? t("model.part", { i: i + 1 }) : t("model.partOne")}</span>
                     <span className="flex-1 truncate text-xs text-muted tabular-nums">
-                      {progress.answered.has(i) ? <span className="font-medium text-ok">{t("model.partAnswered")}</span> : progress.sent.has(i) ? t("model.partSent") : partLabel(i)}
+                      {!todo[i] ? (
+                        t("model.partNothingOpen")
+                      ) : progress.answered.has(i) ? (
+                        <span className="font-medium text-ok">{t("model.partAnswered")}</span>
+                      ) : progress.sent.has(i) ? (
+                        t("model.partSent")
+                      ) : (
+                        partLabel(i)
+                      )}
                     </span>
                     <Button
                       size="sm"
-                      disabled={!ready}
+                      disabled={!ready || !todo[i]}
                       variant={copied === `part${i}` ? "soft" : texts.length > 1 && progress.answered.size > 0 && i === nextPart ? "primary" : "secondary"}
                       icon={copied === `part${i}` ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
                       onClick={() => void copy(`part${i}`, partPaste(i), i)}
@@ -774,7 +785,8 @@ function AnswerSummary({
   const { result, round } = read;
   const shownCount = asCoder ? result.proposals.filter((p) => p.code).length : result.proposals.length;
   const count = (kind: string) => result.problems.filter((p) => p.kind === kind);
-  const all = round.parts.map((_, i) => i);
+  const todo = partsToCode(round);
+  const all = round.parts.map((_, i) => i).filter((i) => todo[i]);
   const done = all.filter((i) => result.covered[i]);
   const earlier = all.filter((i) => !result.covered[i] && before.has(i));
   const missing = all.filter((i) => !result.covered[i] && !before.has(i));

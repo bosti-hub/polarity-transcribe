@@ -1,7 +1,7 @@
 // The Codes panel: the codebook, coding the selected text with a code, the passages each code
 // has in this interview, and a language model's proposals waiting to be accepted or rejected.
 
-import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Layers3, Merge, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Eye, EyeOff, GitMerge, Layers3, Merge, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
@@ -10,6 +10,7 @@ import { HelpLink } from "@/help/HelpLink";
 import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, hueOf, isDoubt, normalizeName, proposalColors, reasonText } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
+import { MergeCodesDialog } from "@/components/MergeCodes";
 import type { Code, Coding, Proposal } from "@/lib/types";
 
 const AREA =
@@ -34,6 +35,7 @@ export function CodesPanel({
   onRemoveCoding,
   onChangeCodingMemo,
   onKeepCoding,
+  onMergeCodes,
   layers,
   ownCount,
   hiddenLayers,
@@ -73,6 +75,8 @@ export function CodesPanel({
   onChangeCodingMemo: (id: string, memo: string) => void;
   /** Take a coding out of the language model's layer. */
   onKeepCoding: (id: string) => void;
+  /** Merge codes into `target` (in a study: in every interview). */
+  onMergeCodes: (sources: string[], target: string, name: string) => Promise<void>;
   /** The codings still in the language model's layer, per round (when the round was made). */
   layers: { round: string; codings: Coding[]; at: number }[];
   /** How many codings are the researcher's own (not in a model layer). */
@@ -96,6 +100,8 @@ export function CodesPanel({
 }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
+  // The code "Merge with…" was chosen for.
+  const [mergeFrom, setMergeFrom] = useState<string | null>(null);
   // More than one coder in this interview: show who coded what.
   const several = useMemo(() => new Set(codings.map((c) => c.coder ?? "")).size > 1, [codings]);
   const [draft, setDraft] = useState("");
@@ -191,6 +197,7 @@ export function CodesPanel({
               setOpen(null);
               onDeleteCode(code.id);
             }}
+            onMerge={codes.length > 1 ? () => setMergeFrom(code.id) : undefined}
             codings={codings.filter((c) => c.code === code.id)}
             passage={passage}
             meta={meta}
@@ -201,6 +208,17 @@ export function CodesPanel({
           />
         ))}
       </ul>
+      <MergeCodesDialog
+        open={mergeFrom !== null}
+        codes={codes}
+        initial={mergeFrom ? [mergeFrom] : []}
+        usage={(id) => counts.get(id) ?? 0}
+        onClose={() => setMergeFrom(null)}
+        onMerge={async (sources, target, name) => {
+          await onMergeCodes(sources, target, name);
+          setOpen(target);
+        }}
+      />
       <form
         className="mt-2 flex gap-1.5"
         onSubmit={(e) => {
@@ -244,6 +262,7 @@ function CodeRow({
   onRemoveCoding,
   onChangeCodingMemo,
   onKeepCoding,
+  onMerge,
 }: {
   code: Code;
   /** A subcode: shown indented under its main code. */
@@ -273,6 +292,7 @@ function CodeRow({
   onRemoveCoding: (id: string) => void;
   onChangeCodingMemo: (id: string, memo: string) => void;
   onKeepCoding: (id: string) => void;
+  onMerge?: () => void;
 }) {
   const t = useT();
   const [name, setName] = useState(code.name);
@@ -407,9 +427,16 @@ function CodeRow({
               </div>
             </div>
           ) : (
-            <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} className="self-start text-muted" onClick={() => setDeleting(true)}>
-              {t("coding.remove")}
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              {onMerge && (
+                <Button size="sm" variant="ghost" icon={<GitMerge className="size-3.5" />} className="text-muted" onClick={onMerge}>
+                  {t("merge.with")}
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} className="text-muted" onClick={() => setDeleting(true)}>
+                {t("coding.remove")}
+              </Button>
+            </div>
           )}
         </div>
       )}

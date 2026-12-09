@@ -189,7 +189,8 @@ export const useApp = create<AppState>((set, get) => ({
   toast: (message, tone = "info", action) => {
     const id = ++toastId;
     set((s) => ({ toasts: [...s.toasts, { id, message, tone, action }] }));
-    setTimeout(() => get().dismissToast(id), tone === "error" ? 9000 : 5000);
+    // A toast with an action (such as Undo) stays longer, so there is time to use it.
+    setTimeout(() => get().dismissToast(id), tone === "error" ? 9000 : action ? 10000 : 5000);
     return id;
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

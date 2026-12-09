@@ -33,7 +33,7 @@ The level applies to every interview of a study, so the counts in the matrix sta
 
 ## Filling in what is still open
 
-When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.mode}. The model then gets the whole interview as context, with the codes behind each fragment that has any, and codes only the participant's fragments that have no code yet. Answers about fragments that had a code already are skipped. Useful when your codebook grew after this interview, or to code more broadly than the first time. Waiting proposals count as coded: decide on them first.
+When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.mode}. The model then gets the whole interview as context, with the codes behind each fragment that has any, and codes only the participant's fragments that have no code yet. Answers about fragments that had a code already are skipped. Useful when your codebook grew after this interview, or to code more broadly than the first time. Waiting proposals count as coded: decide on them first. Working in parts, a part without open fragments need not be sent; the app skips it.
 
 ## Layers
 

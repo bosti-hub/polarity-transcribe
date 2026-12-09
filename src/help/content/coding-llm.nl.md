@@ -33,7 +33,7 @@ Het niveau geldt voor alle interviews van een studie, zodat de aantallen in de m
 
 ## Aanvullen wat nog open ligt
 
-Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:model.modeOpen}. Het model krijgt dan het hele interview als context, met achter elk fragment dat al een code heeft welke codes dat zijn, en codeert alleen de fragmenten van de deelnemer die nog geen code hebben. Antwoorden over fragmenten die al een code hadden, slaat de app over. Handig als je codeboek na dit interview is gegroeid, of als je ruimer wilt coderen dan de eerste keer. Wachtende voorstellen tellen als gecodeerd: beslis daar eerst over.
+Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:model.modeOpen}. Het model krijgt dan het hele interview als context, met achter elk fragment dat al een code heeft welke codes dat zijn, en codeert alleen de fragmenten van de deelnemer die nog geen code hebben. Antwoorden over fragmenten die al een code hadden, slaat de app over. Handig als je codeboek na dit interview is gegroeid, of als je ruimer wilt coderen dan de eerste keer. Wachtende voorstellen tellen als gecodeerd: beslis daar eerst over. Werk je in delen, dan hoef je een deel zonder open fragmenten niet te sturen; de app slaat het over.
 
 ## Lagen
 

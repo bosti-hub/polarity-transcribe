@@ -2,11 +2,12 @@
 // model), colours, subcodes and memos, with how often each code is used across the interviews.
 // Coding itself happens in the editor's Codes panel.
 
-import { Plus, Trash2 } from "lucide-react";
+import { GitMerge, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeTree, harmonizeColors, hueOf, newCode, normalizeName, updateCode } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeTree, harmonizeColors, hueOf, mergeCodebook, newCode, normalizeName, updateCode } from "@/lib/coding";
+import { MergeCodesDialog, mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, Study } from "@/lib/types";
@@ -18,6 +19,10 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
   const t = useT();
   const codes = useMemo(() => study.codes ?? [], [study.codes]);
   const [draft, setDraft] = useState("");
+  // Codes ticked to merge, and whether the merge dialog is open.
+  const [selected, setSelected] = useState<string[]>([]);
+  const [merging, setMerging] = useState(false);
+  const lang = useApp((s) => s.settings.uiLanguage);
   // Subcodes made before their colour followed the main code get its hue (once).
   useEffect(() => {
     const fixed = harmonizeColors(codes);
@@ -33,6 +38,22 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
     } catch (e) {
       toast(errorMessage(e), "error");
     }
+  };
+
+  /** Merge in the codebook and in every interview of the study; the toast can undo it. */
+  const merge = async (sources: string[], target: string, name: string) => {
+    const before = codes;
+    const names = sources.filter((id) => id !== target).map((id) => codes.find((c) => c.id === id)?.name ?? "");
+    const next = mergeCodebook(codes, sources, target, { name, note: mergeNote(t, lang, names) });
+    await save(next);
+    const { before: interviews, moved } = await mergeInStudy(study.id, sources, target);
+    useApp.getState().bumpLibrary();
+    setSelected([]);
+    toastMerged(t, moved, next.find((c) => c.id === target)?.name ?? "", async () => {
+      await save(before);
+      await restoreInterviews(interviews);
+      useApp.getState().bumpLibrary();
+    });
   };
 
   const add = () => {
@@ -60,12 +81,34 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
               mains={codes.filter((c) => !c.parent && c.id !== code.id)}
               hasSubcodes={codes.some((c) => c.parent === code.id)}
               count={counts.get(code.id)}
+              selected={selected.includes(code.id)}
+              onSelect={(on) => setSelected(on ? [...selected, code.id] : selected.filter((x) => x !== code.id))}
               onChange={(c) => void save(updateCode(codes, c))}
               onDelete={() => void save(codes.filter((x) => x.id !== code.id).map((x) => (x.parent === code.id ? { ...x, parent: undefined } : x)))}
             />
           ))}
         </ul>
       )}
+      {selected.length > 0 && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 self-start rounded-xl border border-line bg-surface px-3 py-2 shadow-card">
+          <span className="text-[13px] font-medium">{t("merge.selected", { n: selected.length })}</span>
+          {selected.length < 2 && <span className="text-xs text-muted">{t("merge.pickMore")}</span>}
+          <Button size="sm" icon={<GitMerge className="size-3.5" />} onClick={() => setMerging(true)}>
+            {t("merge.open")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+            {t("merge.clear")}
+          </Button>
+        </div>
+      )}
+      <MergeCodesDialog
+        open={merging}
+        codes={codes}
+        initial={selected}
+        usage={(id) => counts.get(id)?.passages ?? 0}
+        onClose={() => setMerging(false)}
+        onMerge={merge}
+      />
       <form
         className="flex max-w-md gap-2"
         onSubmit={(e) => {
@@ -88,6 +131,8 @@ function CodeLine({
   mains,
   hasSubcodes,
   count,
+  selected,
+  onSelect,
   onChange,
   onDelete,
 }: {
@@ -96,6 +141,8 @@ function CodeLine({
   mains: Code[];
   hasSubcodes: boolean;
   count?: { passages: number; interviews: number };
+  selected: boolean;
+  onSelect: (on: boolean) => void;
   onChange: (code: Code) => void;
   onDelete: () => void;
 }) {
@@ -104,11 +151,24 @@ function CodeLine({
   const [description, setDescription] = useState(code.description);
   const [memo, setMemo] = useState(code.memo);
   const [deleting, setDeleting] = useState(false);
+  // A change from elsewhere (a merge, an undo) shows here too.
+  useEffect(() => {
+    setName(code.name);
+    setDescription(code.description);
+    setMemo(code.memo);
+  }, [code.name, code.description, code.memo]);
   const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
   return (
-    <li className={cx("grid gap-2 px-4 py-3 md:grid-cols-[minmax(12rem,16rem)_1fr_1fr_auto]", sub && "bg-surface-2/50 md:pl-10")}>
+    <li className={cx("grid gap-2 px-4 py-3 md:grid-cols-[minmax(12rem,16rem)_1fr_1fr_auto]", sub && "bg-surface-2/50 md:pl-10", selected && "bg-accent/5")}>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(e) => onSelect(e.target.checked)}
+            aria-label={t("merge.select", { name: code.name })}
+            className="size-4 shrink-0 accent-[var(--accent)]"
+          />
           <span className="size-3 shrink-0 rounded-full" style={{ background: codeColor(code) }} />
           <TextInput
             value={name}

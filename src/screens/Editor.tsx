@@ -75,7 +75,11 @@ import {
   undoRound,
   updateCode,
   withoutRound,
+  mergeCodebook,
+  mergeCodings,
+  mergeProposals,
 } from "@/lib/coding";
+import { mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
 import { coderOf, codersIn } from "@/lib/agreement";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
@@ -1254,6 +1258,25 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     },
     [codebook, commitCoding, project.id],
   );
+  /** Merge codes: the codebook, this interview, and in a study every other interview; undone from the toast. */
+  const mergeCodes = useCallback(
+    async (sources: string[], target: string, name: string) => {
+      const beforeCodes = codebook;
+      const beforeHere = { codings: extrasRef.current.codings ?? [], proposals: extrasRef.current.proposals ?? [] };
+      const names = sources.filter((id) => id !== target).map((id) => codebook.find((c) => c.id === id)?.name ?? "");
+      const next = mergeCodebook(codebook, sources, target, { name, note: mergeNote(t, settingsRef.current.uiLanguage, names) });
+      const gone = new Set(sources.filter((id) => id !== target));
+      const movedHere = beforeHere.codings.filter((c) => gone.has(c.code)).length;
+      commitCoding({ codes: next, codings: mergeCodings(beforeHere.codings, sources, target), proposals: mergeProposals(beforeHere.proposals, sources, target) });
+      const studyId = detailsRef.current.studyId;
+      const elsewhere = studyId ? await mergeInStudy(studyId, sources, target, project.id).catch(() => ({ before: [], moved: 0 })) : { before: [], moved: 0 };
+      toastMerged(t, movedHere + elsewhere.moved, next.find((c) => c.id === target)?.name ?? "", async () => {
+        commitCoding({ codes: beforeCodes, codings: beforeHere.codings, proposals: beforeHere.proposals });
+        await restoreInterviews(elsewhere.before);
+      });
+    },
+    [codebook, commitCoding, project.id, t],
+  );
   // The first time someone codes without a coder's name: ask once (it can be skipped).
   const [askCoder, setAskCoder] = useState<Code | null>(null);
   // The code list next to selected words (Codes panel).
@@ -2029,6 +2052,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onChangeCode={changeCode}
                 coderName={settings.coderName}
                 onDeleteCode={deleteCode}
+                onMergeCodes={mergeCodes}
                 onRemoveCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).filter((c) => c.id !== id) })}
                 onChangeCodingMemo={(id, memo) =>
                   // Changing a coding makes it the researcher's own: it leaves the model's layer.

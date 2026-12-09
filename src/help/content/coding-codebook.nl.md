@@ -3,7 +3,7 @@ title: Het codeboek van een studie
 category: coding
 order: 30
 summary: Alle codes van een studie op één plek beheren: namen, beschrijvingen, kleuren, subcodes en memo's.
-keywords: codeboek, codes, beschrijving, subcode, hoofdcode, kleur, memo, exporteren, word, docx, markdown, overzicht, resultaten schrijven, scriptie, artikel, verwijderen, alle codes verwijderen, opnieuw beginnen, studie
+keywords: codeboek, codes, samenvoegen, merge, lumping, beschrijving, subcode, hoofdcode, kleur, memo, exporteren, word, docx, markdown, overzicht, resultaten schrijven, scriptie, artikel, verwijderen, alle codes verwijderen, opnieuw beginnen, studie
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -17,9 +17,19 @@ Alle interviews in een studie delen hetzelfde codeboek. In het tabblad {ui:libra
 4. Kies een kleur uit de tien kleurstippen om codes in het transcript uit elkaar te houden.
 5. Maak van een code een subcode door bij de keuzelijst onder de kleurstippen een hoofdcode te kiezen in plaats van {ui:coding.mainCode}.
 6. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
-7. Wil je het coderen van de hele studie opnieuw beginnen, bijvoorbeeld voordat je codeerwerk van iemand anders importeert? Kies bovenaan {ui:studyCoding.clear}. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en het logboek van het taalmodel blijven.
+7. Codes samenvoegen: vink twee of meer codes aan en klik onderaan op {ui:merge.open}. Kies welke code blijft (standaard de meest gebruikte) en geef haar eventueel een nieuwe naam. In de editor kan het ook: open een code in het paneel {ui:coding.title} en kies {ui:merge.with}. Zie hieronder wat er precies gebeurt.
+8. Wil je het coderen van de hele studie opnieuw beginnen, bijvoorbeeld voordat je codeerwerk van iemand anders importeert? Kies bovenaan {ui:studyCoding.clear}. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en het logboek van het taalmodel blijven.
 
-8. Schrijf je je resultaten, kies dan bovenaan {ui:codebookExport.button}. Je krijgt een Word- of Markdown-bestand met eerst een overzicht van alle hoofdcodes met hun subcodes, en daarna per code de beschrijving, de memo en hoe vaak de code gebruikt is. Kies bij {ui:codebookExport.passages} of er {ui:codebookExport.none}, een paar voorbeelden (uit zoveel mogelijk verschillende deelnemers) of {ui:codebookExport.all} gecodeerde fragmenten bij komen. Het bestand is standaard gepseudonimiseerd. Met {ui:codebookExport.qdc} krijg je het codeboek zonder fragmenten voor ATLAS.ti, MAXQDA of NVivo ([[coding-qdpx]]).
+9. Schrijf je je resultaten, kies dan bovenaan {ui:codebookExport.button}. Je krijgt een Word- of Markdown-bestand met eerst een overzicht van alle hoofdcodes met hun subcodes, en daarna per code de beschrijving, de memo en hoe vaak de code gebruikt is. Kies bij {ui:codebookExport.passages} of er {ui:codebookExport.none}, een paar voorbeelden (uit zoveel mogelijk verschillende deelnemers) of {ui:codebookExport.all} gecodeerde fragmenten bij komen. Het bestand is standaard gepseudonimiseerd. Met {ui:codebookExport.qdc} krijg je het codeboek zonder fragmenten voor ATLAS.ti, MAXQDA of NVivo ([[coding-qdpx]]).
+
+## Codes samenvoegen
+
+Na open of ruim coderen heb je vaak meer codes dan je nodig hebt: verschillende namen voor hetzelfde idee, of kleine codes die samen één thema vormen. Samenvoegen maakt er één code van.
+
+- Alle fragmenten van de samengevoegde codes krijgen de code die blijft, in alle interviews van de studie; wachtende voorstellen van een taalmodel ook. Overlappen twee fragmenten van dezelfde codeur daarna, dan worden ze één fragment, zodat de tellingen in de matrix kloppen.
+- Er gaat niets verloren: de beschrijvingen en memo's van de samengevoegde codes komen onder die van de code die blijft, met hun naam ervoor. In de memo komt een regel met wat er samengevoegd is en wanneer, voor je methodeverantwoording. Memo's bij fragmenten blijven.
+- Subcodes van een samengevoegde hoofdcode komen onder de code die blijft (of onder haar hoofdcode, als die code zelf een subcode is).
+- Vergist? Klik in de melding die volgt op {ui:merge.undo}. Die melding blijft tien seconden staan.
 
 Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews die code gebruikt is (alle codeurs samen).
 
