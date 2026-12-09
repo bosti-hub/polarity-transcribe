@@ -189,7 +189,8 @@ npm run tauri build -- --features vulkan --config src-tauri/tauri.release.conf.j
 merged on top of it:
 
 - `tauri.release.conf.json` adds the FFmpeg sidecar (`bundle.externalBin`) and the macOS ad-hoc
-  signing identity.
+  signing identity. The release workflow replaces "-" with the Developer ID when the Apple
+  secrets are set (see [Signing the Mac app](#signing-the-mac-app)).
 - `tauri.release.windows.conf.json` adds the DLLs that must sit next to the Windows executable:
   `DirectML.dll` (the ONNX Runtime build links against it) and the Visual C++ runtime, so the app
   starts on a computer without the VC++ redistributable. `scripts/collect-runtime.mjs` gathers
@@ -295,6 +296,46 @@ To try the update flow locally, build a newer version with
 `--config '{"version":"0.1.2"}'` and `createUpdaterArtifacts`, serve its installer and a
 `latest.json` from a local web server, and point a test build's `endpoints` at it (with
 `"dangerousInsecureTransportProtocol": true` for plain http).
+
+### Signing the Mac app
+
+From 1.0 the Mac app is signed with a Developer ID Application certificate and notarised by
+Apple, so Gatekeeper opens it without a warning. The release workflow does this when the
+repository has these secrets; without them it builds ad hoc, as before:
+
+| Secret | What |
+| --- | --- |
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | the certificate with its private key as a base64 `.p12`, and its password |
+| `APPLE_TEAM_ID` | the ten-character team ID (also in the certificate's name) |
+| `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | for notarising: an App Store Connect API key (key ID, issuer ID, the `.p8` file's text) |
+| `APPLE_ID`, `APPLE_PASSWORD` | or instead: the Apple Account and an app-specific password |
+
+`scripts/mac-signing.sh` sets them up on the Mac (run it without arguments for help); every
+password is typed in the terminal and goes straight to the keychain and GitHub:
+
+1. `scripts/mac-signing.sh request` makes a key and a certificate signing request in
+   `~/.polarity-signing`.
+2. On developer.apple.com: Certificates, Identifiers & Profiles → Certificates → + → Developer ID
+   Application (G2 Sub-CA); upload `DeveloperID.certSigningRequest`, download the `.cer`.
+3. `scripts/mac-signing.sh install <the .cer>`: the `.p12` (with a new password), the login
+   keychain and the first three secrets.
+4. Notarisation, one of the two:
+   - API key (preferred, not tied to the account's password): App Store Connect → Users and
+     Access → Integrations → App Store Connect API → Team Keys → + (access "Developer"); note the
+     issuer ID above the list and download the `.p8` (only once possible). Then
+     `scripts/mac-signing.sh notary-api <AuthKey_….p8> <issuer ID>`.
+   - Apple Account: account.apple.com → Sign-In and Security → App-Specific Passwords, then
+     `scripts/mac-signing.sh notary-appleid <e-mail address>`.
+5. `scripts/mac-signing.sh build` makes a signed, notarised and stapled local build and checks it
+   (`spctl` must say "source=Notarized Developer ID"). After that, a test run of the release
+   workflow does the same on GitHub.
+
+Keep the `.p12`, its password and the `.p8` in a password manager: Apple does not let you
+download them again. A Developer ID certificate is valid for five years; apps signed and
+notarised before it expires keep opening. Tauri signs the FFmpeg sidecar with the same identity
+and the hardened runtime; the only entitlement is the microphone (`src-tauri/Entitlements.plist`).
+After the switch from ad hoc to Developer ID, macOS asks once more for microphone and system
+audio permission, because the app's signature changed.
 
 ## Repository layout
 

@@ -11,10 +11,9 @@ Stuck on something? Below are the most common problems and how to fix them.
 
 ## Installation warning (Windows and Mac)
 
-The installers are not signed with a paid certificate, so your operating system warns you the first time you open the app:
-
-- **Windows (SmartScreen):** when *Windows protected your PC* appears, click **More info** and then **Run anyway**. You do not need administrator rights.
-- **Mac (Gatekeeper):** drag the app to **Applications** and try to open it once. If macOS says the app cannot be checked or is damaged, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14 you can also right-click the app > **Open**. macOS remembers your choice afterwards.
+- **Windows (SmartScreen):** the installer from GitHub is not signed with a paid certificate, so Windows warns the first time. When *Windows protected your PC* appears, click **More info** and then **Run anyway**. You do not need administrator rights.
+- **Mac:** from version 1.0 the app is signed and checked by Apple (notarised): drag it to **Applications** and open it as usual. With an older version, macOS may say the app cannot be checked or is damaged. Then open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**; on macOS 13 or 14 you can also right-click the app > **Open**.
+- **After the update to 1.0 on a Mac**, macOS asks once more for permission to use the microphone and system audio, because the app's signature changed.
 
 ## No sound or silent track when recording online
 
@@ -60,7 +59,7 @@ It only describes your computer and the app (versions, processor, memory, graphi
 :::
 
 ::: expert Removing macOS quarantine via Terminal
-If opening the app via **System Settings > Privacy & Security** does not work on macOS, you can remove the quarantine attribute in Terminal:
+If opening a version before 1.0 via **System Settings > Privacy & Security** does not work on macOS, you can remove the quarantine attribute in Terminal:
 
 ```text
 xattr -dr com.apple.quarantine "/Applications/Polarity Transcribe.app"

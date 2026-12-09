@@ -121,8 +121,13 @@ jobs:
       #   APPLE_CERTIFICATE           the Developer ID Application certificate with its private
       #                               key, exported as .p12 and base64-encoded
       #   APPLE_CERTIFICATE_PASSWORD  the password of that .p12
-      #   APPLE_ID, APPLE_PASSWORD    the Apple Account and an app-specific password for it
       #   APPLE_TEAM_ID               the team ID (developer.apple.com → Membership details)
+      # and for notarisation either an App Store Connect API key (preferred: not tied to the
+      # Apple Account's password)
+      #   APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_P8   key ID, issuer ID, the .p8's text
+      # or the Apple Account with an app-specific password
+      #   APPLE_ID, APPLE_PASSWORD
+      # scripts/mac-signing.sh sets all of these from the Mac.
       # The identity goes into an extra --config, which wins over the ad-hoc "-". The notarisation
       # variables are only exported when signing, so an ad-hoc build never tries to notarise.
       - name: Import the Developer ID certificate (macOS)
@@ -135,6 +140,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
           if [ -z "$APPLE_CERTIFICATE" ]; then
             echo "No APPLE_CERTIFICATE secret: the app is signed ad hoc and not notarised."
@@ -159,10 +167,17 @@ jobs:
           echo "Signing as: $identity"
           printf '{"bundle":{"macOS":{"signingIdentity":"%s"}}}\n' "$identity" > "$RUNNER_TEMP/macos-signing.json"
           echo "args=--config $RUNNER_TEMP/macos-signing.json" >> "$GITHUB_OUTPUT"
-          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+          # Tauri notarises with whichever set it finds; give it only one.
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+            { echo "APPLE_API_KEY=$APPLE_API_KEY"; echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"; echo "APPLE_API_KEY_PATH=$key"; } >> "$GITHUB_ENV"
+            echo "Notarising with the App Store Connect API key."
+          elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
             { echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_PASSWORD"; echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"; } >> "$GITHUB_ENV"
+            echo "Notarising with the Apple Account."
           else
-            echo "::warning::signed but not notarised: APPLE_ID, APPLE_PASSWORD or APPLE_TEAM_ID is missing"
+            echo "::warning::signed but not notarised: neither the APPLE_API_* nor the APPLE_ID secrets are set"
           fi
 
       - uses: actions/setup-node@v7

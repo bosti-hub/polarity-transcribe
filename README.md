@@ -256,10 +256,10 @@ The app chooses the most reliable method the recording allows, and tells you whi
 Download the installer for your system from the [Releases page](../../releases) of this
 repository.
 
-The installers are not code-signed, because signing certificates cost money that this volunteer
-project does not have. Your operating system will therefore warn you the first time you open the
-app. The steps below explain how to continue. If you prefer, you can build the app yourself from
-the source code (see [Building from source](#building-from-source)).
+From version 1.0 the Mac app is signed and notarised by Apple, so it opens like any other app. The
+Windows installer is not code-signed, so Windows warns the first time you run it; the steps below
+explain how to continue. If you prefer, you can build the app yourself from the source code (see
+[Building from source](#building-from-source)).
 
 ### Windows 10 / 11 (64-bit)
 
@@ -272,8 +272,10 @@ the source code (see [Building from source](#building-from-source)).
 
 1. Download `Polarity-Transcribe-<version>-Mac.dmg`, open it and drag the app to
    **Applications**.
-2. The first time, macOS may say the app "cannot be opened because Apple cannot check it for
-   malicious software" or that it is "damaged". To open it anyway, use one of these:
+2. Open it from **Applications**. Version 1.0 and newer open without a warning. Versions before
+   1.0 were not signed: the first time, macOS may say the app "cannot be opened because Apple
+   cannot check it for malicious software" or that it is "damaged". To open such a version anyway,
+   use one of these:
    - Try to open it once, then go to **System Settings > Privacy & Security**, scroll down and click
      **Open Anyway** (on macOS 15 and newer this is the only way without Terminal); or
    - On macOS 13 or 14: in Finder, right-click (or Control-click) the app and choose **Open**, then

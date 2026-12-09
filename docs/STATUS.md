@@ -52,27 +52,28 @@ The Apple Developer account (individual) is active. The release workflow is read
 9 December 2026: with the secrets below it signs the app with the Developer ID certificate and
 has Apple notarise it; without them it builds as before (ad hoc).
 
-7. **Developer ID Application certificate** (needs the Mac's Keychain): Keychain Access →
-   Certificate Assistant → Request a Certificate From a Certificate Authority (saved to disk);
-   developer.apple.com → Certificates → + → Developer ID Application (G2 Sub-CA), upload the
-   request, download the certificate and double-click it. Then in Keychain Access, My
-   Certificates: export the certificate *with* its private key as a .p12 with a strong password.
-   Keep the .p12 and its password in a password manager: it cannot be downloaded again.
-8. **An app-specific password** for notarisation: account.apple.com → Sign-In and Security →
-   App-Specific Passwords (works from any browser). And the **team ID**: developer.apple.com →
-   Account → Membership details.
-9. **GitHub secrets** (repository → Settings → Secrets and variables → Actions, or `gh secret
-   set` on the Mac): `APPLE_CERTIFICATE` (`base64 -i DeveloperID.p12 | pbcopy`),
-   `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID` (the Apple Account's e-mail address),
-   `APPLE_PASSWORD` (the app-specific password) and `APPLE_TEAM_ID`.
+7. **Certificate and secrets with `scripts/mac-signing.sh`** (steps in BUILDING.md, "Signing the
+   Mac app"). Done on 9 December 2026: `request` (key and CSR in `~/.polarity-signing`).
+   To do by the researcher: upload `DeveloperID.certSigningRequest` at developer.apple.com →
+   Certificates → + → Developer ID Application (G2 Sub-CA), download the `.cer`, then run
+   `scripts/mac-signing.sh install <the .cer>` (asks for a new .p12 password; sets
+   `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_TEAM_ID`).
+8. **Notarisation credentials**: an App Store Connect API key (Users and Access → Integrations →
+   Team Keys, access "Developer"; download the `.p8`) and `scripts/mac-signing.sh notary-api
+   <AuthKey_….p8> <issuer ID>`, or an app-specific password and `scripts/mac-signing.sh
+   notary-appleid <e-mail>`. The release workflow takes either (API key first).
+9. **A local check**: `scripts/mac-signing.sh build` signs, notarises, staples and checks a local
+   build (`spctl` must say "source=Notarized Developer ID"). Keep the `.p12`, its password and
+   the `.p8` in a password manager.
 10. **A test build** (only with the researcher's go-ahead: Actions → Release → Run workflow).
     On the Mac: open the DMG from the run's artifacts; macOS must open the app without any
     warning. Check with `spctl -a -vvv "/Applications/Polarity Transcribe.app"` (expects
     "source=Notarized Developer ID") and `xcrun stapler validate` on the app. Then the Mac
     tests: microphone and system-audio permission when recording (hardened runtime), a Metal
     transcription, FFmpeg import, Print / PDF, the example study.
-11. **Words**: the Mac part of the README's install section and of the troubleshooting page
-    (`ref-troubleshooting`, nl and en) no longer needs the Gatekeeper workaround.
+11. ~~Words~~ **done 9 December 2026**: the README's install section and the troubleshooting
+    page (`ref-troubleshooting`, nl and en) say the Mac app is signed from 1.0 (the workaround
+    stays for older versions), and that macOS asks once more for the microphone after the update.
 
 **The release itself**
 

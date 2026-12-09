@@ -11,10 +11,9 @@ Kom je ergens niet uit? Hieronder staan de meest voorkomende problemen met direc
 
 ## Waarschuwing bij het installeren (Windows en Mac)
 
-De installers zijn niet ondertekend met een betaald certificaat. Daarom waarschuwt je computer de eerste keer dat je de app opent:
-
-- **Windows (SmartScreen):** bij de melding *Windows heeft uw pc beschermd* klik je op **Meer informatie** en daarna op **Toch uitvoeren**. Je hebt geen beheerdersrechten nodig.
-- **Mac (Gatekeeper):** sleep de app naar **Programma's** en probeer hem één keer te openen. Zegt macOS dat de app niet gecontroleerd kan worden of beschadigd is, open dan **Systeeminstellingen > Privacy en beveiliging**, scrol naar beneden en klik op **Open toch**. Op macOS 13 of 14 werkt ook rechtsklikken op de app > **Open**. Daarna onthoudt macOS je keuze.
+- **Windows (SmartScreen):** de installer van GitHub is niet ondertekend met een betaald certificaat, dus Windows waarschuwt de eerste keer. Bij de melding *Windows heeft uw pc beschermd* klik je op **Meer informatie** en daarna op **Toch uitvoeren**. Je hebt geen beheerdersrechten nodig.
+- **Mac:** vanaf versie 1.0 is de app ondertekend en door Apple gecontroleerd (genotariseerd): sleep hem naar **Programma's** en open hem gewoon. Bij een oudere versie kan macOS zeggen dat de app niet gecontroleerd kan worden of beschadigd is. Open dan **Systeeminstellingen > Privacy en beveiliging**, scrol naar beneden en klik op **Open toch**; op macOS 13 of 14 werkt ook rechtsklikken op de app > **Open**.
+- **Na de update naar 1.0 op een Mac** vraagt macOS nog één keer toestemming voor de microfoon en het systeemgeluid, omdat de handtekening van de app veranderd is.
 
 ## Geen geluid of stil spoor bij online opnemen
 
@@ -60,7 +59,7 @@ De tekst bevat alleen gegevens over je computer en de app (versies, processor, g
 :::
 
 ::: expert Mac-quarantaine via Terminal
-Lukt openen op macOS via **Systeeminstellingen > Privacy en beveiliging** niet, dan kun je op eigen risico in Terminal het quarantainekenmerk verwijderen met:
+Lukt het openen van een versie van vóór 1.0 via **Systeeminstellingen > Privacy en beveiliging** niet, dan kun je op eigen risico in Terminal het quarantainekenmerk verwijderen met:
 
 ```text
 xattr -dr com.apple.quarantine "/Applications/Polarity Transcribe.app"
