@@ -27,8 +27,9 @@ How often a code occurs says nothing on its own about how important a theme is. 
 Start in {ui:coding.viewPassages} by reading every passage for one code together and jotting notes in that code's memo ([[coding-codebook]]). Then check {ui:studyCoding.overview} to tell widely shared themes from one-off remarks.
 :::
 
-::: expert CSV export, pseudonyms and several coders
-- **CSV:** export via {ui:coding.exportRows} (in {ui:coding.viewPassages} and {ui:studyCoding.query}) or {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}).
-- **Pseudonymisation:** {ui:export.anonymize} is on by default at the top whenever rules exist, including for CSV exports.
+::: expert Exporting, pseudonyms and several coders
+- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) saves the matrix as {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} or {ui:coding.matrixCsv}. In Excel and Word the cells get the same colour as in the app; CSV and Markdown cannot hold colours.
+- **CSV:** export the passages via {ui:coding.exportRows} (in {ui:coding.viewPassages} and {ui:studyCoding.query}).
+- **Pseudonymisation:** {ui:export.anonymize} is on by default at the top whenever rules exist, including for exports.
 - **Several coders:** pick {ui:studyCoding.allCoders} or a single coder at the top. Overlapping passages of the same code by two coders count once, not twice.
 :::

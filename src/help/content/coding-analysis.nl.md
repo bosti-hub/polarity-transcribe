@@ -27,8 +27,9 @@ Hoe vaak een code voorkomt zegt niets over het belang van een thema. Eén deelne
 Lees eerst in {ui:coding.viewPassages} alle fragmenten van één code onder elkaar en noteer wat opvalt in de memo van die code ([[coding-codebook]]). Bekijk daarna {ui:studyCoding.overview} om breed gedragen thema's van eenmalige opmerkingen te onderscheiden.
 :::
 
-::: expert CSV-export, pseudoniemen en meerdere codeurs
-- **CSV:** exporteer via {ui:coding.exportRows} (in {ui:coding.viewPassages} en {ui:studyCoding.query}) of {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}). In het Nederlands gebruikt CSV puntkomma's voor Excel.
-- **Pseudonimiseren:** {ui:export.anonymize} staat bovenaan standaard aan zodra er regels zijn, ook voor de CSV-export.
+::: expert Exporteren, pseudoniemen en meerdere codeurs
+- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) bewaart de matrix als {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} of {ui:coding.matrixCsv}. In Excel en Word krijgen de cellen dezelfde kleur als in de app; CSV en Markdown kunnen geen kleuren bevatten.
+- **CSV:** de fragmenten exporteer je via {ui:coding.exportRows} (in {ui:coding.viewPassages} en {ui:studyCoding.query}). In het Nederlands gebruikt CSV puntkomma's voor Excel.
+- **Pseudonimiseren:** {ui:export.anonymize} staat bovenaan standaard aan zodra er regels zijn, ook voor de export.
 - **Meerdere codeurs:** kies bovenaan {ui:studyCoding.allCoders} of één codeur. Overlappende fragmenten van twee codeurs voor dezelfde code tellen samen maar één keer mee.
 :::

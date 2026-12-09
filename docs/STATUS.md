@@ -127,6 +127,8 @@ has Apple notarise it; without them it builds as before (ad hoc).
   December 2026 (two interviews, codes with subcodes, the code distribution chart); annotation
   codes and the duration groups it showed are gone since. The .qdc is checked against the
   official Codebook.xsd rules in a unit test only.
+- The code matrix as .xlsx opened in Excel itself (checked with openpyxl only: values, fills,
+  font colours and the frozen pane read back right) and as .docx in Word.
 - Two coders on two computers.
 - Everything on Windows (recording, printing, the installer and the Store package): see
   "Testing on Windows" below.

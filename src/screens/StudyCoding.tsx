@@ -5,7 +5,7 @@
 
 import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Callout, cx, Dialog, Field, Segmented, Select, Switch, TextInput } from "@/components/ui";
+import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
@@ -14,6 +14,7 @@ import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel
 import { prepare } from "@/export/index";
 import { buildQdc, buildQdpx } from "@/export/qdpx";
 import { codebookDocx, codebookMarkdown } from "@/export/codebook";
+import { matrixDocx, matrixMarkdown, matrixShare, matrixXlsx, type MatrixTable } from "@/export/matrix";
 import { CodebookExportDialog, type CodebookFormat } from "./StudyCodebookExport";
 import type { CodebookPassages } from "@/export/codebook";
 import { useT } from "@/lib/i18n";
@@ -198,6 +199,19 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     if (!path) return;
     try {
       await api.writeFile(path, new TextEncoder().encode(text));
+      useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  /** A file made from the analysis (the matrix as Excel, Word or Markdown), saved where the researcher picks. */
+  const saveFile = async (bytes: Uint8Array, file: string, extension: string) => {
+    const baseName = pseudo ? anonymizeText(study.name, study.pseudonyms) : study.name;
+    const path = await pickSavePath(`${baseName} - ${file}.${extension}`, extension);
+    if (!path) return;
+    try {
+      await api.writeFile(path, bytes);
       useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
     } catch (e) {
       fail(e);
@@ -451,6 +465,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
           pseudo={pseudo}
           lang={lang}
           onSave={saveCsv}
+          onSaveFile={saveFile}
           onPick={(codeId, colIds, label) => {
             setOnly(codeId);
             setIncludeSubcodes(false);
@@ -535,6 +550,7 @@ function MatrixView({
   pseudo,
   lang,
   onSave,
+  onSaveFile,
   onPick,
 }: {
   rows: CodedRow[];
@@ -544,6 +560,7 @@ function MatrixView({
   pseudo: boolean;
   lang: Language;
   onSave: (text: string, file: string) => void;
+  onSaveFile: (bytes: Uint8Array, file: string, extension: string) => void;
   onPick: (codeId: string, projectIds: string[], label: string) => void;
 }) {
   const t = useT();
@@ -584,6 +601,16 @@ function MatrixView({
     [rows, codes, columns],
   );
   const max = Math.max(1, ...matrix.counts.flat());
+  /** The matrix as shown, for a file. */
+  const table = (): MatrixTable => ({
+    title: `${t("coding.matrixTitle")}: ${pseudo ? anonymizeText(study.name, study.pseudonyms) : study.name}`,
+    codes,
+    labels: columns.map((c) => c.label),
+    counts: matrix.counts,
+    totals: matrix.totals,
+    codeHead: t("coding.matrixCode"),
+    totalHead: t("coding.total"),
+  });
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -598,15 +625,20 @@ function MatrixView({
             ))}
           </Select>
         )}
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Download className="size-3.5" />}
-          disabled={!rows.length}
-          onClick={() => onSave(matrixCsv(codes, columns.map((c) => c.label), matrix, t("coding.total"), lang), t("coding.fileMatrix"))}
+        <Menu
+          trigger={
+            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!rows.length}>
+              {t("coding.exportMatrix")}
+            </Button>
+          }
         >
-          {t("coding.exportMatrix")}
-        </Button>
+          <MenuItem onSelect={() => onSaveFile(matrixXlsx(table()), t("coding.fileMatrix"), "xlsx")}>{t("coding.matrixXlsx")}</MenuItem>
+          <MenuItem onSelect={() => void matrixDocx(table()).then((b) => onSaveFile(b, t("coding.fileMatrix"), "docx"))}>{t("coding.matrixDocx")}</MenuItem>
+          <MenuItem onSelect={() => onSaveFile(new TextEncoder().encode(matrixMarkdown(table())), t("coding.fileMatrix"), "md")}>{t("coding.matrixMd")}</MenuItem>
+          <MenuItem onSelect={() => onSave(matrixCsv(codes, columns.map((c) => c.label), matrix, t("coding.total"), lang), t("coding.fileMatrix"))}>
+            {t("coding.matrixCsv")}
+          </MenuItem>
+        </Menu>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
         <table className="w-full border-collapse text-[13px]">
@@ -636,7 +668,7 @@ function MatrixView({
                         onClick={() => onPick(code.id, columns[k].ids, columns[k].label)}
                         title={t("studyCoding.matrixCell", { code: codeLabel(code, codes), col: columns[k].label, n })}
                         className="h-full w-full px-3 py-1.5 text-right hover:ring-2 hover:ring-accent/40"
-                        style={{ background: `color-mix(in srgb, ${codeColor(code)} ${Math.round((n / max) * 28) + 6}%, transparent)` }}
+                        style={{ background: `color-mix(in srgb, ${codeColor(code)} ${matrixShare(n, max)}%, transparent)` }}
                       >
                         {n}
                       </button>

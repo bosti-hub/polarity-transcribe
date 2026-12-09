@@ -215,8 +215,8 @@ file.
 
 ## Exports
 
-Exports (DOCX, TXT, Markdown, JSON, SRT, and the codebook as a document, pseudonymised by
-default) are written only to the location the user selects in a save dialog. Once exported, those files are outside the application's control and are not removed
+Exports (DOCX, TXT, Markdown, JSON, SRT, XLSX for the code matrix, and the codebook as a
+document, pseudonymised by default) are written only to the location the user selects in a save dialog. Once exported, those files are outside the application's control and are not removed
 when a project is deleted.
 
 ## Deleting a project
