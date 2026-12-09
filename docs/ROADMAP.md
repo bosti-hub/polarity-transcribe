@@ -303,17 +303,24 @@ What a small study cannot do without, kept small:
 - Test builds: the release workflow started by hand keeps the installers and the Store package
   as artifacts and makes no release.
 - Coding with a language model, after testing with students' eyes: proposals in the colour
-  their code will keep (not grey, which looked like an error); open coding asks for at most five
+  their code will keep (not grey, which looked like an error); open coding asks for 3 to 7
   main codes (`Main / Sub`, a missing main code is made on accepting) because a flat list of a
   dozen codes is hard to oversee, while regrouping stays the researcher's step; accepted
   proposals stay in a layer per round, like layers in an image editor: a layer can be hidden
   (to compare with the own coding), merged into the own coding on purpose, or deleted at any
   time until then (keeping it removable was the point after the first test, where "keep" made
   the undo disappear); and a log of every package shared and answer read, exported as text for
-  the methods section. Code colours follow the hierarchy: main codes get the hue furthest from
-  those in use, subcodes a lighter or darker shade of their main code's hue (stored in the same
-  colour number, so older projects need no conversion; subcodes from before are recoloured once
-  when opened). No mention of a particular university.
+  the methods section. Code colours follow the hierarchy: ten families evenly spread in OKLCH
+  (equal lightness and chroma, so none shouts), main codes get the family furthest from those in
+  use, subcodes stay in the family but shift a little in hue as well as lightness (lightness alone
+  disappeared in the 12% tint behind coded text). Stored in the same colour number, so older
+  projects need no conversion; subcodes from before are recoloured once when opened. Rounds
+  "kept" in the first test build go back into their layer once. The package names the method in
+  one sentence (inductive for open coding, deductive with a codebook), asks for 3 to 7 main codes
+  (five was tight next to a cap of 12 codes) and lets the model mark doubtful fits ("Twijfel:"),
+  shown as such and kept in the memo: deciding on edge cases is where the researcher's judgement
+  matters most (Peters and Zörgő on coding decisions). The prompt stays short on purpose: smaller
+  models lose the answer format when the instructions grow. No mention of a particular university.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

@@ -18,18 +18,67 @@ import { formatClock, itemText, speakerName } from "./transcript";
 
 // ------------------------------------------------------------------ codebook
 
-/** Code colours: readable as text on light and dark backgrounds, and as a tint behind text. */
-export const CODE_COLORS = ["#4F46E5", "#0F766E", "#B45309", "#BE185D", "#2563EB", "#7C3AED", "#15803D", "#C2410C", "#0E7490", "#A16207"];
-
 /**
- * Shades of a hue, for subcodes: a subcode has its main code's hue, lighter or darker (a share
- * of white, or of black when negative). Shade 0 is the hue itself, for main codes.
+ * Code colours. A main code gets one of ten colour families, spread evenly round the colour
+ * wheel in OKLCH (a colour space that follows the eye, so no family looks brighter or louder
+ * than another); a subcode stays in its main code's family, shifted in hue and in lightness so
+ * subcodes still differ when drawn as a light tint behind text.
  */
-const SHADES = [0, 0.3, -0.28, 0.5, -0.45];
+
+/** The families' hues in OKLCH degrees, in palette order (blue, teal, orange, pink, green, …). */
+const FAMILY_HUES = [255, 182, 58, 355, 142, 292, 25, 218, 95, 324];
+/** Lightness and chroma of a main code: readable as text on light and dark backgrounds. */
+const MAIN_L = 0.55;
+const MAIN_C = 0.16;
+/**
+ * The variants of a family for subcodes: a hue shift (degrees) and a lightness change. Variant 0
+ * is the main code itself. Shifts stay well inside the 36 degrees between families, so a subcode does not look like the next family.
+ */
+const SHADES: { dh: number; dl: number }[] = [
+  { dh: 0, dl: 0 },
+  { dh: 14, dl: 0.07 },
+  { dh: -14, dl: -0.07 },
+  { dh: 8, dl: -0.13 },
+  { dh: -8, dl: 0.12 },
+  { dh: 20, dl: -0.03 },
+  { dh: -20, dl: 0.03 },
+];
+
+/** "#RRGGBB" for an OKLCH colour, with the chroma lowered until it fits in sRGB. */
+function oklchHex(l: number, c: number, h: number): string {
+  const rad = (h * Math.PI) / 180;
+  for (let chroma = c; chroma >= 0; chroma -= 0.005) {
+    const a = chroma * Math.cos(rad);
+    const b = chroma * Math.sin(rad);
+    const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [
+      4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+      -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+      -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+    ];
+    if (rgb.every((v) => v >= -0.0005 && v <= 1.0005) || chroma < 0.005) {
+      return `#${rgb
+        .map((v) => {
+          const x = Math.min(1, Math.max(0, v));
+          const g = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+          return Math.round(g * 255)
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("")}`.toUpperCase();
+    }
+  }
+  return "#808080";
+}
+
+/** The main code colours (the colour picker shows these). */
+export const CODE_COLORS = FAMILY_HUES.map((h) => oklchHex(MAIN_L, MAIN_C, h));
 
 /**
- * A code's colour number holds its hue (an index into CODE_COLORS) and its shade:
- * `hue + CODE_COLORS.length * shade`. Older codes have only a hue (shade 0).
+ * A code's colour number holds its family (an index into CODE_COLORS) and its variant:
+ * `family + CODE_COLORS.length * variant`. Older codes have only a family (variant 0).
  */
 export function hueOf(color: number): number {
   return color % CODE_COLORS.length;
@@ -41,37 +90,21 @@ function colorNumber(hue: number, shade: number): number {
   return hue + CODE_COLORS.length * shade;
 }
 
-function mix(hex: string, amount: number): string {
-  const towards = amount >= 0 ? 255 : 0;
-  const a = Math.abs(amount);
-  const channel = (i: number) => {
-    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-    return Math.round(v + (towards - v) * a)
-      .toString(16)
-      .padStart(2, "0");
-  };
-  return `#${channel(0)}${channel(1)}${channel(2)}`.toUpperCase();
-}
-
+const colorCache = new Map<number, string>();
 export function codeColor(code: Pick<Code, "color"> | undefined): string {
   const color = code?.color ?? 0;
-  const shade = SHADES[shadeOf(color)];
-  const base = CODE_COLORS[hueOf(color)];
-  return shade ? mix(base, shade) : base;
+  const key = colorNumber(hueOf(color), shadeOf(color));
+  let hex = colorCache.get(key);
+  if (!hex) {
+    const { dh, dl } = SHADES[shadeOf(color)];
+    hex = dh || dl ? oklchHex(MAIN_L + dl, MAIN_C, (FAMILY_HUES[hueOf(color)] + dh + 360) % 360) : CODE_COLORS[hueOf(color)];
+    colorCache.set(key, hex);
+  }
+  return hex;
 }
 
-/** The hue of a palette colour, in degrees. */
-function hueDegrees(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const d = max - Math.min(r, g, b);
-  if (d === 0) return 0;
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (h * 60 + 360) % 360;
-}
-const HUES = CODE_COLORS.map(hueDegrees);
 const hueDistance = (a: number, b: number) => {
-  const d = Math.abs(HUES[a] - HUES[b]);
+  const d = Math.abs(FAMILY_HUES[a] - FAMILY_HUES[b]);
   return Math.min(d, 360 - d);
 };
 
@@ -195,6 +228,16 @@ export function splitName(raw: string): { main: string; sub: string } {
     .map((s) => s.trim())
     .filter(Boolean);
   return parts.length >= 2 ? { main: parts[0], sub: parts.slice(1).join(" / ") } : { main: "", sub: parts[0] ?? raw.trim() };
+}
+
+/** Whether a model marked a proposal as a doubtful fit (its reason starts with "Twijfel:" or "Doubt:"). */
+export function isDoubt(reason: string): boolean {
+  return /^\s*(twijfel|doubt)\s*:/i.test(reason);
+}
+
+/** A reason without the doubt marker in front. */
+export function reasonText(reason: string): string {
+  return reason.replace(/^\s*(twijfel|doubt)\s*:\s*/i, "");
 }
 
 /** A name compared loosely: no accents, case, punctuation or "NIEUW:" in front. */
@@ -378,9 +421,10 @@ const P = {
       "Je helpt bij een kwalitatieve analyse van een onderzoeksinterview. Je krijgt een gepseudonimiseerd transcript. Elk fragment begint met een nummer, zoals F012.",
     context: "Over het onderzoek:",
     task: (coded: string, others: string) =>
-      `Taak: ken codes uit het codeboek hieronder toe aan de uitspraken van ${coded}.${others ? ` Codeer geen uitspraken van ${others}.` : ""}`,
+      `Taak: ken codes uit het codeboek hieronder toe aan de uitspraken van ${coded}.${others ? ` Codeer geen uitspraken van ${others}.` : ""} Codeer deductief: geef een code alleen als het fragment past bij de beschrijving.`,
     open: (coded: string, others: string) =>
-      `Taak: stel codes voor bij de uitspraken van ${coded} (open coderen).${others ? ` Codeer geen uitspraken van ${others}.` : ""} Gebruik korte, beschrijvende codenamen van één tot vier woorden, gebruik dezelfde naam voor hetzelfde idee, en hoogstens 12 verschillende codes.`,
+      `Taak: stel codes voor bij de uitspraken van ${coded} (open, inductief coderen).${others ? ` Codeer geen uitspraken van ${others}.` : ""} Blijf dicht bij wat de deelnemer zegt en interpreteer niet verder dan de tekst. Gebruik korte, beschrijvende codenamen van één tot vier woorden, en dezelfde naam voor hetzelfde idee.`,
+    limit: "Gebruik hoogstens 12 verschillende codes.",
     parts: (n: number) => `Het transcript komt in ${n} delen. Codeer elk deel zodra je het krijgt, met dezelfde regels, en gebruik dezelfde codenamen.`,
     codebook: "Codeboek:",
     noDescription: "(geen beschrijving)",
@@ -388,9 +432,10 @@ const P = {
     r1: "Gebruik alleen fragmentnummers die in het transcript staan. Citeer of herschrijf geen tekst uit het transcript.",
     r2: "Een fragment mag meer dan één code krijgen: schrijf dan één regel per code.",
     r3: "Sla fragmenten zonder passende code over.",
+    doubt: "Twijfel je of een code past, begin de reden dan met Twijfel:",
     r4: "Past iets belangrijks bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam (hoogstens 3 keer per deel). Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.",
     groups:
-      "Deel je codes in onder hoogstens 5 hoofdcodes (thema's) en schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek. Gebruik steeds dezelfde hoofdcode en subcode voor hetzelfde idee.",
+      "Deel je codes in onder 3 tot 7 hoofdcodes (thema's), met hoogstens 20 codes in totaal. Schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek.",
     r5: "Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:",
     example: (code: string) => `F012 | ${code} | reden in hoogstens 12 woorden`,
     exampleOpen: "codenaam",
@@ -408,9 +453,10 @@ const P = {
       "You are helping with a qualitative analysis of a research interview. You get a pseudonymised transcript. Each fragment starts with a number, such as F012.",
     context: "About the research:",
     task: (coded: string, others: string) =>
-      `Task: assign codes from the codebook below to what ${coded} says.${others ? ` Do not code what ${others} says.` : ""}`,
+      `Task: assign codes from the codebook below to what ${coded} says.${others ? ` Do not code what ${others} says.` : ""} Code deductively: only give a code when the fragment fits its description.`,
     open: (coded: string, others: string) =>
-      `Task: propose codes for what ${coded} says (open coding).${others ? ` Do not code what ${others} says.` : ""} Use short, descriptive code names of one to four words, use the same name for the same idea, and at most 12 different codes.`,
+      `Task: propose codes for what ${coded} says (open, inductive coding).${others ? ` Do not code what ${others} says.` : ""} Stay close to what the participant says and do not interpret beyond the text. Use short, descriptive code names of one to four words, and the same name for the same idea.`,
+    limit: "Use at most 12 different codes.",
     parts: (n: number) => `The transcript comes in ${n} parts. Code each part as soon as you get it, with the same rules and the same code names.`,
     codebook: "Codebook:",
     noDescription: "(no description)",
@@ -418,9 +464,10 @@ const P = {
     r1: "Only use fragment numbers that are in the transcript. Do not quote or rewrite text from the transcript.",
     r2: "A fragment may get more than one code: then write one line per code.",
     r3: "Skip fragments that no code fits.",
+    doubt: "If you doubt whether a code fits, start the reason with Doubt:",
     r4: "If something important fits no code, write NEW: followed by a proposed code name (at most 3 times per part). If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.",
     groups:
-      "Group your codes under at most 5 main codes (themes) and write each code as main code / subcode, for example Workload / Lack of time. Always use the same main code and subcode for the same idea.",
+      "Group your codes under 3 to 7 main codes (themes), with at most 20 codes in total. Write each code as main code / subcode, for example Workload / Lack of time.",
     r5: "Answer with one code block and nothing else. Every line has exactly this form:",
     example: (code: string) => `F012 | ${code} | reason in at most 12 words`,
     exampleOpen: "code name",
@@ -457,12 +504,12 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push("", L.codebook);
     // Subcodes with their main code in front, so the model can tell them apart.
     for (const { code } of codeTree(o.codes)) lines.push(`${safe(codeLabel(code, o.codes))} – ${code.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r4}`, `5. ${L.r5}`, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))), `6. ${L.r6}`);
+    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.doubt}`, `5. ${L.r4}`, `6. ${L.r5}`, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))), `7. ${L.r6}`);
   } else {
     lines.push(L.open(coded, others));
-    if (o.groups) lines.push(L.groups);
+    lines.push(o.groups ? L.groups : L.limit);
     if (o.parts > 1) lines.push(L.parts(o.parts));
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.r5}`, L.example(o.groups ? L.exampleGroups : L.exampleOpen), `5. ${L.r6}`);
+    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.doubt}`, `5. ${L.r5}`, L.example(o.groups ? L.exampleGroups : L.exampleOpen), `6. ${L.r6}`);
   }
   return lines.join("\n");
 }
@@ -779,7 +826,32 @@ export function modelLayers(codings: Coding[]): { round: string; codings: Coding
     .sort((a, b) => a.since - b.since);
 }
 
-/** Keep a round's codings as the researcher's own: they leave the model's layer. */
+/**
+ * Rounds "kept" in the first test build of the layers (December 2026), where keeping took a
+ * round's codings out of their layer for good: its model codings go back into the layer, once.
+ * Since then a round leaves its layer only by merging, logged as "merged". A coding goes back to
+ * the latest kept round made before it was accepted and kept after. Null when nothing changes.
+ */
+export function restoreKeptRounds(
+  codings: Coding[],
+  rounds: Round[],
+  log: ModelLogEntry[],
+): { codings: Coding[]; log: ModelLogEntry[] } | null {
+  const todo = log.filter((e) => e.kind === "kept" && e.round && !e.restored);
+  if (todo.length === 0) return null;
+  const windows = todo
+    .map((e) => ({ round: e.round!, from: rounds.find((r) => r.id === e.round)?.createdAt ?? Infinity, to: e.at }))
+    .filter((w) => w.from !== Infinity)
+    .sort((a, b) => b.from - a.from);
+  const next = codings.map((c) => {
+    if (c.origin !== "model" || c.round || c.coder) return c;
+    const w = windows.find((x) => c.createdAt >= x.from && c.createdAt <= x.to);
+    return w ? { ...c, round: w.round } : c;
+  });
+  return { codings: next, log: log.map((e) => (todo.includes(e) ? { ...e, restored: true } : e)) };
+}
+
+/** Merge a round's codings into the researcher's own: they leave the model's layer. */
 export function keepRound(round: string, codings: Coding[]): Coding[] {
   return codings.map((c) => (c.round === round ? withoutRound(c) : c));
 }

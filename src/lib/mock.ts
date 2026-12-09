@@ -293,7 +293,7 @@ let extras: ProjectExtras = {
   proposals: [
     { id: "pr-1", round: "r-mock", n: 3, code: "c-over", reason: "Blijft na de dienst om het werk af te maken", s: 10, e: 20, speaker: "S2" },
     { id: "pr-2", round: "r-mock", n: 5, code: "", newCode: "Rol miskend door leidinggevende", reason: "Voelt zich niet gezien in de eigen rol", s: 30, e: 40, speaker: "S2" },
-    { id: "pr-3", round: "r-mock", n: 8, code: "", newCode: "Schuldgevoel", reason: "Laat collega's achter bij vertrek", s: 74, e: 89, speaker: "S2" },
+    { id: "pr-3", round: "r-mock", n: 8, code: "", newCode: "Schuldgevoel", reason: "Twijfel: laat collega's achter bij vertrek, of is het loyaliteit?", s: 74, e: 89, speaker: "S2" },
   ],
 };
 const jobs = new Map<string, JobProgress>();

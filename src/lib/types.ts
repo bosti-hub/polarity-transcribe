@@ -440,9 +440,12 @@ export interface ModelLogEntry {
   at: number;
   /**
    * package: a package copied or saved; answer: an answer read in; accepted / rejected:
-   * proposals decided on; kept: a round's codings kept as own; undone: a round undone.
+   * proposals decided on; merged: a round's layer merged into the own coding; undone: a round's
+   * layer deleted. kept: "keep" in the first test build of layers (see restoreKeptRounds).
    */
-  kind: "package" | "answer" | "accepted" | "rejected" | "kept" | "undone";
+  kind: "package" | "answer" | "accepted" | "rejected" | "merged" | "kept" | "undone";
+  /** A "kept" entry whose codings were put back into their layer. */
+  restored?: boolean;
   round?: string;
   /** How many (proposals, codings). */
   n?: number;

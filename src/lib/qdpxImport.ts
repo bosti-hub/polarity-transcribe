@@ -331,10 +331,10 @@ export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: C
       if (!same.description && q.description) codes[codes.indexOf(same)] = { ...same, description: q.description };
       continue;
     }
-    const made = newCode(q.name, codes);
+    // A subcode takes a shade of its main code's colour; a main code the nearest of the palette.
+    const made = newCode(q.name, codes, parent);
     made.description = q.description;
-    made.color = nearestColor(q.color, made.color);
-    if (parent) made.parent = parent;
+    if (!parent) made.color = nearestColor(q.color, made.color);
     codes.push(made);
     idFor.set(q.guid, made.id);
     added++;

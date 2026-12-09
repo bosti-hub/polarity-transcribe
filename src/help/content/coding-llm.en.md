@@ -13,12 +13,14 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 
 1. Click {ui:coding.withModel} in the editor's {ui:coding.title} panel (or choose it from {ui:home.more} on the interview).
 2. In {ui:model.stepPackage}, choose under {ui:model.speakers} whose words to code (the interviewer is unticked by default) and optionally fill in {ui:model.context}.
-3. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under at most five main codes.
+3. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under 3 to 7 main codes.
 4. Check {ui:model.pseudo}. If possible names remain, click {ui:model.checkNow} ([[privacy-pseudonyms]]). Then tick the confirmation box; {ui:model.preview} shows exactly what you share.
 5. Under {ui:model.how}, pick {ui:model.paste} ({ui:model.copy} per part) or {ui:model.attach} ({ui:model.copyPrompt} and {ui:model.saveFiles}).
 6. Paste part 1 into a new chat and wait for the reply; paste any remaining parts into the same conversation.
 7. Paste the answers one below the other in {ui:model.stepAnswer}, fill in {ui:model.usedModel} and add them.
-8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep.
+8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep. Where the model doubted whether a code fits, it says {ui:coding.doubt}: look at those closely. Accept one and the doubt is in the memo.
+
+The package deliberately asks the model for a fixed approach: with an empty codebook inductive (close to what the participant says, without interpreting further), with a codebook deductive (a code only when the fragment fits its description). So write good descriptions for your codes: the model gets them.
 
 ## Layers
 
@@ -31,7 +33,7 @@ What you accept goes into a layer of its own: one per round (package), like laye
 
 ## Colours
 
-Each main code gets a colour of its own, as far as possible from the colours already in use; only when all colours are taken do they repeat. A subcode gets a lighter or darker shade of its main code's colour. Change a main code's colour and its subcodes follow.
+Each main code gets a colour family of its own, as far as possible from the families already in use; only when all ten are taken do they repeat. A subcode stays in its main code's family, but a little different in hue and lighter or darker, so subcodes can be told apart in the text too. Change a main code's colour and its subcodes follow.
 
 ## The log
 

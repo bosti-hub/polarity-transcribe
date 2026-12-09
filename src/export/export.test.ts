@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CODE_COLORS } from "../lib/coding";
 // fflate is the zip library docx itself depends on; used here only to inspect the output.
 import { strFromU8, unzipSync } from "fflate";
 import type { Item, Transcript } from "../lib/types";
@@ -587,8 +588,8 @@ describe("qdpx codebook", () => {
     ];
     const bytes = buildQdpx(study, [{ project, transcript: nl, date: "2026-03-05", codings }], { uiLanguage: "nl", projectName: "Codes", version: "0.1.0" });
     const xml = strFromU8(unzipSync(bytes)["project.qde"]);
-    expect(xml).toMatch(/<Code guid="[^"]+" name="Twijfel" isCodable="true" color="#B45309"><Description>Aarzelen of onzeker zijn\.\n\nMemo: Komt vaak terug\.<\/Description>\n?<\/Code>/);
-    expect(xml).toMatch(/<Code guid="[^"]+" name="Ongebruikt" isCodable="true" color="#4F46E5"\/>/);
+    expect(xml).toMatch(new RegExp(`<Code guid="[^"]+" name="Twijfel" isCodable="true" color="${CODE_COLORS[2]}"><Description>Aarzelen of onzeker zijn\.\n\nMemo: Komt vaak terug\.</Description>\n?</Code>`));
+    expect(xml).toContain(`name="Ongebruikt" isCodable="true" color="${CODE_COLORS[0]}"/>`);
     const selection = xml.match(/<PlainTextSelection [^>]*name="Twijfel" startPosition="(\d+)" endPosition="(\d+)"[^>]*><Description>aarzelt<\/Description><Coding/);
     expect(selection).not.toBeNull();
     const { text, words } = transcriptText(nl);
@@ -613,7 +614,7 @@ describe("qdpx codebook", () => {
       uiLanguage: "nl", projectName: "Codes", version: "0.1.0", coderName: "Anna",
     });
     const xml = strFromU8(unzipSync(bytes)["project.qde"]);
-    expect(xml).toMatch(/<Code guid="[^"]+" name="Emoties" isCodable="true" color="#4F46E5">\n<Code guid="[^"]+" name="Boosheid" isCodable="true" color="#0F766E"\/>\n<\/Code>/);
+    expect(xml).toMatch(new RegExp(`<Code guid="[^"]+" name="Emoties" isCodable="true" color="${CODE_COLORS[0]}">\n<Code guid="[^"]+" name="Boosheid" isCodable="true" color="${CODE_COLORS[1]}"/>\n</Code>`));
     const users = [...xml.matchAll(/<User guid="([^"]+)" name="([^"]+)"\/>/g)].map((m) => [m[2], m[1]]);
     expect(users.map((u) => u[0])).toEqual(["Anna", "Bram"]);
     expect(xml).toMatch(new RegExp(`name="Boosheid" startPosition="\\d+" endPosition="\\d+" creatingUser="${users[0][1]}"`));

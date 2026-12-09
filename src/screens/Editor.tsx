@@ -65,6 +65,7 @@ import {
   normalizeName,
   proposalColors,
   harmonizeColors,
+  restoreKeptRounds,
   undoRound,
   updateCode,
   withoutRound,
@@ -1080,7 +1081,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   /** Save a change to the codebook, codings, proposals or packages where each belongs. */
   const commitCoding = useCallback(
-    (change: { codes?: Code[]; codings?: Coding[]; proposals?: Proposal[]; rounds?: Round[]; log?: Omit<ModelLogEntry, "id" | "at"> }) => {
+    (change: {
+      codes?: Code[];
+      codings?: Coding[];
+      proposals?: Proposal[];
+      rounds?: Round[];
+      modelLog?: ModelLogEntry[];
+      log?: Omit<ModelLogEntry, "id" | "at">;
+    }) => {
       const { codes, log, ...rest } = change;
       if (codes && study) saveStudyCodes(codes);
       setExtras((current) => {
@@ -1097,6 +1105,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     if (fixed) commitCoding({ codes: fixed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [study?.id, project.id]);
+  // Rounds "kept" in the first test build of layers go back into their layer (once).
+  useEffect(() => {
+    const current = extrasRef.current;
+    const fixed = restoreKeptRounds(current.codings ?? [], current.rounds ?? [], current.modelLog ?? []);
+    if (fixed) commitCoding({ codings: fixed.codings, modelLog: fixed.log });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
   // An interview coded before it joined a study: its own codes move into the study's codebook.
   useEffect(() => {
     if (!study || !(extras.codes?.length ?? 0)) return;
@@ -1243,7 +1258,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const codings = current.codings ?? [];
       const count = codings.filter((c) => c.round === round).length;
       if (keep) {
-        commitCoding({ codings: keepRound(round, codings), log: { kind: "kept", round, n: count } });
+        commitCoding({ codings: keepRound(round, codings), log: { kind: "merged", round, n: count } });
         toast(t("coding.layerKept", { n: count }), "ok");
         return;
       }

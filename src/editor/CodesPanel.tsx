@@ -7,7 +7,7 @@ import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
-import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, hueOf, normalizeName, proposalColors } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, hueOf, isDoubt, normalizeName, proposalColors, reasonText } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, Coding, Proposal } from "@/lib/types";
@@ -565,6 +565,11 @@ function Proposals({
                     <span className="break-words">{label}</span>
                   </span>
                   {!code && p.newCode && <span className="text-[11px] text-muted">{t("coding.newCode")}</span>}
+                  {isDoubt(p.reason) && (
+                    <span className="rounded bg-warn-soft px-1 text-[11px] font-medium text-warn" title={t("coding.doubtHint")}>
+                      {t("coding.doubt")}
+                    </span>
+                  )}
                 </div>
                 <IconButton label={t("coding.accept")} size="sm" onClick={() => onAccept([p.id])}>
                   <Check className="size-3.5" />
@@ -575,7 +580,7 @@ function Proposals({
               </div>
               <button onClick={() => onPlay(p.s)} className="mt-1.5 w-full text-left">
                 <p className="line-clamp-4 text-xs leading-relaxed">{passage(p.s, p.e)}</p>
-                {p.reason && <p className="mt-1 text-[11px] leading-snug text-fg-2 italic">{p.reason}</p>}
+                {p.reason && <p className="mt-1 text-[11px] leading-snug text-fg-2 italic">{reasonText(p.reason)}</p>}
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
                   <Play className="size-2.5" />
                   {meta(p.speaker, p.s)}

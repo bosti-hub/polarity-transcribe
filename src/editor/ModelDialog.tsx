@@ -631,8 +631,10 @@ function logLabel(t: T, e: ModelLogEntry): string {
       return t("model.logAccepted", { n: e.n ?? 0 });
     case "rejected":
       return t("model.logRejected", { n: e.n ?? 0 });
+    case "merged":
+      return t("model.logMerged", { n: e.n ?? 0 });
     case "kept":
-      return t("model.logKept", { n: e.n ?? 0 });
+      return t(e.restored ? "model.logKeptRestored" : "model.logKept", { n: e.n ?? 0 });
     case "undone":
       return t("model.logUndone");
   }

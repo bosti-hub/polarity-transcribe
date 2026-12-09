@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Code, Item, Paragraph, Round, Transcript } from "./types";
+import type { Code, Coding, Item, ModelLogEntry, Paragraph, Round, Transcript } from "./types";
 import {
   codeLabel,
   codeTree,
@@ -30,6 +30,9 @@ import {
   nextColor,
   subColor,
   updateCode,
+  restoreKeptRounds,
+  isDoubt,
+  reasonText,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -159,7 +162,7 @@ describe("prompt", () => {
 
   it("asks for open coding without a codebook", () => {
     const p = buildPrompt({ lang: "en", codes: [], coded: ["P03"], others: ["Interviewer"], context: "", parts: 1 });
-    expect(p).toContain("propose codes for what P03 says (open coding)");
+    expect(p).toContain("propose codes for what P03 says (open, inductive coding)");
     expect(p).toContain("F012 | code name | reason");
     expect(p).not.toContain("Codebook");
     expect(p).not.toContain("main code");
@@ -167,8 +170,10 @@ describe("prompt", () => {
 
   it("asks for main codes in open coding when the researcher wants them", () => {
     const p = buildPrompt({ lang: "nl", codes: [], coded: ["P03"], others: [], context: "", parts: 1, groups: true });
-    expect(p).toContain("hoogstens 5 hoofdcodes");
+    expect(p).toContain("3 tot 7 hoofdcodes");
     expect(p).toContain("F012 | hoofdcode / subcode | reden");
+    expect(p).toContain("4. Twijfel je of een code past, begin de reden dan met Twijfel:");
+    expect(p).not.toContain("hoogstens 12 verschillende");
   });
 
   it("keeps a bar in a code name from breaking the answer format", () => {
@@ -285,7 +290,7 @@ describe("accepting proposals", () => {
     const next = acceptProposals(all, { codes, codings: [], proposals: r.proposals });
     expect(next.codes.map((c) => c.name)).toEqual(["Emotionele last", "Taken afgeschoven", "Machteloosheid"]);
     const made = next.codes[2];
-    expect(made.color).toBe(2);
+    expect(made.color).toBe(nextColor(codes));
     expect(next.codings.map((c) => [c.code, c.s, c.memo, c.origin])).toEqual([
       [made.id, 3, "a", "model"],
       ["taak", 11, "c", "model"],
@@ -309,8 +314,8 @@ describe("accepting proposals", () => {
     const read = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Schuldgevoel | b", round, codes, { codings: [], proposals: [] });
     const r = { proposals: stampColors(codes, [], read.proposals) };
     const shown = proposalColors(codes, r.proposals);
-    // Two new main codes: hues far from the codebook's two (indigo and teal) and from each other.
-    expect([...shown.values()]).toEqual([2, 3]);
+    // Two new main codes: families far from the codebook's two (blue and teal) and from each other (red, ochre).
+    expect([...shown.values()]).toEqual([6, 8]);
     // Accept the later one first: it still gets the colour it was shown in.
     const later = r.proposals.find((p) => p.newCode === "Schuldgevoel")!;
     const next = acceptProposals(new Set([later.id]), { codes, codings: [], proposals: r.proposals });
@@ -416,7 +421,7 @@ describe("rounds and passages", () => {
     ];
     const r = adoptCodes(own, codes, codings, []);
     expect(r.codes.map((c) => c.name)).toEqual(["Emotionele last", "Taken afgeschoven", "Steun"]);
-    expect(r.codes[2].color).toBe(2);
+    expect(r.codes[2].color).toBe(nextColor(codes));
     expect(r.codings.map((c) => c.code)).toEqual(["emo", "own2"]);
   });
 });
@@ -487,8 +492,8 @@ describe("code colours", () => {
     const book: Code[] = [];
     for (let i = 0; i < 10; i++) book.push(main(`m${i}`, nextColor(book)));
     expect(new Set(book.map((c) => hueOf(c.color))).size).toBe(10);
-    // The second main code is not a near neighbour of the first (indigo): not blue or violet.
-    expect([4, 5]).not.toContain(hueOf(book[1].color));
+    // The second main code is not a near neighbour of the first (blue): not cyan or violet.
+    expect([5, 7]).not.toContain(hueOf(book[1].color));
     const eleventh = nextColor(book);
     expect(hueOf(eleventh)).toBeGreaterThanOrEqual(0);
     expect(eleventh).toBeLessThan(10);
@@ -532,5 +537,43 @@ describe("code colours", () => {
       { id: "p", round: "r", n: 1, code: "", newCode: "Werkdruk / Tijdgebrek", reason: "", s: 0, e: 1, speaker: "S2" },
     ]);
     expect(hueOf(shown.get(normalizeName("Werkdruk / Tijdgebrek"))!)).toBe(hueOf(shown.get(normalizeName("Werkdruk"))!));
+  });
+});
+
+describe("restoring rounds kept in the first test build", () => {
+  const coding = (id: string, at: number, extra: Partial<Coding> = {}): Coding => ({ id, code: "c", s: 0, e: 1, speaker: "S2", memo: "", createdAt: at, origin: "model", ...extra });
+  const round = (id: string, at: number): Round => ({ id, createdAt: at, fragments: [], parts: [], speakers: [] });
+
+  it("puts kept model codings back into their round, once, and leaves own and later ones alone", () => {
+    const codings = [
+      coding("kept1", 200),
+      coding("kept2", 200),
+      coding("own", 250, { origin: undefined }),
+      coding("other", 210, { coder: "Bram" }),
+      coding("layer", 400, { round: "r1" }),
+      coding("merged", 500),
+    ];
+    const log: ModelLogEntry[] = [
+      { id: "a", at: 200, kind: "accepted", round: "r1", n: 2 },
+      { id: "k", at: 300, kind: "kept", round: "r1", n: 2 },
+      { id: "m", at: 600, kind: "merged", round: "r2", n: 1 },
+    ];
+    const fixed = restoreKeptRounds(codings, [round("r1", 100), round("r2", 450)], log)!;
+    const byId = new Map(fixed.codings.map((c) => [c.id, c.round]));
+    expect([byId.get("kept1"), byId.get("kept2")]).toEqual(["r1", "r1"]);
+    expect([byId.get("own"), byId.get("other"), byId.get("merged")]).toEqual([undefined, undefined, undefined]);
+    expect(byId.get("layer")).toBe("r1");
+    expect(fixed.log.find((e) => e.id === "k")?.restored).toBe(true);
+    expect(restoreKeptRounds(fixed.codings, [round("r1", 100)], fixed.log)).toBeNull();
+  });
+});
+
+describe("doubtful proposals", () => {
+  it("recognises the doubt marker in either language and shows the reason without it", () => {
+    expect(isDoubt("Twijfel: misschien loyaliteit")).toBe(true);
+    expect(isDoubt(" doubt : maybe loyalty")).toBe(true);
+    expect(isDoubt("Geen twijfel: duidelijk")).toBe(false);
+    expect(reasonText("Twijfel: misschien loyaliteit")).toBe("misschien loyaliteit");
+    expect(reasonText("duidelijk")).toBe("duidelijk");
   });
 });
