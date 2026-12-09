@@ -7,7 +7,7 @@ use crate::commands::ProjectExtras;
 use crate::state::AppState;
 use pt_core::asr::Language;
 use pt_core::project::files;
-use pt_core::study::{Code, Participant, Pseudonym, Study};
+use pt_core::study::{codebook_changes, log_codebook, Code, CodebookEvent, Participant, Pseudonym, Study};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
@@ -87,6 +87,9 @@ pub struct StudyPatch {
     keep_terms: Option<Vec<String>>,
     voice_recognition: Option<bool>,
     codes: Option<Vec<Code>>,
+    /// What the change to the codes is, when the app makes it as one step (a merge, building the
+    /// codebook, an undo): logged instead of the changes code by code.
+    codebook_event: Option<CodebookEvent>,
 }
 
 /// Codes with a name and an id, one per id, at most 500. A subcode's main code must exist and be
@@ -165,8 +168,18 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         if let Some(on) = patch.voice_recognition {
             s.voice_recognition = on;
         }
+        let now = pt_core::fsutil::now_ms();
+        let stamped = patch.codebook_event.map(|e| CodebookEvent { at: now, ..e });
         if let Some(codes) = patch.codes {
+            let old = std::mem::take(&mut s.codes);
             s.codes = clean_codes(codes);
+            let events = match stamped {
+                Some(e) => vec![e],
+                None => codebook_changes(&old, &s.codes, now),
+            };
+            log_codebook(&mut s.codebook_log, events);
+        } else if let Some(e) = stamped {
+            log_codebook(&mut s.codebook_log, vec![e]);
         }
     })?;
     // Switched off: the prints learned so far are deleted, not kept for later.

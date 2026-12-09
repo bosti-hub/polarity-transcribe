@@ -91,7 +91,8 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
       let target = study;
       if (!target) target = await api.createStudy(qda.name || t("qdpxImport.studyName"), lastInterviewLanguage() ?? settings.uiLanguage);
       const merged = mergeCodebook(target.codes ?? [], qda.codes);
-      target = await api.updateStudy(target.id, { codes: merged.codes });
+      const added = merged.codes.length - (target.codes?.length ?? 0);
+      target = await api.updateStudy(target.id, { codes: merged.codes, ...(added > 0 ? { codebookEvent: { kind: "imported" as const, n: added } } : {}) });
       putStudy(target);
       let codings = 0;
       let unplaced = 0;

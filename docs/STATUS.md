@@ -135,8 +135,15 @@ has Apple notarise it; without them it builds as before (ad hoc).
   codes and the duration groups it showed are gone since. The .qdc is checked against the
   official Codebook.xsd rules in a unit test only.
 - Merging codes in a real study (several interviews, a model layer, two coders), and Undo.
-- Building the codebook with a real model on "Methoden Coderen": does the answer follow the
-  format, are the names neutral and the descriptions usable, and does applying and Undo hold.
+- Building the codebook with a real model: done once on "Methoden Coderen" with Claude (names
+  neutral, 40 codes to 24, applying held; the descriptions were lost, fixed, see DEVLOG). Still
+  open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
+  descriptions from that answer in the built app.
+- Added 9 December 2026 (night), only tested with unit tests and the mock backend: the codebook
+  page as tree and detail (moving several codes at once, the filters), the step card and its
+  buttons, the three-step build dialog, and the codebook log in the built app (does the Rust diff
+  log the same events as the mock; a study from before the log shows the last build from its memo
+  note).
 - Coding levels and the fill-in round with a real model: Normal measured on "Methoden Coderen"
   (DEVLOG); still open how much filling in P02 adds, and whether models repeat the package
   reference (PT-…) at the top of their answer.

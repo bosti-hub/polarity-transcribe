@@ -235,7 +235,35 @@ sample, then build one codebook from all of them, then apply it), with the build
 model from the codebook alone (codes, use per interview, a few reasons), never transcript text,
 so the package is small and holds little that identifies anyone. Sending several transcripts
 together was not chosen: two interviews of 30 and 66 minutes are already some 100,000 characters.
-Not measured yet.
+
+**First real build, 9 December 2026.** On "Methoden Coderen" (40 codes from open coding) Claude
+proposed 24 codes in 7 themes (17 subcodes) with neutral names, and placed all 40 codes. Applying
+and the merge held. But no description arrived: the model numbered its new codes `N01`, `N01a`
+instead of starting each line with the word asked for, and the reader only knew that word, so it
+read the assignments and made the new codes from their names alone. The answer itself was not
+kept, so it could not be read again afterwards. Changes:
+- The reader no longer depends on the exact form. It takes any id in front of a new code (or
+  none), a subcode column, the main code from an id prefix (`N01a` under `N01`, `1.2` under `1`)
+  or from indentation, tables and tab-separated text, and a range of ways to write an assignment.
+  On that answer it now reads 24 codes, 24 descriptions and 40 of 40 placed. Only Claude has been
+  tried; the variants are guesses at what other models write, in unit tests with synthetic codes.
+- The check step says in a few lines whether the answer is complete, and an answer without any
+  description is only applied after a tick: a quiet half success was the problem here.
+- Pasting an answer whose codes are already the codebook offers to take its descriptions: the
+  repair for this study.
+- A codebook log keeps every change with the package and the answer of a build. It also gives a
+  methods section its audit trail, which was asked for separately.
+
+**The codebook page, and a wizard or not.** The researcher found the page busy (each code a card
+with its description and memo open, so regrouping meant scrolling past a lot of text), the toolbar
+cluttered (seven buttons of equal weight) and the build workflow many steps without guidance.
+A wizard was considered and not chosen: the steps lie days apart and in other screens (each
+interview is coded in its editor between building and checking), which a modal cannot hold, and a
+modal would hide the codebook the researcher has to look at while deciding. Chosen instead: a
+step card on the codebook that reads where the study is from its data and offers the next step as
+a button, a stepper inside the build dialog only, and the codebook as a compact tree with one code
+in detail, where ticked codes are moved or merged together. Drag and drop in the tree was not
+built: with Tauri's file drop on, the Windows web view does not deliver HTML5 drag events reliably.
 
 ## December 2026: a demo project with a generated interview
 

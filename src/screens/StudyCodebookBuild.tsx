@@ -1,17 +1,19 @@
-// Building one codebook for the whole study with a language model (see lib/codebookBuild): a
-// package with the codebook as it stands (no transcript text), the model's answer read back as a
-// proposed codebook with where each code goes, and, when accepted, merges and renames in every
-// interview, undone from the toast.
+// Building one codebook for the whole study with a language model (see lib/codebookBuild), in
+// three steps: a package with the codebook as it stands (no transcript text), the model's answer
+// pasted back, and a check of what it would do (with what is missing called out, and applying
+// held back when the answer has no descriptions). When accepted: merges and renames in every
+// interview, logged in the codebook log, undone from the toast. An answer that was applied before
+// can still give its descriptions.
 
-import { Check, ClipboardCopy, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
+import { AlertTriangle, Check, ClipboardCopy, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Callout, cx, Dialog, Field, TextInput } from "@/components/ui";
 import { remapInStudy, restoreInterviews } from "@/components/MergeCodes";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { applyCodebookPlan, buildCodebookPackage, planCodebook, readCodebookAnswer, type BuildInterview } from "@/lib/codebookBuild";
+import { applyCodebookPlan, buildCodebookPackage, describedExisting, planCodebook, readCodebookAnswer, type BuildInterview } from "@/lib/codebookBuild";
 import { codeColor, codeLabel } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { participantCodes } from "@/lib/interviews";
@@ -20,6 +22,8 @@ import type { Code, Project, ProjectExtras, Study } from "@/lib/types";
 
 const AREA =
   "w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
+
+type Step = "package" | "answer" | "review";
 
 export function StudyCodebookBuild({
   open,
@@ -36,7 +40,7 @@ export function StudyCodebookBuild({
   const lang = useApp((s) => s.settings.uiLanguage);
   const me = useApp((s) => s.settings.coderName) || t("coding.me");
   const codes = useMemo(() => study.codes ?? [], [study.codes]);
-  const [step, setStep] = useState<"package" | "answer">("package");
+  const [step, setStep] = useState<Step>("package");
   const contextKey = `pt.coding.context:${study.id}`;
   const usedModelKey = "pt.coding.usedModel";
   const [context, setContext] = useState("");
@@ -44,6 +48,9 @@ export function StudyCodebookBuild({
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [anyway, setAnyway] = useState(false);
+  const [replace, setReplace] = useState(false);
+  const pasted = useRef(false);
   useEffect(() => {
     if (!open) return;
     setStep("package");
@@ -51,6 +58,8 @@ export function StudyCodebookBuild({
     setUsedModel(localStorage.getItem(usedModelKey) ?? "");
     setAnswer("");
     setCopied(false);
+    setAnyway(false);
+    setReplace(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   useEffect(() => setCopied(false), [context]);
@@ -89,6 +98,7 @@ export function StudyCodebookBuild({
     try {
       await copyText(text);
       setCopied(true);
+      setStep("answer");
     } catch (e) {
       useApp.getState().toast(errorMessage(e), "error");
     }
@@ -96,8 +106,29 @@ export function StudyCodebookBuild({
 
   const read = useMemo(() => (answer.trim() ? readCodebookAnswer(answer, codes) : null), [answer, codes]);
   const plan = useMemo(() => (read ? planCodebook(read, codes, use) : null), [read, codes, usage]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The same codebook as now: the answer was applied before (only its descriptions are new).
+  const existing = useMemo(() => (read ? describedExisting(read, codes) : null), [read, codes]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
+  // Pasting an answer that can be read goes on to the check by itself.
+  useEffect(() => {
+    if (pasted.current && read && read.codes.length > 0) setStep("review");
+    pasted.current = false;
+  }, [read]);
+
+  const defined = read ? read.codes.filter((c) => !c.implied) : [];
+  const described = read ? read.codes.filter((c) => c.description.trim()).length : 0;
+  const total = read ? read.codes.length : 0;
   const placed = read ? read.mapping.size : 0;
+  const noDescriptions = total > 0 && described === 0;
+  const already = !!existing?.all;
+  const toFill = existing ? existing.matches.filter((m) => !m.code.description.trim()) : [];
+  const toReplace = existing ? existing.matches.filter((m) => m.code.description.trim() && m.code.description.trim() !== m.description) : [];
+
+  const finish = () => {
+    localStorage.setItem(usedModelKey, usedModel.trim());
+    // The next round in each interview applies this codebook (not open coding).
+    localStorage.setItem(`pt.coding.fresh:${study.id}`, "0");
+  };
 
   const apply = async () => {
     if (!plan || plan.items.length === 0) return;
@@ -105,14 +136,16 @@ export function StudyCodebookBuild({
     const { putStudy, toast, bumpLibrary } = useApp.getState();
     const before = codes;
     const model = usedModel.trim();
-    localStorage.setItem(usedModelKey, model);
+    finish();
     const date = new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
     try {
       const { codes: next, merges } = applyCodebookPlan(codes, plan, (names) =>
         t(model ? "build.noteModel" : "build.note", { date, model, names: names.join(", ") }),
       );
       putStudy({ ...study, codes: next });
-      putStudy(await api.updateStudy(study.id, { codes: next }));
+      putStudy(
+        await api.updateStudy(study.id, { codes: next, codebookEvent: { kind: "built", model, text: answer.trim(), package: text, before: codes.length, n: next.length } }),
+      );
       const { before: changed, moved } = await remapInStudy(study.id, merges);
       bumpLibrary();
       onClose();
@@ -120,7 +153,7 @@ export function StudyCodebookBuild({
         label: t("merge.undo"),
         run: () =>
           void (async () => {
-            putStudy(await api.updateStudy(study.id, { codes: before }));
+            putStudy(await api.updateStudy(study.id, { codes: before, codebookEvent: { kind: "undone", from: "built" } }));
             await restoreInterviews(changed);
             useApp.getState().bumpLibrary();
             useApp.getState().toast(t("build.undone"), "info");
@@ -133,57 +166,128 @@ export function StudyCodebookBuild({
     }
   };
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && !busy && onClose()}
-      title={t("build.title")}
-      description={t("build.description")}
-      width={640}
-      footer={
-        step === "package" ? (
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              {t("common.close")}
-            </Button>
-            <Button variant="primary" onClick={() => setStep("answer")}>
-              {t("model.stepAnswer")}
-            </Button>
-          </>
+  /** An answer applied before: only its descriptions, for codes without one (or all, when asked). */
+  const takeDescriptions = async () => {
+    const list = replace ? [...toFill, ...toReplace] : toFill;
+    if (list.length === 0) return;
+    setBusy(true);
+    const { putStudy, toast } = useApp.getState();
+    const before = codes;
+    finish();
+    try {
+      const next = codes.map((c) => {
+        const m = list.find((x) => x.code.id === c.id);
+        return m ? { ...c, description: m.description } : c;
+      });
+      putStudy({ ...study, codes: next });
+      putStudy(await api.updateStudy(study.id, { codes: next, codebookEvent: { kind: "descriptions", model: usedModel.trim(), text: answer.trim(), n: list.length } }));
+      onClose();
+      toast(t("build.descriptionsDone", { n: list.length }), "ok", {
+        label: t("merge.undo"),
+        run: () =>
+          void api
+            .updateStudy(study.id, { codes: before, codebookEvent: { kind: "undone", from: "descriptions" } })
+            .then((s) => {
+              putStudy(s);
+              useApp.getState().toast(t("build.undone"), "info");
+            })
+            .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
+      });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const steps: { value: Step; label: string; enabled: boolean }[] = [
+    { value: "package", label: t("build.step1"), enabled: true },
+    { value: "answer", label: t("build.step2"), enabled: true },
+    { value: "review", label: t("build.step3"), enabled: !!read && total > 0 },
+  ];
+
+  const footer =
+    step === "package" ? (
+      <>
+        <Button variant="ghost" onClick={onClose}>
+          {t("common.close")}
+        </Button>
+        <Button variant="secondary" onClick={() => setStep("answer")}>
+          {t("build.haveAnswer")}
+        </Button>
+      </>
+    ) : step === "answer" ? (
+      <>
+        <Button variant="ghost" onClick={() => setStep("package")}>
+          {t("common.back")}
+        </Button>
+        <Button variant="primary" disabled={!read || total === 0} onClick={() => setStep("review")}>
+          {t("build.check")}
+        </Button>
+      </>
+    ) : (
+      <>
+        <Button variant="ghost" disabled={busy} onClick={() => setStep("answer")}>
+          {t("common.back")}
+        </Button>
+        {already ? (
+          <Button variant="primary" icon={<Check className="size-4" />} loading={busy} disabled={(replace ? toFill.length + toReplace.length : toFill.length) === 0} onClick={() => void takeDescriptions()}>
+            {t("build.takeDescriptions", { n: replace ? toFill.length + toReplace.length : toFill.length })}
+          </Button>
         ) : (
-          <>
-            <Button variant="ghost" disabled={busy} onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" icon={<Sparkles className="size-4" />} loading={busy} disabled={!plan || plan.items.length === 0} onClick={() => void apply()}>
-              {t("build.apply")}
-            </Button>
-          </>
-        )
-      }
-    >
+          <Button variant="primary" icon={<Sparkles className="size-4" />} loading={busy} disabled={!plan || plan.items.length === 0 || (noDescriptions && !anyway)} onClick={() => void apply()}>
+            {t("build.apply")}
+          </Button>
+        )}
+      </>
+    );
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()} title={t("build.title")} description={t("build.description")} width={680} footer={footer}>
       <div className="flex flex-col gap-4">
-        <Segmented
-          size="sm"
-          value={step}
-          onChange={setStep}
-          options={[
-            { value: "package", label: t("model.stepPackage") },
-            { value: "answer", label: t("model.stepAnswer") },
-          ]}
-        />
-        {step === "package" ? (
+        <ol className="flex items-center gap-1.5 text-[13px]" aria-label={t("build.steps")}>
+          {steps.map((s, i) => {
+            const at = steps.findIndex((x) => x.value === step);
+            return (
+              <li key={s.value} className="flex items-center gap-1.5">
+                {i > 0 && <span className="h-px w-5 bg-line-strong" />}
+                <button
+                  type="button"
+                  disabled={!s.enabled}
+                  aria-current={step === s.value ? "step" : undefined}
+                  onClick={() => setStep(s.value)}
+                  className={cx(
+                    "flex items-center gap-1.5 rounded-full px-2.5 py-1 disabled:opacity-40",
+                    step === s.value ? "bg-accent-soft font-semibold text-accent" : "text-fg-2 hover:bg-surface-3",
+                  )}
+                >
+                  <span
+                    className={cx(
+                      "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold",
+                      i < at ? "bg-ok text-white" : step === s.value ? "bg-accent text-white" : "bg-surface-3 text-fg-2",
+                    )}
+                  >
+                    {i < at ? <Check className="size-3" /> : i + 1}
+                  </span>
+                  {s.label}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        {step === "package" && (
           <>
             <Callout>{t("build.what")}</Callout>
             {interviews.length < 2 && <Callout tone="warn">{t("build.fewInterviews")}</Callout>}
             <p className="text-sm text-fg-2">
               {t("build.counts", { codes: codes.length, n: interviews.length, list: interviews.map((iv) => `${iv.label} (${iv.codings.length})`).join(", ") })}
             </p>
-            <Field label={t("model.context")}>
+            <Field label={t("model.context")} hint={t("build.contextHint")}>
               <textarea value={context} rows={2} spellCheck onChange={(e) => setContext(e.target.value)} placeholder={t("model.contextPlaceholder")} className={AREA} />
             </Field>
             <div className="flex items-center gap-2">
-              <Button variant="secondary" icon={copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />} disabled={codes.length === 0} onClick={() => void copy()}>
+              <Button variant="primary" icon={copied ? <Check className="size-4" /> : <ClipboardCopy className="size-4" />} disabled={codes.length === 0} onClick={() => void copy()}>
                 {copied ? t("model.copied") : t("build.copy")}
               </Button>
               <span className="text-xs text-muted">{t("build.copyHint")}</span>
@@ -193,27 +297,78 @@ export function StudyCodebookBuild({
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed text-fg-2">{text}</pre>
             </details>
           </>
-        ) : (
+        )}
+
+        {step === "answer" && (
           <>
-            <p className="text-sm text-fg-2">{t("build.answerHint")}</p>
+            {copied && <Callout tone="ok">{t("build.copiedNext")}</Callout>}
+            <Field label={t("build.answer")} hint={t("build.answerHint")}>
+              <textarea
+                value={answer}
+                rows={10}
+                spellCheck={false}
+                autoFocus
+                aria-label={t("build.answer")}
+                onPaste={() => (pasted.current = true)}
+                onChange={(e) => setAnswer(e.target.value)}
+                placeholder={t("build.placeholder")}
+                className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
+              />
+            </Field>
+            {read && total === 0 && <Callout tone="warn">{t("build.nothingRead")}</Callout>}
             <Field label={t("build.usedModel")}>
               <TextInput value={usedModel} onChange={(e) => setUsedModel(e.target.value)} placeholder={t("model.usedModelPlaceholder")} className="h-8 text-sm" />
             </Field>
-            <textarea
-              value={answer}
-              rows={8}
-              spellCheck={false}
-              onChange={(e) => setAnswer(e.target.value)}
-              placeholder="CODE | … | …"
-              className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
-            />
-            {read && plan && (
-              <div className="flex flex-col gap-2 text-sm">
-                <p>
-                  <strong>{t("build.found", { n: plan.items.length, k: plan.items.filter((i) => !i.code.sub).length })}</strong>
-                  <span className="text-muted"> · {t("build.placed", { n: placed, total: codes.length })}</span>
-                </p>
-                {!read.ended && plan.items.length > 0 && <Callout tone="warn">{t("model.notEnded")}</Callout>}
+          </>
+        )}
+
+        {step === "review" && read && plan && (
+          <div className="flex flex-col gap-3 text-sm">
+            {already ? (
+              <>
+                <Callout>{t("build.already", { n: codes.length })}</Callout>
+                <ul className="flex flex-col gap-1">
+                  <Health ok={toFill.length > 0 || toReplace.length > 0} text={toFill.length > 0 ? t("build.fill", { n: toFill.length }) : t("build.fillNone")} />
+                  {toReplace.length > 0 && <Health ok text={t("build.differ", { n: toReplace.length })} />}
+                </ul>
+                {toReplace.length > 0 && (
+                  <label className="flex items-center gap-2 text-[13px]">
+                    <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+                    {t("build.replace", { n: toReplace.length })}
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
+                <ul className="flex flex-col gap-1">
+                  <Health ok text={t("build.found", { n: total, k: plan.items.filter((i) => !i.code.sub).length })} />
+                  <Health ok={placed === codes.length} text={t("build.placed", { n: placed, total: codes.length })} />
+                  <Health ok={described === total} bad={described === 0} text={t("build.described", { n: described, total })} />
+                  {total - defined.length > 0 && <Health ok={false} text={t("build.impliedCount", { n: total - defined.length })} />}
+                  {read.problems.length > 0 && <Health ok={false} text={t("build.problems", { n: read.problems.length })} />}
+                  {!read.ended && <Health ok={false} text={t("build.notEnded")} />}
+                </ul>
+                {noDescriptions && (
+                  <Callout tone="warn">
+                    <span className="block">{t("build.noDescriptions")}</span>
+                    <label className="mt-2 flex items-center gap-2">
+                      <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+                      {t("build.anyway")}
+                    </label>
+                  </Callout>
+                )}
+                {read.problems.length > 0 && (
+                  <div className="rounded-lg border border-line text-xs">
+                    <p className="border-b border-line px-3 py-1.5 text-fg-2">{t("build.problemsHint")}</p>
+                    <ul className="max-h-32 overflow-y-auto px-3 py-1.5 font-mono text-[11px] text-muted">
+                      {read.problems.map((p, i) => (
+                        <li key={i} className="truncate">
+                          {p}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line">
                   {plan.items.map((item) => {
                     const keep = item.keep ? byId.get(item.keep) : undefined;
@@ -224,8 +379,11 @@ export function StudyCodebookBuild({
                           <span className={cx("min-w-0 flex-1", !item.code.sub && "font-semibold")}>{item.code.sub || item.code.main}</span>
                           {item.sources.length === 0 && <span className="shrink-0 rounded bg-accent-soft px-1.5 text-[11px] text-accent">{t("build.new")}</span>}
                         </div>
-                        {item.code.description && <p className="mt-0.5 text-xs text-fg-2">{item.code.description}</p>}
-                        {item.code.implied && <p className="mt-0.5 text-xs text-warn">{t("build.implied")}</p>}
+                        {item.code.description ? (
+                          <p className="mt-0.5 text-xs text-fg-2">{item.code.description}</p>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-warn">{item.code.implied ? t("build.implied") : t("build.noDescription")}</p>
+                        )}
                         {item.sources.length > 0 && (
                           <p className="mt-0.5 text-[11px] text-muted">
                             {t("build.from")} {item.sources.map((id) => `${codeLabel(byId.get(id) as Code, codes)} (${use(id)})`).join(", ")}
@@ -235,28 +393,30 @@ export function StudyCodebookBuild({
                     );
                   })}
                 </ul>
-                {plan.kept.length > 0 && (
-                  <Callout tone="warn">{t("build.kept", { list: plan.kept.map((c) => `${codeLabel(c, codes)} (${use(c.id)})`).join(", ") })}</Callout>
-                )}
+                {plan.kept.length > 0 && <Callout tone="warn">{t("build.kept", { list: plan.kept.map((c) => `${codeLabel(c, codes)} (${use(c.id)})`).join(", ") })}</Callout>}
                 {plan.dropped.length > 0 && <p className="text-xs text-fg-2">{t("build.dropped", { list: plan.dropped.map((c) => codeLabel(c, codes)).join(", ") })}</p>}
-                {read.problems.length > 0 && (
-                  <details className="rounded-lg border border-line text-xs">
-                    <summary className="cursor-pointer px-3 py-1.5 text-fg-2">{t("build.problems", { n: read.problems.length })}</summary>
-                    <ul className="max-h-40 overflow-y-auto border-t border-line px-3 py-1.5 font-mono text-[11px] text-muted">
-                      {read.problems.map((p, i) => (
-                        <li key={i} className="truncate">
-                          {p}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
                 <p className="text-xs text-muted">{t("build.undoHint")}</p>
-              </div>
+              </>
             )}
-          </>
+          </div>
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** One line of the check: fine, worth a look, or a problem. */
+function Health({ ok, bad, text }: { ok: boolean; bad?: boolean; text: string }) {
+  return (
+    <li className="flex items-start gap-2">
+      {ok ? (
+        <Check className="mt-0.5 size-4 shrink-0 text-ok" />
+      ) : bad ? (
+        <X className="mt-0.5 size-4 shrink-0 text-danger" />
+      ) : (
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" />
+      )}
+      <span className={cx(!ok && bad && "font-medium text-danger")}>{text}</span>
+    </li>
   );
 }

@@ -1,25 +1,46 @@
-// The study's codebook, managed in one place: names, descriptions (also given to a language
-// model), colours, subcodes and memos, with how often each code is used across the interviews.
-// Coding itself happens in the editor's Codes panel.
+// The study's codebook, managed in one place. On the left the codebook as a compact tree (one line
+// per code, with how often it is used and whether it has a description), so its structure can be
+// read at a glance; on the right the code chosen, to edit: name, main code, colour, description
+// (also given to a language model) and memo. Ticking codes gives the actions for several codes at
+// once: merging them, or moving them under another main code. Coding itself happens in the
+// editor's Codes panel.
 
-import { GitMerge, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, cx, Select, TextInput } from "@/components/ui";
+import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeTree, harmonizeColors, hueOf, mergeCodebook, newCode, normalizeName, updateCode } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, mergeCodebook, newCode, normalizeName, updateCode } from "@/lib/coding";
 import { MergeCodesDialog, mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
-import type { Code, Study } from "@/lib/types";
+import type { Code, CodebookEvent, Study } from "@/lib/types";
 
 const AREA =
   "w-full resize-y rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
 
-export function StudyCodebook({ study, counts }: { study: Study; counts: Map<string, { passages: number; interviews: number }> }) {
+/** Which codes the tree shows. */
+export type CodebookFilter = "all" | "undescribed" | "unused";
+
+type Usage = Map<string, { passages: number; interviews: number }>;
+
+export function StudyCodebook({
+  study,
+  counts,
+  filter,
+  onFilter,
+}: {
+  study: Study;
+  counts: Usage;
+  filter: CodebookFilter;
+  onFilter: (f: CodebookFilter) => void;
+}) {
   const t = useT();
   const codes = useMemo(() => study.codes ?? [], [study.codes]);
+  const tree = useMemo(() => codeTree(codes), [codes]);
   const [draft, setDraft] = useState("");
-  // Codes ticked to merge, and whether the merge dialog is open.
+  const [query, setQuery] = useState("");
+  // The code shown on the right, and the codes ticked for an action on several at once.
+  const [active, setActive] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [merging, setMerging] = useState(false);
   const lang = useApp((s) => s.settings.uiLanguage);
@@ -29,12 +50,20 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
     if (fixed) void save(fixed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [study.id]);
+  // The first code is shown until another is chosen; a code that went (merged, deleted) is let go.
+  useEffect(() => {
+    if (active && codes.some((c) => c.id === active)) return;
+    setActive(tree[0]?.code.id ?? null);
+  }, [active, codes, tree]);
+  useEffect(() => {
+    setSelected((s) => (s.every((id) => codes.some((c) => c.id === id)) ? s : s.filter((id) => codes.some((c) => c.id === id))));
+  }, [codes]);
 
-  const save = async (next: Code[]) => {
+  const save = async (next: Code[], codebookEvent?: Omit<CodebookEvent, "at">) => {
     const { putStudy, toast } = useApp.getState();
     putStudy({ ...study, codes: next });
     try {
-      putStudy(await api.updateStudy(study.id, { codes: next }));
+      putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) }));
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -45,62 +74,183 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
     const before = codes;
     const names = sources.filter((id) => id !== target).map((id) => codes.find((c) => c.id === id)?.name ?? "");
     const next = mergeCodebook(codes, sources, target, { name, note: mergeNote(t, lang, names) });
-    await save(next);
+    const into = next.find((c) => c.id === target)?.name ?? "";
+    await save(next, { kind: "merged", names: sources.map((id) => codeLabel(codes.find((c) => c.id === id) as Code, codes)), to: into });
     const { before: interviews, moved } = await mergeInStudy(study.id, sources, target);
     useApp.getState().bumpLibrary();
     setSelected([]);
-    toastMerged(t, moved, next.find((c) => c.id === target)?.name ?? "", async () => {
-      await save(before);
+    setActive(target);
+    toastMerged(t, moved, into, async () => {
+      await save(before, { kind: "undone", from: "merged" });
       await restoreInterviews(interviews);
       useApp.getState().bumpLibrary();
     });
   };
 
-  const add = () => {
-    const name = draft.trim();
-    if (!name) return;
-    if (codes.some((c) => normalizeName(c.name) === normalizeName(name) && !c.parent)) {
-      useApp.getState().toast(t("coding.exists", { name }), "info");
-      return;
+  /** Ticked codes under another main code (or made main codes); a main code with subcodes stays. */
+  const move = (to: string) => {
+    const before = codes;
+    let next = codes;
+    let moved = 0;
+    for (const id of tree.map((x) => x.code.id).filter((id) => selected.includes(id))) {
+      const code = next.find((c) => c.id === id);
+      if (!code || id === to || (to && next.some((c) => c.parent === id)) || (code.parent ?? "") === to) continue;
+      next = updateCode(next, { ...code, parent: to || undefined });
+      moved++;
     }
-    void save([...codes, newCode(name, codes)]);
-    setDraft("");
+    if (moved === 0) return;
+    void save(next);
+    setSelected([]);
+    const where = to ? (codes.find((c) => c.id === to)?.name ?? "") : t("codebook.mainCodes");
+    useApp.getState().toast(t(moved === 1 ? "codebook.moved1" : "codebook.moved", { n: moved, to: where }), "ok", { label: t("merge.undo"), run: () => void save(before) });
   };
 
+  const add = (name: string, parent?: string) => {
+    const clean = name.trim();
+    if (!clean) return false;
+    if (codes.some((c) => normalizeName(c.name) === normalizeName(clean) && (c.parent ?? "") === (parent ?? ""))) {
+      useApp.getState().toast(t("coding.exists", { name: clean }), "info");
+      return false;
+    }
+    const code = newCode(clean, codes, parent);
+    void save([...codes, code]);
+    setActive(code.id);
+    return true;
+  };
+
+  // What the tree shows: the codes that fit the filter and the search, with their main code for context.
+  const shown = useMemo(() => {
+    const q = normalizeName(query);
+    const fits = (c: Code) =>
+      (filter === "all" || (filter === "undescribed" ? !c.description.trim() : !counts.get(c.id)?.passages)) && (!q || normalizeName(codeLabel(c, codes)).includes(q));
+    const hit = new Set(codes.filter(fits).map((c) => c.id));
+    return tree.filter(({ code }) => hit.has(code.id) || codes.some((c) => c.parent === code.id && hit.has(c.id))).map((x) => ({ ...x, context: !hit.has(x.code.id) }));
+  }, [tree, codes, filter, query, counts]);
+  const undescribed = codes.filter((c) => !c.description.trim()).length;
+  const unused = codes.filter((c) => !counts.get(c.id)?.passages).length;
+  const current = codes.find((c) => c.id === active);
+
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[13px] text-fg-2">{t("studyCoding.codebookHint")}</p>
-      {codes.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-8 text-center text-[13px] text-fg-2">{t("coding.empty")}</p>}
-      {codes.length > 0 && (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-          {codeTree(codes).map(({ code, sub }) => (
-            <CodeLine
-              key={code.id}
-              code={code}
-              sub={sub}
-              mains={codes.filter((c) => !c.parent && c.id !== code.id)}
-              hasSubcodes={codes.some((c) => c.parent === code.id)}
-              count={counts.get(code.id)}
-              selected={selected.includes(code.id)}
-              onSelect={(on) => setSelected(on ? [...selected, code.id] : selected.filter((x) => x !== code.id))}
-              onChange={(c) => void save(updateCode(codes, c))}
-              onDelete={() => void save(codes.filter((x) => x.id !== code.id).map((x) => (x.parent === code.id ? { ...x, parent: undefined } : x)))}
-            />
-          ))}
-        </ul>
-      )}
-      {selected.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 self-start rounded-xl border border-line bg-surface px-3 py-2 shadow-card">
-          <span className="text-[13px] font-medium">{t("merge.selected", { n: selected.length })}</span>
-          {selected.length < 2 && <span className="text-xs text-muted">{t("merge.pickMore")}</span>}
-          <Button size="sm" icon={<GitMerge className="size-3.5" />} onClick={() => setMerging(true)}>
-            {t("merge.open")}
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+      <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card" aria-label={t("codebook.tree")}>
+        {codes.length > 0 && (
+          <div className="flex flex-col gap-2 border-b border-line px-3 py-2.5">
+            {codes.length > 12 && (
+              <label className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
+                <TextInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("codebook.search")} aria-label={t("codebook.search")} className="h-8 pl-8 text-[13px]" />
+              </label>
+            )}
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("codebook.show")}>
+              {(
+                [
+                  ["all", t("codebook.all", { n: codes.length })],
+                  ["undescribed", t("codebook.undescribed", { n: undescribed })],
+                  ["unused", t("codebook.unused", { n: unused })],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  role="radio"
+                  aria-checked={filter === value}
+                  onClick={() => onFilter(value)}
+                  className={cx(
+                    "rounded-full px-2.5 py-0.5 text-xs",
+                    filter === value ? "bg-accent-soft font-medium text-accent" : "text-fg-2 hover:bg-surface-3",
+                    value === "undescribed" && undescribed > 0 && filter !== value && "text-warn",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {codes.length === 0 ? (
+          <p className="px-4 py-8 text-center text-[13px] text-fg-2">{t("coding.empty")}</p>
+        ) : shown.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-fg-2">{t("codebook.noneShown")}</p>
+        ) : (
+          <ul className="max-h-[70vh] overflow-y-auto py-1">
+            {shown.map(({ code, sub, context }, i) => {
+              const n = counts.get(code.id)?.passages ?? 0;
+              return (
+                <li
+                  key={code.id}
+                  className={cx(
+                    "flex items-center gap-2 pr-3",
+                    sub ? "pl-9" : "pl-3",
+                    !sub && i > 0 && "mt-1 border-t border-line pt-1",
+                    active === code.id && "bg-accent-soft",
+                    selected.includes(code.id) && active !== code.id && "bg-accent/5",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(code.id)}
+                    onChange={(e) => setSelected(e.target.checked ? [...selected, code.id] : selected.filter((x) => x !== code.id))}
+                    aria-label={t("merge.select", { name: code.name })}
+                    className="size-3.5 shrink-0 accent-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setActive(code.id)}
+                    aria-current={active === code.id ? "true" : undefined}
+                    className={cx("flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left", context && "opacity-50")}
+                  >
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: codeColor(code) }} />
+                    <span className={cx("truncate text-[13px]", !sub && "font-semibold")}>{code.name}</span>
+                  </button>
+                  {!code.description.trim() && (
+                    <span title={t("codebook.noDescription")} aria-label={t("codebook.noDescription")} className="shrink-0 text-warn">
+                      <AlertCircle className="size-3.5" />
+                    </span>
+                  )}
+                  <span className={cx("w-6 shrink-0 text-right text-xs tabular-nums", n ? "text-fg-2" : "text-muted")} title={t("studyCoding.used", { n, k: counts.get(code.id)?.interviews ?? 0 })}>
+                    {n || "–"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <form
+          className="flex gap-2 border-t border-line px-3 py-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (add(draft)) setDraft("");
+          }}
+        >
+          <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("codebook.newMain")} aria-label={t("codebook.newMain")} className="h-8 text-[13px]" />
+          <Button type="submit" size="sm" variant="secondary" icon={<Plus className="size-3.5" />} disabled={!draft.trim()}>
+            {t("coding.add")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-            {t("merge.clear")}
-          </Button>
-        </div>
-      )}
+        </form>
+      </section>
+
+      <aside className="min-w-0 md:sticky md:top-3">
+        {selected.length > 0 ? (
+          <Selection
+            codes={codes}
+            selected={tree.map((x) => x.code).filter((c) => selected.includes(c.id))}
+            onMerge={() => setMerging(true)}
+            onMove={move}
+            onClear={() => setSelected([])}
+          />
+        ) : current ? (
+          <CodeDetail
+            key={current.id}
+            code={current}
+            codes={codes}
+            count={counts.get(current.id)}
+            onChange={(c) => void save(updateCode(codes, c))}
+            onAddSub={(name) => add(name, current.id)}
+            onDelete={() => void save(codes.filter((x) => x.id !== current.id).map((x) => (x.parent === current.id ? { ...x, parent: undefined } : x)))}
+          />
+        ) : (
+          <p className="rounded-2xl border border-dashed border-line-strong px-6 py-10 text-center text-[13px] text-fg-2">{t("studyCoding.codebookHint")}</p>
+        )}
+      </aside>
       <MergeCodesDialog
         open={merging}
         codes={codes}
@@ -109,47 +259,80 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
         onClose={() => setMerging(false)}
         onMerge={merge}
       />
-      <form
-        className="flex max-w-md gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("coding.newPlaceholder")} aria-label={t("coding.add")} className="h-9" />
-        <Button type="submit" variant="secondary" icon={<Plus className="size-4" />} disabled={!draft.trim()}>
-          {t("coding.add")}
-        </Button>
-      </form>
     </div>
   );
 }
 
-function CodeLine({
+/** The actions for the ticked codes: merge them, or move them under another main code. */
+function Selection({ codes, selected, onMerge, onMove, onClear }: { codes: Code[]; selected: Code[]; onMerge: () => void; onMove: (to: string) => void; onClear: () => void }) {
+  const t = useT();
+  const [to, setTo] = useState<string | null>(null);
+  const mains = codes.filter((c) => !c.parent);
+  // A main code with subcodes cannot become a subcode itself (one level of subcodes).
+  const stuck = to ? selected.filter((c) => codes.some((x) => x.parent === c.id)).length : 0;
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-[15px] font-semibold">{t("merge.selected", { n: selected.length })}</p>
+        <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={onClear}>
+          {t("merge.clear")}
+        </Button>
+      </div>
+      <ul className="flex flex-wrap gap-1.5">
+        {selected.map((c) => (
+          <li key={c.id} className="flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs">
+            <span className="size-2 rounded-full" style={{ background: codeColor(c) }} />
+            {codeLabel(c, codes)}
+          </li>
+        ))}
+      </ul>
+      <Field label={t("codebook.moveTo")} hint={stuck ? t("codebook.stuck", { n: stuck }) : t("codebook.moveHint")}>
+        <div className="flex gap-2">
+          <Select value={to ?? "-"} onChange={(e) => setTo(e.target.value === "-" ? null : e.target.value)} className="h-8 min-w-0 flex-1 text-[13px]">
+            <option value="-">{t("codebook.chooseMain")}</option>
+            <option value="">{t("codebook.asMain")}</option>
+            {mains.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+          <Button size="sm" variant="secondary" icon={<CornerDownRight className="size-3.5" />} disabled={to === null} onClick={() => to !== null && onMove(to)}>
+            {t("codebook.move")}
+          </Button>
+        </div>
+      </Field>
+      <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+        <Button size="sm" icon={<GitMerge className="size-3.5" />} disabled={selected.length < 2} onClick={onMerge} className="self-start">
+          {t("merge.open")}
+        </Button>
+        <p className="text-xs text-muted">{selected.length < 2 ? t("merge.pickMore") : t("codebook.mergeHint")}</p>
+      </div>
+    </div>
+  );
+}
+
+/** One code to edit. Text is saved when the field is left. */
+function CodeDetail({
   code,
-  sub,
-  mains,
-  hasSubcodes,
+  codes,
   count,
-  selected,
-  onSelect,
   onChange,
+  onAddSub,
   onDelete,
 }: {
   code: Code;
-  sub: boolean;
-  mains: Code[];
-  hasSubcodes: boolean;
+  codes: Code[];
   count?: { passages: number; interviews: number };
-  selected: boolean;
-  onSelect: (on: boolean) => void;
   onChange: (code: Code) => void;
+  onAddSub: (name: string) => boolean;
   onDelete: () => void;
 }) {
   const t = useT();
   const [name, setName] = useState(code.name);
   const [description, setDescription] = useState(code.description);
   const [memo, setMemo] = useState(code.memo);
+  const [sub, setSub] = useState("");
   const [deleting, setDeleting] = useState(false);
   // A change from elsewhere (a merge, an undo) shows here too.
   useEffect(() => {
@@ -158,82 +341,22 @@ function CodeLine({
     setMemo(code.memo);
   }, [code.name, code.description, code.memo]);
   const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
+  const subcodes = codes.filter((c) => c.parent === code.id);
+  const mains = codes.filter((c) => !c.parent && c.id !== code.id);
   return (
-    <li className={cx("grid gap-2 px-4 py-3 md:grid-cols-[minmax(12rem,16rem)_1fr_1fr_auto]", sub && "bg-surface-2/50 md:pl-10", selected && "bg-accent/5")}>
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={(e) => onSelect(e.target.checked)}
-            aria-label={t("merge.select", { name: code.name })}
-            className="size-4 shrink-0 accent-[var(--accent)]"
-          />
-          <span className="size-3 shrink-0 rounded-full" style={{ background: codeColor(code) }} />
-          <TextInput
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name.trim() !== code.name && save({ name: name.trim() })}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            aria-label={t("coding.name")}
-            className="h-8 text-[13px] font-medium"
-          />
-        </div>
-        <p className="text-xs text-muted">{count ? t("studyCoding.used", { n: count.passages, k: count.interviews }) : t("studyCoding.unused")}</p>
-        {sub ? (
-          <p className="text-[11px] text-muted">{t("coding.colorFromMain")}</p>
-        ) : (
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("coding.color")}>
-            {CODE_COLORS.map((c, i) => (
-              <button
-                key={c}
-                role="radio"
-                aria-checked={hueOf(code.color) === i}
-                aria-label={`${t("coding.color")} ${i + 1}`}
-                onClick={() => save({ color: i })}
-                className={cx("size-3.5 rounded-full ring-offset-1 ring-offset-surface", hueOf(code.color) === i && "ring-2 ring-fg-2")}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-        )}
-        {!hasSubcodes && mains.length > 0 && (
-          <label className="flex flex-col gap-0.5 text-[11px] text-muted">
-            {t("coding.under")}
-            <Select value={code.parent ?? ""} onChange={(e) => save({ parent: e.target.value || undefined })} className="h-7 w-full min-w-0 text-xs">
-              <option value="">{t("coding.mainCode")}</option>
-              {mains.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-      </div>
-      <textarea
-        value={description}
-        rows={3}
-        spellCheck
-        onChange={(e) => setDescription(e.target.value)}
-        onBlur={() => description !== code.description && save({ description })}
-        placeholder={t("coding.descriptionPlaceholder")}
-        aria-label={t("coding.description")}
-        className={AREA}
-      />
-      <textarea
-        value={memo}
-        rows={3}
-        spellCheck
-        onChange={(e) => setMemo(e.target.value)}
-        onBlur={() => memo !== code.memo && save({ memo })}
-        placeholder={t("coding.memoPlaceholder")}
-        aria-label={t("coding.memo")}
-        className={AREA}
-      />
-      <div className="flex items-start">
+    <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex items-center gap-2">
+        <span className="size-3.5 shrink-0 rounded-full" style={{ background: codeColor(code) }} />
+        <TextInput
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => (name.trim() && name.trim() !== code.name ? save({ name: name.trim() }) : setName(code.name))}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          aria-label={t("coding.name")}
+          className="h-9 text-[15px] font-semibold"
+        />
         {deleting ? (
-          <div className="flex flex-col gap-1">
+          <div className="flex shrink-0 gap-1">
             <Button size="sm" variant="danger" onClick={onDelete}>
               {t("coding.remove")}
             </Button>
@@ -245,6 +368,84 @@ function CodeLine({
           <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={t("coding.remove")} onClick={() => setDeleting(true)} />
         )}
       </div>
-    </li>
+      <p className="-mt-2 text-xs text-muted">
+        {count ? t("studyCoding.used", { n: count.passages, k: count.interviews }) : t("studyCoding.unused")}
+        {subcodes.length > 0 && ` · ${t("codebook.subcodes", { n: subcodes.length })}`}
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("coding.under")} hint={subcodes.length > 0 ? t("codebook.hasSubcodes") : undefined}>
+          <Select
+            value={code.parent ?? ""}
+            disabled={subcodes.length > 0 || mains.length === 0}
+            onChange={(e) => save({ parent: e.target.value || undefined })}
+            className="h-8 w-full min-w-0 text-[13px]"
+          >
+            <option value="">{t("coding.mainCode")}</option>
+            {mains.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("coding.color")}>
+          {code.parent ? (
+            <p className="py-1.5 text-xs text-muted">{t("coding.colorFromMain")}</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 py-1" role="radiogroup" aria-label={t("coding.color")}>
+              {CODE_COLORS.map((c, i) => (
+                <button
+                  key={c}
+                  role="radio"
+                  aria-checked={hueOf(code.color) === i}
+                  aria-label={`${t("coding.color")} ${i + 1}`}
+                  onClick={() => save({ color: i })}
+                  className={cx("size-4 rounded-full ring-offset-1 ring-offset-surface", hueOf(code.color) === i && "ring-2 ring-fg-2")}
+                  style={{ background: c }}
+                />
+              ))}
+            </div>
+          )}
+        </Field>
+      </div>
+      <Field label={t("coding.description")} hint={t("codebook.descriptionHint")}>
+        <textarea
+          value={description}
+          rows={4}
+          spellCheck
+          onChange={(e) => setDescription(e.target.value)}
+          onBlur={() => description !== code.description && save({ description })}
+          placeholder={t("coding.descriptionPlaceholder")}
+          aria-label={t("coding.description")}
+          className={cx(AREA, !description.trim() && "border-warn/60")}
+        />
+      </Field>
+      <Field label={t("coding.memo")}>
+        <textarea
+          value={memo}
+          rows={4}
+          spellCheck
+          onChange={(e) => setMemo(e.target.value)}
+          onBlur={() => memo !== code.memo && save({ memo })}
+          placeholder={t("coding.memoPlaceholder")}
+          aria-label={t("coding.memo")}
+          className={AREA}
+        />
+      </Field>
+      {!code.parent && (
+        <form
+          className="flex gap-2 border-t border-line pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (onAddSub(sub)) setSub("");
+          }}
+        >
+          <TextInput value={sub} onChange={(e) => setSub(e.target.value)} placeholder={t("codebook.newSub", { name: code.name })} aria-label={t("codebook.newSub", { name: code.name })} className="h-8 text-[13px]" />
+          <Button type="submit" size="sm" variant="secondary" icon={<Plus className="size-3.5" />} disabled={!sub.trim()}>
+            {t("coding.add")}
+          </Button>
+        </form>
+      )}
+    </div>
   );
 }

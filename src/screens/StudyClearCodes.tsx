@@ -53,7 +53,7 @@ export function ClearCodesDialog({
         const modelLog = appendLog(ex.modelLog ?? [], { kind: "cleared", n, detail: t("model.logClearedDetail", { c: counts.codes, n, p: ex.proposals?.length ?? 0 }) });
         await api.saveExtras(p.id, { ...ex, codings: [], proposals: [], modelLog });
       }
-      putStudy(await api.updateStudy(study.id, { codes: [] }));
+      putStudy(await api.updateStudy(study.id, { codes: [], codebookEvent: { kind: "cleared", n: counts.codes } }));
       bumpLibrary();
       toast(t("studyCoding.clearDone", { c: counts.codes, n: removed }), "ok");
       close();

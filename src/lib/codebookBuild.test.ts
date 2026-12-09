@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCodebookPlan, buildCodebookPackage, buildLimit, codeNumber, planCodebook, readCodebookAnswer } from "./codebookBuild";
+import { applyCodebookPlan, buildCodebookPackage, buildLimit, codeNumber, describedExisting, planCodebook, readCodebookAnswer } from "./codebookBuild";
 import { codeTree } from "./coding";
 import type { Code } from "./types";
 
@@ -171,6 +171,119 @@ describe("building one codebook for a study", () => {
     expect(next.find((c) => c.id === "pos")?.parent).toBe("gev");
     expect(next.find((c) => c.id === "afk")?.parent).toBe("moraal");
     expect(next.find((c) => c.id === "partner")).toBeUndefined();
+  });
+
+  // The codebook of the tests numbered C01-C09: Moraal, Moraal / Afkeuring partnergebruik, Moraal /
+  // Onrealistisch beeld, Gevolgen, Gevolgen / Vertekend beeld van seks, Gevolgen / Positieve
+  // effecten, Sociaal, Sociaal / Partner open, Ongebruikt.
+  const shape = (r: ReturnType<typeof readCodebookAnswer>) => ({
+    codes: r.codes.map((c) => `${c.main}${c.sub ? ` / ${c.sub}` : ""}${c.implied ? " (implied)" : ""}: ${c.description}`),
+    mapping: Object.fromEntries([...r.mapping].sort()),
+    problems: r.problems,
+  });
+  const expected = {
+    codes: ["Partner: Relatie en partner.", "Partner / Gesprekken: Praten over porno.", "Beeld van seks: Hoe porno seks laat zien."],
+    mapping: { afk: "partner/gesprekken", moraal: "beeld van seks/", onr: "beeld van seks/", partner: "partner/gesprekken", sociaal: "partner/" },
+    problems: [],
+  };
+
+  it("reads the new codebook with the model's own numbers in front, as Claude wrote it", () => {
+    const answer = [
+      "N01 | Partner | Relatie en partner.",
+      "N01a | Partner / Gesprekken | Praten over porno.",
+      "N02 | Beeld van seks | Hoe porno seks laat zien.",
+      "C01 | Beeld van seks",
+      "C02 | Partner / Gesprekken",
+      "C03 | Beeld van seks",
+      "C07 | Partner",
+      "C08 | Partner / Gesprekken",
+      "EINDE",
+    ].join("\n");
+    const r = readCodebookAnswer(answer, codes);
+    expect(shape(r)).toEqual(expected);
+    expect(r.ended).toBe(true);
+  });
+
+  it("reads a table, also one copied from a chat as text with tabs, with the subcode in a column of its own", () => {
+    const table = [
+      "Hier is het voorstel:",
+      "```",
+      "| Nr | Hoofdcode | Subcode | Beschrijving |",
+      "|----|-----------|---------|--------------|",
+      "| 1 | **Partner** | | Relatie en partner. |",
+      "| 1.1 | Partner | Gesprekken | Praten over porno. |",
+      "| 2 | Beeld van seks | | Hoe porno seks laat zien. |",
+      "```",
+      "```",
+      "| Bestaande code | Nieuwe code |",
+      "|---|---|",
+      "| C01 | Beeld van seks |",
+      "| C02 | Partner / Gesprekken |",
+      "| C03 | Beeld van seks |",
+      "| C07 | Partner |",
+      "| C08 | Partner / Gesprekken |",
+      "| **EINDE** |",
+      "```",
+      "Laat maar weten of je iets anders wilt.",
+    ].join("\n");
+    expect(shape(readCodebookAnswer(table, codes))).toEqual(expected);
+    const copied = [
+      "Nr\tHoofdcode\tSubcode\tBeschrijving",
+      "1\tPartner\t\tRelatie en partner.",
+      "1.1\tPartner\tGesprekken\tPraten over porno.",
+      "2\tBeeld van seks\t\tHoe porno seks laat zien.",
+      "C01\tBeeld van seks",
+      "C02\tPartner / Gesprekken",
+      "C03\tBeeld van seks",
+      "C07\tPartner",
+      "C08\tPartner / Gesprekken",
+    ].join("\n");
+    expect(shape(readCodebookAnswer(copied, codes))).toEqual(expected);
+  });
+
+  it("reads a list, a subcode numbered or indented under its main code, and assignments written in other ways", () => {
+    const list = [
+      "1. Partner: Relatie en partner.",
+      "1.1 Gesprekken – Praten over porno.",
+      "- Beeld van seks: Hoe porno seks laat zien.",
+      "C01 → Beeld van seks",
+      "C02: Partner / Gesprekken",
+      "C03 Moraal / Onrealistisch beeld | Beeld van seks",
+      "C07 | Sociaal | Partner",
+      "Partner open → Gesprekken",
+    ].join("\n");
+    expect(shape(readCodebookAnswer(list, codes))).toEqual(expected);
+    const indented = [
+      "- Partner | Relatie en partner.",
+      "  - Gesprekken | Praten over porno.",
+      "- Beeld van seks | Hoe porno seks laat zien.",
+      "C01, C03 | Beeld van seks | Allebei over het beeld dat porno geeft",
+      "C02 | 1a",
+      "C07 | Partner (hoofdcode)",
+      "C08 | Gesprekken",
+    ].join("\n");
+    // "1a" is no number of this answer: not read.
+    expect(shape(readCodebookAnswer(indented, codes))).toEqual({ ...expected, mapping: { ...expected.mapping, afk: undefined }, problems: ["C02 | 1a"] });
+  });
+
+  it("leaves a code the model lets go unplaced, and reads a new code's number in an assignment", () => {
+    const answer = ["T1 | Partner | Relatie en partner.", "T1.1 | Partner / Gesprekken | Praten over porno.", "C07 | T1", "C08 | T1.1", "C09 | vervalt", "C04 | (geen)"].join("\n");
+    const r = readCodebookAnswer(answer, codes);
+    expect(Object.fromEntries(r.mapping)).toEqual({ sociaal: "partner/", partner: "partner/gesprekken" });
+    expect(r.problems).toEqual([]);
+  });
+
+  it("knows an answer that was applied already: only its descriptions can be taken", () => {
+    const answer = "NIEUW | Partner | Relatie en partner.\nNIEUW | Partner / Gesprekken | Praten over porno.\nC01 | Partner";
+    const now: Code[] = [code("p", "Partner"), code("g", "Gesprekken", "p", { description: "Al beschreven." })];
+    const d = describedExisting(readCodebookAnswer(answer, now), now);
+    expect(d.all).toBe(true);
+    expect(d.matches.map((m) => [m.code.id, m.description])).toEqual([
+      ["p", "Relatie en partner."],
+      ["g", "Praten over porno."],
+    ]);
+    // A codebook with a code more is not the answer's codebook.
+    expect(describedExisting(readCodebookAnswer(answer, [...now, code("x", "Ander")]), [...now, code("x", "Ander")]).all).toBe(false);
   });
 
   it("writes the package in English too", () => {

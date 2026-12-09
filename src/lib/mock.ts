@@ -1,6 +1,7 @@
 // In-memory stand-in for the Rust backend, used only when the UI runs in a plain browser
 // (`npm run dev` without Tauri) so screens can be developed and reviewed quickly.
 
+import { codebookChanges, logCodebook } from "./codebookLog";
 import type {
   AppInfo,
   Item,
@@ -14,6 +15,7 @@ import type {
   Settings,
   Source,
   Study,
+  StudyPatch,
   Transcript,
   VoiceApplied,
   VoiceLearned,
@@ -422,7 +424,13 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     }
     case "update_study": {
       const s = findStudy(id);
-      Object.assign(s, args.patch as object, { updatedAt: Date.now() });
+      const { codebookEvent, ...patch } = args.patch as StudyPatch;
+      const now = Date.now();
+      if (patch.codes || codebookEvent) {
+        const events = codebookEvent ? [{ ...codebookEvent, at: now }] : codebookChanges(s.codes ?? [], patch.codes ?? [], now);
+        s.codebookLog = logCodebook(s.codebookLog ?? [], events);
+      }
+      Object.assign(s, patch, { updatedAt: now });
       if (!s.voiceRecognition) delete voicePrints[id];
       return { ...s };
     }

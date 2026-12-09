@@ -201,8 +201,17 @@ the instructions, the research context, the codes with their descriptions, how o
 interview uses each code (interviews named by participant code) and up to three of the reasons
 given with codings per code. The study's rules are applied to the context, codes, descriptions
 and participant codes, and each interview's rules to its reasons; the user sees the package before
-copying it. It is not kept in an interview's log; the model name the user types goes into the
-memo of the codes built.
+copying it. It is not kept in an interview's log but in the study's codebook log (below), with
+the answer and the model name the user types, when the user applies the answer; the model name
+also goes into the memo of the codes built.
+
+The study keeps a **codebook log**: every change to the codebook (codes added, renamed, moved,
+merged or deleted, new descriptions, a codebook built with a model, imports, deleting all codes,
+undoing), with date and time, so the user can account for how the codebook came about. It holds
+code names and descriptions, the model name the user typed, and for a codebook built with a model
+the package and the answer (the pseudonymised codebook described above, no transcript text). It is
+stored in the study's file in the local data folder, goes along when the study is shared as a ZIP
+file, and only leaves the computer otherwise when the user saves it as a text file.
 
 When two coders work together, each coding carries the coder's name (as the user typed it). Coding
 work is exchanged as a REFI-QDA file the user exports and sends themselves; by default its text is

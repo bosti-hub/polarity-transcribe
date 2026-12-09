@@ -52,7 +52,7 @@ const B = {
       "Voeg codes samen die over hetzelfde gaan. Houd een code die maar in één interview voorkomt, als hij iets eigens zegt over het onderzoek. Geef geen voorrang aan één interview.",
       "Schrijf bij elke code een beschrijving van hoogstens 40 woorden: waar de code over gaat, wanneer je hem wel gebruikt en wanneer niet.",
       `Wijs elke bestaande code (${first} tot en met ${last}) toe aan precies één code van het nieuwe codeboek, ook de hoofdcodes. Een hoofdcode mag een subcode worden en andersom.`,
-      "Antwoord met één codeblok en niets anders. Eerst het nieuwe codeboek, één regel per code, elke hoofdcode vóór zijn subcodes:\nCODE | hoofdcode | beschrijving\nCODE | hoofdcode / subcode | beschrijving\nDaarna één regel per bestaande code:\nC01 | hoofdcode / subcode",
+      "Antwoord met één codeblok en niets anders. Eerst het nieuwe codeboek, één regel per code, elke hoofdcode vóór zijn subcodes. Begin elke regel met het woord NIEUW:\nNIEUW | hoofdcode | beschrijving\nNIEUW | hoofdcode / subcode | beschrijving\nDaarna één regel per bestaande code, met de volledige naam van de nieuwe code:\nC01 | hoofdcode / subcode",
       "Sluit af met de regel: EINDE",
     ],
     divider: "--- CODEBOEK ---",
@@ -72,7 +72,7 @@ const B = {
       "Merge codes that are about the same thing. Keep a code that occurs in one interview only, if it says something of its own about the research. Do not favour one interview.",
       "Write a description of at most 40 words for each code: what the code is about, when to use it and when not.",
       `Assign every existing code (${first} to ${last}) to exactly one code of the new codebook, main codes too. A main code may become a subcode and the other way round.`,
-      "Answer with one code block and nothing else. First the new codebook, one line per code, each main code before its subcodes:\nCODE | main code | description\nCODE | main code / subcode | description\nThen one line per existing code:\nC01 | main code / subcode",
+      "Answer with one code block and nothing else. First the new codebook, one line per code, each main code before its subcodes. Start each line with the word NEW:\nNEW | main code | description\nNEW | main code / subcode | description\nThen one line per existing code, with the full name of the new code:\nC01 | main code / subcode",
       "End with the line: END",
     ],
     divider: "--- CODEBOOK ---",
@@ -136,7 +136,7 @@ export interface BuiltCode {
   /** Empty for a main code. */
   sub: string;
   description: string;
-  /** Not in a CODE line, only named in a line that assigns an existing code (or as a main code). */
+  /** Not in a line of the new codebook, only named in a line that assigns an existing code (or as a main code). */
   implied?: boolean;
 }
 
@@ -151,18 +151,70 @@ export interface CodebookAnswer {
 
 const keyOf = (main: string, sub: string) => `${normalizeName(main)}/${normalizeName(sub)}`;
 
+/** The key of a code of the codebook, as an answer's code would have it. */
+function existingKey(code: Code, codes: Code[]): string {
+  const parent = code.parent ? codes.find((c) => c.id === code.parent) : undefined;
+  return parent ? keyOf(parent.name, code.name) : keyOf(code.name, "");
+}
+
+// Models answer in their own way, whatever the format asked for. What is read:
+// - a line of the new codebook: "NIEUW | main / sub | description", with "CODE", "N01", "N01a",
+//   "1.1", "T3" or nothing in front; the subcode in a column of its own ("main | sub |
+//   description"); a subcode without its main code under the main code numbered the same ("N01a"
+//   under "N01", "1.2" under "1") or indented under it; a table, also copied from a chat as text
+//   with tabs; "N01 name – description" or "- name: description" without columns;
+// - an assignment: "C01 | main / sub", "C01, C03", "C01-C04", "C01 → …", "C01: …", with the old
+//   name, a new code's number or a reason in a column too; "-", "vervalt" or "none" for a code that
+//   goes; "old name → new name" and "old name | new name" without the number;
+// - when the answer has code blocks, only what is in them; headers, separator rows, headings and
+//   bold are skipped; "EINDE" ends.
+
+/** A word of a table's header row. */
+const HEADER_WORD =
+  /^(?:code|codes|id|nr|no|nummer|number|naam|name|hoofdcode|hoofdcodes|main code|main codes|subcode|subcodes|sub code|thema|theme|beschrijving|description|omschrijving|definitie|definition|toewijzing|assignment|bestaande code|existing code|nieuwe code|new code|oude code|old code|nieuw|new|oud|old|naar|to|van|from|categorie|category|label|reden|reason)$/i;
+const headerish = (f: string) => f.split(/\s*(?:\/|&|,|\(|\)|\ben\b|\band\b|\bof\b|\bor\b)\s*/i).every((p) => !p.trim() || HEADER_WORD.test(p.trim()));
+/** A heading line ("Nieuw codeboek", "## Toewijzing", "Assignments:"). */
+const HEADING = /^(?:#+\s.*|.*:\s*$|(?:het\s+|the\s+)?(?:nieuwe?\s+|new\s+)?(?:codeboek|codebook)|toewijzing(?:en)?|assignments?|bestaande codes|existing codes|mapping)$/i;
+/** A number or label a model puts before a code of its new codebook ("CODE", "N01", "N1.2", "T3a", "1.1"). */
+const ID = /^(?:code|nieuw|new|[a-z]{1,3}[-_.]?\d{1,3}(?:[._]\d{1,2})?[a-z]?|\d{1,2}(?:\.\d{1,2})*[a-z]?)$/i;
+/** The same, with a digit, in front of the name in one column ("N01 Eerste contact", "1.2: Familie"). */
+const ID_IN_FRONT = /^([a-z]{1,3}[-_.]?\d{1,3}(?:[._]\d{1,2})?[a-z]?|\d{1,2}(?:\.\d{1,2})*[a-z]?)[.:)]?\s+(\S.*)$/i;
+/** The C-numbers an assignment starts with ("C01", "C01, C03", "C01-C04", "C01 t/m C04"), and what follows. */
+const NUMBERS_IN_FRONT = /^(C\s*\d{1,3}(?:\s*(?:,|;|&|\+|-|–|—|t\/m|tot en met|tot|to|through|en|and)\s*C?\s*\d{1,3}\b)*)\s*(.*)$/i;
+/** An arrow between an old and a new name. */
+const ARROW = /\s*(?:→|->|=>|⇒)\s*/;
+/** What a model writes for an existing code that goes, instead of a new code. */
+const NONE = /^(?:-+|–|—|x|geen|none|niets|nothing|vervalt|vervallen|verwijderen|verwijderd|weg|schrappen|drop|dropped|remove|removed|delete|deleted|n\.?v\.?t\.?|n\/a)\.?$/i;
+const isNone = (s: string) => NONE.test(s.trim().replace(/^\((.*)\)$/, "$1").trim());
+
+const looksLikeName = (s: string) => s.length <= 70 && s.split(/\s+/).length <= 7 && !/[.!?;]$/.test(s);
+/** A name without a remark in brackets about what it is ("Eerste contact (hoofdcode)"). */
+const bare = (s: string) => s.replace(/\s*\((?:[^)]*\b(?:hoofdcode|subcode|main|sub|thema|theme|nieuw|new|overkoepelend|umbrella)\b[^)]*)\)\s*$/i, "").trim();
+const idKey = (id: string) => id.toLowerCase().replace(/[-_]/g, ".");
+
+interface Line {
+  raw: string;
+  fields: string[];
+  indent: number;
+  /** "1." in front of the line, taken off. */
+  listNumber: string;
+  /** A list item ("- …", "1. …"). */
+  item: boolean;
+}
+
 /** Read the model's answer against the codebook it was given (numbered in codebook order). */
 export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer {
   const tree = codeTree(codes);
   const built: BuiltCode[] = [];
   const byKey = new Map<string, BuiltCode>();
+  const byId = new Map<string, BuiltCode>();
   const mapping = new Map<string, string>();
   const problems: string[] = [];
   let ended = false;
 
   /** The code a name means, made (as implied) when the answer did not define it. */
   const ensure = (raw: string, description = "", implied = true): BuiltCode | null => {
-    const { main, sub } = splitName(tidyName(raw));
+    const { main, sub } = splitName(tidyName(bare(raw)));
     const m = main || sub;
     const s = main ? sub : "";
     if (!normalizeName(m)) return null;
@@ -183,41 +235,199 @@ export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer 
     return code;
   };
 
-  const lines = text.split(/\r?\n/);
-  // CODE lines first, so assignments find the codes they name whatever the order.
-  for (const pass of ["define", "assign"] as const) {
-    for (const rawLine of lines) {
-      let s = rawLine.trim();
-      if (pass === "define" && /^(?:einde|end)\.?$/i.test(s)) ended = true;
-      if (!s || /^`{3,}/.test(s) || /^(?:einde|end)\.?$/i.test(s) || (/^\|?[\s:|-]+\|?$/.test(s) && s.includes("-"))) continue;
-      s = s
-        .replace(/^(?:[-*•]|\d+[.)])\s+/, "")
-        .replace(/^\|\s*/, "")
-        .replace(/\s*\|$/, "")
-        .replace(/\*\*/g, "");
-      const fields = s.split("|").map((f) => f.trim());
-      const head = fields[0] ?? "";
-      if (/^(?:code|nieuw|new)$/i.test(head) && fields[1]) {
-        if (pass === "define") ensure(fields[1], fields.slice(2).join(" | ").trim(), false);
-        continue;
-      }
-      const numbers = codeNumbers(head);
-      const onlyNumbers = head.replace(/C\s*\d+|[\s,;&+\-–—]|t\/m|to|tot|en|and/gi, "") === "";
-      if (numbers.length > 0 && onlyNumbers && fields[1]) {
-        if (pass === "define") continue;
-        const target = ensure(fields[1]);
-        for (const n of numbers) {
-          const old = tree[n - 1]?.code;
-          if (!old || !target) {
-            problems.push(rawLine.trim());
-            break;
-          }
-          if (!mapping.has(old.id)) mapping.set(old.id, target.key);
-        }
-        continue;
-      }
-      if (pass === "define") problems.push(rawLine.trim());
+  /** The code of the new codebook a name or number means, if the answer has it. */
+  const lookup = (raw: string): BuiltCode | null => {
+    const s = bare(raw);
+    const front = ID_IN_FRONT.exec(s);
+    const numbered = byId.get(idKey(s)) ?? (front ? byId.get(idKey(front[1])) : undefined);
+    if (numbered) return numbered;
+    for (const name of front ? [s, front[2]] : [s]) {
+      const { main, sub } = splitName(tidyName(name));
+      const exact = byKey.get(keyOf(main || sub, main ? sub : ""));
+      if (exact) return exact;
+      if (main) continue;
+      // A subcode by its own name, when only one has it.
+      const subs = built.filter((c) => c.sub && normalizeName(c.sub) === normalizeName(sub));
+      if (subs.length === 1) return subs[0];
     }
+    return null;
+  };
+
+  /** The main code a code numbered `id` hangs under: "N01a" under "N01", "1.2" under "1". */
+  const parentByNumber = (id: string): BuiltCode | null => {
+    const k = idKey(id);
+    let best: { len: number; code: BuiltCode } | null = null;
+    for (const [other, code] of byId) {
+      if (code.sub || !k.startsWith(other) || k.length <= other.length) continue;
+      const rest = k.slice(other.length);
+      if (/^(?:\.\d{1,2}|[a-z])$/.test(rest) && (!best || other.length > best.len)) best = { len: other.length, code };
+    }
+    return best?.code ?? null;
+  };
+
+  /** A line as columns, without list markers, bold and table edges; null for a line to skip. */
+  const read = (raw: string): Line | null => {
+    const indent = (/^[ \t]*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
+    let s = raw.trim().replace(/\*\*|__|`/g, "").trim();
+    if (!s || (/^\|?[\s:|-]+\|?$/.test(s) && s.includes("-"))) return null;
+    if (/^(?:einde|end)\.?$/i.test(s.replace(/^\|\s*/, "").replace(/\s*\|$/, ""))) {
+      ended = true;
+      return null;
+    }
+    let listNumber = "";
+    let item = false;
+    const numbered = /^(\d{1,2})[.)]\s+(?=\S)/.exec(s);
+    if (numbered) {
+      listNumber = numbered[1];
+      item = true;
+      s = s.slice(numbered[0].length);
+    }
+    if (/^[-*•+>]\s+/.test(s)) {
+      item = true;
+      s = s.replace(/^[-*•+>]\s+/, "");
+    }
+    let fields: string[];
+    if (s.includes("|")) fields = s.replace(/^\|\s*/, "").replace(/\s*\|$/, "").split("|").map((f) => f.trim());
+    else if (s.includes("\t")) fields = s.split(/\t+/).map((f) => f.trim());
+    else fields = [s];
+    if (fields.every(headerish)) return null;
+    if (fields.length === 1 && HEADING.test(fields[0]) && !NUMBERS_IN_FRONT.exec(fields[0])?.[1]) return null;
+    return { raw: raw.trim(), fields, indent, listNumber, item };
+  };
+
+  /** "C01 …": the existing codes it is about and the columns after the numbers; null when not an assignment. */
+  const assignment = (fields: string[]) => {
+    const m = NUMBERS_IN_FRONT.exec(fields[0]);
+    const numbers = m?.[1] ? codeNumbers(m[1]) : [];
+    if (!m || numbers.length === 0) return null;
+    const rest = m[2].replace(/^(?:→|->|=>|⇒|=|:|–|—|-)\s*/, "");
+    const after = [...rest.split(ARROW), ...fields.slice(1)].map((f) => f.trim()).filter(Boolean);
+    return { numbers, after };
+  };
+
+  /** "Old name → new name" or "Old name | New name": the existing code and the new name. */
+  const byName = (fields: string[]): { old: Code; to: string } | null => {
+    const pair = fields.length === 1 && ARROW.test(fields[0]) ? fields[0].split(ARROW) : fields.length === 2 ? fields : null;
+    if (!pair || pair.length !== 2 || ID.test(pair[0].trim())) return null;
+    const name = normalizeName(bare(pair[0]));
+    const old = codes.find((c) => normalizeName(codeLabel(c, codes)) === name) ?? codes.find((c) => normalizeName(c.name) === name);
+    return old ? { old, to: pair[1].trim() } : null;
+  };
+
+  // Only what is in the code blocks, when there are any.
+  let lines = text.split(/\r?\n/);
+  if (lines.some((l) => /^\s*`{3,}/.test(l))) {
+    let inside = false;
+    lines = lines.filter((l) => {
+      if (/^\s*`{3,}/.test(l)) {
+        inside = !inside;
+        return false;
+      }
+      if (!inside && /^\s*\**\s*(?:einde|end)\.?\s*\**\s*$/i.test(l)) ended = true;
+      return inside;
+    });
+  }
+  const parsed = lines.map(read).filter((l): l is Line => !!l);
+
+  // The new codebook first, so assignments find the codes they name whatever the order.
+  const pairs = new Set<Line>();
+  let lastMain: { code: BuiltCode; indent: number } | null = null;
+  const define = (line: Line, nested: boolean) => {
+    const { fields, indent, listNumber } = line;
+    let id = listNumber;
+    let rest = fields;
+    let numbered = !!listNumber;
+    if (fields.length >= 2 && ID.test(fields[0])) {
+      id = fields[0];
+      rest = fields.slice(1);
+      numbered = true;
+    } else if (ID_IN_FRONT.test(fields[0])) {
+      const f = ID_IN_FRONT.exec(fields[0]) as RegExpExecArray;
+      id = f[1];
+      rest = [f[2], ...fields.slice(1)];
+      numbered = true;
+    }
+    // No columns: "name – description" or "name: description", in a list or after a number only.
+    if (fields.length === 1) {
+      const soft = /^(.{1,70}?)(?:\s+[–—-]\s+|:\s+)(.+)$/.exec(rest[0]);
+      if (!soft || !looksLikeName(soft[1]) || !(numbered || line.item)) {
+        problems.push(line.raw);
+        return;
+      }
+      rest = [soft[1], soft[2]];
+    }
+    let name = rest[0];
+    let description = rest.slice(1);
+    // The subcode in a column of its own: "main | sub | description" ("main | | description" for a main code).
+    if (rest.length >= 3 && !splitName(name).main && (rest[1] === "" || looksLikeName(rest[1]))) {
+      if (rest[1]) name = `${name} / ${rest[1]}`;
+      description = rest.slice(2);
+    }
+    if (!splitName(tidyName(bare(name))).main) {
+      const parent = (id && parentByNumber(id)) || (nested && lastMain && indent > lastMain.indent ? lastMain.code : null);
+      if (parent) name = `${parent.main} / ${name}`;
+    }
+    const code = ensure(name, description.filter(Boolean).join(" | ").trim(), false);
+    if (!code) {
+      problems.push(line.raw);
+      return;
+    }
+    if (id && !/^(?:code|nieuw|new)$/i.test(id)) byId.set(idKey(id), code);
+    if (!code.sub && nested) lastMain = { code, indent };
+  };
+  for (const line of parsed) {
+    if (assignment(line.fields)) continue;
+    if (line.fields.length === 1 && ARROW.test(line.fields[0])) {
+      if (byName(line.fields)) pairs.add(line);
+      else problems.push(line.raw);
+      continue;
+    }
+    // "Old name | Short name" may be an assignment: decided once the new codebook is known.
+    if (line.fields.length === 2 && byName(line.fields) && looksLikeName(line.fields[1])) {
+      pairs.add(line);
+      continue;
+    }
+    define(line, true);
+  }
+  for (const line of pairs) {
+    if (line.fields.length === 2 && !lookup(line.fields[1])) {
+      pairs.delete(line);
+      define(line, false);
+    }
+  }
+
+  // Then where each existing code goes.
+  const place = (old: Code, target: BuiltCode | null) => {
+    if (target && !mapping.has(old.id)) mapping.set(old.id, target.key);
+  };
+  const target = (name: string) => lookup(name) ?? (looksLikeName(name) && !ID.test(name) ? ensure(name) : null);
+  for (const line of parsed) {
+    const a = assignment(line.fields);
+    if (a) {
+      const olds = a.numbers.map((n) => tree[n - 1]?.code);
+      if (olds.some((c) => !c) || a.after.length === 0) {
+        problems.push(line.raw);
+        continue;
+      }
+      // Leave out the old name when the model repeats it before the new one.
+      const own = new Set((olds as Code[]).flatMap((c) => [normalizeName(codeLabel(c, codes)), normalizeName(c.name)]));
+      const after = a.after.length > 1 ? a.after.filter((f) => !own.has(normalizeName(bare(f)))) : a.after;
+      const candidates = after.length ? after : a.after;
+      if (isNone(candidates[0])) continue;
+      const to = candidates.map(lookup).find(Boolean) ?? target(candidates[0]);
+      if (!to) {
+        problems.push(line.raw);
+        continue;
+      }
+      for (const old of olds as Code[]) place(old, to);
+      continue;
+    }
+    if (!pairs.has(line)) continue;
+    const pair = byName(line.fields);
+    if (!pair || isNone(pair.to)) continue;
+    const to = target(pair.to);
+    if (to) place(pair.old, to);
+    else problems.push(line.raw);
   }
   return { codes: built, mapping, problems, ended };
 }
@@ -225,13 +435,29 @@ export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer 
 /** Every "C07", "C07, C09" and "C07-C09" in a field. */
 function codeNumbers(field: string): number[] {
   const out: number[] = [];
-  for (const m of field.matchAll(/C\s*0*(\d{1,3})(?:\s*(?:-|–|—|t\/m|to|tot)\s*C?\s*0*(\d{1,3}))?/gi)) {
+  for (const m of field.matchAll(/C\s*0*(\d{1,3})(?:\s*(?:-|–|—|t\/m|tot en met|tot|to|through)\s*C?\s*0*(\d{1,3}))?/gi)) {
     const a = Number(m[1]);
     const b = m[2] ? Number(m[2]) : a;
     if (b >= a && b - a <= 60) for (let n = a; n <= b; n++) out.push(n);
     else out.push(a);
   }
   return out;
+}
+
+/**
+ * The descriptions an answer gives for codes the codebook already has. `all` when the answer's
+ * codebook is the codebook as it is (every code, no other): it was applied before (or changes
+ * nothing), so only the descriptions can be taken from it.
+ */
+export function describedExisting(answer: CodebookAnswer, codes: Code[]): { matches: { code: Code; description: string }[]; all: boolean } {
+  const byKey = new Map(codes.map((c) => [existingKey(c, codes), c]));
+  const defined = answer.codes.filter((c) => !c.implied);
+  const matches = defined.flatMap((b) => {
+    const code = byKey.get(b.key);
+    return code && b.description.trim() ? [{ code, description: b.description.trim() }] : [];
+  });
+  const all = defined.length > 0 && defined.length === codes.length && defined.every((b) => byKey.has(b.key));
+  return { matches, all };
 }
 
 // ------------------------------------------------------------------ the plan and carrying it out

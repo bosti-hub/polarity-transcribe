@@ -3,7 +3,7 @@ title: Het codeboek van een studie
 category: coding
 order: 30
 summary: Alle codes van een studie op één plek beheren: namen, beschrijvingen, kleuren, subcodes en memo's.
-keywords: codeboek, codes, samenvoegen, samenstellen, gezamenlijk codeboek, taalmodel, template analysis, merge, lumping, beschrijving, subcode, hoofdcode, kleur, memo, exporteren, word, docx, markdown, overzicht, resultaten schrijven, scriptie, artikel, verwijderen, alle codes verwijderen, opnieuw beginnen, studie
+keywords: codeboek, codes, logboek, verplaatsen, herindelen, werkwijze, audit trail, methodeverantwoording, samenvoegen, samenstellen, gezamenlijk codeboek, taalmodel, template analysis, merge, lumping, beschrijving, subcode, hoofdcode, kleur, memo, exporteren, word, docx, markdown, overzicht, resultaten schrijven, scriptie, artikel, verwijderen, alle codes verwijderen, opnieuw beginnen, studie
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -11,16 +11,19 @@ Alle interviews in een studie delen hetzelfde codeboek. In het tabblad {ui:libra
 
 ## Stappen
 
-1. Klik in de zijbalk op je studie en open het tabblad {ui:library.tabCodes}.
-2. Typ onderaan een naam in en klik op {ui:coding.add} om een nieuwe code te maken.
-3. Vul per code de **beschrijving** in (wanneer gebruik je deze code?) en desgewenst een **memo** met je gedachten tijdens het analyseren. Wijzigingen worden automatisch bewaard zodra je het veld verlaat.
-4. Kies een kleur uit de tien kleurstippen om codes in het transcript uit elkaar te houden.
-5. Maak van een code een subcode door bij de keuzelijst onder de kleurstippen een hoofdcode te kiezen in plaats van {ui:coding.mainCode}.
-6. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
-7. Codes samenvoegen: vink twee of meer codes aan en klik onderaan op {ui:merge.open}. Kies welke code blijft (standaard de meest gebruikte) en geef haar eventueel een nieuwe naam. In de editor kan het ook: open een code in het paneel {ui:coding.title} en kies {ui:merge.with}. Zie hieronder wat er precies gebeurt.
-8. Wil je het coderen van de hele studie opnieuw beginnen, bijvoorbeeld voordat je codeerwerk van iemand anders importeert? Kies bovenaan {ui:studyCoding.clear}. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en het logboek van het taalmodel blijven.
+Links staat het codeboek als boom: elke hoofdcode met zijn subcodes eronder, één regel per code, met rechts hoe vaak de code gebruikt is. Een oranje uitroepteken betekent dat de code nog geen beschrijving heeft. Rechts zie je de code die je aanklikt, om te bewerken.
 
-9. Schrijf je je resultaten, kies dan bovenaan {ui:codebookExport.button}. Je krijgt een Word- of Markdown-bestand met eerst een overzicht van alle hoofdcodes met hun subcodes, en daarna per code de beschrijving, de memo en hoe vaak de code gebruikt is. Kies bij {ui:codebookExport.passages} of er {ui:codebookExport.none}, een paar voorbeelden (uit zoveel mogelijk verschillende deelnemers) of {ui:codebookExport.all} gecodeerde fragmenten bij komen. Het bestand is standaard gepseudonimiseerd. Met {ui:codebookExport.qdc} krijg je het codeboek zonder fragmenten voor ATLAS.ti, MAXQDA of NVivo ([[coding-qdpx]]).
+1. Klik in de zijbalk op je studie en open het tabblad {ui:library.tabCodes}.
+2. Typ onder de boom een naam in en klik op {ui:coding.add} voor een nieuwe hoofdcode. Een subcode maak je rechts, onderaan bij een hoofdcode.
+3. Klik een code aan en vul rechts de **beschrijving** in (wanneer gebruik je deze code, en wanneer niet?) en desgewenst een **memo** met je gedachten tijdens het analyseren. Wijzigingen worden bewaard zodra je het veld verlaat.
+4. Kies bij een hoofdcode een kleur; subcodes krijgen een tint van die kleur.
+5. Kies bij {ui:coding.under} een hoofdcode om van een code een subcode te maken, of {ui:coding.mainCode} om er een hoofdcode van te maken.
+6. **Meer codes tegelijk.** Vink codes aan in de boom. Rechts kun je ze dan samen {ui:codebook.move} naar een andere hoofdcode, of samenvoegen met {ui:merge.open}. Kies welke code blijft (standaard de meest gebruikte) en geef haar eventueel een nieuwe naam. Samenvoegen kan ook in de editor: open een code in het paneel {ui:coding.title} en kies {ui:merge.with}. Zie hieronder wat er precies gebeurt.
+7. Lange lijst? Zoek bovenaan de boom op naam, of toon alleen de codes {ui:codebook.undescribed} of {ui:codebook.unused}.
+8. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
+9. Onder {ui:codebook.more} staan exporteren, importeren en {ui:studyCoding.clear}. Met dat laatste begin je het coderen van de hele studie opnieuw, bijvoorbeeld voordat je codeerwerk van iemand anders importeert. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en de logboeken blijven.
+
+10. Schrijf je je resultaten, kies dan onder {ui:codebook.more} {ui:codebookExport.button}. Je krijgt een Word- of Markdown-bestand met eerst een overzicht van alle hoofdcodes met hun subcodes, en daarna per code de beschrijving, de memo en hoe vaak de code gebruikt is. Kies bij {ui:codebookExport.passages} of er {ui:codebookExport.none}, een paar voorbeelden (uit zoveel mogelijk verschillende deelnemers) of {ui:codebookExport.all} gecodeerde fragmenten bij komen. Het bestand is standaard gepseudonimiseerd. Met {ui:codebookExport.qdc} krijg je het codeboek zonder fragmenten voor ATLAS.ti, MAXQDA of NVivo ([[coding-qdpx]]).
 
 ## Codes samenvoegen
 
@@ -33,16 +36,23 @@ Na open of ruim coderen heb je vaak meer codes dan je nodig hebt: verschillende 
 
 ## Eén codeboek voor de hele studie
 
-Codeer je de interviews na elkaar, dan bepaalt het eerste interview het codeboek: zijn thema's, en soms de houding in de namen ("Afkeuring partnergebruik" bij iemand die het juist prima vindt). Met {ui:build.button} laat je een taalmodel één codeboek voor alle interviews voorstellen. Zo werkt het:
+Codeer je de interviews na elkaar, dan bepaalt het eerste interview het codeboek: zijn thema's, en soms de houding in de namen ("Afkeuring partnergebruik" bij iemand die het juist prima vindt). Met {ui:build.button} laat je een taalmodel één codeboek voor alle interviews voorstellen.
 
-1. **Eerst open coderen.** Codeer elk interview, of een gevarieerde selectie, met een taalmodel en kies daarbij {ui:model.codebookFresh} bij {ui:model.codebookUse} ([[coding-llm]]). Elk interview laat dan zijn eigen thema's zien. Dubbele codes zijn in deze fase prima.
-2. **Samenstellen.** Kies in het codeboek bovenaan {ui:build.button} en klik op {ui:build.copy}. Het model krijgt geen transcripttekst: alleen de codes met hun beschrijving, hoe vaak elk interview ze gebruikt en een paar redenen bij coderingen, gepseudonimiseerd. Het stelt een codeboek voor met neutrale namen en een beschrijving (wanneer wel, wanneer niet) bij elke code, en zegt per bestaande code waarin die opgaat.
-3. **Beoordelen.** Plak het antwoord in {ui:model.stepAnswer}. Je ziet het nieuwe codeboek, met bij elke code uit welke codes hij ontstaat en hoe vaak die gebruikt zijn. Codes die het model niet plaatste en die wel gebruikt zijn, blijven zoals ze zijn. Klik op {ui:build.apply}: de app voegt de codes samen en hernoemt ze in alle interviews, net als bij samenvoegen hieronder. Vergist? {ui:merge.undo} in de melding zet alles terug.
-4. **Toepassen.** Codeer daarna elk interview met het nieuwe codeboek: met {ui:model.modeOpen} vul je aan wat nog open ligt, of je codeert opnieuw met {ui:model.codebookFixed}.
+Heeft je studie twee of meer interviews, dan staat bovenaan het codeboek de kaart **{ui:guide.title}**. Die ziet zelf hoe ver je bent, vinkt af wat klaar is en geeft bij de volgende stap een knop. Je kunt de kaart inklappen, of verbergen als je anders werkt (terughalen kan onder {ui:codebook.more}). Dit zijn de stappen:
 
-Pas het voorstel gerust aan: namen, beschrijvingen en de indeling blijven gewoon te bewerken.
+1. **Eerst open coderen.** Codeer elk interview, of een gevarieerde selectie, met een taalmodel en kies daarbij {ui:model.codebookFresh} bij {ui:model.codebookUse} ([[coding-llm]]). De knop op de kaart opent het interview met die keuze al gemaakt. Elk interview laat dan zijn eigen thema's zien. Dubbele codes zijn in deze fase prima.
+2. **Samenstellen.** Kies {ui:build.button} en klik op {ui:build.copy}. Het model krijgt geen transcripttekst: alleen de codes met hun beschrijving, hoe vaak elk interview ze gebruikt en een paar redenen bij coderingen, gepseudonimiseerd. Het stelt een codeboek voor met neutrale namen en een beschrijving (wanneer wel, wanneer niet) bij elke code, en zegt per bestaande code waarin die opgaat. Plak het antwoord terug; de app gaat dan vanzelf naar {ui:build.step3}.
+3. **Controleren.** Bovenaan zie je in een paar regels of het antwoord compleet is: hoeveel codes en thema's, of elke bestaande code een plek heeft, of elke code een beschrijving heeft, en welke regels de app niet kon lezen. Heeft geen enkele code een beschrijving, dan past de app het pas toe als je dat bewust aanvinkt. Daaronder het nieuwe codeboek, met bij elke code uit welke codes hij ontstaat en hoe vaak die gebruikt zijn. Codes die het model niet plaatste en die wel gebruikt zijn, blijven zoals ze zijn. Klik op {ui:build.apply}: de app voegt de codes samen en hernoemt ze in alle interviews, net als bij samenvoegen hieronder. Vergist? {ui:merge.undo} in de melding zet alles terug.
+4. **Nalopen.** Lees de namen en beschrijvingen na en pas aan wat niet klopt. {ui:codebook.undescribed} in de boom toont wat nog een beschrijving nodig heeft. Plak je een antwoord dat al is toegepast nog eens in {ui:build.button}, dan herkent de app dat en neemt hij er alleen de beschrijvingen uit over.
+5. **Opnieuw coderen met het codeboek.** Codeer daarna elk interview met het nieuwe codeboek: kies {ui:model.codebookFixed} en {ui:model.modeOpen} om aan te vullen wat nog open ligt. De kaart toont per interview of dat gebeurd is.
+
+Modellen antwoorden niet altijd in precies de gevraagde vorm. De app leest ook een antwoord met eigen nummers voor de codes (N01, 1.1), een tabel (ook gekopieerd uit een chat), een lijst met ingesprongen subcodes, en toewijzingen als "C01 → naam" of met de oude naam ervoor.
 
 Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews die code gebruikt is (alle codeurs samen).
+
+## Het logboek
+
+Met {ui:codebookLog.button} zie je elke wijziging aan het codeboek, met datum en tijd: codes toegevoegd, hernoemd, verplaatst, samengevoegd of verwijderd, nieuwe beschrijvingen, een codeboek samengesteld met een taalmodel (met het pakket en het antwoord erbij), importeren en ongedaan maken. Zo kun je in je methodeverantwoording laten zien hoe het codeboek ontstond. Met {ui:codebookLog.save} krijg je het als tekstbestand. Het logboek begint bij de eerste wijziging na het bijwerken naar deze versie.
 
 ::: beginner Waarom een beschrijving belangrijk is
 Een korte beschrijving voorkomt dat een code tijdens het lezen langzaam van betekenis verandert. Schrijf in één of twee zinnen op wanneer de code wél geldt en wanneer niet. Die beschrijving gaat ook automatisch mee als je hulp vraagt aan een taalmodel ([[coding-llm]]) en is onmisbaar als je met een tweede codeur werkt ([[coding-two-coders]]).

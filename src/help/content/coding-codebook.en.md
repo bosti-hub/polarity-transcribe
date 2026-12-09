@@ -3,7 +3,7 @@ title: A study's codebook
 category: coding
 order: 30
 summary: Manage all codes of a study in one place: names, descriptions, colours, subcodes and memos.
-keywords: build codebook, shared codebook, language model, template analysis, codebook, codes, merge, merging, lumping, description, subcode, main code, colour, color, memo, export, word, docx, markdown, overview, writing results, thesis, paper, delete, delete all codes, start again, study
+keywords: log, codebook log, move codes, regroup, steps, audit trail, methods section, build codebook, shared codebook, language model, template analysis, codebook, codes, merge, merging, lumping, description, subcode, main code, colour, color, memo, export, word, docx, markdown, overview, writing results, thesis, paper, delete, delete all codes, start again, study
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -11,29 +11,39 @@ Every interview in a study shares the same codebook. In the study's {ui:library.
 
 ## Steps
 
-1. Click your study in the sidebar and open the {ui:library.tabCodes} tab.
-2. Type a name at the bottom and click {ui:coding.add} to create a new code.
-3. Fill in the **description** for each code (when does it apply?) and optionally a **memo** with your thoughts as you analyse. Changes save automatically when you leave a field.
-4. Pick a colour from the ten colour dots to tell codes apart in the transcript.
-5. Turn a code into a subcode by choosing a main code instead of {ui:coding.mainCode} in the drop-down below the colour dots.
-6. Click the bin icon ({ui:coding.remove}) and confirm to delete a code.
-7. To merge codes, tick two or more and click {ui:merge.open} at the bottom. Choose which code stays (by default the most used) and optionally give it a new name. In the editor too: open a code in the {ui:coding.title} panel and choose {ui:merge.with}. See below for what happens exactly.
-8. To start the coding of the whole study again, for example before importing someone else's coding work, choose {ui:studyCoding.clear} at the top. You confirm twice, and can export the work first with {ui:studyCoding.clearExport}. The codebook, all codings and the language model's waiting proposals go; transcripts, quotes and the language model log stay.
+On the left is the codebook as a tree: each main code with its subcodes below it, one line per code, with how often the code is used on the right. An orange exclamation mark means the code has no description yet. On the right is the code you click, to edit.
 
-9. When you write up your results, choose {ui:codebookExport.button} at the top. You get a Word or Markdown file with first an overview of all main codes with their subcodes, then per code its description, memo and how often it is used. Under {ui:codebookExport.passages}, choose {ui:codebookExport.none}, a few examples (from as many different participants as possible) or {ui:codebookExport.all} coded passages. The file is pseudonymised by default. With {ui:codebookExport.qdc} you get the codebook without passages for ATLAS.ti, MAXQDA or NVivo ([[coding-qdpx]]).
+1. Click your study in the sidebar and open the {ui:library.tabCodes} tab.
+2. Type a name below the tree and click {ui:coding.add} for a new main code. A subcode you make on the right, at the bottom of a main code.
+3. Click a code and fill in its **description** on the right (when do you use this code, and when not?) and optionally a **memo** with your thoughts as you analyse. Changes are saved when you leave a field.
+4. Pick a colour for a main code; its subcodes get a shade of it.
+5. Under {ui:coding.under}, choose a main code to make a code a subcode, or {ui:coding.mainCode} to make it a main code.
+6. **Several codes at once.** Tick codes in the tree. On the right you can then {ui:codebook.move} them to another main code together, or merge them with {ui:merge.open}. Choose which code stays (by default the most used) and optionally give it a new name. Merging works in the editor too: open a code in the {ui:coding.title} panel and choose {ui:merge.with}. See below for what happens exactly.
+7. A long list? Search by name at the top of the tree, or show only the codes {ui:codebook.undescribed} or {ui:codebook.unused}.
+8. Click the bin icon ({ui:coding.remove}) and confirm to delete a code.
+9. Under {ui:codebook.more} are exporting, importing and {ui:studyCoding.clear}. The last starts the coding of the whole study again, for example before importing someone else's coding work. You confirm twice, and can export the work first with {ui:studyCoding.clearExport}. The codebook, all codings and the language model's waiting proposals go; transcripts, quotes and the logs stay.
+
+10. When you write up your results, choose {ui:codebookExport.button} under {ui:codebook.more}. You get a Word or Markdown file with first an overview of all main codes with their subcodes, then per code its description, memo and how often it is used. Under {ui:codebookExport.passages}, choose {ui:codebookExport.none}, a few examples (from as many different participants as possible) or {ui:codebookExport.all} coded passages. The file is pseudonymised by default. With {ui:codebookExport.qdc} you get the codebook without passages for ATLAS.ti, MAXQDA or NVivo ([[coding-qdpx]]).
 
 ## One codebook for the whole study
 
-When you code the interviews one after the other, the first interview decides the codebook: its themes, and sometimes the stance in the names ("Disapproval of partner's use" for someone who is fine with it). With {ui:build.button} a language model proposes one codebook for all interviews. This is how it works:
+When you code the interviews one after the other, the first interview decides the codebook: its themes, and sometimes the stance in the names ("Disapproval of partner's use" for someone who is fine with it). With {ui:build.button} a language model proposes one codebook for all interviews.
 
-1. **Code openly first.** Code each interview, or a varied selection, with a language model and choose {ui:model.codebookFresh} under {ui:model.codebookUse} ([[coding-llm]]). Each interview then shows its own themes. Duplicate codes are fine at this stage.
-2. **Build.** In the codebook, choose {ui:build.button} at the top and click {ui:build.copy}. The model gets no transcript text: only the codes with their descriptions, how often each interview uses them and a few reasons given with codings, pseudonymised. It proposes a codebook with neutral names and a description (when to use, when not) for each code, and says for each existing code where it goes.
-3. **Review.** Paste the answer in {ui:model.stepAnswer}. You see the new codebook, with for each code which codes it comes from and how often they are used. Codes the model did not place that are in use stay as they are. Click {ui:build.apply}: the app merges and renames the codes in every interview, as with merging below. A mistake? {ui:merge.undo} in the message puts everything back.
-4. **Apply.** Then code each interview with the new codebook: {ui:model.modeOpen} fills in what is still open, or code again with {ui:model.codebookFixed}.
+When your study has two or more interviews, the card **{ui:guide.title}** is at the top of the codebook. It sees how far you are, ticks off what is done and has a button for the next step. You can fold the card, or hide it when you work differently (bring it back under {ui:codebook.more}). These are the steps:
 
-Feel free to change the proposal: names, descriptions and the grouping stay editable.
+1. **Code openly first.** Code each interview, or a varied selection, with a language model and choose {ui:model.codebookFresh} under {ui:model.codebookUse} ([[coding-llm]]). The button on the card opens the interview with that choice made. Each interview then shows its own themes. Duplicate codes are fine at this stage.
+2. **Build.** Choose {ui:build.button} and click {ui:build.copy}. The model gets no transcript text: only the codes with their descriptions, how often each interview uses them and a few reasons given with codings, pseudonymised. It proposes a codebook with neutral names and a description (when to use, when not) for each code, and says for each existing code where it goes. Paste the answer back; the app then goes to {ui:build.step3} by itself.
+3. **Check.** At the top a few lines tell whether the answer is complete: how many codes and themes, whether each existing code has a place, whether each code has a description, and which lines the app could not read. When no code has a description, the app only applies it when you tick that you mean to. Below is the new codebook, with for each code which codes it comes from and how often they are used. Codes the model did not place that are in use stay as they are. Click {ui:build.apply}: the app merges and renames the codes in every interview, as with merging below. A mistake? {ui:merge.undo} in the message puts everything back.
+4. **Go through it.** Read the names and descriptions and change what is not right. {ui:codebook.undescribed} in the tree shows what still needs a description. Paste an answer that was applied already in {ui:build.button} again, and the app sees that and only takes its descriptions.
+5. **Code again with the codebook.** Then code each interview with the new codebook: choose {ui:model.codebookFixed} and {ui:model.modeOpen} to fill in what is still open. The card shows per interview whether that happened.
+
+Models do not always answer in exactly the form asked. The app also reads an answer with its own numbers for the codes (N01, 1.1), a table (also copied from a chat), a list with indented subcodes, and assignments like "C01 → name" or with the old name in front.
 
 Below each code name you see straight away how many passages and interviews use that code (across all coders combined).
+
+## The log
+
+{ui:codebookLog.button} shows every change to the codebook, with date and time: codes added, renamed, moved, merged or deleted, new descriptions, a codebook built with a language model (with the package and the answer), imports and undoing. So your methods section can show how the codebook came about. {ui:codebookLog.save} gives it as a text file. The log starts at the first change after updating to this version.
 
 ## Merging codes
 

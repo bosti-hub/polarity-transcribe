@@ -390,6 +390,31 @@ What a small study cannot do without, kept small:
   renames it, moves it under its main code and merges the others into it in every interview in
   one pass; old descriptions and memos go to the memo with a dated note (and the model). Undo from
   the toast. `lib/codebookBuild.ts`, tested.
+- The answer is read tolerantly: the model's own ids for new codes (N01, N01a, 1.2, or none), a
+  separate subcode column, the main code from an id prefix or from indentation, markdown tables
+  and tab-separated text copied from a chat, lists, and assignments as `C01 | name`, `C01 → name`,
+  `C01-C03 | name`, with the old label in between, with the new code's id, or "none" words. The
+  build dialog has three steps (package, answer, check) that advance on copy and paste; the check
+  step lists in a few lines whether the answer is complete (codes and themes, existing codes
+  placed, descriptions, lines not read, the end marker) and applying an answer without any
+  description needs a tick. An answer whose codes are already the codebook is recognised: its
+  descriptions can be taken over, filling empty ones and optionally replacing others.
+- A codebook log per study (`Study.codebookLog`, at most 2,000 events): `update_study` compares
+  the old and new codebook and logs codes added, removed, renamed, moved and described (typing a
+  description is one event per 30 minutes); merging, building (with the package and the model's
+  answer), taking descriptions, a .qdpx import, deleting all codes and Undo log one explicit event.
+  "Log" on the codebook shows it per day and saves it as Markdown. `crates/core/src/study.rs`,
+  `lib/codebookLog.ts`, `screens/StudyCodebookLog.tsx`.
+- The study's codebook as master and detail: a compact tree (one line per code, usage, a mark for
+  a missing description; search and "without description" / "unused" filters) and the selected
+  code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
+  together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
+  is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- A step card on the codebook of a study with two or more interviews: code openly, build, check
+  the descriptions, code each interview again with the codebook. It reads the state from the data
+  (interviews with codes, the last build in the log or a legacy memo note, codes without a
+  description, model rounds after the build) and has a button for the next step (an interview's
+  model dialog opens with the right choice made). It can be folded or hidden per study.
 - A build number in Settings (number of commits, short hash, build time) and in the name of a local
   test installer (`scripts/build-win-local.ps1`), so test builds of the same version can be told
   apart. Deleting all codes of a study is noted (in red) in the language model log of every

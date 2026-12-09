@@ -3,9 +3,9 @@
 // is used, and comparing and merging the work of two coders (one of them may be a language
 // model, which can also be asked for a third opinion on the differences).
 
-import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, History, ListChecks, Merge, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, Segmented, Select, Switch, TextInput } from "@/components/ui";
+import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, MenuSeparator, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
@@ -24,8 +24,10 @@ import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
 import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 import { Loading, openAt, useStudyData } from "./StudyTools";
-import { StudyCodebook } from "./StudyCodebook";
+import { StudyCodebook, type CodebookFilter } from "./StudyCodebook";
 import { StudyCodebookBuild } from "./StudyCodebookBuild";
+import { CodebookGuide, guideKey, readGuide } from "./StudyCodebookGuide";
+import { CodebookLogDialog } from "./StudyCodebookLog";
 import { ClearCodesDialog } from "./StudyClearCodes";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
@@ -142,6 +144,10 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   const [clearing, setClearing] = useState(false);
   const [building, setBuilding] = useState(false);
   const [exportingBook, setExportingBook] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [bookFilter, setBookFilter] = useState<CodebookFilter>("all");
+  const [guideHidden, setGuideHidden] = useState(() => readGuide(study.id) === "hidden");
+  useEffect(() => setGuideHidden(readGuide(study.id) === "hidden"), [study.id]);
 
   const items = useMemo(
     () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
@@ -327,31 +333,65 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   if (section === "codebook") {
     const withCodings = items.filter((i) => (i.extras.codings?.length ?? 0) > 0);
     const clearCounts = { codes: study.codes?.length ?? 0, codings: withCodings.reduce((n, i) => n + (i.extras.codings?.length ?? 0), 0), interviews: withCodings.length };
+    const all = study.codes ?? [];
+    const themes = all.filter((c) => !c.parent).length;
+    const canClear = clearCounts.codes > 0 || clearCounts.codings > 0 || items.some((i) => i.extras.proposals?.length);
     return (
       <div className="flex flex-col gap-3">
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
-        <div className="flex flex-wrap items-center gap-2.5">
-          <HelpLink topic="coding-codebook" className="mr-auto" />
-          <Button size="sm" variant="ghost" icon={<Sparkles className="size-3.5" />} disabled={(study.codes?.length ?? 0) < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
+        {items.length >= 2 && !guideHidden && (
+          <CodebookGuide study={study} items={items} onBuild={() => setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
+            {all.length > 0 && <span>{t("codebook.summary", { n: all.length, k: themes })}</span>}
+            <HelpLink topic="coding-codebook" />
+          </p>
+          <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} disabled={all.length < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
             {t("build.button")}
           </Button>
-          <Button size="sm" variant="ghost" icon={<BookOpen className="size-3.5" />} disabled={!study.codes?.length} onClick={() => setExportingBook(true)}>
-            {t("codebookExport.button")}
+          <Button size="sm" variant="ghost" icon={<History className="size-3.5" />} onClick={() => setLogOpen(true)}>
+            {t("codebookLog.button")}
           </Button>
-          {exchange}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-danger"
-            icon={<Trash2 className="size-3.5" />}
-            disabled={clearCounts.codes === 0 && clearCounts.codings === 0 && !items.some((i) => i.extras.proposals?.length)}
-            onClick={() => setClearing(true)}
+          <Menu
+            trigger={
+              <Button size="sm" variant="ghost" icon={<MoreHorizontal className="size-3.5" />}>
+                {t("codebook.more")}
+              </Button>
+            }
           >
-            {t("studyCoding.clear")}
-          </Button>
+            <MenuItem icon={<BookOpen />} disabled={!all.length} onSelect={() => setExportingBook(true)}>
+              {t("codebookExport.button")}
+            </MenuItem>
+            <MenuItem icon={<FileInput />} onSelect={onImport}>
+              {t("qdpxImport.button")}
+            </MenuItem>
+            <MenuItem icon={<FileOutput />} disabled={!all.length && !items.some((i) => i.extras.codings?.length)} onSelect={() => void exportWork()}>
+              {t("studyCoding.exportWork")}
+            </MenuItem>
+            {guideHidden && items.length >= 2 && (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<ListChecks />}
+                  onSelect={() => {
+                    localStorage.setItem(guideKey(study.id), "open");
+                    setGuideHidden(false);
+                  }}
+                >
+                  {t("guide.show")}
+                </MenuItem>
+              </>
+            )}
+            <MenuSeparator />
+            <MenuItem icon={<Trash2 />} danger disabled={!canClear} onSelect={() => setClearing(true)}>
+              {t("studyCoding.clear")}
+            </MenuItem>
+          </Menu>
         </div>
-        <StudyCodebook study={study} counts={usage} />
+        <StudyCodebook study={study} counts={usage} filter={bookFilter} onFilter={setBookFilter} />
         <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} />
+        <CodebookLogDialog open={logOpen} onClose={() => setLogOpen(false)} study={study} />
         <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
         <CodebookExportDialog open={exportingBook} onClose={() => setExportingBook(false)} hasPseudonyms={hasPseudonyms} onExport={exportCodebook} />
       </div>

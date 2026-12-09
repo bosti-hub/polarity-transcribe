@@ -143,6 +143,30 @@ export interface Study {
   voiceRecognition: boolean;
   /** The study's codebook (missing in studies saved by older versions). */
   codes?: Code[];
+  /** What happened to the codebook, oldest first (missing when nothing was logged yet). */
+  codebookLog?: CodebookEvent[];
+}
+
+/**
+ * One change to the codebook, kept in the study's log (written by the app's backend). Which fields
+ * are set depends on the kind: added and removed (names), renamed (from, to), moved (names; from
+ * and to are the old and new main code, "" for none), described (names; text is the new
+ * description), merged (names into to), built (model; text is the model's answer, package the
+ * package; before and n codes), descriptions (taken from an answer: model, text, n), imported (n
+ * codes added), cleared (n codes), undone (from: the kind of change undone).
+ */
+export interface CodebookEvent {
+  at: number;
+  kind: "added" | "removed" | "renamed" | "moved" | "described" | "merged" | "built" | "descriptions" | "imported" | "cleared" | "undone";
+  code?: string;
+  names?: string[];
+  from?: string;
+  to?: string;
+  model?: string;
+  text?: string;
+  package?: string;
+  before?: number;
+  n?: number;
 }
 
 export interface StudyPatch {
@@ -160,6 +184,8 @@ export interface StudyPatch {
   keepTerms?: string[];
   voiceRecognition?: boolean;
   codes?: Code[];
+  /** What the change to the codes is when the app makes it as one step (logged instead of the changes code by code). */
+  codebookEvent?: Omit<CodebookEvent, "at">;
 }
 
 // ---------------------------------------------------------------- voice recognition (proof of concept)
