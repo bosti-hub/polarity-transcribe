@@ -13,14 +13,18 @@ Met {ui:record.entry} neem je een gesprek via Teams, Zoom, Meet of een ander bel
 
 1. Klik op {ui:home.new} (of {ui:library.newInterview} binnen een studie), kies {ui:library.kindConversation} en klik op {ui:record.entry}.
 2. Vul {ui:record.name} in (en kies {ui:record.language} als je niet in een studie werkt).
-3. Kies onder {ui:record.you} je microfoon. Laat onder {ui:record.them} de schakelaar {ui:record.system} aanstaan en kies bij {ui:record.output} het apparaat waarop je de ander hoort.
-4. **Doe de opnametest.** Zet oortjes of een koptelefoon op en klik onder {ui:record.testTitle} op {ui:record.testRun}. De app neemt eerst 5 seconden van je microfoon op, speelt daarna 3 seconden een zachte toon af via het gekozen uitvoerapparaat en gooit de test meteen weer weg.
+3. Kies onder {ui:record.you} je microfoon. Laat onder {ui:record.them} de schakelaar {ui:record.system} aanstaan en kies bij {ui:record.output} het apparaat waarop je de ander hoort. Sluit je een headset of oortjes aan terwijl dit scherm openstaat, dan verschijnen die binnen een paar seconden in de lijsten.
+4. **Doe de opnametest.** Zet oortjes of een koptelefoon op en klik onder {ui:record.testTitle} op {ui:record.testRun}. De app neemt eerst 5 seconden van je microfoon op, speelt daarna 3 seconden een zachte toon af via het gekozen uitvoerapparaat en gooit de test meteen weer weg. Doe de test opnieuw als je een ander apparaat kiest.
 5. Vraag de gesprekspartner om toestemming en klik op {ui:record.start}. De eerste keer vraagt je besturingssysteem om toegang tot de microfoon en (op Mac) systeemaudio.
 6. Houd tijdens het gesprek de twee geluidsmeters voor {ui:record.you} en {ui:record.them} in de gaten. Blijft je microfoon stil (langer dan 5 seconden) of komt er geen computergeluid binnen (langer dan 20 seconden), dan toont de app een waarschuwing.
 7. Klik na afloop op {ui:record.stop} (of op {ui:record.discard} om de opname te verwijderen). De app voegt beide sporen samen tot één stereo-opname en opent {ui:setup.title}, klaar om bij te snijden en te transcriberen.
 
 ::: beginner Waarom een koptelefoon en Niet storen?
 De app zet jouw microfoon links en het computergeluid rechts, zodat ze zeker weet wie wat zegt. Met oortjes of een koptelefoon voorkom je dat je microfoon de ander via je speakers opvangt. {ui:record.system} neemt **alles** op wat via dat apparaat afspeelt, ook meldingen — zet dus Niet storen aan.
+:::
+
+::: beginner Bluetooth-oortjes
+Bluetooth-oortjes werken. Gebruik je ook hun microfoon, dan schakelen de meeste oortjes over op 'bellen': het geluid wordt mono en klinkt als een telefoon, wat de transcriptie iets minder goed kan maken. Beter is: kies hier én in Teams of Zoom de microfoon van je laptop (of een losse microfoon) en laat de oortjes alleen het geluid afspelen. Kies de oortjes dan bij {ui:record.output}.
 :::
 
 ::: privacy Enige kopie en toestemming

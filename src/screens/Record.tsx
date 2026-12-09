@@ -65,6 +65,42 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     };
   }, []);
 
+  // A headset plugged in (or taken out) while this screen is open shows up in the lists. The
+  // system says so to the web view on some platforms (devicechange); asking again every few
+  // seconds covers the rest. Lists that did not change leave the screen alone.
+  const setup = phase === "setup";
+  useEffect(() => {
+    if (!setup) return;
+    let live = true;
+    let last = "";
+    const refresh = () => {
+      if (document.hidden) return;
+      void api.recordingDevices().then(
+        (d) => {
+          const key = JSON.stringify([d.microphones, d.outputs]);
+          if (!live || key === last) return;
+          last = key;
+          setDevices((prev) => (prev ? { ...prev, microphones: d.microphones, outputs: d.outputs } : d));
+          // A chosen device that is gone (or is now the default) falls back to the default.
+          setMic((m) => (m && !d.microphones.some((x) => x.id === m && !x.isDefault) ? "" : m));
+          setOutput((o) => (o && !d.outputs.some((x) => x.id === o && !x.isDefault) ? "" : o));
+        },
+        () => undefined,
+      );
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 3000);
+    const media = navigator.mediaDevices;
+    media?.addEventListener?.("devicechange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      media?.removeEventListener?.("devicechange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [setup]);
+
   useEffect(() => {
     if (phase !== "recording") return;
     const timer = window.setInterval(() => {
@@ -291,27 +327,11 @@ const HEARD = 0.01;
 const MIC_SECONDS = 5;
 const TONE_SECONDS = 3;
 
-/** A soft two-note chime through the default output, so the system track has something to hear. */
-function playChime(seconds: number): () => void {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new Ctx();
-  const gain = ctx.createGain();
-  gain.gain.value = 0.15;
-  gain.connect(ctx.destination);
-  for (let k = 0; k < seconds * 2; k++) {
-    const osc = ctx.createOscillator();
-    osc.frequency.value = k % 2 ? 660 : 523;
-    osc.connect(gain);
-    osc.start(ctx.currentTime + k * 0.5);
-    osc.stop(ctx.currentTime + k * 0.5 + 0.4);
-  }
-  return () => void ctx.close().catch(() => undefined);
-}
-
 /**
  * Records a few seconds without keeping anything: the microphone while the researcher speaks,
- * then the computer's sound while the app plays a chime. Says plainly what does not work. The
- * recording is always thrown away, also when something goes wrong halfway.
+ * then the computer's sound while the app plays a chime on the output being recorded (from the
+ * backend, so it reaches the chosen device and not just the default one). Says plainly what does
+ * not work. The recording is always thrown away, also when something goes wrong halfway.
  */
 function RecordingTest({ disabled, options }: { disabled: boolean; options: { microphone: string | null; system: boolean; output: string | null } }) {
   const t = useT();
@@ -321,7 +341,6 @@ function RecordingTest({ disabled, options }: { disabled: boolean; options: { mi
   const run = async () => {
     let mic = 0;
     let sys = 0;
-    let stopChime: (() => void) | null = null;
     const watch = async (phase: "mic" | "system", seconds: number) => {
       const end = Date.now() + seconds * 1000;
       while (Date.now() < end) {
@@ -341,14 +360,16 @@ function RecordingTest({ disabled, options }: { disabled: boolean; options: { mi
       await api.startRecording({ ...options, context: { name: "test", language: "nl", studyId: null } });
       await watch("mic", MIC_SECONDS);
       if (options.system) {
-        stopChime = playChime(TONE_SECONDS);
+        // Watched to the end also when the chime fails; its error is reported after that.
+        const chime = api.playTestTone(options.output, TONE_SECONDS);
+        chime.catch(() => undefined);
         await watch("system", TONE_SECONDS);
+        await chime;
       }
       setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null });
     } catch (e) {
       setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null, error: errorMessage(e) });
     } finally {
-      stopChime?.();
       // Nothing of the test is kept.
       await api.discardRecording().catch(() => undefined);
     }

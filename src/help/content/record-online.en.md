@@ -13,14 +13,18 @@ With {ui:record.entry}, you record a Teams, Zoom, Meet or other call directly on
 
 1. Click {ui:home.new} (or {ui:library.newInterview} inside a study), pick {ui:library.kindConversation} and click {ui:record.entry}.
 2. Enter {ui:record.name} (and choose {ui:record.language} if you are outside a study).
-3. Under {ui:record.you}, choose your microphone. Under {ui:record.them}, keep {ui:record.system} turned on and select the device you hear the call on under {ui:record.output}.
-4. **Run the recording test.** Put on earphones or headphones and click {ui:record.testRun} under {ui:record.testTitle}. The app records 5 seconds of your microphone, plays a soft 3-second tone through the output device, checks both tracks and immediately discards the test audio.
+3. Under {ui:record.you}, choose your microphone. Under {ui:record.them}, keep {ui:record.system} turned on and select the device you hear the call on under {ui:record.output}. A headset or earphones you plug in while this screen is open show up in the lists within a few seconds.
+4. **Run the recording test.** Put on earphones or headphones and click {ui:record.testRun} under {ui:record.testTitle}. The app records 5 seconds of your microphone, plays a soft 3-second tone through the output device, checks both tracks and immediately discards the test audio. Run the test again if you choose another device.
 5. Ask the participant for permission, then click {ui:record.start}. The first time, your operating system asks for microphone and (on macOS) system audio permission.
 6. During the call, keep an eye on the level meters for {ui:record.you} and {ui:record.them}. If your microphone stays silent (over 5 seconds) or no computer sound arrives (over 20 seconds), a warning appears.
 7. When finished, click {ui:record.stop} (or {ui:record.discard} to delete it). The app merges both tracks into one stereo recording and opens {ui:setup.title}, ready to trim and transcribe.
 
 ::: beginner Why wear headphones and enable Do Not Disturb?
 The app puts your microphone on the left track and the computer's sound on the right, so it knows who said what. Headphones stop the other person's voice from leaking into your microphone. {ui:record.system} captures **everything** played on that output, including alerts — turn on Do Not Disturb first.
+:::
+
+::: beginner Bluetooth earphones
+Bluetooth earphones work. If you also use their microphone, most of them switch to 'call' mode: the sound becomes mono and phone-like, which can make the transcript a little worse. Better: choose your laptop's microphone (or a separate microphone) here and in Teams or Zoom, and let the earphones only play the sound. Then pick the earphones under {ui:record.output}.
 :::
 
 ::: privacy Only copy and informed consent

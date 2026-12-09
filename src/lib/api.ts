@@ -157,6 +157,8 @@ export const api = {
     invoke<void>("start_recording", opts),
   /** Levels and length of the running recording; null when none runs. */
   recordingStatus: () => invoke<RecordingStatus | null>("recording_status"),
+  /** The recording test's chime on an output (null = the default); resolves when it has played. */
+  playTestTone: (output: string | null, seconds: number) => invoke<void>("play_test_tone", { output, seconds }),
   /** Stop recording and make it an interview, ready for its setup. */
   stopRecording: () => invoke<Project>("stop_recording"),
   discardRecording: () => invoke<void>("discard_recording"),

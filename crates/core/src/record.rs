@@ -170,6 +170,73 @@ fn find(devices: impl Iterator<Item = cpal::Device>, id: &str) -> Option<cpal::D
     devices.into_iter().find(|d| d.id().is_ok_and(|i| i.to_string() == id))
 }
 
+fn output_device(host: &cpal::Host, id: Option<&str>) -> Result<cpal::Device> {
+    match id {
+        Some(id) => host.output_devices().ok().and_then(|d| find(d, id)),
+        None => None,
+    }
+    .or_else(|| host.default_output_device())
+    .context("no sound output found")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The test chime
+// ---------------------------------------------------------------------------------------------
+
+/// Plays a soft two-note chime for `seconds` on an output device (`None` = the system's
+/// default) and returns when it is done. The recording test plays it on the device whose sound
+/// it records, so the computer's-sound track has something to hear also when that is not the
+/// default device (Bluetooth earbuds next to the laptop's speakers, for instance).
+pub fn play_chime(output: Option<&str>, seconds: f32) -> Result<()> {
+    let host = cpal::default_host();
+    let device = output_device(&host, output)?;
+    let config = device.default_output_config()?;
+    let rate = config.sample_rate() as f32;
+    let channels = config.channels().max(1) as usize;
+    let format = config.sample_format();
+    let config: cpal::StreamConfig = config.into();
+    let on_error = |_: cpal::Error| {};
+    let stream = match format {
+        cpal::SampleFormat::F32 => device.build_output_stream(config, chime::<f32>(rate, channels), on_error, None),
+        cpal::SampleFormat::I16 => device.build_output_stream(config, chime::<i16>(rate, channels), on_error, None),
+        cpal::SampleFormat::I32 => device.build_output_stream(config, chime::<i32>(rate, channels), on_error, None),
+        cpal::SampleFormat::U16 => device.build_output_stream(config, chime::<u16>(rate, channels), on_error, None),
+        cpal::SampleFormat::F64 => device.build_output_stream(config, chime::<f64>(rate, channels), on_error, None),
+        other => bail!("unsupported sample format {other}"),
+    }
+    .context("could not play the test sound")?;
+    stream.play().context("could not play the test sound")?;
+    std::thread::sleep(Duration::from_secs_f32(seconds.max(0.0)));
+    Ok(())
+}
+
+fn chime<T>(rate: f32, channels: usize) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static
+where
+    T: SizedSample + FromSample<f32>,
+{
+    let mut n = 0u64;
+    move |data: &mut [T], _| {
+        for frame in data.chunks_exact_mut(channels) {
+            let v = T::from_sample_(chime_sample(n as f32 / rate));
+            n += 1;
+            frame.fill(v);
+        }
+    }
+}
+
+/// The chime at `t` seconds: a note every half second, 0.4 s long, C5 and E5 in turn, with
+/// 10 ms fades so the notes do not click.
+fn chime_sample(t: f32) -> f32 {
+    let note = (t / 0.5).floor();
+    let into = t - note * 0.5;
+    if into >= 0.4 {
+        return 0.0;
+    }
+    let freq = if note as u32 % 2 == 1 { 659.25 } else { 523.25 };
+    let fade = (into / 0.01).min((0.4 - into) / 0.01).min(1.0);
+    0.15 * fade * (std::f32::consts::TAU * freq * t).sin()
+}
+
 // ---------------------------------------------------------------------------------------------
 // Recording
 // ---------------------------------------------------------------------------------------------
@@ -355,12 +422,7 @@ fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, wr
     tracks.push(track);
 
     if opts.system {
-        let out = match &opts.output {
-            Some(id) => host.output_devices().ok().and_then(|d| find(d, id)),
-            None => None,
-        }
-        .or_else(|| host.default_output_device())
-        .context("no sound output found")?;
+        let out = output_device(&host, opts.output.as_deref())?;
         let (stream, track) = open_track(&out, Track::System, dir, started.clone(), writers).context("could not record the computer's sound")?;
         streams.push(stream);
         tracks.push(track);
@@ -829,6 +891,36 @@ pub fn leftovers(root: &Path) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Plays the chime on the default output and records it: run by hand on a computer with sound
+    /// (`cargo test -p pt-core --lib chime_is_heard -- --ignored`).
+    #[test]
+    #[ignore = "plays a sound and needs audio devices"]
+    fn the_chime_is_heard_on_the_computers_sound_track() {
+        let dir = std::env::temp_dir().join(format!("pt-chime-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let recorder = Recorder::start(&dir, Options { system: true, ..Options::default() }).unwrap();
+        recorder.status(); // reset the peaks
+        play_chime(None, 2.0).unwrap();
+        let system = recorder.status().tracks.into_iter().find(|t| t.track == Track::System).unwrap();
+        drop(recorder);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(system.level > 0.01, "the chime was not heard: level {}", system.level);
+    }
+
+    #[test]
+    fn the_test_chime_alternates_two_soft_notes_with_pauses() {
+        let rate = 48_000.0;
+        let note = |from: f32, to: f32| (((from * rate) as u32)..((to * rate) as u32)).map(|n| chime_sample(n as f32 / rate)).collect::<Vec<_>>();
+        let peak = |s: &[f32]| s.iter().fold(0f32, |m, v| m.max(v.abs()));
+        // Sounding, soft, without a click at the start, and quiet between the notes.
+        assert!(peak(&note(0.0, 0.4)) > 0.1 && peak(&note(0.0, 0.4)) <= 0.15);
+        assert!(chime_sample(0.0).abs() < 1e-6);
+        assert_eq!(peak(&note(0.41, 0.49)), 0.0);
+        // The second note is higher: more zero crossings in the same time.
+        let crossings = |s: &[f32]| s.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+        assert!(crossings(&note(0.6, 0.8)) > crossings(&note(0.1, 0.3)));
+    }
 
     /// Buffers of `block` samples recorded at `true_rate` (by the computer's clock), arriving
     /// `latency` seconds later, with a pseudo-random extra delay of up to `jitter` seconds.

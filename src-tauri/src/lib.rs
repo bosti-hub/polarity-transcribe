@@ -105,6 +105,7 @@ pub fn run() {
             recording::recording_devices,
             recording::start_recording,
             recording::recording_status,
+            recording::play_test_tone,
             recording::stop_recording,
             recording::discard_recording,
             recording::recover_recordings,

@@ -87,6 +87,15 @@ pub async fn start_recording(
     }
 }
 
+/// The recording test's chime, on the output whose sound is recorded (`None` = the default).
+/// Returns when it has played.
+#[tauri::command]
+pub async fn play_test_tone(output: Option<String>, seconds: f32) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || record::play_chime(output.as_deref(), seconds.clamp(0.5, 10.0)).map_err(err))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn uuid_like() -> String {
     format!("rec-{}", pt_core::study::new_id())
 }

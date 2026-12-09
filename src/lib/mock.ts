@@ -128,6 +128,10 @@ function participant(code: string, attributes: Record<string, string> = {}): Par
 /** Whether the example study was added (the mock uses its first study for it). */
 let mockDemo = false;
 
+/** A headset plugged in while the record screen is open: `window.ptMockPlug(true)` in the console. */
+let mockPlugged = false;
+if (typeof window !== "undefined") (window as unknown as { ptMockPlug: (on: boolean) => void }).ptMockPlug = (on) => void (mockPlugged = on);
+
 const studies: Study[] = [
   {
     id: "s-werkdruk",
@@ -650,10 +654,12 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         microphones: [
           { id: "mic-1", name: "Built-in microphone", isDefault: true },
           { id: "mic-2", name: "USB headset", isDefault: false },
+          ...(mockPlugged ? [{ id: "mic-3", name: "Bluetooth earbuds", isDefault: false }] : []),
         ],
         outputs: [
           { id: "out-1", name: "Speakers", isDefault: true },
           { id: "out-2", name: "USB headset", isDefault: false },
+          ...(mockPlugged ? [{ id: "out-3", name: "Bluetooth earbuds", isDefault: false }] : []),
         ],
         systemAudio: "available",
       };
@@ -685,6 +691,9 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       p.layout = "split_stereo";
       return p;
     }
+    case "play_test_tone":
+      await sleep(Number(args.seconds) * 1000);
+      return;
     case "discard_recording":
       recording = null;
       return;
