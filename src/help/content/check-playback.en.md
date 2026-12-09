@@ -11,7 +11,7 @@ While checking a transcript you can control the audio without taking your hands 
 
 ## Steps
 
-1. Click any word (or the timestamp on the left of a turn) to listen from that moment. If you prefer clicking without starting playback, switch off {ui:editor.clickPlays} in the toolbar.
+1. Click any word (or the timestamp on the left of a turn) to listen from that moment. If you prefer clicking without starting playback, switch off {ui:editor.clickPlays} in the toolbar. While playback is paused, a click still moves the play position to that word, so Play starts there; while it plays, the sound does not jump.
 2. Press {Esc} or {Mod+Space} to play or pause. Your keyboard's or headphones' media play/pause key works too.
 3. Skip 3 seconds back or forward with {Alt+←} and {Alt+→}. The {ui:editor.back5} and {ui:editor.forward5} buttons on the player bar skip 5 seconds.
 4. Change the {ui:editor.speed} with {Alt+↓} and {Alt+↑} (steps of 0.1, from 0.5× to 2×) or using the menu at the bottom.

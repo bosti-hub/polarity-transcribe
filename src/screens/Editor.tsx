@@ -361,9 +361,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         return !view.state.selection.empty;
       },
       handleClick(view, pos, event) {
-        if (!audio || !clickPlaysRef.current || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
+        if (!audio || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
         const timing = timingAt(view.state, pos);
-        if (timing && timing.k !== "n") player.seek(timing.s, true);
+        if (!timing || timing.k === "n") return false;
+        // "Click plays" on: play from the word. Off: while paused, the play position still moves
+        // to the word, so Play starts where the cursor is; while playing it is left alone, so
+        // typing a correction does not make the recording jump.
+        if (clickPlaysRef.current) player.seek(timing.s, true);
+        else if (!player.snapshot.playing) player.seek(timing.s);
         return false;
       },
     },
@@ -1239,15 +1244,6 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   const [askCoder, setAskCoder] = useState<Code | null>(null);
   // The code list next to selected words (Codes panel).
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
-  // The codes the researcher used last here, newest first.
-  const recentCodes = useMemo(() => {
-    const out: string[] = [];
-    for (const c of [...(extras.codings ?? [])].filter((c) => !c.round && c.origin !== "model").sort((a, b) => b.createdAt - a.createdAt)) {
-      if (!out.includes(c.code)) out.push(c.code);
-      if (out.length >= 3) break;
-    }
-    return out;
-  }, [extras.codings]);
   const applyCode = useCallback(
     (code: Code, name?: string) => {
       const ed = editorRef.current;
@@ -2056,7 +2052,6 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           x={picker.x}
           y={picker.y}
           codes={codebook}
-          recent={recentCodes}
           onClose={() => setPicker(null)}
           onPick={(code) => {
             setPicker(null);

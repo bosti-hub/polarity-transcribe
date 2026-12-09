@@ -11,7 +11,7 @@ Tijdens het nakijken kun je het geluid bedienen zonder je handen van het toetsen
 
 ## Stappen
 
-1. Klik op een woord (of op de tijd links van een beurt) om vanaf dat moment te luisteren. Wil je liever klikken zonder dat het geluid start, zet dan {ui:editor.clickPlays} in de werkbalk uit.
+1. Klik op een woord (of op de tijd links van een beurt) om vanaf dat moment te luisteren. Wil je liever klikken zonder dat het geluid start, zet dan {ui:editor.clickPlays} in de werkbalk uit. Staat het afspelen stil, dan zet een klik de afspeelpositie wel op dat woord, zodat Afspelen daar begint; tijdens het afspelen springt het geluid niet mee.
 2. Druk op {Esc} of {Mod+Space} om af te spelen of te pauzeren. De afspeeltoets van je toetsenbord of koptelefoon werkt ook.
 3. Spoel met {Alt+←} en {Alt+→} drie seconden terug of vooruit. De knoppen {ui:editor.back5} en {ui:editor.forward5} in de afspeelbalk springen vijf seconden.
 4. Pas de {ui:editor.speed} aan met {Alt+↓} en {Alt+↑} (stappen van 0,1, tussen 0,5× en 2×) of via het keuzemenu onderaan.

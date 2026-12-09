@@ -1,5 +1,6 @@
 // Coding the selected words without leaving the text: a small list of the codebook next to the
-// selection, the codes used last on top, with a filter. Typing a name that is not there makes it.
+// selection, in codebook order, with a filter. Typing a name that is not there makes it. (The codes
+// used last were on top at first; with a codebook in a fixed order that got in the way.)
 
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +20,6 @@ export function CodePicker({
   x,
   y,
   codes,
-  recent,
   onPick,
   onCreate,
   onClose,
@@ -27,8 +27,6 @@ export function CodePicker({
   x: number;
   y: number;
   codes: Code[];
-  /** Ids of the codes used last, newest first. */
-  recent: string[];
   onPick: (code: Code) => void;
   /** A new code with this name ("Main / Sub" makes a subcode), then coded. */
   onCreate: (name: string) => void;
@@ -49,15 +47,8 @@ export function CodePicker({
     }));
     const q = normalizeName(query);
     if (q) return all.filter((r) => normalizeName(r.path).includes(q)).map((r) => ({ ...r, sub: false }));
-    // The codes used last on top, then the whole codebook.
-    const top = recent
-      .map((id) => all.find((r) => r.code.id === id))
-      .filter((r): r is Row => !!r)
-      .slice(0, 3)
-      .map((r) => ({ ...r, sub: false }));
-    return [...top, ...all];
-  }, [codes, recent, query]);
-  const recentCount = query ? 0 : Math.min(3, recent.filter((id) => codes.some((c) => c.id === id)).length);
+    return all;
+  }, [codes, query]);
   const exact = rows.some((r) => normalizeName(r.path) === normalizeName(query) || normalizeName(r.code.name) === normalizeName(query));
   const canCreate = !!query.trim() && !exact;
   const count = rows.length + (canCreate ? 1 : 0);
@@ -128,9 +119,7 @@ export function CodePicker({
       <div role="listbox" className="flex max-h-80 flex-col overflow-y-auto overscroll-contain">
         {rows.length === 0 && !canCreate && <p className="px-2.5 py-2 text-xs text-muted">{t("coding.empty")}</p>}
         {rows.map((r, i) => (
-          <div key={`${i < recentCount ? "r" : "a"}${r.code.id}`}>
-            {i === 0 && recentCount > 0 && <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold text-muted">{t("coding.pickRecent")}</p>}
-            {i === recentCount && recentCount > 0 && <div className="my-1 h-px bg-line" />}
+          <div key={r.code.id}>
             <button
               data-i={i}
               role="option"
@@ -141,7 +130,7 @@ export function CodePicker({
               title={r.code.description || undefined}
             >
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: codeColor(r.code) }} />
-              <span className="truncate">{i < recentCount || query ? r.path : r.code.name}</span>
+              <span className="truncate">{query ? r.path : r.code.name}</span>
             </button>
           </div>
         ))}
