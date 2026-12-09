@@ -12,7 +12,7 @@ import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
 import { prepare } from "@/export/index";
-import { buildQdpx } from "@/export/qdpx";
+import { buildQdc, buildQdpx } from "@/export/qdpx";
 import { codebookDocx, codebookMarkdown } from "@/export/codebook";
 import { CodebookExportDialog, type CodebookFormat } from "./StudyCodebookExport";
 import type { CodebookPassages } from "@/export/codebook";
@@ -265,6 +265,11 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
       const safeCodes = anon
         ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, allRules), description: anonymizeText(c.description, allRules), memo: anonymizeText(c.memo, allRules) }))
         : codes;
+      if (format === "qdc") {
+        await api.writeFile(path, buildQdc(safeCodes, useApp.getState().info?.version ?? ""));
+        useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+        return true;
+      }
       const coded = all.filter((x) => x.codings.length > 0).length;
       const date = new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
       const options = {

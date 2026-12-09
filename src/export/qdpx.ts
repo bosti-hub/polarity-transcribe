@@ -115,6 +115,39 @@ export function codedRange(words: Placed[], s: number, e: number): { start: numb
   return { start: Math.min(...inside.map((w) => w.start)), end: Math.max(...inside.map((w) => w.end)) };
 }
 
+/** The codebook as QDA-XML <Code> elements: main codes with their subcodes inside, the memo after the description. */
+function codeElements(book: Code[], guids: Map<string, string>, out: string[]) {
+  const writeCode = (c: Code) => {
+    const about = [c.description.trim(), c.memo.trim() && `Memo: ${c.memo.trim()}`].filter(Boolean).join("\n\n");
+    const subs = book.filter((x) => x.parent === c.id);
+    const open = `<Code guid="${guids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${codeColor(c)}"`;
+    if (!about && subs.length === 0) {
+      out.push(`${open}/>`);
+      return;
+    }
+    out.push(`${open}>${about ? `<Description>${esc(about)}</Description>` : ""}`);
+    subs.forEach(writeCode);
+    out.push("</Code>");
+  };
+  for (const { code } of codeTree(book)) if (!code.parent || !book.some((x) => x.id === code.parent)) writeCode(code);
+}
+
+/**
+ * The codebook alone as a REFI-QDA codebook (.qdc, Codebook.xsd 1.0): codes, subcodes,
+ * descriptions with the memo, and colours. ATLAS.ti, MAXQDA and NVivo read it into a project that
+ * is already open, where a whole .qdpx can only be opened as a new project.
+ */
+export function buildQdc(book: Code[], version: string): Uint8Array {
+  const out = ['<?xml version="1.0" encoding="utf-8"?>', `<CodeBook xmlns="urn:QDA-XML:codebook:1.0" origin="Polarity Transcribe ${esc(version)}">`, "<Codes>"];
+  codeElements(
+    book,
+    new Map(book.map((c) => [c.id, guid()])),
+    out,
+  );
+  out.push("</Codes>", "</CodeBook>");
+  return strToU8(out.join("\n") + "\n");
+}
+
 export function buildQdpx(
   study: Study | null,
   interviews: QdpxInterview[],
@@ -164,20 +197,7 @@ export function buildQdpx(
 
   if (codeGuids.size > 0 || book.length > 0) {
     out.push("<CodeBook><Codes>");
-    // Main codes with their subcodes inside.
-    const writeCode = (c: Code) => {
-      const about = [c.description.trim(), c.memo.trim() && `Memo: ${c.memo.trim()}`].filter(Boolean).join("\n\n");
-      const subs = book.filter((x) => x.parent === c.id);
-      const open = `<Code guid="${bookGuids.get(c.id)}" name="${esc(c.name)}" isCodable="true" color="${codeColor(c)}"`;
-      if (!about && subs.length === 0) {
-        out.push(`${open}/>`);
-        return;
-      }
-      out.push(`${open}>${about ? `<Description>${esc(about)}</Description>` : ""}`);
-      subs.forEach(writeCode);
-      out.push("</Code>");
-    };
-    for (const { code } of codeTree(book)) if (!code.parent || !book.some((x) => x.id === code.parent)) writeCode(code);
+    codeElements(book, bookGuids, out);
     [...codeGuids].forEach(([key, g], i) => {
       out.push(`<Code guid="${g}" name="${esc(codeNames.get(key) ?? key)}" isCodable="true" color="${CODE_COLORS[i % CODE_COLORS.length]}"/>`);
     });

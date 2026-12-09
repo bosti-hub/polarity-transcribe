@@ -724,3 +724,28 @@ describe("srt/vtt edge cases", () => {
     expect(vtt).toContain("[lacht] Daarna.");
   });
 });
+
+describe("qdc codebook", () => {
+  it("writes the codebook alone as REFI-QDA Codebook 1.0, subcodes inside their main code", async () => {
+    const { buildQdc } = await import("./qdpx");
+    const { parseXml, child, children } = await import("../lib/xml");
+    const codes = [
+      { id: "m", name: "Werkdruk & tijd", description: "Te veel werk.", color: 2, memo: "Kernthema" },
+      { id: "s", name: "Overuren", description: "", color: 2, memo: "", parent: "m" },
+      { id: "o", name: "Steun", description: "", color: 0, memo: "" },
+    ];
+    const text = strFromU8(buildQdc(codes, "1.0.0"));
+    expect(text.startsWith('<?xml version="1.0" encoding="utf-8"?>\n<CodeBook xmlns="urn:QDA-XML:codebook:1.0" origin="Polarity Transcribe 1.0.0">')).toBe(true);
+    const root = parseXml(text);
+    expect(root.name).toBe("CodeBook");
+    const mains = children(child(root, "Codes"), "Code");
+    expect(mains.map((c) => c.attrs.name)).toEqual(["Werkdruk & tijd", "Steun"]);
+    for (const c of [...mains, ...children(mains[0], "Code")]) {
+      expect(c.attrs.guid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(c.attrs.isCodable).toBe("true");
+      expect(c.attrs.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
+    expect(child(mains[0], "Description")?.text).toBe("Te veel werk.\n\nMemo: Kernthema");
+    expect(children(mains[0], "Code").map((c) => c.attrs.name)).toEqual(["Overuren"]);
+  });
+});

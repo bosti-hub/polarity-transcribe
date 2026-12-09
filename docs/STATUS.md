@@ -122,6 +122,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
 - In the built app on macOS: recording an online interview (permission prompts, both tracks),
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
 - A .qdpx from NVivo, ATLAS.ti or MAXQDA imported back (only round trips with this app tested).
+- This app's .qdpx opened in ATLAS.ti (start screen, Import Project) and its .qdc read into an open
+  ATLAS.ti project (Import & Export, Import Codebook): being tried on 9 December 2026. The .qdc is
+  checked against the official Codebook.xsd rules in a unit test only.
 - Two coders on two computers.
 - Everything on Windows (recording, printing, the installer and the Store package): see
   "Testing on Windows" below.

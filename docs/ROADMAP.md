@@ -361,6 +361,9 @@ What a small study cannot do without, kept small:
   or Markdown, an overview of the main codes with their subcodes, then per code its description,
   memo and use (passages and interviews, also with the subcodes counted), with no passages, three
   examples from different participants, or all coded passages. Pseudonymised by default.
+- The codebook alone as a REFI-QDA codebook (.qdc, Codebook.xsd 1.0, same dialog): codes,
+  subcodes, descriptions with the memo, colours. ATLAS.ti reads a .qdpx only as a new project
+  (start screen, Import Project); inside an open project it only imports codebooks (.qdc, .xlsx).
 - Language model packages in parts: from part 2 on, the instructions name the new codes the model
   proposed in the other parts that still wait for a decision, so it keeps its names also in a new
   conversation (accepted ones are in the codebook). Reading in part 3 after parts 1 and 2 no

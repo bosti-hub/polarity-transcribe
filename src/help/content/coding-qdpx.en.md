@@ -3,7 +3,7 @@ title: Exchanging coding work (QDPX)
 category: coding
 order: 70
 summary: Exchange codebooks and coded passages with ATLAS.ti, MAXQDA, NVivo, QualCoder or a fellow coder via REFI-QDA (.qdpx).
-keywords: QDPX, REFI-QDA, ATLAS.ti, MAXQDA, NVivo, QualCoder, exchange, import, export, subcodes, codebook
+keywords: QDPX, QDC, REFI-QDA, ATLAS.ti, MAXQDA, NVivo, QualCoder, exchange, import, export, subcodes, codebook, import project, import codebook
 related: coding-two-coders, coding-codebook, export-study, export-formats
 ---
 
@@ -17,6 +17,13 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 2. Keep {ui:export.anonymize} on (on by default when rules exist) and click {ui:studyCoding.exportWork}.
    This also works before anything is coded: the codebook and the interviews go along, so a fellow coder can start with the same codebook.
 3. Save the `.qdpx` file. You can also include `.qdpx` via {ui:studyExport.title} with {ui:studyExport.qdpx} switched on ([[export-study]]).
+4. Only need the codebook? In {ui:library.tabCodes}, choose {ui:codebookExport.button} and then {ui:codebookExport.qdc}. That file holds the codes, subcodes, descriptions and memos, without interviews.
+
+### Opening it in ATLAS.ti, MAXQDA or NVivo
+
+- **A `.qdpx`** becomes a **new project** there. In ATLAS.ti, choose **Import Project** on the start screen (or, with a project open, **File → New → Import Project**). Inside an open project, ATLAS.ti's Import & Export only offers codebooks.
+- **A `.qdc`** goes into a project that is already open, in ATLAS.ti through **Import & Export → Import Codebook**. That way you can go on coding with your codebook in ATLAS.ti.
+- In MAXQDA and NVivo both are under importing; the exact place differs per version.
 
 ### Importing
 

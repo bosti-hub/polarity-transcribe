@@ -1,5 +1,6 @@
-// Export the codebook as a document to write with: Word or Markdown, with no passages, a few
-// examples per code, or all coded passages; pseudonymised unless the researcher turns that off.
+// Export the codebook: as a document to write with (Word or Markdown, with no passages, a few
+// examples per code, or all coded passages), or as a REFI-QDA codebook (.qdc) for ATLAS.ti,
+// MAXQDA or NVivo. Pseudonymised unless the researcher turns that off.
 
 import { FileDown } from "lucide-react";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import type { CodebookPassages } from "@/export/codebook";
 import { EXAMPLES } from "@/export/codebook";
 import { useT } from "@/lib/i18n";
 
-export type CodebookFormat = "docx" | "md";
+export type CodebookFormat = "docx" | "md" | "qdc";
 
 export function CodebookExportDialog({
   open,
@@ -63,21 +64,25 @@ export function CodebookExportDialog({
             options={[
               { value: "docx", label: t("codebookExport.word") },
               { value: "md", label: t("codebookExport.markdown") },
+              { value: "qdc", label: t("codebookExport.qdc") },
             ]}
           />
+          {format === "qdc" && <p className="mt-1.5 text-xs leading-relaxed text-muted">{t("codebookExport.qdcHint")}</p>}
         </Field>
-        <Field label={t("codebookExport.passages")}>
-          <Segmented
-            size="sm"
-            value={passages}
-            onChange={setPassages}
-            options={[
-              { value: "none", label: t("codebookExport.none") },
-              { value: "examples", label: t("codebookExport.examples", { n: EXAMPLES }) },
-              { value: "all", label: t("codebookExport.all") },
-            ]}
-          />
-        </Field>
+        {format !== "qdc" && (
+          <Field label={t("codebookExport.passages")}>
+            <Segmented
+              size="sm"
+              value={passages}
+              onChange={setPassages}
+              options={[
+                { value: "none", label: t("codebookExport.none") },
+                { value: "examples", label: t("codebookExport.examples", { n: EXAMPLES }) },
+                { value: "all", label: t("codebookExport.all") },
+              ]}
+            />
+          </Field>
+        )}
         {hasPseudonyms && (
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={pseudo} onChange={(e) => setPseudo(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />

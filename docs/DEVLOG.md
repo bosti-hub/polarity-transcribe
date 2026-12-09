@@ -97,6 +97,13 @@ NEW codes per part, which may be too few for open coding of a long interview. Wo
 Also added on request: the text follows the playhead when the time bar is dragged, and the
 codebook as a Word or Markdown document for writing results.
 
+**ATLAS.ti and .qdpx.** Trying ATLAS.ti, the researcher found only a codebook import (QDC, XLSX)
+and no QDPX. ATLAS.ti's manual puts the QDPX import on the start screen (Import Project, or File
+→ New → Import Project): it always makes a new project; inside an open project only codebooks can
+be imported. So the app's claim stands, and a .qdc export was added for bringing just the
+codebook into an existing project. The namespace is `urn:QDA-XML:codebook:1.0`, as in the
+official Codebook.xsd (openqda/refi-tools); the PRONOM signature for .qdc writes `1:0`, a typo.
+
 **Mac App Store: a separate track, not for 1.0.** Weighed on 9 December 2026. The Store requires
 the App Sandbox, which touches: recording the computer's sound (Core Audio process taps; nothing
 confirms they work sandboxed), the watched folder and paths to original recordings (need
