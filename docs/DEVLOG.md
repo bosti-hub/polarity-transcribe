@@ -30,6 +30,70 @@ keeps its own fragments.
 **Revisit if** smaller fragments make the model miss context (a code that needs the sentence
 before), or packages of long interviews get too long for a chat.
 
+## December 2026: a demo project with a generated interview
+
+Goal: every installation ships a small, neat example of a transcribed and coded interview (nurse
+workload, after the example in the manual's "What is coding?"), so a new user sees what finished
+work looks like. English only for now; a Dutch version is possible later. Built on 9 December 2026
+in a separate session while the app was changing, so it does not depend on the app version.
+
+- **Format: the app's own study export.** The demo is one `.zip` in the share format
+  (`crates/core/src/share.rs`, `FORMAT = 1`): manifest, `project.json`, `transcript.json`,
+  `extras.json` (codings, quotes) and `playback.m4a`. The app can already import it
+  (`share::import`), so the only app work left is to bundle the file and add a way to open it
+  (STATUS.md). Ids are fixed (`polarity-demo-study`, `polarity-demo-interview-p01`,
+  `polarity-demo-participant-p01`) so the app can see the demo is already there; an import of an
+  id that exists makes a copy.
+- **Content** (`demo/interview-script.md`, the single source): 29 turns, 585 words, about 3.5
+  minutes; the five sentences of the manual's example are turn 10 and part of turn 24. A
+  codebook of 5 main codes and 8 subcodes (colour families as in `src/lib/coding.ts`), 15 coded
+  passages (17 codings, two passages carry two codes), 3 quotes, 2 memos, pseudonyms for the three
+  made-up names (Sam, Marta, Cedar Ward), participant attributes, field notes, a performed laugh
+  and sigh (notes), two listening sounds (inline `[Interviewer: mm-hm]`) and one 4 s silence
+  (`[silence 4.0s]`), review status "done". Everything in it is fictional.
+- **Why the first voice-over attempt sounded stiff, and what fixed it.** The tutorial video's
+  voice-over (docs/tutorial, Multilingual v2, a deep narrator voice, stability 0.62, style 0,
+  speed 1.05) sounded unnatural even though it already passed `previous_text` and `next_text`. For
+  an interview, a line made alone is worse: an answer is spoken without hearing its question.
+  What worked: Eleven v4 through **Text to Dialogue**
+  (`POST /v1/text-to-dialogue/with-timestamps`): the turns of both voices in one request, with
+  start and end times per turn and per character (the transcript's word times come from them, not
+  from a recogniser). ElevenLabs advises at most about 2,000 characters per request, so the
+  interview is three requests, each cut after an answer (turns 1-8, 9-18, 19-29) with
+  `previous_text` and `future_text`.
+- **Making it casual** (the first test sounded like a television interview): a tag at the start of
+  every turn, `[casual, relaxed, friendly]` for the interviewer and `[casual, relaxed, a little
+  tired]` for the participant, and `stability` 0.4 (default 0.5; lower is more varied). Slightly
+  looser wording for the interviewer. Tags are billed as characters (about 40% extra). Voices
+  (premade, British, free to use through the API): Daniel for the interviewer (George sounded like
+  a newsreader) and Lily for P01. Library voices cannot be used through the API on the free plan.
+- **Added locally, for free:** the 4 s silence, 0.35 s between chunks, level matching, and two
+  one-word "listening sounds" (a separate short request each, laid under the participant at -8 dB).
+- **Cost:** 1 credit per character, tags included: about 4,000 for the whole interview, plus 1,400
+  for the three tests. A request is billed when it succeeds, so `demo/make_final.py` writes each
+  result at once and never asks for a chunk that is already there. Never re-run it after deleting
+  `demo/out/final/` without meaning to pay again.
+- **Licence:** the ElevenLabs free plan is non-commercial only (terms of use, section 1c). The
+  final audio was made on 9 December 2026 on the Starter plan (first month $1, then $6; includes a
+  commercial licence). The user checked the licence on 9 December 2026: the audio may be shipped
+  with the app. Add the voices to THIRD-PARTY-NOTICES.md. The premade ("default") voices are announced to
+  expire on 31 December 2026; audio already made is unaffected, but a Dutch version made later may
+  need other voices.
+- **The ElevenLabs MCP connector cannot do dialogue** (its speech node is one voice per call), so
+  the generation uses a REST API key made with `npx @elevenlabs/cli onboard init` in `demo/`
+  (stored in `demo/.env`, never committed, never printed).
+- **Checked:** `demo/importcheck` (a throwaway cargo project outside the workspace) imports the zip
+  with `pt-core`: study, 13 codes, interview Ready, 29 paragraphs, 583 words, 2 notes, 1 pause,
+  2 listening sounds, 17 codings that all point to codes of the study, and a second import arrives
+  as a copy. **Not looked at in the built app.**
+- **Files** (all in `demo/`, which has a `.gitignore` of `*` so nothing was committed while the app
+  was being changed by another session): `interview-script.md`, `make_final.py` (billed),
+  `assemble.py` (free: ffmpeg and the files already made), `build_demo.py` (free: writes the zip),
+  `make_test_dialogue.py` (the tests), `importcheck/`, and `out/` with the chunks, the timeline,
+  `interview.m4a` and `Polarity Transcribe demo project.zip`. To change wording or codes: edit the
+  script file, then `python -I demo/build_demo.py` (the wording of a turn only counts for the
+  sound after paying for that chunk again).
+
 ## December 2026: signing (SmartScreen and Gatekeeper)
 
 The installers were unsigned, so Windows and macOS warn on first launch.

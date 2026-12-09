@@ -355,6 +355,21 @@ What a small study cannot do without, kept small:
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 
+## 17. Demo project (December 2026, the content is ready; the app does not load it yet)
+
+- A finished example study to ship with every installation, so a new user sees a neat
+  transcribed and coded interview: one participant (P01, a nurse), a 3.5 minute interview with
+  computer-generated voices, a codebook of 5 main codes and 8 subcodes, 17 codings, 3 quotes, memos
+  and pseudonyms. English only for now. How it was made, what it cost and the licence of the
+  voices: DEVLOG.md.
+- Made as the app's own study export (`demo/out/Polarity Transcribe demo project.zip`), so
+  `share::import` loads it and it follows no app version. What the app still has to do is in
+  STATUS.md ("Demo project"): bundle the file, an "Open demo project" button, manual, privacy and
+  notices text.
+- Later: a Dutch version (same script translated; the audio costs about the same again), and a
+  second participant as a text-only interview (no audio, no cost) so the Analysis tab has something
+  to compare.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December

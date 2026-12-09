@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 8 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 9 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -68,6 +68,56 @@ release is made, so installed apps are not offered anything.
 A local test build: `npx tauri build --bundles app --features metal --config <a config without
 updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,
 not notarised).
+
+## Demo project (content ready, the app side is open)
+
+A finished example study for every installation (ROADMAP section 17, DEVLOG "a demo project with a
+generated interview"). It was made in a separate session, so **the app does not know about it
+yet**. Everything is in `demo/` (untracked: `demo/.gitignore` is `*`; `demo/.env` holds an
+ElevenLabs key and must never be committed). The deliverable is
+`demo/out/Polarity Transcribe demo project.zip` (2.6 MB), a normal study export in share format 1
+that `share::import` reads; `demo/importcheck` proved that with pt-core (study, interview,
+transcript, 17 codings). It has not been opened in the built app.
+
+To do, in the app:
+
+1. **Commit the asset.** The audio cannot be rebuilt in CI (it costs credits), so the zip itself
+   goes into the repo, for example `src-tauri/resources/demo/polarity-demo.zip` (a binary of 2.6 MB
+   is fine once; replace it rarely). Also commit `demo/interview-script.md` and the `*.py` scripts
+   (as the source of the zip) and delete `demo/.gitignore`; then ignore `demo/out/*` except the
+   zip, `demo/.env` (the root `.gitignore` already ignores `.env`) and `demo/importcheck/target`.
+   Do not commit `demo/out/final/*.mp3` (chunks and tests).
+2. **Bundle it.** Add it to Tauri's `bundle.resources` and check all three packages: the NSIS
+   installer, the macOS app, and the MSIX (`scripts/pack-msix.mjs` repacks the installer's files,
+   so check the resource is in the package too).
+3. **A command to open it.** Look for the study `polarity-demo-study` first (`studies.load`): if it
+   is there, just open it (an import of an existing id makes a copy, which is not wanted here);
+   otherwise `share::import(&store, &studies, <resource path>, " (copy)")` with the study lock held
+   (the comment on `import` says so) and open the study. If the user deleted the demo, the button
+   brings it back.
+4. **A way to reach it:** a button "Open demo project" on the empty library, mentioned on the last
+   tour slide and in the manual (a topic or a section in "Your first interview", Dutch and English
+   per [HELP-AUTHORING.md](HELP-AUTHORING.md)), with interface strings in `src/lib/i18n.ts` and the
+   mock backend (`src/lib/mock.ts`). The demo's own content is English: say so ("example in
+   English") in the Dutch interface. A button rather than adding it silently, so it does not sit in
+   a researcher's real library.
+5. **Texts:** PRIVACY.md (the demo is a local file, nothing is sent; its voices are computer
+   generated), THIRD-PARTY-NOTICES.md (voices made with ElevenLabs on a paid plan; the licence is
+   checked and fine), and a Rust test that
+   imports the bundled zip (skip it when the file is absent).
+6. **Look at it in the built app** (also add it to the "not yet tested by hand" list): the player
+   and the word highlighting, the silence and listening-sound tags, codes and colours, the
+   Analysis and Codes tabs, quotes, exports (Word, .qdpx), and that deleting the study and
+   interview leaves nothing behind.
+
+If the Study, Project or Transcript structures change in a way that breaks the import, rebuild the
+zip: `python -I demo/build_demo.py` (free, no ElevenLabs request), then run the import check
+(`cargo run --manifest-path demo/importcheck/Cargo.toml -- "demo/out/Polarity Transcribe demo
+project.zip"`, with the repo's `target` as `CARGO_TARGET_DIR`). `build_demo.py` writes the colour
+numbers itself (`family + 10 * shade`, ten families as in `src/lib/coding.ts`): update it if that
+palette changes. Running `demo/make_final.py` again is safe, because it only asks ElevenLabs for chunks that are
+missing from `demo/out/final/`; but every such request costs credits, so do not delete that
+folder without meaning to pay again.
 
 ## Microsoft Store (Windows, in progress)
 
