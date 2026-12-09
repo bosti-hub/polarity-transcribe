@@ -50,6 +50,11 @@ The folder contains:
   (microphone and computer sound) in the `recordings` folder. They are removed as soon as the
   recording has become an interview; see [Recording online interviews](#recording-online-interviews).
 - **Application settings**, such as interface language and preferences.
+- **Interface state** in the web view's own storage on this computer (on Windows the `EBWebView`
+  folder inside the folder above): small choices per study, such as the research context typed
+  for a language model and the last model name, and the numbering of the last few packages made
+  for a language model (code ids, interview ids and times; no transcript text), so an answer is
+  read with the numbering of the package it answers.
 - **Voice prints**, only for a study where the optional "Recognise the interviewer by voice" is
   switched on (see [Voice prints](#voice-prints)), in the `voices` folder.
 

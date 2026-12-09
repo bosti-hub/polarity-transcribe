@@ -7,6 +7,7 @@
 
 import { anonymizeText } from "./anonymize";
 import { codeLabel, codeTree, harmonizeColors, nextColor, normalizeName, reasonText, splitName, subColor, tidyName } from "./coding";
+import { packageRef, refPattern } from "./packageRef";
 import type { AnonymizeRule, Code, Coding, Language, Proposal } from "./types";
 
 /** One interview as the package sees it. */
@@ -34,6 +35,17 @@ export function buildLimit(n: number): number {
   return Math.min(30, Math.max(12, Math.round(n * 0.6)));
 }
 
+/** The code ids in the order the package numbers them: C01 is the first. */
+export function codebookNumbering(codes: Code[]): string[] {
+  return codeTree(codes).map(({ code }) => code.id);
+}
+
+/** The reference of a codebook package ("CB-7F3A2C"): it changes whenever the numbering does. */
+export const BUILD_REF = "CB";
+export function codebookRef(codes: Code[]): string {
+  return packageRef(BUILD_REF, codebookNumbering(codes));
+}
+
 /** "C01" … "C40": the number of a code in the package (codebook order). */
 export function codeNumber(i: number, total: number): string {
   return `C${String(i + 1).padStart(Math.max(2, String(total).length), "0")}`;
@@ -52,10 +64,11 @@ const B = {
       "Voeg codes samen die over hetzelfde gaan. Houd een code die maar in één interview voorkomt, als hij iets eigens zegt over het onderzoek. Geef geen voorrang aan één interview.",
       "Schrijf bij elke code een beschrijving van hoogstens 40 woorden: waar de code over gaat, wanneer je hem wel gebruikt en wanneer niet.",
       `Wijs elke bestaande code (${first} tot en met ${last}) toe aan precies één code van het nieuwe codeboek, ook de hoofdcodes. Een hoofdcode mag een subcode worden en andersom.`,
-      "Antwoord met één codeblok en niets anders. Eerst het nieuwe codeboek, één regel per code, elke hoofdcode vóór zijn subcodes. Begin elke regel met het woord NIEUW:\nNIEUW | hoofdcode | beschrijving\nNIEUW | hoofdcode / subcode | beschrijving\nDaarna één regel per bestaande code, met de volledige naam van de nieuwe code:\nC01 | hoofdcode / subcode",
+      "Antwoord met één codeblok en niets anders. Begin het codeblok met de regel met het kenmerk hierboven (Kenmerk: …). Dan het nieuwe codeboek, één regel per code, elke hoofdcode vóór zijn subcodes. Begin elke regel met het woord NIEUW:\nNIEUW | hoofdcode | beschrijving\nNIEUW | hoofdcode / subcode | beschrijving\nDaarna één regel per bestaande code, met de volledige naam van de nieuwe code:\nC01 | hoofdcode / subcode",
       "Sluit af met de regel: EINDE",
     ],
     divider: "--- CODEBOEK ---",
+    ref: "Kenmerk:",
     noDescription: "(geen beschrijving)",
     examples: "voorbeelden:",
     and: "en",
@@ -72,10 +85,11 @@ const B = {
       "Merge codes that are about the same thing. Keep a code that occurs in one interview only, if it says something of its own about the research. Do not favour one interview.",
       "Write a description of at most 40 words for each code: what the code is about, when to use it and when not.",
       `Assign every existing code (${first} to ${last}) to exactly one code of the new codebook, main codes too. A main code may become a subcode and the other way round.`,
-      "Answer with one code block and nothing else. First the new codebook, one line per code, each main code before its subcodes. Start each line with the word NEW:\nNEW | main code | description\nNEW | main code / subcode | description\nThen one line per existing code, with the full name of the new code:\nC01 | main code / subcode",
+      "Answer with one code block and nothing else. Start the code block with the line with the reference above (Reference: …). Then the new codebook, one line per code, each main code before its subcodes. Start each line with the word NEW:\nNEW | main code | description\nNEW | main code / subcode | description\nThen one line per existing code, with the full name of the new code:\nC01 | main code / subcode",
       "End with the line: END",
     ],
     divider: "--- CODEBOOK ---",
+    ref: "Reference:",
     noDescription: "(no description)",
     examples: "examples:",
     and: "and",
@@ -109,7 +123,7 @@ export function buildCodebookPackage(o: BuildPackageOptions): string {
   const labels = o.interviews.map((iv) => iv.label);
   const labelList = labels.length <= 1 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} ${L.and} ${labels[labels.length - 1]}`;
   const anon = (s: string) => (o.rules.length ? anonymizeText(s, o.rules) : s);
-  const lines = [L.intro(o.interviews.length, labelList), ""];
+  const lines = [`${L.ref} ${packageRef(BUILD_REF, tree.map(({ code }) => code.id))}`, "", L.intro(o.interviews.length, labelList), ""];
   const context = o.context.trim().replace(/\s+/g, " ");
   if (context) lines.push(`${L.context} ${anon(context)}`, "");
   lines.push(L.task, "", L.rules);
@@ -147,6 +161,10 @@ export interface CodebookAnswer {
   /** Lines that could not be read. */
   problems: string[];
   ended: boolean;
+  /** C-numbers past the end of the package: the answer was made for another (bigger) package. */
+  beyond: number[];
+  /** C-numbers of the package whose code has been deleted since. */
+  gone: number[];
 }
 
 const keyOf = (main: string, sub: string) => `${normalizeName(main)}/${normalizeName(sub)}`;
@@ -202,9 +220,15 @@ interface Line {
   item: boolean;
 }
 
-/** Read the model's answer against the codebook it was given (numbered in codebook order). */
-export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer {
-  const tree = codeTree(codes);
+/**
+ * Read the model's answer against the codebook it was given. `numbering` is the code ids in the
+ * order that package numbered them (see codebookNumbering and lib/packageRef): the order of now
+ * when left out.
+ */
+export function readCodebookAnswer(text: string, codes: Code[], numbering: string[] = codebookNumbering(codes)): CodebookAnswer {
+  const codeById = new Map(codes.map((c) => [c.id, c]));
+  const beyond = new Set<number>();
+  const gone = new Set<number>();
   const built: BuiltCode[] = [];
   const byKey = new Map<string, BuiltCode>();
   const byId = new Map<string, BuiltCode>();
@@ -270,6 +294,8 @@ export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer 
     const indent = (/^[ \t]*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
     let s = raw.trim().replace(/\*\*|__|`/g, "").trim();
     if (!s || (/^\|?[\s:|-]+\|?$/.test(s) && s.includes("-"))) return null;
+    // The package reference ("Kenmerk: CB-7F3A2C").
+    if (refPattern(BUILD_REF).test(s) && s.replace(refPattern(BUILD_REF), "").replace(/[\s|:]|kenmerk|reference|ref\b/gi, "") === "") return null;
     if (/^(?:einde|end)\.?$/i.test(s.replace(/^\|\s*/, "").replace(/\s*\|$/, ""))) {
       ended = true;
       return null;
@@ -404,7 +430,11 @@ export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer 
   for (const line of parsed) {
     const a = assignment(line.fields);
     if (a) {
-      const olds = a.numbers.map((n) => tree[n - 1]?.code);
+      const olds = a.numbers.map((n) => {
+        if (n < 1 || n > numbering.length) beyond.add(n);
+        else if (!codeById.has(numbering[n - 1])) gone.add(n);
+        return n >= 1 && n <= numbering.length ? codeById.get(numbering[n - 1]) : undefined;
+      });
       if (olds.some((c) => !c) || a.after.length === 0) {
         problems.push(line.raw);
         continue;
@@ -429,7 +459,7 @@ export function readCodebookAnswer(text: string, codes: Code[]): CodebookAnswer 
     if (to) place(pair.old, to);
     else problems.push(line.raw);
   }
-  return { codes: built, mapping, problems, ended };
+  return { codes: built, mapping, problems, ended, beyond: [...beyond].sort((a, b) => a - b), gone: [...gone].sort((a, b) => a - b) };
 }
 
 /** Every "C07", "C07, C09" and "C07-C09" in a field. */
@@ -445,19 +475,61 @@ function codeNumbers(field: string): number[] {
 }
 
 /**
- * The descriptions an answer gives for codes the codebook already has. `all` when the answer's
- * codebook is the codebook as it is (every code, no other): it was applied before (or changes
- * nothing), so only the descriptions can be taken from it.
+ * The descriptions an answer gives for codes the codebook already has: by main and subcode, or by
+ * its own name when only one code has it (a code moved since). `all` when the answer's codebook
+ * is the codebook as it is; `similar` when it mostly is (at least 80% both ways, as after the
+ * answer was applied and a code or two moved or renamed): then the answer was applied before, and
+ * only its descriptions are new.
  */
-export function describedExisting(answer: CodebookAnswer, codes: Code[]): { matches: { code: Code; description: string }[]; all: boolean } {
+export function describedExisting(answer: CodebookAnswer, codes: Code[]): { matches: { code: Code; description: string }[]; all: boolean; similar: boolean } {
   const byKey = new Map(codes.map((c) => [existingKey(c, codes), c]));
   const defined = answer.codes.filter((c) => !c.implied);
-  const matches = defined.flatMap((b) => {
-    const code = byKey.get(b.key);
-    return code && b.description.trim() ? [{ code, description: b.description.trim() }] : [];
-  });
+  const own = (b: BuiltCode) => normalizeName(b.sub || b.main);
+  const matchOf = (b: BuiltCode): Code | undefined => {
+    const exact = byKey.get(b.key);
+    if (exact) return exact;
+    const sameName = codes.filter((c) => normalizeName(c.name) === own(b));
+    return sameName.length === 1 && defined.filter((x) => own(x) === own(b)).length === 1 ? sameName[0] : undefined;
+  };
+  const pairs = defined.map((b) => ({ b, code: matchOf(b) }));
+  const matched = new Set(pairs.flatMap((p) => (p.code ? [p.code.id] : [])));
+  const matches = pairs.flatMap(({ b, code }) => (code && b.description.trim() ? [{ code, description: b.description.trim() }] : []));
   const all = defined.length > 0 && defined.length === codes.length && defined.every((b) => byKey.has(b.key));
-  return { matches, all };
+  const similar = all || (defined.length > 0 && codes.length > 0 && matched.size >= 0.8 * codes.length && pairs.filter((p) => p.code).length >= 0.8 * defined.length);
+  return { matches, all, similar };
+}
+
+/**
+ * Existing codes whose own name and place the new codebook has too, that the answer sends to
+ * another code: a model keeps such a code where it is. Two or more mean the numbers do not belong
+ * to this codebook (an answer to an older package, read with the numbering of now).
+ */
+export function numberingConflicts(answer: CodebookAnswer, codes: Code[]): { code: Code; to: BuiltCode }[] {
+  const defined = new Map(answer.codes.filter((c) => !c.implied).map((c) => [c.key, c]));
+  const byKey = new Map(answer.codes.map((c) => [c.key, c]));
+  return codes.flatMap((c) => {
+    const key = existingKey(c, codes);
+    const goes = answer.mapping.get(c.id);
+    const to = goes ? byKey.get(goes) : undefined;
+    return defined.has(key) && goes && goes !== key && to ? [{ code: c, to }] : [];
+  });
+}
+
+/** An answer as compared with one read before: without code fences, spacing or case. */
+function answerKey(text: string): string {
+  return text
+    .replace(/`{3,}[a-z]*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** The time this very answer was applied before as a codebook, from the codebook log. */
+export function appliedBefore(text: string, log: { at: number; kind: string; text?: string }[]): number | null {
+  const key = answerKey(text);
+  if (!key) return null;
+  const hit = [...log].reverse().find((e) => e.kind === "built" && e.text && answerKey(e.text) === key);
+  return hit ? hit.at : null;
 }
 
 // ------------------------------------------------------------------ the plan and carrying it out

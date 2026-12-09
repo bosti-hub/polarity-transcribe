@@ -639,6 +639,19 @@ pub struct Round {
     /// Codes made when its proposals were accepted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     created_codes: Vec<String>,
+    /// How broadly the model was asked to code ("focused", "normal", "broad").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scope: Option<String>,
+    /// A round that fills in: the fragments that had no code yet. Only these are read from its
+    /// answer; without them every fragment sent as context would be read too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open: Option<Vec<u32>>,
+    /// The researcher's extra instruction, as shared.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    extra: String,
+    /// Coded openly although the study had a codebook.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    fresh: bool,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -940,7 +953,33 @@ pub fn open_project_page(page: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{anonymise_filter, bleep_filter};
+    use super::{anonymise_filter, bleep_filter, ProjectExtras};
+
+    /// Every field the interface writes into an interview's extras comes back from a save: a
+    /// field left out here is dropped without a word (as the rounds' "open" fragments were, so a
+    /// fill-in answer read after a restart also read the fragments sent as context).
+    #[test]
+    fn extras_keep_every_field_the_interface_writes() {
+        let full = serde_json::json!({
+            "anonymize": [{ "find": "Anna", "replace": "[P01]" }],
+            "customTags": ["lacht"],
+            "hiddenTags": ["zucht"],
+            "reviewedUntil": 12.5,
+            "quotes": [{ "id": "q", "text": "t", "s": 1.5, "e": 2.5, "speaker": "S1", "note": "n", "createdAt": 5 }],
+            "keepTerms": ["Utrecht"],
+            "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p" }],
+            "codings": [{ "id": "g", "code": "c", "s": 1.5, "e": 2.5, "speaker": "S2", "memo": "m", "createdAt": 6, "origin": "model", "coder": "Bo", "round": "r" }],
+            "proposals": [{ "id": "p", "round": "r", "n": 3, "code": "", "newCode": "Nieuw", "color": 4, "reason": "r", "s": 1.5, "e": 2.5, "speaker": "S2" }],
+            "rounds": [{
+                "id": "r", "createdAt": 7, "fragments": [{ "n": 1, "s": 0.5, "e": 1.5, "speaker": "S2" }],
+                "parts": [[1, 1]], "speakers": ["S2"], "createdCodes": ["c"],
+                "scope": "broad", "open": [1], "extra": "Let op humor.", "fresh": true
+            }],
+            "modelLog": [{ "id": "l", "at": 8, "kind": "package", "part": 0, "round": "r", "model": "M", "text": "t", "detail": "d" }]
+        });
+        let extras: ProjectExtras = serde_json::from_value(full.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&extras).unwrap(), full);
+    }
 
     #[test]
     fn bleeps_are_relative_to_the_fragment_and_clamped() {

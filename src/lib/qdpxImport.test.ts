@@ -108,6 +108,10 @@ describe("reading a REFI-QDA project back", () => {
       { s: 5, e: 6.4, speaker: "S2" },
       { s: 7, e: 8.9, speaker: "S2" },
     ]);
+    // A passage from another text is not placed on words it does not have.
+    const other = "Interviewer: Hoe gaat het met Jan?\nR01: Het weer is vandaag erg mooi en zonnig buiten.";
+    const at = Array.from(other).length;
+    expect(placeSelections(other, [{ start: at - 45, end: at }], transcript).places).toEqual([null]);
     // Same names: the study's own codes are reused, nothing is added twice.
     const merged = mergeCodebook(study.codes!, qda.codes);
     expect(merged.added).toBe(0);

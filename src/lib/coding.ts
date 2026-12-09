@@ -274,12 +274,14 @@ export function matchCode(name: string, codes: Code[]): Code | null {
   if (byLabel) return byLabel.c;
   const byName = keys.filter((k) => k.own === key);
   if (byName.length === 1) return byName[0].c;
-  // Never collapse an explicit "NEW: ..." proposal or a hierarchical "Parent / Child" name onto
-  // an unrelated prefix match (e.g. "NEW: Emoties / Schaamte" must stay a new subcode, not "Emoties").
-  if (explicitNew || /\//.test(name)) return null;
-  // "Emotionele last (EMO)" or "Emotionele": one code that the name starts with, or the reverse.
-  const near = keys.filter(({ label: k }) => k && (key.startsWith(`${k} `) || k.startsWith(`${key} `)));
-  return near.length === 1 ? near[0].c : null;
+  if (explicitNew) return null;
+  // "Emotionele last (EMO)": the name with a remark in brackets after it. Nothing looser: a name
+  // that only starts like a code ("Werk" for "Werkdruk", "Partner gebruik" for "Partner") is a
+  // new code the researcher sees as such, not a code it might not mean.
+  const plain = normalizeName(name.replace(/\s*[([][^)\]]*[)\]]\s*$/, ""));
+  if (!plain || plain === key) return null;
+  const byPlain = keys.find((k) => k.label === plain) ?? (keys.filter((k) => k.own === plain).length === 1 ? keys.find((k) => k.own === plain) : undefined);
+  return byPlain?.c ?? null;
 }
 
 /** A name as a model wrote it, tidied up for a new code: no "NIEUW:", no shouting. */
@@ -806,8 +808,8 @@ function ignorable(s: string): boolean {
   if (/^`{3,}/.test(s)) return true;
   if (/^(?:einde|end)\.?$/i.test(s)) return true;
   if (/^\|?[\s:|-]+\|?$/.test(s) && s.includes("-")) return true;
-  // The package reference, as in "Kenmerk: PT-3F7A-1".
-  if (/\bPT-[0-9A-F]{4}-\d{1,2}\b/i.test(s) && !s.includes("|")) return true;
+  // The package reference, as in "Kenmerk: PT-3F7A-1" or "Kenmerk: TO-7F3A2C".
+  if (/\b(?:PT-[0-9A-F]{4}-\d{1,2}|(?:CB|TO)-[0-9A-F]{6})\b/i.test(s) && !s.includes("|")) return true;
   return false;
 }
 

@@ -39,6 +39,8 @@ When your study has two or more interviews, the card **{ui:guide.title}** is at 
 
 Models do not always answer in exactly the form asked. The app also reads an answer with its own numbers for the codes (N01, 1.1), a table (also copied from a chat), a list with indented subcodes, and assignments like "C01 → name" or with the old name in front.
 
+The numbers C01… in an answer mean the codes as they were in the package. So each package has a reference (`Reference: CB-7F3A2C`) that the model repeats at the top of its answer, and the app remembers which code had which number. If you move or delete a code in the meantime, the app still reads the answer with the numbering of its own package. An answer that belongs to an unknown package, names numbers the package did not have, has numbers that do not fit the names, or was applied before, is not carried out: codings would end up under the wrong code. Copy a new package then and ask the model again.
+
 Below each code name you see straight away how many passages and interviews use that code (across all coders combined).
 
 ## The log

@@ -32,7 +32,7 @@ REFI-QDA (`.qdpx`) is een open uitwisselingsformaat voor kwalitatief onderzoek. 
 2. Klik op {ui:qdpxImport.choose} en open het `.qdpx`-bestand.
 3. Staan er andere codeurs in, laat dan het vinkje aan om ze apart te houden voor {ui:library.tabCoders} ([[coding-two-coders]]).
 4. Controleer bij welk interview elk document hoort (de app herkent bestaande interviews op naam of tekst, ook na pseudonimiseren of een leesversie). Kies anders {ui:qdpxImport.asNew} of {ui:qdpxImport.skip}.
-5. Klik op {ui:qdpxImport.run}.
+5. Klik op {ui:qdpxImport.run}. Een gecodeerd fragment komt terug op de woorden van het transcript die erbij horen. Vindt de app minder dan de helft van zijn woorden terug, of liggen ze ver uit elkaar, dan plaatst ze het niet (je ziet hoeveel), zodat een code nooit op tekst komt waar hij niet bij hoort.
 
 ::: beginner Wat gaat er mee?
 - **Export:** getranscribeerde interviews als platte tekst, het codeboek (namen, beschrijvingen, kleuren, subcodes, codememo's), gecodeerde fragmenten met memo's en codeurnamen, deelnemers met kenmerken, interviewgegevens (deelnemer, datum, interviewer) en labels. Notaties zoals `[lacht]` staan in de tekst, maar worden geen codes.

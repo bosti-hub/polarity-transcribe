@@ -32,7 +32,7 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 2. Click {ui:qdpxImport.choose} and pick the `.qdpx` file.
 3. If the file contains other coders, keep the separate-coders box ticked to compare them in {ui:library.tabCoders} ([[coding-two-coders]]).
 4. Check which interview each document belongs to (the app matches existing interviews by name or text, even after pseudonymisation or a clean reading version). Otherwise pick {ui:qdpxImport.asNew} or {ui:qdpxImport.skip}.
-5. Click {ui:qdpxImport.run}.
+5. Click {ui:qdpxImport.run}. A coded passage comes back on the words of the transcript it belongs to. When the app finds less than half of its words, or finds them far apart, it does not place it (you see how many), so a code never lands on text it does not belong to.
 
 ::: beginner What carries over?
 - **Export:** transcribed interviews as plain text, the codebook (names, descriptions, colours, subcodes, code memos), coded passages with memos and coder names, participants with attributes, interview details (participant, date, interviewer) and tags. Annotations such as `[laughs]` are in the text, but do not become codes.

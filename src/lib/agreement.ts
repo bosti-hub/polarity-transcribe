@@ -263,9 +263,11 @@ const LOOSE_VERDICT = /^\s*(ja|nee|yes|no)\b\s*(?:[:–—-]\s*)?(.*)$/i;
  * Reads a language model's third opinion on differences `1..count`. Accepts both the requested
  * `F012 | Code | YES | reason` and `F012 | YES | reason` when the model leaves out the code name.
  */
-export function parseOpinions(answer: string, count: number): { opinions: Map<number, Opinion>; skipped: number; ended: boolean } {
+export function parseOpinions(answer: string, count: number): { opinions: Map<number, Opinion>; named: Map<number, string>; skipped: number; ended: boolean } {
   const parsed = parseAnswer(answer);
   const opinions = new Map<number, Opinion>();
+  // The code a line names, to check it is the code of the difference with that number.
+  const named = new Map<number, string>();
   let skipped = parsed.unread.length;
   for (const l of parsed.lines) {
     if (l.n < 1 || l.n > count) {
@@ -275,6 +277,7 @@ export function parseOpinions(answer: string, count: number): { opinions: Map<nu
     const strict = l.reason.match(STRICT_VERDICT);
     if (strict) {
       opinions.set(l.n, { fits: /^(ja|yes)$/i.test(strict[1]), reason: (strict[2] ?? "").trim().slice(0, 200) });
+      if (l.code.trim()) named.set(l.n, l.code.trim());
       continue;
     }
     if (BARE_VERDICT.test(l.code)) {
@@ -284,9 +287,10 @@ export function parseOpinions(answer: string, count: number): { opinions: Map<nu
     const loose = l.reason.match(LOOSE_VERDICT);
     if (loose) {
       opinions.set(l.n, { fits: /^(ja|yes)$/i.test(loose[1]), reason: loose[2].trim().slice(0, 200) });
+      if (l.code.trim()) named.set(l.n, l.code.trim());
       continue;
     }
     skipped++;
   }
-  return { opinions, skipped, ended: parsed.ended };
+  return { opinions, named, skipped, ended: parsed.ended };
 }

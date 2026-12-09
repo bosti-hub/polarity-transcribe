@@ -4,6 +4,12 @@
 // held back when the answer has no descriptions). When accepted: merges and renames in every
 // interview, logged in the codebook log, undone from the toast. An answer that was applied before
 // can still give its descriptions.
+//
+// The numbers C01… of an answer mean the codes in the order the package had. The package names
+// itself ("Kenmerk: CB-…", lib/packageRef) and its numbering is remembered, so an answer is read
+// with the numbering of its own package; an answer to an unknown package, one that names numbers
+// the package did not have, one whose numbers contradict the names, an untagged one after the
+// codebook changed, and one applied before are never carried out (descriptions can still be taken).
 
 import { AlertTriangle, Check, ClipboardCopy, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +19,20 @@ import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { applyCodebookPlan, buildCodebookPackage, describedExisting, planCodebook, readCodebookAnswer, type BuildInterview } from "@/lib/codebookBuild";
+import {
+  appliedBefore,
+  applyCodebookPlan,
+  BUILD_REF,
+  buildCodebookPackage,
+  codebookNumbering,
+  codebookRef,
+  describedExisting,
+  numberingConflicts,
+  planCodebook,
+  readCodebookAnswer,
+  type BuildInterview,
+} from "@/lib/codebookBuild";
+import { bindAnswer, rememberedPackages, rememberPackage } from "@/lib/packageRef";
 import { codeColor, codeLabel } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { participantCodes } from "@/lib/interviews";
@@ -50,6 +69,7 @@ export function StudyCodebookBuild({
   const [busy, setBusy] = useState(false);
   const [anyway, setAnyway] = useState(false);
   const [replace, setReplace] = useState(false);
+  const [forceBuild, setForceBuild] = useState(false);
   const pasted = useRef(false);
   useEffect(() => {
     if (!open) return;
@@ -60,9 +80,11 @@ export function StudyCodebookBuild({
     setCopied(false);
     setAnyway(false);
     setReplace(false);
+    setForceBuild(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   useEffect(() => setCopied(false), [context]);
+  useEffect(() => setForceBuild(false), [answer]);
 
   // The interviews with codings of the researcher's own (a second coder's layer is left out).
   const interviews = useMemo((): (BuildInterview & { id: string })[] => {
@@ -93,10 +115,19 @@ export function StudyCodebookBuild({
     [open, lang, codes, interviews, context, study.pseudonyms],
   );
 
+  // The numbering of this package, remembered whenever it can have been copied.
+  const storeKey = `pt.build.packages:${study.id}`;
+  const numbering = useMemo(() => codebookNumbering(codes), [codes]);
+  const ref = useMemo(() => codebookRef(codes), [codes]);
+  const remember = () => rememberPackage(storeKey, ref, numbering);
+  const locale = lang === "nl" ? "nl-NL" : "en-GB";
+  const when = (at: number) => new Date(at).toLocaleString(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
   const copy = async () => {
     localStorage.setItem(contextKey, context);
     try {
       await copyText(text);
+      remember();
       setCopied(true);
       setStep("answer");
     } catch (e) {
@@ -104,7 +135,30 @@ export function StudyCodebookBuild({
     }
   };
 
-  const read = useMemo(() => (answer.trim() ? readCodebookAnswer(answer, codes) : null), [answer, codes]);
+  // Which package the answer belongs to, and so what its numbers mean.
+  const binding = useMemo(
+    () => (answer.trim() ? bindAnswer(answer, BUILD_REF, { ref, items: numbering }, rememberedPackages(storeKey)) : null),
+    [answer, ref, numbering, storeKey],
+  );
+  const read = useMemo(() => (binding && "items" in binding ? readCodebookAnswer(answer, codes, binding.items) : null), [binding, answer, codes]);
+  const latest = useMemo(() => (open ? rememberedPackages(storeKey)[0] : undefined), [open, storeKey, copied]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appliedAt = useMemo(() => (answer.trim() ? appliedBefore(answer, study.codebookLog ?? []) : null), [answer, study.codebookLog]);
+  const conflicts = useMemo(() => (read ? numberingConflicts(read, codes) : []), [read, codes]);
+  const conflictList = conflicts
+    .slice(0, 3)
+    .map(({ code, to }) => t("build.goesTo", { code: codeLabel(code, codes), to: to.sub ? `${to.main} / ${to.sub}` : to.main }))
+    .join("; ");
+  const refBlock =
+    binding?.status === "unknown" ? t("build.foreignRef", { ref: binding.refs.join(", ") }) : binding?.status === "several" ? t("build.severalRefs", { refs: binding.refs.join(", ") }) : null;
+  // Reasons not to carry the answer out: its numbers may mean other codes than it meant.
+  const blockers: string[] = [];
+  if (refBlock) blockers.push(refBlock);
+  if (read && binding && "items" in binding) {
+    if (read.beyond.length > 0) blockers.push(t("build.beyond", { list: numberList(read.beyond, binding.items.length), n: binding.items.length }));
+    if (binding.status === "none" && latest && latest.ref !== ref) blockers.push(t("build.changedSince", { when: when(latest.at) }));
+    if (binding.status === "none" && conflicts.length >= 2) blockers.push(t("build.conflicts", { list: conflictList }));
+    if (appliedAt) blockers.push(t("build.appliedBefore", { when: when(appliedAt) }));
+  }
   const plan = useMemo(() => (read ? planCodebook(read, codes, use) : null), [read, codes, usage]); // eslint-disable-line react-hooks/exhaustive-deps
   // The same codebook as now: the answer was applied before (only its descriptions are new).
   const existing = useMemo(() => (read ? describedExisting(read, codes) : null), [read, codes]);
@@ -120,7 +174,7 @@ export function StudyCodebookBuild({
   const total = read ? read.codes.length : 0;
   const placed = read ? read.mapping.size : 0;
   const noDescriptions = total > 0 && described === 0;
-  const already = !!existing?.all;
+  const already = !!existing?.similar && !forceBuild;
   const toFill = existing ? existing.matches.filter((m) => !m.code.description.trim()) : [];
   const toReplace = existing ? existing.matches.filter((m) => m.code.description.trim() && m.code.description.trim() !== m.description) : [];
 
@@ -131,7 +185,7 @@ export function StudyCodebookBuild({
   };
 
   const apply = async () => {
-    if (!plan || plan.items.length === 0) return;
+    if (!plan || plan.items.length === 0 || blockers.length > 0) return;
     setBusy(true);
     const { putStudy, toast, bumpLibrary } = useApp.getState();
     const before = codes;
@@ -230,12 +284,17 @@ export function StudyCodebookBuild({
         <Button variant="ghost" disabled={busy} onClick={() => setStep("answer")}>
           {t("common.back")}
         </Button>
+        {already && blockers.length === 0 && (
+          <Button variant="ghost" disabled={busy} onClick={() => setForceBuild(true)}>
+            {t("build.alreadyApply")}
+          </Button>
+        )}
         {already ? (
           <Button variant="primary" icon={<Check className="size-4" />} loading={busy} disabled={(replace ? toFill.length + toReplace.length : toFill.length) === 0} onClick={() => void takeDescriptions()}>
             {t("build.takeDescriptions", { n: replace ? toFill.length + toReplace.length : toFill.length })}
           </Button>
         ) : (
-          <Button variant="primary" icon={<Sparkles className="size-4" />} loading={busy} disabled={!plan || plan.items.length === 0 || (noDescriptions && !anyway)} onClick={() => void apply()}>
+          <Button variant="primary" icon={<Sparkles className="size-4" />} loading={busy} disabled={!plan || plan.items.length === 0 || blockers.length > 0 || (noDescriptions && !anyway)} onClick={() => void apply()}>
             {t("build.apply")}
           </Button>
         )}
@@ -292,7 +351,7 @@ export function StudyCodebookBuild({
               </Button>
               <span className="text-xs text-muted">{t("build.copyHint")}</span>
             </div>
-            <details className="rounded-lg border border-line text-xs">
+            <details className="rounded-lg border border-line text-xs" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && remember()}>
               <summary className="cursor-pointer px-3 py-1.5 text-fg-2">{t("model.preview")}</summary>
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-line px-3 py-2 font-mono text-[11px] leading-relaxed text-fg-2">{text}</pre>
             </details>
@@ -315,6 +374,7 @@ export function StudyCodebookBuild({
                 className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </Field>
+            {refBlock && <Blocked reasons={[refBlock]} />}
             {read && total === 0 && <Callout tone="warn">{t("build.nothingRead")}</Callout>}
             <Field label={t("build.usedModel")}>
               <TextInput value={usedModel} onChange={(e) => setUsedModel(e.target.value)} placeholder={t("model.usedModelPlaceholder")} className="h-8 text-sm" />
@@ -338,9 +398,16 @@ export function StudyCodebookBuild({
                   </label>
                 )}
               </>
+            ) : blockers.length > 0 ? (
+              <Blocked reasons={blockers} />
             ) : (
               <>
                 <ul className="flex flex-col gap-1">
+                  {binding?.status === "current" && <Health ok text={t("build.refCurrent")} />}
+                  {binding?.status === "earlier" && <Health ok text={t("build.refEarlier", { when: when(binding.at) })} />}
+                  {binding?.status === "none" && <Health ok={false} text={t("build.refNone")} />}
+                  {read.gone.length > 0 && <Health ok={false} text={t("build.gone", { n: read.gone.length })} />}
+                  {conflicts.length === 1 && <Health ok={false} text={t("build.conflict", { list: conflictList })} />}
                   <Health ok text={t("build.found", { n: total, k: plan.items.filter((i) => !i.code.sub).length })} />
                   <Health ok={placed === codes.length} text={t("build.placed", { n: placed, total: codes.length })} />
                   <Health ok={described === total} bad={described === 0} text={t("build.described", { n: described, total })} />
@@ -403,6 +470,29 @@ export function StudyCodebookBuild({
       </div>
     </Dialog>
   );
+}
+
+/** Why an answer is not carried out, and what to do instead. */
+function Blocked({ reasons }: { reasons: string[] }) {
+  const t = useT();
+  return (
+    <Callout tone="danger">
+      <span className="block font-medium">{t("build.blocked")}</span>
+      <ul className="mt-1 list-disc pl-5">
+        {reasons.map((r, i) => (
+          <li key={i}>{r}</li>
+        ))}
+      </ul>
+      <span className="mt-2 block">{t("build.blockedHint")}</span>
+    </Callout>
+  );
+}
+
+/** "C25–C40" for a run of numbers, else "C07, C09". */
+function numberList(numbers: number[], total: number): string {
+  const c = (n: number) => `C${String(n).padStart(Math.max(2, String(total).length), "0")}`;
+  const run = numbers.every((n, i) => i === 0 || n === numbers[i - 1] + 1);
+  return run && numbers.length > 2 ? `${c(numbers[0])}–${c(numbers[numbers.length - 1])}` : numbers.map(c).join(", ");
 }
 
 /** One line of the check: fine, worth a look, or a problem. */

@@ -263,6 +263,10 @@ export function placeSelections(text: string, selections: Pick<QdaSelection, "st
   const places = selections.map((sel) => {
     const inside = src.map((_, i) => i).filter((i) => src[i].end > sel.start && src[i].start < sel.end);
     if (inside.length === 0) return null;
+    // Too little of the passage found in this transcript (another interview, or rewritten): not
+    // placed rather than placed on words it may not be.
+    const countable = inside.filter((i) => wordKey(src[i].word) && !src[i].word.endsWith(":"));
+    if (countable.length >= 4 && countable.filter((i) => match[i] >= 0).length < countable.length / 2) return null;
     const a = inside[0];
     const b = inside[inside.length - 1];
     let first = -1;
@@ -288,6 +292,8 @@ export function placeSelections(text: string, selections: Pick<QdaSelection, "st
       for (let k = 0; k < trail && last + 1 < after && words[last + 1].para === words[last].para; k++) last++;
     }
     if (first > last || first >= words.length) return null;
+    // Found words far apart: the passage would cover much more than it had.
+    if (last - first + 1 > 2 * inside.length + 10) return null;
     return { s: words[first].s, e: Math.max(words[first].s, words[last].e), speaker: words[first].speaker };
   });
   return { places, found: counted ? hit / counted : 0 };

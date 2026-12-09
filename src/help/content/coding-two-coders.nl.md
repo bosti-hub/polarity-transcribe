@@ -27,7 +27,7 @@ Als twee onderzoekers dezelfde interviews apart coderen, zie je of jullie het co
 
 ::: expert Fragmenten, taalmodel en samenvoegen
 - **Per fragment:** de app vergelijkt per beurt (of stukken van ongeveer 60 woorden bij lange beurten), zodat kleine verschillen in selectieranden niet als onenigheid tellen. Alleen interviews door beiden gecodeerd tellen mee.
-- **Derde mening:** klik op {ui:studyCoding.askModel} om hoogstens 150 verschillen als gepseudonimiseerd pakket aan een taalmodel voor te leggen. Je krijgt per verschil een JA/NEE-oordeel met korte reden; jullie beslissen.
+- **Derde mening:** klik op {ui:studyCoding.askModel} om hoogstens 150 verschillen als gepseudonimiseerd pakket aan een taalmodel voor te leggen. Je krijgt per verschil een JA/NEE-oordeel met korte reden; jullie beslissen. Het pakket heeft een kenmerk; zijn de verschillen veranderd voordat je het antwoord plakt, dan leest de app het met de volgorde van het pakket, en een oordeel over een andere code dan het verschil met dat nummer slaat ze over.
 - **Taalmodel als tweede codeur:** lees in {ui:coding.withModel} het antwoord in als codeur ([[coding-llm]]) om hier te vergelijken.
 - **Samenvoegen:** overlappende fragmenten met dezelfde code worden één fragment (memo's worden gecombineerd). De app vergelijkt twee codeurs tegelijk.
 :::

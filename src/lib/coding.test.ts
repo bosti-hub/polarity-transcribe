@@ -244,6 +244,11 @@ describe("reading the answer", () => {
     expect(matchCode("Emotionele last (EMO)", codes)?.id).toBe("emo");
     expect(matchCode("Émotionele last", codes)?.id).toBe("emo");
     expect(matchCode("Last", codes)).toBeNull();
+    expect(matchCode("Emotionele last [EMO]", codes)?.id).toBe("emo");
+    // A name that only starts like a code is a new code, not that code.
+    expect(matchCode("Emotionele", codes)).toBeNull();
+    expect(matchCode("Emotionele last thuis", codes)).toBeNull();
+    expect(matchCode("Taken", codes)).toBeNull();
     expect(tidyName("NIEUW: CLIENTBELANG")).toBe("Clientbelang");
     expect(tidyName("NIEUW:dubbele_binding")).toBe("dubbele binding");
   });

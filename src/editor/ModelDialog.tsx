@@ -152,6 +152,9 @@ export function ModelDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
+  // An answer without a package reference: the researcher says which interview it is for.
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [answer]);
   // Read the answer as proposals to decide on, or as a second coder to compare with (only inside a study with a codebook).
   const canSecondCoder = !!study && codes.length > 0;
   const [as, setAs] = useState<"proposals" | "coder">("proposals");
@@ -398,7 +401,9 @@ export function ModelDialog({
     return best;
   }, [answer, tags, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
 
-  const addableCount = read && foreign.length === 0 ? (effectiveAs === "coder" ? read.result.proposals.filter((p) => p.code).length : read.result.proposals.length) : 0;
+  const untagged = answer.trim() !== "" && tags.length === 0;
+  const addableCount =
+    read && foreign.length === 0 && (!untagged || sure) ? (effectiveAs === "coder" ? read.result.proposals.filter((p) => p.code).length : read.result.proposals.length) : 0;
 
   const add = () => {
     if (!read || addableCount === 0) return;
@@ -801,6 +806,15 @@ export function ModelDialog({
               />
               {foreign.length > 0 && (
                 <Callout tone="danger">{t("model.foreignTag", { tag: foreign.map((x) => `PT-${x.round.toUpperCase()}-${x.part + 1}`).join(", ") })}</Callout>
+              )}
+              {read && untagged && (
+                <Callout tone="warn">
+                  <span className="block">{t("model.untagged", { name: project.name })}</span>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+                    {t("model.untaggedOk")}
+                  </label>
+                </Callout>
               )}
               {read && foreign.length === 0 && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} before={answeredParts(log, read.round)} />}
             </>

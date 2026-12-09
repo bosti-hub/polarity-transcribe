@@ -410,6 +410,19 @@ What a small study cannot do without, kept small:
   code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
   together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
   is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- Answers bound to their package. A package for building the codebook and one for a third
+  opinion carry a reference (`CB-7F3A2C`, `TO-…`) made from what they number, and the numbering
+  of the last packages is remembered (`lib/packageRef.ts`). An answer is read with the numbering
+  of its own package; one to an unknown package, one naming numbers its package did not have,
+  one whose numbers contradict the names (an existing code sent away from the same code in the new
+  codebook), an untagged one after the codebook changed, and one applied before, are not carried
+  out. A third opinion whose line names another code than its difference is skipped. A model's
+  answer for an interview without a reference needs a tick that it belongs to that interview. A
+  model's code name only means an existing code when it is that name (a remark in brackets
+  aside), no longer a code it merely starts like. A .qdpx passage is only placed when at least
+  half of its words are found, close together. Rounds now keep their fill-in fragments, scope,
+  extra instruction and "fresh" mark through a save (they were dropped by the backend), with a
+  test that every field the interface writes into a study or an interview's extras comes back.
 - A step card on the codebook of a study with two or more interviews: code openly, build, check
   the descriptions, code each interview again with the codebook. It reads the state from the data
   (interviews with codes, the last build in the log or a legacy memo note, codes without a

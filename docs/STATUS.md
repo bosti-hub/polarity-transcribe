@@ -139,6 +139,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
   neutral, 40 codes to 24, applying held; the descriptions were lost, fixed, see DEVLOG). Still
   open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
   descriptions from that answer in the built app.
+- Added 9 December 2026 (late), unit tests and the mock backend only: the package references and
+  their blocks in the built app (build dialog, third opinion), the tick for an untagged model
+  answer, and whether models repeat `Kenmerk: CB-…` at the top of their answer.
 - Added 9 December 2026 (night), only tested with unit tests and the mock backend: the codebook
   page as tree and detail (moving several codes at once, the filters), the step card and its
   buttons, the three-step build dialog, and the codebook log in the built app (does the Rust diff

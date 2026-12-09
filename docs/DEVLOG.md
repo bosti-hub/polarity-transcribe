@@ -254,6 +254,34 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**An old answer applied again (9 December 2026, late).** To take the descriptions, the researcher
+pasted the same answer again. The app should have offered only that, but it recognised "the
+codebook is already like this" only when every code matched, and Partner had been moved since.
+So it read the answer as a new build, with the numbers C01… of the *new* package (24 codes),
+while the answer's numbers meant the old package (40 codes). 153 of 170 earlier codings ended up
+under another code (passages about deciding to stop as "first contact", Partner passages as
+"consequences"). Repaired from a copy of the study taken before: each coding got back its code by
+label, matched by coding id; the later round was untouched. The general fault: numbers in an
+answer point into a snapshot, and nothing tied an answer to its snapshot. Now every numbered
+package names itself and its numbering is remembered (`lib/packageRef.ts`); see ROADMAP.
+
+The same question asked of every other way labels come in:
+- *Model coding per interview*: fragments are kept per round, and a reference (PT-…) catches an
+  answer pasted in another interview, but an answer without one was read silently. Now a tick.
+- *Code names in a model's answer*: a name matched any code it started with ("Werk" → "Werkdruk",
+  "Partner gebruik" → "Partner"). Now only the name itself, a remark in brackets aside.
+- *Third opinion*: numbered differences, read against the differences of the moment. Now a
+  reference, the package's order, and the code name on each line checked.
+- *.qdpx import*: a passage was placed when any of its words was found. Now at least half, close
+  together; else it is counted as not placed.
+- *Saving*: the backend's `Round` had fewer fields than the interface's, so a fill-in round lost
+  its list of open fragments on save; after a restart its answer would also have been read for
+  the fragments sent as context. Fixed, with a round-trip test of every field for a study and an
+  interview's extras. Settings and project files were compared too and are complete.
+- Checked and fine: merging and its Undo (by id), the codebook build itself (by id once the numbers
+  are right), deleting a layer (only unused codes), a shared ZIP (always a new study), the corrected
+  transcript (codings are anchored in time).
+
 **The codebook page, and a wizard or not.** The researcher found the page busy (each code a card
 with its description and memo open, so regrouping meant scrolling past a lot of text), the toolbar
 cluttered (seven buttons of equal weight) and the build workflow many steps without guidance.

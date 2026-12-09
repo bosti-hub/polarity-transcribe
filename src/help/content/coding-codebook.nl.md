@@ -48,6 +48,8 @@ Heeft je studie twee of meer interviews, dan staat bovenaan het codeboek de kaar
 
 Modellen antwoorden niet altijd in precies de gevraagde vorm. De app leest ook een antwoord met eigen nummers voor de codes (N01, 1.1), een tabel (ook gekopieerd uit een chat), een lijst met ingesprongen subcodes, en toewijzingen als "C01 → naam" of met de oude naam ervoor.
 
+De nummers C01… in een antwoord betekenen de codes zoals ze in het pakket stonden. Daarom heeft elk pakket een kenmerk (`Kenmerk: CB-7F3A2C`) dat het model bovenaan zijn antwoord herhaalt, en onthoudt de app welke code welk nummer had. Verplaats of verwijder je intussen een code, dan leest de app het antwoord toch met de nummering van zijn eigen pakket. Een antwoord dat bij een onbekend pakket hoort, nummers noemt die het pakket niet had, nummers heeft die niet bij de namen passen, of al eerder is toegepast, voert de app niet uit: anders komen coderingen onder een verkeerde code. Kopieer dan een nieuw pakket en vraag het model opnieuw.
+
 Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews die code gebruikt is (alle codeurs samen).
 
 ## Het logboek

@@ -161,5 +161,16 @@ describe("comparing two coders", () => {
     expect(r.opinions.get(2)).toEqual({ fits: false, reason: "ja maar past niet bij de beschrijving" });
     expect(r.opinions.get(3)).toEqual({ fits: true, reason: "fits well" });
     expect(r.opinions.has(4)).toBe(false);
+    // The code each line names, to check it against the difference with that number.
+    expect([...r.named]).toEqual([
+      [1, "X"],
+      [3, "Y"],
+    ]);
+  });
+
+  it("skips the reference line of a third-opinion package", () => {
+    const r = parseOpinions("```\nKenmerk: TO-7F3A2C\nF01 | X | JA | past\nEINDE\n```", 1);
+    expect(r.skipped).toBe(0);
+    expect(r.opinions.get(1)).toEqual({ fits: true, reason: "past" });
   });
 });

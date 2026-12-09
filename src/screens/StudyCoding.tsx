@@ -10,7 +10,8 @@ import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
+import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, normalizeName, passageText, type CodedRow } from "@/lib/coding";
+import { bindAnswer, packageRef, rememberedPackages, rememberPackage } from "@/lib/packageRef";
 import { prepare } from "@/export/index";
 import { buildQdc, buildQdpx } from "@/export/qdpx";
 import { codebookDocx, codebookMarkdown } from "@/export/codebook";
@@ -892,7 +893,7 @@ function QueryView({
                 const a = e.target.value;
                 set({ a, b: query.b === a ? "" : query.b, includeSubcodes: a ? query.includeSubcodes : false });
               }}
-              className="h-8 flex-1 text-xs"
+              className="h-8 min-w-0 flex-1 text-xs"
             >
               <option value="">{t("studyCoding.chooseCode")}</option>
               {codeOptions}
@@ -912,11 +913,11 @@ function QueryView({
         </Field>
         <Field label={t("studyCoding.andCode")}>
           <div className="flex gap-2">
-            <Select value={query.relation} onChange={(e) => set({ relation: e.target.value as Query["relation"] })} className="h-8 w-auto text-xs">
+            <Select value={query.relation} onChange={(e) => set({ relation: e.target.value as Query["relation"] })} className="h-8 w-auto shrink-0 text-xs">
               <option value="with">{t("studyCoding.with")}</option>
               <option value="without">{t("studyCoding.without")}</option>
             </Select>
-            <Select value={query.b} onChange={(e) => set({ b: e.target.value })} className="h-8 text-xs">
+            <Select value={query.b} onChange={(e) => set({ b: e.target.value })} className="h-8 min-w-0 flex-1 text-xs">
               <option value="">{t("studyCoding.anyCode")}</option>
               {codes
                 .filter((c) => c.id !== query.a)
@@ -931,7 +932,7 @@ function QueryView({
         {study.attributes.length > 0 && (
           <Field label={t("studyCoding.participants")}>
             <div className="flex gap-2">
-              <Select value={query.attribute} onChange={(e) => set({ attribute: e.target.value, value: "" })} className="h-8 w-auto text-xs">
+              <Select value={query.attribute} onChange={(e) => set({ attribute: e.target.value, value: "" })} className="h-8 w-auto max-w-[45%] shrink-0 text-xs">
                 <option value="">{t("studyCoding.allParticipants")}</option>
                 {study.attributes.map((a) => (
                   <option key={a} value={a}>
@@ -940,7 +941,7 @@ function QueryView({
                 ))}
               </Select>
               {query.attribute && (
-                <Select value={query.value} onChange={(e) => set({ value: e.target.value })} className="h-8 text-xs">
+                <Select value={query.value} onChange={(e) => set({ value: e.target.value })} className="h-8 min-w-0 flex-1 text-xs">
                   <option value="">{t("studyCoding.anyValue")}</option>
                   {values.map((v) => (
                     <option key={v} value={v}>
@@ -1405,9 +1406,20 @@ function useOpinions(studyId: string) {
   return { get: (k: string) => map.get(k), set };
 }
 
-function tiePrompt(lang: Language, codes: Code[], context: string): string {
+/** Whether a name from an answer is the code `id` (its name, with its main code, as shared). */
+function namesCode(name: string, id: string, codes: Code[], study: Study): boolean {
+  const code = codes.find((c) => c.id === id);
+  if (!code) return false;
+  const said = normalizeName(name.replace(/\s*[([][^)\]]*[)\]]\s*$/, ""));
+  const forms = [codeLabel(code, codes), code.name].flatMap((n) => [n, anonymizeText(n, study.pseudonyms)]);
+  return forms.some((n) => normalizeName(n) === said);
+}
+
+function tiePrompt(lang: Language, codes: Code[], context: string, ref: string): string {
   const nl = lang === "nl";
   const lines = [
+    `${nl ? "Kenmerk:" : "Reference:"} ${ref}`,
+    "",
     nl
       ? "Je helpt bij een kwalitatieve analyse van onderzoeksinterviews. Twee codeurs codeerden dezelfde gepseudonimiseerde interviews en zijn het oneens over de fragmenten hieronder: de een gaf het fragment de genoemde code, de ander niet."
       : "You are helping with a qualitative analysis of research interviews. Two coders coded the same pseudonymised interviews and disagree about the fragments below: one gave the fragment the code named, the other did not.",
@@ -1421,7 +1433,9 @@ function tiePrompt(lang: Language, codes: Code[], context: string): string {
     nl ? "Regels:" : "Rules:",
     nl ? "1. Beoordeel per regel of de genoemde code bij het fragment past, volgens het codeboek." : "1. Judge for each line whether the code named fits the fragment, according to the codebook.",
     nl ? "2. Citeer of herschrijf geen tekst uit de fragmenten." : "2. Do not quote or rewrite text from the fragments.",
-    nl ? "3. Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:" : "3. Answer with one code block and nothing else. Every line has exactly this form:",
+    nl
+      ? "3. Antwoord met één codeblok en niets anders. Begin het codeblok met de regel met het kenmerk hierboven (Kenmerk: …). Elke regel daarna heeft precies deze vorm:"
+      : "3. Answer with one code block and nothing else. Start the code block with the line with the reference above (Reference: …). Every line after it has exactly this form:",
     nl ? "F012 | Codenaam | JA of NEE | reden in hoogstens 15 woorden" : "F012 | Code name | YES or NO | reason in at most 15 words",
     nl ? "4. Sluit af met de regel: EINDE" : "4. End with the line: END",
   );
@@ -1453,6 +1467,11 @@ function AskModelDialog({
   const [answer, setAnswer] = useState("");
   const [context, setContext] = useState(() => localStorage.getItem(`pt.coding.context:${study.id}`) ?? "");
   const diffs = useMemo(() => comparison.differences.slice(0, MAX_ASK_DIFFS), [comparison.differences]);
+  // The numbers F001… mean the differences in this order: the package names it, and it is
+  // remembered, so an answer is read with the order of its own package (see lib/packageRef).
+  const numbering = useMemo(() => diffs.map(opinionKey), [diffs]);
+  const ref = useMemo(() => packageRef("TO", numbering), [numbering]);
+  const storeKey = `pt.tie.packages:${study.id}`;
   const truncated = comparison.differences.length > MAX_ASK_DIFFS;
 
   useEffect(() => {
@@ -1480,19 +1499,38 @@ function AskModelDialog({
       const code = safeById.get(d.code);
       return `${fragmentLabel(i + 1, total)} (${code ? codeLabel(code, safeCodes) : ""}) ${who}: ${anonymizeText(d.fragment.text, rules)}`;
     });
-    return `${tiePrompt(lang, safeCodes, anonymizeText(context, rulesAll))}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
-  }, [diffs, items, context, lang, codes, study]);
+    return `${tiePrompt(lang, safeCodes, anonymizeText(context, rulesAll), ref)}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
+  }, [diffs, items, context, lang, codes, study, ref]);
 
   const read = useMemo(() => {
     if (!answer.trim()) return null;
-    const parsed = parseOpinions(answer, diffs.length);
+    const empty = { map: new Map<string, Opinion>(), skipped: 0, mismatched: 0, gone: 0 };
+    const remembered = rememberedPackages(storeKey);
+    const binding = bindAnswer(answer, "TO", { ref, items: numbering }, remembered);
+    if (!("items" in binding)) return { ...empty, blocked: t("studyCoding.opinionsForeign", { ref: binding.refs.join(", ") }) };
+    if (binding.status === "none" && remembered[0] && remembered[0].ref !== ref) return { ...empty, blocked: t("studyCoding.opinionsChanged") };
+    const parsed = parseOpinions(answer, binding.items.length);
+    const byKey = new Map(comparison.differences.map((d) => [opinionKey(d), d]));
     const map = new Map<string, Opinion>();
+    let mismatched = 0;
+    let gone = 0;
     for (const [n, opinion] of parsed.opinions) {
-      const d = diffs[n - 1];
-      if (d) map.set(opinionKey(d), opinion);
+      const key = binding.items[n - 1];
+      const d = key ? byKey.get(key) : undefined;
+      if (!d) {
+        gone++;
+        continue;
+      }
+      // A line that names a code names the code of its difference, or it is about another one.
+      const named = parsed.named.get(n);
+      if (named && !namesCode(named, d.code, codes, study)) {
+        mismatched++;
+        continue;
+      }
+      map.set(key, opinion);
     }
-    return { map, skipped: parsed.skipped };
-  }, [answer, diffs]);
+    return { map, skipped: parsed.skipped, mismatched, gone, blocked: null as string | null };
+  }, [answer, numbering, ref, storeKey, comparison.differences, codes, study, t]);
 
   return (
     <Dialog
@@ -1542,6 +1580,7 @@ function AskModelDialog({
               void copyText(text).then(
                 () => {
                   setCopied(true);
+                  rememberPackage(storeKey, ref, numbering);
                   localStorage.setItem(`pt.coding.context:${study.id}`, context);
                 },
                 fail,
@@ -1560,10 +1599,13 @@ function AskModelDialog({
           placeholder="F012 | … | JA | …"
           className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
         />
-        {read && (
+        {read?.blocked && <Callout tone="danger">{read.blocked}</Callout>}
+        {read && !read.blocked && (
           <p className="text-xs text-fg-2">
             {t("studyCoding.opinionsFound", { n: read.map.size, m: diffs.length })}
             {read.skipped > 0 && <span className="ml-2 text-warn">{t("studyCoding.opinionsSkipped", { n: read.skipped })}</span>}
+            {read.mismatched > 0 && <span className="ml-2 text-warn">{t("studyCoding.opinionsMismatch", { n: read.mismatched })}</span>}
+            {read.gone > 0 && <span className="ml-2 text-warn">{t("studyCoding.opinionsGone", { n: read.gone })}</span>}
           </p>
         )}
       </div>
