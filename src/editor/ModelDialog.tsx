@@ -4,7 +4,7 @@
 // Pseudonymisation is not optional here: the rules are always applied, and nothing can be copied
 // or saved before the researcher confirms the transcript is pseudonymised and checked.
 
-import { Check, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
+import { Check, CheckCircle2, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
 import { anonymizeText, anonymizeTranscript, findDetails } from "@/lib/anonymize";
@@ -133,9 +133,16 @@ export function ModelDialog({
   const modelName = t("studyCoding.modelName");
   const meName = useApp((s) => s.settings.coderName) || t("coding.me");
 
+  // The confirmation that the text is pseudonymised holds for exactly that text: once a package
+  // was shared, it stays on until the pseudonymised text (or a rule) changes.
+  const pseudoKey = `pt.coding.pseudoOk:${project.id}`;
+  const fingerprint = useMemo(() => (snapshot ? textHash(snapshot.fragments.map((f) => f.text).join("\n")) : ""), [snapshot]);
+  const [confirmedBefore, setConfirmedBefore] = useState<"same" | "changed" | null>(null);
   useEffect(() => {
     if (!open || !snapshot) return;
-    setConfirmed(false);
+    const before = localStorage.getItem(pseudoKey);
+    setConfirmedBefore(before === null ? null : before === fingerprint ? "same" : "changed");
+    setConfirmed(before === fingerprint);
     setCopied(null);
     setContext(localStorage.getItem(contextKey) ?? "");
     const all = snapshot.anon.speakers.filter((s) => snapshot.anon.paragraphs.some((p) => p.speaker === s.id));
@@ -183,16 +190,36 @@ export function ModelDialog({
   const ready = confirmed && speakers.length > 0 && fragments.length > 0;
 
   /** Remember which fragment is which passage, so the answer can be read back. */
-  const remember = (shared: string) => {
+  const remember = (shared: string, part?: number) => {
     const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
     if (isNew) onRounds([...rounds, round].slice(-KEEP_ROUNDS));
     localStorage.setItem(contextKey, context);
-    onLog({ kind: "package", round: round.id, text: shared });
+    localStorage.setItem(pseudoKey, fingerprint);
+    onLog({ kind: "package", round: round.id, text: shared, ...(part !== undefined ? { part } : {}) });
   };
 
-  const copy = async (key: string, text: string) => {
+  // Which parts of this package were copied, and which came back answered (from the log).
+  const progress = useMemo(() => {
+    const sent = new Set<number>();
+    const answered = new Set<number>();
+    const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
+    if (isNew) return { sent, answered };
+    for (const e of log) {
+      if (e.round !== round.id) continue;
+      if (e.kind === "package") {
+        if (e.part === undefined) parts.forEach((_, i) => sent.add(i));
+        else sent.add(e.part);
+      } else if (e.kind === "answer") {
+        for (const i of e.parts ?? (parts.length === 1 ? [0] : [])) answered.add(i);
+      }
+    }
+    return { sent, answered };
+  }, [fragments, parts, speakers, rounds, log]);
+  const nextPart = parts.findIndex((_, i) => !progress.answered.has(i));
+
+  const copy = async (key: string, text: string, part?: number) => {
     if (!ready) return;
-    remember(text);
+    remember(text, part);
     try {
       await copyText(text);
       setCopied(key);
@@ -271,6 +298,7 @@ export function ModelDialog({
       round: read.round.id,
       n: addableCount,
       model: usedModel.trim() || undefined,
+      parts: read.result.covered.flatMap((c, i) => (c ? [i] : [])),
       text: answer,
       detail: t("model.answerDetail", { n: addableCount, k: read.result.known, u: read.result.problems.length }),
     });
@@ -457,6 +485,8 @@ export function ModelDialog({
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
               <span>{t("model.confirm")}</span>
             </label>
+            {confirmedBefore === "same" && confirmed && <p className="mt-1 ml-6 text-xs text-muted">{t("model.confirmKept")}</p>}
+            {confirmedBefore === "changed" && !confirmed && <p className="mt-1 ml-6 text-xs text-warn">{t("model.confirmChanged")}</p>}
           </section>
 
           <div className={cx("flex flex-col gap-3", !ready && "pointer-events-none opacity-50")} aria-disabled={!ready}>
@@ -474,16 +504,26 @@ export function ModelDialog({
             {how === "paste" ? (
               <div className="flex flex-col gap-1.5">
                 <p className="text-xs leading-relaxed text-muted">{texts.length > 1 ? t("model.pasteHint") : t("model.pasteHintOne")}</p>
+                {texts.length > 1 && progress.answered.size > 0 && (
+                  <Callout tone="ok">
+                    {nextPart < 0
+                      ? t("model.partsAllDone")
+                      : t("model.partsNext", { done: [...progress.answered].sort((a, b) => a - b).map((i) => i + 1).join(", "), next: nextPart + 1 })}
+                  </Callout>
+                )}
                 {texts.map((text, i) => (
-                  <div key={i} className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5">
+                  <div key={i} className={cx("flex items-center gap-2 rounded-lg border px-3 py-1.5", progress.answered.has(i) ? "border-ok/40 bg-ok/5" : "border-line")}>
+                    {progress.answered.has(i) && <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden />}
                     <span className="text-sm font-medium">{texts.length > 1 ? t("model.part", { i: i + 1 }) : t("model.partOne")}</span>
-                    <span className="flex-1 truncate text-xs text-muted tabular-nums">{partLabel(i)}</span>
+                    <span className="flex-1 truncate text-xs text-muted tabular-nums">
+                      {progress.answered.has(i) ? <span className="font-medium text-ok">{t("model.partAnswered")}</span> : progress.sent.has(i) ? t("model.partSent") : partLabel(i)}
+                    </span>
                     <Button
                       size="sm"
                       disabled={!ready}
-                      variant={copied === `part${i}` ? "soft" : "secondary"}
+                      variant={copied === `part${i}` ? "soft" : texts.length > 1 && progress.answered.size > 0 && i === nextPart ? "primary" : "secondary"}
                       icon={copied === `part${i}` ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
-                      onClick={() => void copy(`part${i}`, pasteText(prompt, text, i, texts.length, lang))}
+                      onClick={() => void copy(`part${i}`, pasteText(prompt, text, i, texts.length, lang), i)}
                     >
                       {copied === `part${i}` ? t("model.copied") : t("model.copy")}
                     </Button>
@@ -678,4 +718,14 @@ function ModelLog({ log }: { log: ModelLogEntry[] }) {
       )}
     </div>
   );
+}
+
+/** A short fingerprint of a text (FNV-1a), to tell whether it changed; not a security measure. */
+function textHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${text.length}:${(h >>> 0).toString(36)}`;
 }

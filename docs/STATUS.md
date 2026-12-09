@@ -53,6 +53,8 @@ release is made, so installed apps are not offered anything.
 - Everything on Windows (recording, printing, the installer and the Store package): see
   "Testing on Windows" below.
 - After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
+- The code label on hover, opening a code by clicking its text, the "Apply a code…" picker, and
+  the language model dialog's parts turning green across a real multi-part package.
 - The layers (hide, merge, delete), colour shades, main codes and the log in the built app
   with a real model's answer (only tested with the mock backend and unit tests).
 - Reading back a version corrected in Word in the built app, with a real interview whose start

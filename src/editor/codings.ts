@@ -21,6 +21,8 @@ export interface CodedSpan {
 interface CodingState {
   on: boolean;
   spans: CodedSpan[];
+  /** Spans drawn stronger: the passages at the cursor. */
+  active: string[];
   decos: DecorationSet;
 }
 
@@ -44,7 +46,7 @@ function timedWords(doc: PMNode): { from: number; to: number; mid: number; turn:
 }
 
 /** One decoration per run of words a span covers within a turn, so the spaces between are tinted too. */
-export function buildCodings(doc: PMNode, spans: CodedSpan[]): DecorationSet {
+export function buildCodings(doc: PMNode, spans: CodedSpan[], active: string[] = []): DecorationSet {
   if (spans.length === 0) return DecorationSet.empty;
   const words = timedWords(doc);
   const decos: Decoration[] = [];
@@ -56,7 +58,7 @@ export function buildCodings(doc: PMNode, spans: CodedSpan[]): DecorationSet {
       if (!run) return;
       decos.push(
         Decoration.inline(run.from, run.to, {
-          class: span.proposed ? "coded proposed" : "coded",
+          class: (span.proposed ? "coded proposed" : "coded") + (active.includes(span.id) ? " active" : ""),
           style: `--code: ${span.color}`,
           // Not a title: a screen reader would read the code's name instead of the words.
           "data-code": span.label,
@@ -85,15 +87,15 @@ function codingPlugin() {
   return new Plugin<CodingState>({
     key: codingKey,
     state: {
-      init: () => ({ on: true, spans: [], decos: DecorationSet.empty }),
+      init: () => ({ on: true, spans: [], active: [], decos: DecorationSet.empty }),
       apply(tr, prev, _old, state: EditorState) {
-        const meta = tr.getMeta(codingKey) as Partial<Pick<CodingState, "on" | "spans">> | undefined;
+        const meta = tr.getMeta(codingKey) as Partial<Pick<CodingState, "on" | "spans" | "active">> | undefined;
         if (!meta && !tr.docChanged) return prev;
         const next = { ...prev, ...meta };
         if (!next.on) return { ...next, decos: DecorationSet.empty };
         // Typing keeps the decorations in place; a new list of spans rebuilds them.
         if (!meta) return { ...next, decos: prev.decos.map(tr.mapping, tr.doc) };
-        return { ...next, decos: buildCodings(state.doc, next.spans) };
+        return { ...next, decos: buildCodings(state.doc, next.spans, next.active) };
       },
     },
     props: {
@@ -134,4 +136,25 @@ export function passageFrom(index: { mid: number; text: string }[], s: number, e
   const out: string[] = [];
   for (let i = lo; i < index.length && index[i].mid <= e + 0.01; i++) out.push(index[i].text.trim());
   return out.filter(Boolean).join(" ");
+}
+
+/**
+ * The audio time of the word at a position in the document (the middle of the word), or null
+ * between turns. At a space, the word before it counts, else the one after.
+ */
+export function timeAt(doc: PMNode, pos: number): number | null {
+  if (pos < 0 || pos > doc.content.size) return null;
+  const $pos = doc.resolve(pos);
+  const timed = (node: PMNode | null | undefined) => {
+    const mark = node?.marks.find((m) => m.type.name === "timing");
+    if (!mark) return null;
+    const { s, e, k } = mark.attrs as { s: number; e: number; k: string };
+    return k === "w" || k === "f" || k === "b" ? (s + e) / 2 : null;
+  };
+  return timed($pos.nodeAfter) ?? timed($pos.nodeBefore);
+}
+
+/** The spans drawn on the word spoken at `t` (the same test as the decorations use). */
+export function spansAt<T extends { s: number; e: number }>(spans: T[], t: number): T[] {
+  return spans.filter((x) => t >= x.s - 0.01 && t <= x.e + 0.01);
 }

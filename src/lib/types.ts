@@ -444,6 +444,10 @@ export interface ModelLogEntry {
    * layer deleted. kept: "keep" in the first test build of layers (see restoreKeptRounds).
    */
   kind: "package" | "answer" | "accepted" | "rejected" | "merged" | "kept" | "undone";
+  /** A package: the part it held (0-based; missing = all parts). */
+  part?: number;
+  /** An answer: the parts it covered (0-based). */
+  parts?: number[];
   /** A "kept" entry whose codings were put back into their layer. */
   restored?: boolean;
   round?: string;

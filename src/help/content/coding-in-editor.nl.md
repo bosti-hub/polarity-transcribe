@@ -3,7 +3,7 @@ title: Coderen in de editor
 category: coding
 order: 20
 summary: Tekst selecteren en een code geven in de editor, met kleuren, subcodes en memo's bij fragmenten.
-keywords: coderen, editor, codes paneel, selecteren, fragment, kleur, subcode, memo, codeur, naam
+keywords: coderen, editor, code toekennen, label, welke code, aanklikken, codes paneel, selecteren, fragment, kleur, subcode, memo, codeur, naam
 related: coding-what-is, coding-codebook, coding-llm, check-editor
 ---
 
@@ -14,10 +14,11 @@ Je codeert een interview rechtstreeks in de editor, naast de opname. Gecodeerde 
 1. Open een interview en klik rechts op het paneel {ui:coding.title}.
 2. Voeg onderaan een code toe in het vakje en klik op het plusje ({ui:coding.add}), als je codeboek nog leeg is.
 3. Selecteer een stuk tekst in het transcript. De app rondt je selectie automatisch af op hele woorden.
-4. Klik achter de gewenste code op **+**. De eerste keer dat je codeert vraagt de app om {ui:coding.askTitle}. Vul je naam in en klik op {ui:coding.askSave}, of kies {ui:coding.askSkip}.
+4. Klik op {ui:coding.pick} dat naast je selectie verschijnt en kies een code (bovenaan staan de codes die je het laatst gebruikte; typ om te zoeken, of typ een nieuwe naam om die code meteen te maken). Je kunt ook achter de code in het paneel op **+** klikken. De eerste keer dat je codeert vraagt de app om {ui:coding.askTitle}. Vul je naam in en klik op {ui:coding.askSave}, of kies {ui:coding.askSkip}.
 5. Klik op de naam van een code om hem open te klappen. Je kunt daar de {ui:coding.name}, {ui:coding.description}, {ui:coding.color}, {ui:coding.memo} en {ui:coding.under} aanpassen, en alle {ui:coding.passages} bekijken.
-6. Klik op een fragment in het paneel om erheen te springen en de opname vanaf dat moment af te spelen.
-7. Klik naast een fragment op het memopictogram ({ui:coding.passageMemo}) om een korte notitie bij precies dat fragment te schrijven, of op het kruisje ({ui:coding.removeCoding}) om de codering weg te halen.
+6. Ga met de muis over gekleurde tekst om te zien welke code(s) erop staan. Klik je in de tekst, dan klapt de code van dat fragment open in het paneel, staat het fragment omlijnd en licht het hele gecodeerde stuk in de tekst op.
+7. Klik op een fragment in het paneel om erheen te springen en de opname vanaf dat moment af te spelen.
+8. Klik naast een fragment op het memopictogram ({ui:coding.passageMemo}) om een korte notitie bij precies dat fragment te schrijven, of op het kruisje ({ui:coding.removeCoding}) om de codering weg te halen.
 
 ::: beginner Eén fragment, meerdere codes
 Je kunt hetzelfde stuk tekst zo vaak coderen als je wilt, met verschillende codes. De achtergrondtint in het transcript laat zien dat er een code op staat. Vind je de kleuren tijdens het lezen onrustig, zet dan bovenaan het paneel {ui:coding.show} even uit. De coderingen blijven gewoon bewaard.

@@ -16,6 +16,8 @@ const AREA =
   "w-full resize-y rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 export function CodesPanel({
+  focus,
+  here,
   codes,
   inStudy,
   codings,
@@ -47,6 +49,10 @@ export function CodesPanel({
   onViewCoder,
   onHelp,
 }: {
+  /** A passage clicked in the text: its code opens and the passage is shown. */
+  focus: { code: string; coding: string; n: number } | null;
+  /** Ids of the codings and proposals at the text cursor. */
+  here: string[];
   codes: Code[];
   inStudy: boolean;
   codings: Coding[];
@@ -95,6 +101,23 @@ export function CodesPanel({
   const [draft, setDraft] = useState("");
   const counts = useMemo(() => codingCounts(codings), [codings]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
+  const hereCodes = useMemo(() => new Set(codings.filter((c) => here.includes(c.id)).map((c) => c.code)), [codings, here]);
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setOpen(focus.code);
+    setFlash(focus.coding);
+    // After the row has opened: show the passage (or the row, for a long list of passages).
+    const id = window.setTimeout(() => {
+      const el = document.querySelector(`[data-coding="${focus.coding}"]`) ?? document.querySelector(`[data-code-row="${focus.code}"]`);
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+    const done = window.setTimeout(() => setFlash(null), 1600);
+    return () => {
+      window.clearTimeout(id);
+      window.clearTimeout(done);
+    };
+  }, [focus]);
 
   const add = () => {
     const name = draft.trim();
@@ -156,6 +179,9 @@ export function CodesPanel({
             hasSubcodes={codes.some((c) => c.parent === code.id)}
             showCoder={several}
             count={counts.get(code.id) ?? 0}
+            here={hereCodes.has(code.id)}
+            hereCodings={here}
+            flash={flash}
             open={open === code.id}
             inStudy={inStudy}
             onToggle={() => setOpen(open === code.id ? null : code.id)}
@@ -202,6 +228,9 @@ function CodeRow({
   hasSubcodes,
   showCoder,
   count,
+  here,
+  hereCodings,
+  flash,
   open,
   inStudy,
   onToggle,
@@ -226,6 +255,11 @@ function CodeRow({
   /** Show who coded each passage (more than one coder). */
   showCoder: boolean;
   count: number;
+  /** A passage of this code is at the text cursor. */
+  here: boolean;
+  hereCodings: string[];
+  /** A passage to draw attention to for a moment (clicked in the text). */
+  flash: string | null;
   open: boolean;
   inStudy: boolean;
   onToggle: () => void;
@@ -254,8 +288,12 @@ function CodeRow({
   const save = (patch: Partial<Code>) => onChange({ ...code, ...patch }) !== false;
 
   return (
-    <li className={cx("rounded-lg", open && "mb-1 border border-line bg-surface-2", sub && "ml-4")}>
-      <div className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-surface-3">
+    <li data-code-row={code.id} className={cx("rounded-lg", open && "mb-1 border border-line bg-surface-2", sub && "ml-4")}>
+      <div
+        className={cx("group flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-surface-3", here && "bg-surface-3")}
+        style={here ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
+        title={here ? t("coding.hereHint") : undefined}
+      >
         <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]" aria-expanded={open} title={code.description || undefined}>
           {open ? <ChevronDown className="size-3.5 shrink-0 text-muted" /> : <ChevronRight className="size-3.5 shrink-0 text-muted" />}
           <Swatch color={color} />
@@ -340,6 +378,8 @@ function CodeRow({
                 {codings.map((c) => (
                   <PassageItem
                     key={c.id}
+                    active={hereCodings.includes(c.id)}
+                    flash={flash === c.id}
                     coding={c}
                     color={color}
                     showCoder={showCoder}
@@ -378,6 +418,8 @@ function CodeRow({
 }
 
 function PassageItem({
+  active,
+  flash,
   coding: c,
   color,
   showCoder,
@@ -388,6 +430,9 @@ function PassageItem({
   onMemo,
   onKeep,
 }: {
+  /** At the text cursor. */
+  active: boolean;
+  flash: boolean;
   coding: Coding;
   color: string;
   showCoder: boolean;
@@ -410,7 +455,11 @@ function PassageItem({
     if (next !== c.memo) onMemo(next);
   };
   return (
-    <li className="group/p flex flex-col gap-1 rounded-md border-l-2 bg-surface px-2 py-1.5" style={{ borderColor: color }}>
+    <li
+      data-coding={c.id}
+      className={cx("group/p flex flex-col gap-1 rounded-md border-l-2 bg-surface px-2 py-1.5 transition-shadow", flash && "anim-pop")}
+      style={{ borderColor: color, ...(active || flash ? { boxShadow: `0 0 0 2px ${color}` } : {}) }}
+    >
       <div className="flex items-start gap-1">
         <button onClick={onPlay} className="min-w-0 flex-1 text-left">
           <p className="line-clamp-3 text-xs leading-relaxed">{text}</p>

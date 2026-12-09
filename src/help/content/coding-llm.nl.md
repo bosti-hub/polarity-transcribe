@@ -14,9 +14,9 @@ Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of G
 1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.withModel} (of kies die optie via {ui:home.more} bij het interview).
 2. Kies in {ui:model.stepPackage} onder {ui:model.speakers} wie gecodeerd wordt (de interviewer staat standaard uit) en vul optioneel {ui:model.context} in.
 3. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}. Is je codeboek nog leeg, dan staat {ui:model.groups} aan: het model deelt zijn codes dan in onder 3 tot 7 hoofdcodes.
-4. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt.
+4. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt. Bij een volgend pakket staat het vinkje al aan, zolang de gepseudonimiseerde tekst niet veranderd is.
 5. Kies bij {ui:model.how} voor {ui:model.paste} (klik op {ui:model.copy} per deel) of {ui:model.attach} ({ui:model.copyPrompt} en {ui:model.saveFiles}).
-6. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek.
+6. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek. Werk je deel voor deel, dan wordt elk deel waarvan je het antwoord hebt ingelezen groen, en staat het volgende deel klaar.
 7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar, vul bij {ui:model.usedModel} in welk model je gebruikte en voeg ze toe.
 8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}). Elk voorstel staat al in de kleur die de code houdt. Twijfelde het model of een code past, dan staat er {ui:coding.doubt} bij: kijk daar extra goed naar. Aanvaard je zo'n voorstel, dan staat de twijfel in de memo.
 

@@ -328,6 +328,16 @@ What a small study cannot do without, kept small:
   shown as such and kept in the memo: deciding on edge cases is where the researcher's judgement
   matters most (Peters and Zörgő on coding decisions). The prompt stays short on purpose: smaller
   models lose the answer format when the instructions grow. No mention of a particular university.
+- Seeing which code is where (students could see a colour but not which code it was): hovering
+  coloured text shows a label with the code(s) there (`Main / Sub`, and whether it is a proposal,
+  in the model's layer, or whose); with the Codes panel open, clicking it opens that code in the
+  panel, outlines the passage and draws the whole coded stretch stronger in the text. In the Codes
+  panel, selecting text offers "Apply a code…" (a picker with the codes used last on top, a filter,
+  and a new name made at once) instead of "Said by…", which belongs to editing turns. The
+  language model dialog remembers the pseudonymisation confirmation for exactly the same
+  pseudonymised text (a fingerprint in local storage; a changed text or rule asks again), and
+  shows per part whether it was copied and whether its answer was read in (green), with the next
+  part marked.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

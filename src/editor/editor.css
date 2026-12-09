@@ -216,10 +216,23 @@
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
 }
+/* The passage at the cursor (picked in the text or in the Codes panel): its whole extent stands out. */
+.transcript .coded.active {
+  background: color-mix(in srgb, var(--code) 26%, transparent);
+  box-shadow: inset 0 -3px 0 var(--code);
+}
+.transcript .coded.proposed.active {
+  background: color-mix(in srgb, var(--code) 18%, transparent);
+  box-shadow: none;
+}
 /* On a dark background the code colours are mixed with white, so the line stays visible. */
 [data-theme="dark"] .transcript .coded {
   background: color-mix(in srgb, var(--code) 22%, transparent);
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--code) 60%, white);
+}
+[data-theme="dark"] .transcript .coded.active {
+  background: color-mix(in srgb, var(--code) 38%, transparent);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--code) 70%, white);
 }
 [data-theme="dark"] .transcript .coded.proposed {
   background: color-mix(in srgb, var(--code) 12%, transparent);

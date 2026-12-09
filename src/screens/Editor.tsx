@@ -27,6 +27,7 @@ import {
   Tags,
   Users,
   BookPlus,
+  Tag,
   ClipboardList,
   ListChecks,
   Quote as QuoteIcon,
@@ -56,12 +57,14 @@ import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
 import { CorrectedImportDialog } from "@/components/CorrectedImport";
 import { CoderDialog } from "@/editor/CoderDialog";
-import { Codings, codingKey, passageFrom, wordIndex, type CodedSpan } from "@/editor/codings";
+import { Codings, codingKey, passageFrom, spansAt, timeAt, wordIndex, type CodedSpan } from "@/editor/codings";
+import { CodePicker } from "@/editor/CodePicker";
 import {
   acceptProposals,
   adoptCodes,
   appendLog,
   codeColor,
+  codeLabel,
   keepRound,
   modelLayers,
   newCode,
@@ -1174,12 +1177,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const parent = parts.length === 2 ? codebook.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0])) : undefined;
       const name = parent ? parts[1] : raw.trim();
       const parentId = parent?.id;
-      if (codebook.some((c) => (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(name))) {
+      const existing = codebook.find((c) => (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(name));
+      if (existing) {
         toast(t("coding.exists", { name }), "info");
-        return;
+        return existing;
       }
       const made = newCode(name, codebook, parentId);
       commitCoding({ codes: [...codebook, made] });
+      return made;
     },
     [codebook, commitCoding, toast, t],
   );
@@ -1230,6 +1235,17 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   // The first time someone codes without a coder's name: ask once (it can be skipped).
   const [askCoder, setAskCoder] = useState<Code | null>(null);
+  // The code list next to selected words (Codes panel).
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
+  // The codes the researcher used last here, newest first.
+  const recentCodes = useMemo(() => {
+    const out: string[] = [];
+    for (const c of [...(extras.codings ?? [])].filter((c) => !c.round && c.origin !== "model").sort((a, b) => b.createdAt - a.createdAt)) {
+      if (!out.includes(c.code)) out.push(c.code);
+      if (out.length >= 3) break;
+    }
+    return out;
+  }, [extras.codings]);
   const applyCode = useCallback(
     (code: Code, name?: string) => {
       const ed = editorRef.current;
@@ -1319,25 +1335,94 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     [codebook, commitCoding, study, toast, t],
   );
   // The coded passages (and, with the panel open, the proposals) drawn in the text.
-  useEffect(() => {
-    const ed = editorRef.current;
-    if (!ed || ed.isDestroyed) return;
+  const drawn = useMemo(() => {
     const byId = new Map(codebook.map((c) => [c.id, c]));
-    const spans: CodedSpan[] = [];
+    const spans: DrawnSpan[] = [];
     for (const c of visibleCodings) {
       const code = byId.get(c.code);
-      if (code) spans.push({ id: c.id, s: c.s, e: c.e, color: codeColor(code), label: code.name });
+      if (code) spans.push({ id: c.id, s: c.s, e: c.e, color: codeColor(code), label: code.name, path: codeLabel(code, codebook), code: code.id, round: c.round, coder: c.coder });
     }
     if (panel === "codes") {
       const fresh = proposalColors(codebook, extras.proposals ?? []);
       for (const p of extras.proposals ?? []) {
         const code = p.code ? byId.get(p.code) : undefined;
         const color = code ? codeColor(code) : p.newCode ? codeColor({ color: fresh.get(normalizeName(p.newCode)) ?? 0 }) : "var(--muted)";
-        spans.push({ id: p.id, s: p.s, e: p.e, color, label: code?.name ?? p.newCode ?? "", proposed: true });
+        const label = code?.name ?? p.newCode ?? "";
+        spans.push({ id: p.id, s: p.s, e: p.e, color, label, path: code ? codeLabel(code, codebook) : label, proposed: true });
       }
     }
-    ed.view.dispatch(ed.state.tr.setMeta(codingKey, { on: showCodes, spans }).setMeta("addToHistory", false));
-  }, [editor, visibleCodings, extras.proposals, codebook, showCodes, panel]);
+    return spans;
+  }, [visibleCodings, extras.proposals, codebook, panel]);
+  const drawnRef = useRef(drawn);
+  drawnRef.current = drawn;
+  // The passages at the text cursor, drawn stronger and marked in the Codes panel.
+  const [cursorSpans, setCursorSpans] = useState<string[]>([]);
+  // A passage clicked in the text: its code opens in the Codes panel.
+  const [codeFocus, setCodeFocus] = useState<{ code: string; coding: string; n: number } | null>(null);
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || ed.isDestroyed) return;
+    const spans: CodedSpan[] = drawn.map(({ id, s, e, color, label, proposed }) => ({ id, s, e, color, label, proposed }));
+    ed.view.dispatch(ed.state.tr.setMeta(codingKey, { on: showCodes, spans, active: panel === "codes" ? cursorSpans : [] }).setMeta("addToHistory", false));
+  }, [editor, drawn, showCodes, panel, cursorSpans]);
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  useEffect(() => {
+    if (!editor) return;
+    const update = () => {
+      const { selection, doc } = editor.state;
+      const at = panelRef.current === "codes" && selection.empty ? timeAt(doc, selection.from) : null;
+      const ids = at === null ? [] : spansAt(drawnRef.current, at).map((x) => x.id);
+      setCursorSpans((prev) => (prev.join() === ids.join() ? prev : ids));
+    };
+    editor.on("selectionUpdate", update);
+    return () => {
+      editor.off("selectionUpdate", update);
+    };
+  }, [editor]);
+  useEffect(() => {
+    if (panel !== "codes") setCursorSpans([]);
+  }, [panel]);
+  /** After a click in the text: with the Codes panel open, the code of the passage there opens in it. */
+  const focusCodeAtCursor = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed || panelRef.current !== "codes" || !ed.state.selection.empty) return;
+    const at = timeAt(ed.state.doc, ed.state.selection.from);
+    if (at === null) return;
+    // The shortest passage there: with codings inside codings, the one that was clicked most precisely.
+    const hit = spansAt(drawnRef.current, at)
+      .filter((x) => !x.proposed && x.code)
+      .sort((a, b) => a.e - a.s - (b.e - b.s))[0];
+    if (hit) setCodeFocus({ code: hit.code!, coding: hit.id, n: Date.now() });
+  }, []);
+  // The codes of the passage under the mouse, as a label next to it.
+  const [codeHover, setCodeHover] = useState<{ x: number; y: number; items: DrawnSpan[] } | null>(null);
+  const hoverKey = useRef("");
+  const onTextHover = useCallback(
+    (e: React.MouseEvent) => {
+      const ed = editorRef.current;
+      const box = contentRef.current;
+      const el = (e.target as HTMLElement).closest?.(".coded");
+      if (!ed || !box || !el || !showCodes || e.buttons !== 0) {
+        if (hoverKey.current) {
+          hoverKey.current = "";
+          setCodeHover(null);
+        }
+        return;
+      }
+      const hit = ed.view.posAtCoords({ left: e.clientX, top: e.clientY });
+      const at = hit ? timeAt(ed.state.doc, hit.pos) : null;
+      const items = at === null ? [] : spansAt(drawnRef.current, at);
+      const key = items.map((x) => x.id).join();
+      if (key === hoverKey.current) return;
+      hoverKey.current = key;
+      if (!items.length) return setCodeHover(null);
+      const r = box.getBoundingClientRect();
+      const word = el.getBoundingClientRect();
+      setCodeHover({ x: Math.min(e.clientX - r.left, r.width - 240), y: word.bottom - r.top + 4, items: [...items].sort((a, b) => Number(!!a.proposed) - Number(!!b.proposed)) });
+    },
+    [showCodes],
+  );
   // The words with their times, to show the text of a passage (rebuilt as the text changes).
   const words = useMemo(
     () => (panel === "codes" && editorRef.current ? wordIndex(editorRef.current.state.doc) : []),
@@ -1693,11 +1778,47 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           onPointerDown={() => {
             lastManualScroll.current = performance.now();
             pointerDown.current = true;
+            hoverKey.current = "";
+            setCodeHover(null);
           }}
+          onPointerUp={() => window.setTimeout(focusCodeAtCursor)}
         >
-          <div ref={contentRef} className="relative mx-auto max-w-[860px] px-8">
+          <div ref={contentRef} className="relative mx-auto max-w-[860px] px-8" onMouseMove={onTextHover} onMouseLeave={() => {
+            hoverKey.current = "";
+            setCodeHover(null);
+          }}>
             <EditorContent editor={editor} />
-            {saidByAt && (
+            {saidByAt && panel === "codes" && (
+              <div className="anim-pop absolute z-20 flex gap-1.5" style={{ left: saidByAt.x, top: saidByAt.y }}>
+                <button
+                  // Keeps the selection in the text: the button must not take the focus on press.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setPicker({ x: r.left, y: r.bottom + 4 });
+                  }}
+                  className="flex h-7 items-center gap-1.5 rounded-full border border-accent/40 bg-surface px-2.5 text-xs font-medium text-accent shadow-pop hover:bg-accent-soft"
+                >
+                  <Tag className="size-3.5" />
+                  {t("coding.pick")}
+                </button>
+              </div>
+            )}
+            {codeHover && (
+              <div className="anim-pop pointer-events-none absolute z-20 flex max-w-60 flex-col gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-pop" style={{ left: codeHover.x, top: codeHover.y }}>
+                {codeHover.items.map((x) => (
+                  <span key={x.id} className="flex min-w-0 items-center gap-1.5">
+                    <span className="size-2.5 shrink-0 rounded-full" style={x.proposed ? { border: `1.5px dashed ${x.color}` } : { background: x.color }} />
+                    <span className="truncate font-medium">{x.path}</span>
+                    {(x.proposed || x.round || codersHere.length > 1) && (
+                      <span className="shrink-0 text-muted">{x.proposed ? t("coding.hoverProposal") : x.round ? t("coding.hoverModel") : x.coder || meName}</span>
+                    )}
+                  </span>
+                ))}
+                {panel !== "codes" && <span className="text-[11px] text-muted">{t("coding.hoverOpen")}</span>}
+              </div>
+            )}
+            {saidByAt && panel !== "codes" && (
               <div className="anim-pop absolute z-20 flex gap-1.5" style={{ left: saidByAt.x, top: saidByAt.y }}>
               <Tooltip label={t("editor.saidByHint")}>
                 <button
@@ -1830,6 +1951,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
             )}
             {panel === "codes" && (
               <CodesPanel
+                focus={codeFocus}
+                here={cursorSpans}
                 codes={codebook}
                 inStudy={!!study}
                 codings={visibleCodings}
@@ -1879,6 +2002,24 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
       {audio && <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} duration={ps.duration || transcript.duration} />}
 
+      {picker && (
+        <CodePicker
+          x={picker.x}
+          y={picker.y}
+          codes={codebook}
+          recent={recentCodes}
+          onClose={() => setPicker(null)}
+          onPick={(code) => {
+            setPicker(null);
+            applyCode(code);
+          }}
+          onCreate={(name) => {
+            setPicker(null);
+            const made = addCode(name);
+            if (made) applyCode(made);
+          }}
+        />
+      )}
       {saidByMenu && (
         <SpeakerMenu
           x={saidByMenu.x}
@@ -2037,6 +2178,16 @@ function SaveStatus({ state, at }: { state: SaveState; at: Date | null }) {
       </span>
     </Tooltip>
   );
+}
+
+/** A passage drawn in the text, with what the label next to it shows. */
+interface DrawnSpan extends CodedSpan {
+  /** "Main / Sub". */
+  path: string;
+  /** The code's id (not for a proposal of a new code). */
+  code?: string;
+  round?: string;
+  coder?: string;
 }
 
 function SpeakerMenu({
