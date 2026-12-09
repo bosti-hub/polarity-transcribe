@@ -24,6 +24,7 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 - **A `.qdpx`** becomes a **new project** there. In ATLAS.ti, choose **Import Project** on the start screen (or, with a project open, **File → New → Import Project**). Inside an open project, ATLAS.ti's Import & Export only offers codebooks.
 - **A `.qdc`** goes into a project that is already open, in ATLAS.ti through **Import & Export → Import Codebook**. That way you can go on coding with your codebook in ATLAS.ti.
 - In MAXQDA and NVivo both are under importing; the exact place differs per version.
+- ATLAS.ti has no document variables: it turns participant, date and interviewer into **document groups** such as `Participant::P01`. You can use them to filter in ATLAS.ti, for example all interviews by one interviewer.
 
 ### Importing
 
@@ -34,8 +35,8 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 5. Click {ui:qdpxImport.run}.
 
 ::: beginner What carries over?
-- **Export:** transcribed interviews as plain text, the codebook (names, descriptions, colours, subcodes, code memos), coded passages with memos and coder names, participants with attributes, interview details, tags and annotations such as `[laughs]`.
-- **Import:** the codebook (matching names are merged) and coded passages on text documents with their memo and coder name. Annotation codes such as `[laughs]` exported by this app are skipped.
+- **Export:** transcribed interviews as plain text, the codebook (names, descriptions, colours, subcodes, code memos), coded passages with memos and coder names, participants with attributes, interview details (participant, date, interviewer) and tags. Annotations such as `[laughs]` are in the text, but do not become codes.
+- **Import:** the codebook (matching names are merged) and coded passages on text documents with their memo and coder name. Annotation codes such as `[laughs]` from an export by an older version of this app are skipped.
 :::
 
 ::: expert Subcodes, audio and limits

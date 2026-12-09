@@ -103,6 +103,13 @@ and no QDPX. ATLAS.ti's manual puts the QDPX import on the start screen (Import 
 be imported. So the app's claim stands, and a .qdc export was added for bringing just the
 codebook into an existing project. The namespace is `urn:QDA-XML:codebook:1.0`, as in the
 official Codebook.xsd (openqda/refi-tools); the PRONOM signature for .qdc writes `1:0`, a typo.
+The researcher then opened a .qdpx in ATLAS.ti through Import Project: it worked, codes and
+subcodes and the coded passages were there. Two things looked wrong there: the annotation codes
+("laughs", "short pause", "u-hm") stood among the real codes, and every document variable became a
+document group ("Duur (min)::28.8"). ATLAS.ti has no document variables and uses "Name::value"
+groups instead, which is useful for participant and interviewer, so those stay; duration went, and
+annotations are no longer codes (they are in the text anyway). Date stays: one group per interview
+day is a little noisy in ATLAS.ti, but MAXQDA and NVivo sort and filter on it.
 
 **Mac App Store: a separate track, not for 1.0.** Weighed on 9 December 2026. The Store requires
 the App Sandbox, which touches: recording the computer's sound (Core Audio process taps; nothing

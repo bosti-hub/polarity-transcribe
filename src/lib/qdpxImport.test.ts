@@ -53,6 +53,35 @@ const study: Study = {
 const project = { id: "p", name: "Interview R01", participantIds: [], tags: [], notes: "", interviewer: "" } as unknown as Project;
 
 describe("reading a REFI-QDA project back", () => {
+  it("leaves out the annotation codes that older exports of this app wrote", () => {
+    const text = "Anna: Dus [lacht] ik ben moe.";
+    const old = {
+      name: "Oud",
+      origin: "Polarity Transcribe 0.1.4",
+      codes: [
+        { guid: "g-lacht", name: "lacht", description: "" },
+        { guid: "g-moe", name: "Vermoeidheid", description: "" },
+      ],
+      sources: [
+        {
+          guid: "s",
+          name: "Interview",
+          text,
+          selections: [
+            { start: 10, end: 17, codes: [{ guid: "g-lacht" }], memo: "" },
+            { start: 18, end: 29, codes: [{ guid: "g-moe" }], memo: "" },
+          ],
+        },
+      ],
+      skipped: 0,
+      coders: [],
+    };
+    expect(Array.from(text).slice(10, 17).join("")).toBe("[lacht]");
+    const qda = withoutAnnotations(old);
+    expect(qda.codes.map((c) => c.name)).toEqual(["Vermoeidheid"]);
+    expect(qda.sources[0].selections.map((x) => x.codes[0].guid)).toEqual(["g-moe"]);
+  });
+
   it("gets back the codes and passages this app exported, also from a pseudonymised text", () => {
     const codings = [
       { code: "c1", s: 5, e: 6.4, memo: "moe" },
@@ -61,8 +90,8 @@ describe("reading a REFI-QDA project back", () => {
     const exported = anonymizeTranscript(transcript, study.pseudonyms).transcript;
     const bytes = buildQdpx(study, [{ project, transcript: exported, date: "2026-12-01", codings }], { uiLanguage: "nl", projectName: "Werkdruk", version: "0.2.0" });
     const raw = readQdpx(bytes);
-    expect(raw.codes.map((c) => c.name)).toEqual(["Vermoeidheid", "Werkdruk", "zucht"]);
-    // The annotation [zucht] is in the text already: it does not come back as a code.
+    // The annotation [zucht] is in the text only, not a code (older exports had it as one).
+    expect(raw.codes.map((c) => c.name)).toEqual(["Vermoeidheid", "Werkdruk"]);
     const qda = withoutAnnotations(raw);
     expect(qda.name).toBe("Werkdruk");
     expect(qda.codes.map((c) => c.name)).toEqual(["Vermoeidheid", "Werkdruk"]);

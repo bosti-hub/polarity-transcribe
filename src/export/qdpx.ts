@@ -4,12 +4,15 @@
 // The file is a zip with project.qde (QDA-XML 1.0, see the official Project.xsd of 18 March
 // 2019) and the transcripts as plain text in sources/. What goes in:
 // - every interview as a text source, with its notes as description and its details as
-//   document variables (participant, date, interviewer, duration);
+//   document variables (participant, date, interviewer);
 // - every participant as a case with the participant attributes as case variables;
 // - every interview tag as a set (document group) of the interviews that carry it;
-// - annotations in the text such as [lacht] as codes, coded at the exact spot;
 // - the study's codebook (codes with their description and memo) and the passages coded with
 //   them, each from its first to its last word.
+//
+// Annotations such as [lacht] stay in the text but are not codes: ATLAS.ti showed them as codes
+// next to the researcher's own ("laughs", "short pause"), which cluttered the codebook. Duration
+// is not a variable either: ATLAS.ti turns every variable value into a document group.
 //
 // The transcripts are text only: the analysis programs do not reliably keep the link between
 // a transcript and its audio through this format. For that, export with timestamps instead.
@@ -38,12 +41,10 @@ export interface QdpxCoding {
   coder?: string;
 }
 
-const LABELS: Record<Language, { participant: string; date: string; interviewer: string; duration: string }> = {
-  nl: { participant: "Deelnemer", date: "Datum", interviewer: "Interviewer", duration: "Duur (min)" },
-  en: { participant: "Participant", date: "Date", interviewer: "Interviewer", duration: "Duration (min)" },
+const LABELS: Record<Language, { participant: string; date: string; interviewer: string }> = {
+  nl: { participant: "Deelnemer", date: "Datum", interviewer: "Interviewer" },
+  en: { participant: "Participant", date: "Date", interviewer: "Interviewer" },
 };
-
-const CODE_COLORS = ["#4F46E5", "#0F766E", "#B45309", "#BE185D", "#2563EB", "#7C3AED", "#15803D", "#C2410C"];
 
 function esc(s: string): string {
   return s
@@ -62,12 +63,6 @@ function guid(): string {
 /** Length in characters as QDA programs count them (code points). */
 const len = (s: string) => Array.from(s).length;
 
-interface Selection {
-  start: number;
-  end: number;
-  code: string;
-}
-
 /** Where a spoken word is in the text, and the middle of its time. */
 interface Placed {
   start: number;
@@ -75,15 +70,14 @@ interface Placed {
   mid: number;
 }
 
-/** The transcript as plain text ("Speaker: text" per turn), where each annotation is, and where each word is. */
-export function transcriptText(t: Transcript): { text: string; selections: Selection[]; words: Placed[] } {
+/** The transcript as plain text ("Speaker: text" per turn), and where each word is. */
+export function transcriptText(t: Transcript): { text: string; words: Placed[] } {
   const parts: string[] = [];
   let offset = 0;
   const push = (chunk: string) => {
     parts.push(chunk);
     offset += len(chunk);
   };
-  const selections: Selection[] = [];
   const words: Placed[] = [];
   t.paragraphs.forEach((p, i) => {
     if (i > 0) push("\n\n");
@@ -93,19 +87,13 @@ export function transcriptText(t: Transcript): { text: string; selections: Selec
       const piece = itemText(item, t);
       const start = offset;
       const pieceLen = len(piece);
-      if (item.k === "n" && piece.startsWith("[") && piece.endsWith("]")) {
-        // Only bracketed annotations like [lacht] become annotation codes; Dresing/Jefferson
-        // pause notations like (3) or (3.5) stay in the text without polluting the codebook.
-        const name = piece.slice(1, -1).trim();
-        if (name) selections.push({ start, end: start + pieceLen, code: name });
-      }
       if (item.k === "w" || item.k === "b") words.push({ start, end: start + pieceLen, mid: (item.s + item.e) / 2 });
       parts.push(piece);
       offset += pieceLen;
     });
   });
   parts.push("\n");
-  return { text: parts.join(""), selections, words };
+  return { text: parts.join(""), words };
 }
 
 /** A coded passage as a text selection: from its first word to its last (by time). */
@@ -163,29 +151,22 @@ export function buildQdpx(
   const userOf = (coder?: string) => users.get(coder || me) ?? user;
   const files: Record<string, Uint8Array> = {};
 
-  // ---- the codebook, the texts, and the annotation codes used in them
+  // ---- the codebook and the texts
   const book: Code[] = study?.codes ?? [];
   const bookGuids = new Map(book.map((c) => [c.id, guid()]));
-  const codeGuids = new Map<string, string>();
   const prepared = interviews.map((iv) => {
-    const { text, selections, words } = transcriptText(iv.transcript);
-    for (const s of selections) {
-      const key = s.code.toLowerCase();
-      if (!codeGuids.has(key)) codeGuids.set(key, guid());
-    }
+    const { text, words } = transcriptText(iv.transcript);
     const coded = (iv.codings ?? [])
       .filter((c) => bookGuids.has(c.code))
       .map((c) => ({ ...c, range: codedRange(words, c.s, c.e) }))
       .filter((c): c is QdpxCoding & { range: { start: number; end: number } } => c.range !== null);
     const sourceGuid = guid();
     files[`sources/${sourceGuid}.txt`] = strToU8(text);
-    return { iv, sourceGuid, selections, coded };
+    return { iv, sourceGuid, coded };
   });
-  const codeNames = new Map<string, string>();
-  for (const p of prepared) for (const s of p.selections) if (!codeNames.has(s.code.toLowerCase())) codeNames.set(s.code.toLowerCase(), s.code);
 
   // ---- variables
-  const v = { participant: guid(), date: guid(), interviewer: guid(), duration: guid() };
+  const v = { participant: guid(), date: guid(), interviewer: guid() };
   const attributes = (study?.attributes ?? []).map((name) => ({ name, guid: guid() }));
 
   const out: string[] = [];
@@ -195,12 +176,9 @@ export function buildQdpx(
   );
   out.push(`<Users>${[...users].map(([name, g]) => `<User guid="${g}" name="${esc(name)}"/>`).join("")}</Users>`);
 
-  if (codeGuids.size > 0 || book.length > 0) {
+  if (book.length > 0) {
     out.push("<CodeBook><Codes>");
     codeElements(book, bookGuids, out);
-    [...codeGuids].forEach(([key, g], i) => {
-      out.push(`<Code guid="${g}" name="${esc(codeNames.get(key) ?? key)}" isCodable="true" color="${CODE_COLORS[i % CODE_COLORS.length]}"/>`);
-    });
     out.push("</Codes></CodeBook>");
   }
 
@@ -208,7 +186,6 @@ export function buildQdpx(
   out.push(`<Variable guid="${v.participant}" name="${esc(L.participant)}" typeOfVariable="Text"/>`);
   out.push(`<Variable guid="${v.date}" name="${esc(L.date)}" typeOfVariable="Date"/>`);
   out.push(`<Variable guid="${v.interviewer}" name="${esc(L.interviewer)}" typeOfVariable="Text"/>`);
-  out.push(`<Variable guid="${v.duration}" name="${esc(L.duration)}" typeOfVariable="Float"/>`);
   for (const a of attributes) out.push(`<Variable guid="${a.guid}" name="${esc(a.name)}" typeOfVariable="Text"/>`);
   out.push("</Variables>");
 
@@ -232,19 +209,12 @@ export function buildQdpx(
   // ---- sources
   if (prepared.length > 0) {
     out.push("<Sources>");
-    for (const { iv, sourceGuid, selections, coded } of prepared) {
+    for (const { iv, sourceGuid, coded } of prepared) {
       const project = iv.project;
       out.push(
         `<TextSource guid="${sourceGuid}" name="${esc(project.name)}" plainTextPath="internal://${sourceGuid}.txt" creatingUser="${user}" creationDateTime="${now}">`,
       );
       if (project.notes.trim()) out.push(`<Description>${esc(project.notes)}</Description>`);
-      for (const s of selections) {
-        out.push(
-          `<PlainTextSelection guid="${guid()}" name="${esc(s.code)}" startPosition="${s.start}" endPosition="${s.end}" creatingUser="${user}" creationDateTime="${now}">` +
-            `<Coding guid="${guid()}" creatingUser="${user}" creationDateTime="${now}"><CodeRef targetGUID="${codeGuids.get(s.code.toLowerCase())}"/></Coding>` +
-            "</PlainTextSelection>",
-        );
-      }
       for (const c of coded) {
         const name = book.find((b) => b.id === c.code)?.name ?? "";
         const by = userOf(c.coder);
@@ -264,8 +234,6 @@ export function buildQdpx(
       if (project.interviewer.trim()) {
         out.push(`<VariableValue><VariableRef targetGUID="${v.interviewer}"/><TextValue>${esc(project.interviewer)}</TextValue></VariableValue>`);
       }
-      const minutes = Math.round((iv.transcript.duration / 60) * 10) / 10;
-      out.push(`<VariableValue><VariableRef targetGUID="${v.duration}"/><FloatValue>${minutes}</FloatValue></VariableValue>`);
       out.push("</TextSource>");
     }
     out.push("</Sources>");

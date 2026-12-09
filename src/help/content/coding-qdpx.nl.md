@@ -24,6 +24,7 @@ REFI-QDA (`.qdpx`) is een open uitwisselingsformaat voor kwalitatief onderzoek. 
 - **Een `.qdpx`** wordt daar een **nieuw project**. In ATLAS.ti kies je op het startscherm **Import Project** (of, met een project open, **File → New → Import Project**). Binnen een open project biedt ATLAS.ti onder Import & Export alleen codeboeken aan.
 - **Een `.qdc`** lees je in een project dat al open is, in ATLAS.ti via **Import & Export → Import Codebook**. Zo kun je in ATLAS.ti met je codeboek verder coderen.
 - In MAXQDA en NVivo staan beide bij het importeren; de precieze plek verschilt per versie.
+- ATLAS.ti kent geen documentvariabelen: van deelnemer, datum en interviewer maakt het **documentgroepen** zoals `Deelnemer::P01`. Daarmee kun je in ATLAS.ti filteren, bijvoorbeeld op alle interviews van één interviewer.
 
 ### Importeren
 
@@ -34,8 +35,8 @@ REFI-QDA (`.qdpx`) is een open uitwisselingsformaat voor kwalitatief onderzoek. 
 5. Klik op {ui:qdpxImport.run}.
 
 ::: beginner Wat gaat er mee?
-- **Export:** getranscribeerde interviews als platte tekst, het codeboek (namen, beschrijvingen, kleuren, subcodes, codememo's), gecodeerde fragmenten met memo's en codeurnamen, deelnemers met kenmerken, interviewgegevens, labels en notaties zoals `[lacht]`.
-- **Import:** het codeboek (gelijke namen worden samengevoegd) en gecodeerde fragmenten op tekstdocumenten met memo en codeurnaam. Geëxporteerde notatiecodes zoals `[lacht]` worden overgeslagen.
+- **Export:** getranscribeerde interviews als platte tekst, het codeboek (namen, beschrijvingen, kleuren, subcodes, codememo's), gecodeerde fragmenten met memo's en codeurnamen, deelnemers met kenmerken, interviewgegevens (deelnemer, datum, interviewer) en labels. Notaties zoals `[lacht]` staan in de tekst, maar worden geen codes.
+- **Import:** het codeboek (gelijke namen worden samengevoegd) en gecodeerde fragmenten op tekstdocumenten met memo en codeurnaam. Notatiecodes zoals `[lacht]` uit een export van een oudere versie van deze app worden overgeslagen.
 :::
 
 ::: expert Subcodes, audio en grenzen

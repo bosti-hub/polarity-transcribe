@@ -364,6 +364,10 @@ What a small study cannot do without, kept small:
 - The codebook alone as a REFI-QDA codebook (.qdc, Codebook.xsd 1.0, same dialog): codes,
   subcodes, descriptions with the memo, colours. ATLAS.ti reads a .qdpx only as a new project
   (start screen, Import Project); inside an open project it only imports codebooks (.qdc, .xlsx).
+- QDPX after a first test in ATLAS.ti: annotations such as [lacht] stay in the text but are no
+  longer codes (ATLAS.ti listed "laughs" and "short pause" next to the real codes), and the
+  interview's duration is no longer a document variable (ATLAS.ti makes a document group of every
+  variable value, so "Duur (min)::28.8"). Participant, date and interviewer stay.
 - Language model packages in parts: from part 2 on, the instructions name the new codes the model
   proposed in the other parts that still wait for a decision, so it keeps its names also in a new
   conversation (accepted ones are in the codebook). Reading in part 3 after parts 1 and 2 no

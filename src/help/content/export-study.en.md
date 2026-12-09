@@ -20,7 +20,7 @@ With {ui:studyExport.title} you write every transcribed interview of a study int
 ## What goes into the folder
 
 - **One transcript per interview**, sorted by date, prefixed with the participant code when assigned. With {ui:studyExport.onlyChecked}, interviews marked {ui:interview.review_todo} are skipped.
-- **{ui:studyExport.qdpx}** (optional): one file with all interviews as text, participants and attributes as cases, tags as groups, annotations like `[laughs]` as codes, and the codebook with coded passages (see [[coding-qdpx]]).
+- **{ui:studyExport.qdpx}** (optional): one file with all interviews as text, participants and attributes as cases, tags as groups, and the codebook with coded passages (see [[coding-qdpx]]).
 - **{ui:studyExport.csv}** (optional): participants and attributes for Excel or analysis software.
 - **{ui:studyExport.audioFolder} folder** (optional): copies of the original recordings; timestamps in the export match these files.
 

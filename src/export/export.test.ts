@@ -551,12 +551,13 @@ describe("qdpx", () => {
     expect(xml).toContain("<TextValue>Verpleegkundige</TextValue>");
     expect(xml).not.toContain("<TextValue></TextValue>");
     expect(xml).toContain("<DateValue>2026-03-05</DateValue>");
-    for (const code of ["lacht", "zucht", "laughs", "inaudible"]) expect(xml).toContain(`name="${code}" isCodable="true"`);
-
-    // The coded spot really holds the annotation.
-    const { text: plain, selections } = transcriptText(nl);
-    const lacht = selections.find((s) => s.code === "lacht")!;
-    expect(Array.from(plain).slice(lacht.start, lacht.end).join("")).toBe("[lacht]");
+    // Annotations stay in the text, but are not codes (ATLAS.ti listed them next to the real ones),
+    // and duration is no variable (ATLAS.ti makes a document group of every value).
+    expect(xml).not.toContain("<CodeBook>");
+    expect(xml).not.toContain("<PlainTextSelection");
+    expect(xml).not.toContain("Duur");
+    expect(xml).not.toContain("FloatValue");
+    const { text: plain } = transcriptText(nl);
     expect(plain.startsWith("Anna: Dus [uhm], ik [lacht]")).toBe(true);
 
     // For schema validation outside the test run: QDPX_SAMPLE=<path> npx vitest run
@@ -594,7 +595,8 @@ describe("qdpx codebook", () => {
     expect(selection).not.toBeNull();
     const { text, words } = transcriptText(nl);
     expect(Array.from(text).slice(Number(selection![1]), Number(selection![2])).join("")).toBe("Dus [uhm], ik");
-    expect(xml.match(/<PlainTextSelection /g)).toHaveLength(transcriptText(nl).selections.length + 1);
+    expect(xml.match(/<PlainTextSelection /g)).toHaveLength(1);
+    expect(xml.match(/<Code /g)).toHaveLength(2);
     expect(codedRange(words, 500, 600)).toBeNull();
   });
 
@@ -685,13 +687,6 @@ describe("pause notation", () => {
     expect(await text(nl, { format: "srt", notation: "dresing" })).not.toContain("(...)");
   });
 
-  it("does not turn Dresing/Jefferson pause notations into QDPX codes", async () => {
-    const { prepare } = await import("./index");
-    const { transcriptText } = await import("./qdpx");
-    const prepared = prepare(nl, { notation: "jefferson" });
-    const { selections } = transcriptText(prepared);
-    expect(selections.map((s) => s.code)).toEqual(["lacht", "zucht"]);
-  });
 });
 
 describe("srt/vtt edge cases", () => {
