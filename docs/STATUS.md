@@ -115,8 +115,18 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
   9932e5f). Run 48112780249 then failed on the large Start tile (makeappx wants a wide tile beside
   it); the tile was dropped in fe432f6, and run 48123431162 built the installer, the DMG and the
   MSIX.
-- Not yet done: a first submission (listing in English and Dutch, screenshots, age rating,
-  privacy policy link to `docs/PRIVACY.md`) and every test on Windows (below).
+- The MSIX can also be packed locally after a local build (no Actions run needed):
+  `CARGO_TARGET_DIR=C:\Developer\ptvk node scripts/pack-msix.mjs` writes
+  `C:\Developer\ptvk\msix\Polarity-Transcribe-<version>-Store.msix`, and leaves the loose files in
+  `C:\Developer\ptvk\msix\Package`, which install directly in Developer Mode with
+  `Add-AppxPackage -Register C:\Developer\ptvk\msix\Package\AppxManifest.xml`.
+- 9 December 2026: the locally packed 0.1.4 Store build was installed this way and tried by the
+  researcher: microphone permission, the "Microsoft Store" updates line in Settings and the
+  looks are fine.
+- Everything to paste into Partner Center (descriptions in English and Dutch, features, search
+  terms, the `runFullTrust` justification, notes for certification, age rating answers, the
+  screenshot list) is in [STORE-LISTING.md](STORE-LISTING.md).
+- Not yet done: the screenshots and the first submission.
 - macOS signing and notarisation (Apple Developer, individual, paid 8 December 2026) are not
   set up yet either; the steps are in DEVLOG ("signing").
 
@@ -141,7 +151,10 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
    - first start, the tour and the manual; the model download; a transcription (Vulkan GPU or
      processor), FFmpeg import of an mp3/m4a/video;
    - recording an online interview: microphone permission, the recording test (mic and system
-     sound), both tracks;
+     sound), both tracks; a headset plugged in while the screen is open appears in the lists;
+     Bluetooth earphones as output (the test tone plays on the chosen output since 9 December
+     2026), and with their own microphone (hands-free mode: does the computer's sound still
+     come through?);
    - Print / PDF, copying to the clipboard, exports opened in Explorer ("show in folder");
    - Store build only: Settings shows "Updates" (kept up to date by the Store) without a check
      button; "Open folder" opens `%LOCALAPPDATA%\Packages\OnPolarity.com.PolarityTranscribe_…\
