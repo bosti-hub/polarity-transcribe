@@ -306,9 +306,14 @@ What a small study cannot do without, kept small:
   their code will keep (not grey, which looked like an error); open coding asks for at most five
   main codes (`Main / Sub`, a missing main code is made on accepting) because a flat list of a
   dozen codes is hard to oversee, while regrouping stays the researcher's step; accepted
-  proposals stay in a language model layer per round until changed or kept, so a round can be
-  undone; and a log of every package shared and answer read, for troubleshooting and the
-  methods section. No mention of a particular university.
+  proposals stay in a layer per round, like layers in an image editor: a layer can be hidden
+  (to compare with the own coding), merged into the own coding on purpose, or deleted at any
+  time until then (keeping it removable was the point after the first test, where "keep" made
+  the undo disappear); and a log of every package shared and answer read, exported as text for
+  the methods section. Code colours follow the hierarchy: main codes get the hue furthest from
+  those in use, subcodes a lighter or darker shade of their main code's hue (stored in the same
+  colour number, so older projects need no conversion; subcodes from before are recoloured once
+  when opened). No mention of a particular university.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

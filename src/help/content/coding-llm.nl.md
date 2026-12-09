@@ -20,13 +20,18 @@ Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of G
 7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar, vul bij {ui:model.usedModel} in welk model je gebruikte en voeg ze toe.
 8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}). Elk voorstel staat al in de kleur die de code houdt.
 
-## De taalmodel-laag
+## Lagen
 
-Wat je aanvaardt, komt eerst in de {ui:coding.layerTitle}: per ronde (pakket) zie je in het paneel hoeveel coderingen er nog in staan.
+Wat je aanvaardt, komt in een eigen laag: één per ronde (pakket), zoals lagen in een tekenprogramma. Onder {ui:coding.layerTitle} in het paneel staan die lagen, met je {ui:coding.layerOwn} onderaan.
 
-- Pas je een codering aan (bijvoorbeeld een memo), of klik je op {ui:coding.keepCoding}, dan wordt ze je eigen codering. Het sterretje blijft staan als herinnering dat ze van een taalmodel kwam.
-- {ui:coding.layerKeep} maakt alle coderingen van een ronde in één keer je eigen.
-- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die je niet hebt aangepast, en ook de voorstellen van die ronde die nog wachten. Buiten een studie verdwijnen ook de nieuwe codes die de ronde maakte en die niets meer gebruikt. In een studie blijven die in het codeboek staan, omdat andere interviews ze kunnen gebruiken.
+- Met het oogje verberg je een laag of toon je hem weer. Verberg je de taalmodel-laag, dan zie je alleen je eigen codering; verberg je je eigen codering, dan zie je alleen wat het taalmodel deed. Verbergen haalt niets weg en geldt alleen zolang het interview open is.
+- Pas je een codering aan (bijvoorbeeld een memo), of klik je op {ui:coding.keepCoding}, dan gaat ze naar je eigen codering. Het sterretje blijft staan als herinnering dat ze van een taalmodel kwam.
+- {ui:coding.layerKeep} zet alle coderingen van een ronde in één keer over naar je eigen codering. Daarna kun je ze niet meer als laag verwijderen.
+- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die nog in de laag staan, en ook de voorstellen van die ronde die nog wachten. Buiten een studie verdwijnen ook de nieuwe codes die de ronde maakte en die niets meer gebruikt. In een studie blijven die in het codeboek staan, omdat andere interviews ze kunnen gebruiken.
+
+## Kleuren
+
+Elke hoofdcode krijgt een eigen kleur, zo ver mogelijk van de kleuren die al in gebruik zijn; pas als alle kleuren op zijn, komen ze terug. Een subcode krijgt een lichtere of donkerdere tint van de kleur van zijn hoofdcode. Verander je de kleur van een hoofdcode, dan gaan zijn subcodes mee.
 
 ## Het logboek
 

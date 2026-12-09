@@ -64,7 +64,9 @@ import {
   newCode,
   normalizeName,
   proposalColors,
+  harmonizeColors,
   undoRound,
+  updateCode,
   withoutRound,
 } from "@/lib/coding";
 import { coderOf, codersIn } from "@/lib/agreement";
@@ -1059,9 +1061,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   useEffect(() => {
     if (viewCoder && !codersHere.includes(viewCoder)) setViewCoder("");
   }, [viewCoder, codersHere]);
+  // Layers hidden from view (a language model round by its id, the own coding as "own"): only
+  // while this interview is open, nothing is removed.
+  const [hiddenLayers, setHiddenLayers] = useState<Set<string>>(() => new Set());
   const visibleCodings = useMemo(
-    () => activeCodings.filter((c) => !viewCoder || coderOf(c, meName) === viewCoder),
-    [activeCodings, viewCoder, meName],
+    () => activeCodings.filter((c) => (!viewCoder || coderOf(c, meName) === viewCoder) && !hiddenLayers.has(c.round || "own")),
+    [activeCodings, viewCoder, meName, hiddenLayers],
   );
 
   const saveStudyCodes = useCallback(
@@ -1086,6 +1091,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     },
     [study, saveStudyCodes, project.id, toast],
   );
+  // Subcodes made before their colour followed the main code get its hue (once, when opened).
+  useEffect(() => {
+    const fixed = harmonizeColors(codebook);
+    if (fixed) commitCoding({ codes: fixed });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [study?.id, project.id]);
   // An interview coded before it joined a study: its own codes move into the study's codebook.
   useEffect(() => {
     if (!study || !(extras.codes?.length ?? 0)) return;
@@ -1109,7 +1120,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         toast(t("coding.exists", { name }), "info");
         return;
       }
-      const made = parentId ? { ...newCode(name, codebook), parent: parentId } : newCode(name, codebook);
+      const made = newCode(name, codebook, parentId);
       commitCoding({ codes: [...codebook, made] });
     },
     [codebook, commitCoding, toast, t],
@@ -1121,7 +1132,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         toast(t("coding.exists", { name: code.name }), "info");
         return false;
       }
-      commitCoding({ codes: codebook.map((c) => (c.id === code.id ? code : c)) });
+      commitCoding({ codes: updateCode(codebook, code) });
       return true;
     },
     [codebook, commitCoding, toast, t],
@@ -1777,6 +1788,15 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 }
                 onKeepCoding={(id) => commitCoding({ codings: (extrasRef.current.codings ?? []).map((c) => (c.id === id ? withoutRound(c) : c)) })}
                 layers={modelLayers(extras.codings ?? []).map((l) => ({ ...l, at: (extras.rounds ?? []).find((r) => r.id === l.round)?.createdAt ?? l.since }))}
+                ownCount={(extras.codings ?? []).filter((c) => !c.round).length}
+                hiddenLayers={hiddenLayers}
+                onToggleLayer={(key) =>
+                  setHiddenLayers((prev) => {
+                    const next = new Set(prev);
+                    if (!next.delete(key)) next.add(key);
+                    return next;
+                  })
+                }
                 onKeepLayer={(round) => decideLayer(round, true)}
                 onUndoLayer={(round) => decideLayer(round, false)}
                 onAccept={(ids) => decideProposals(ids, true)}

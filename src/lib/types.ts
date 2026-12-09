@@ -463,6 +463,8 @@ export interface Proposal {
   /** Id of an existing code; empty for a new code the model proposed (`newCode`). */
   code: string;
   newCode?: string;
+  /** The colour fixed for the new code when the answer was read (see stampColors). */
+  color?: number;
   reason: string;
   s: number;
   e: number;

@@ -1,13 +1,13 @@
 // The Codes panel: the codebook, coding the selected text with a code, the passages each code
 // has in this interview, and a language model's proposals waiting to be accepted or rejected.
 
-import { Check, ChevronDown, ChevronRight, Layers3, Play, Plus, Sparkles, StickyNote, Trash2, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Layers3, Merge, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
-import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, normalizeName, proposalColors } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, hueOf, normalizeName, proposalColors } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, Coding, Proposal } from "@/lib/types";
@@ -33,6 +33,9 @@ export function CodesPanel({
   onChangeCodingMemo,
   onKeepCoding,
   layers,
+  ownCount,
+  hiddenLayers,
+  onToggleLayer,
   onKeepLayer,
   onUndoLayer,
   onAccept,
@@ -66,6 +69,11 @@ export function CodesPanel({
   onKeepCoding: (id: string) => void;
   /** The codings still in the language model's layer, per round (when the round was made). */
   layers: { round: string; codings: Coding[]; at: number }[];
+  /** How many codings are the researcher's own (not in a model layer). */
+  ownCount: number;
+  /** The layers hidden from view: round ids, and "own". */
+  hiddenLayers: Set<string>;
+  onToggleLayer: (key: string) => void;
   onKeepLayer: (round: string) => void;
   onUndoLayer: (round: string) => void;
   onAccept: (ids: string[]) => void;
@@ -130,7 +138,9 @@ export function CodesPanel({
       {proposals.length > 0 && (
         <Proposals proposals={proposals} codes={codes} byId={byId} passage={passage} meta={meta} onPlay={onPlay} onAccept={onAccept} onReject={onReject} />
       )}
-      {layers.length > 0 && <Layers layers={layers} inStudy={inStudy} onKeep={onKeepLayer} onUndo={onUndoLayer} />}
+      {(layers.length > 0 || hiddenLayers.has("own")) && (
+        <Layers layers={layers} own={ownCount} hidden={hiddenLayers} inStudy={inStudy} onToggle={onToggleLayer} onKeep={onKeepLayer} onUndo={onUndoLayer} />
+      )}
 
       <h4 className="mt-4 mb-1.5 text-xs font-semibold text-fg-2">
         {t("coding.codebook")} {codes.length > 0 && <span className="font-normal text-muted">({codes.length})</span>}
@@ -294,19 +304,23 @@ function CodeRow({
             aria-label={t("coding.description")}
             className={AREA}
           />
+          {sub ? (
+            <p className="text-[11px] text-muted">{t("coding.colorFromMain")}</p>
+          ) : (
           <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t("coding.color")}>
             {CODE_COLORS.map((c, i) => (
               <button
                 key={c}
                 role="radio"
-                aria-checked={code.color % CODE_COLORS.length === i}
+                aria-checked={hueOf(code.color) === i}
                 aria-label={`${t("coding.color")} ${i + 1}`}
                 onClick={() => save({ color: i })}
-                className={cx("size-4 rounded-full ring-offset-1 ring-offset-surface-2", code.color % CODE_COLORS.length === i && "ring-2 ring-fg-2")}
+                className={cx("size-4 rounded-full ring-offset-1 ring-offset-surface-2", hueOf(code.color) === i && "ring-2 ring-fg-2")}
                 style={{ background: c }}
               />
             ))}
           </div>
+          )}
           <textarea
             value={memo}
             rows={2}
@@ -575,21 +589,57 @@ function Proposals({
   );
 }
 
-/** The codings still in the language model's layer, per round: keep them as own, or undo the round. */
+const layerAction = "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-fg-2 hover:bg-surface-2 hover:text-fg";
+
+/**
+ * The layers of the coding, like layers in an image editor: the researcher's own coding, and one
+ * layer per language model round. Each can be hidden; a model layer can be merged into the own
+ * coding or deleted (until then it can always be deleted in one go).
+ */
 function Layers({
   layers,
+  own,
+  hidden,
   inStudy,
+  onToggle,
   onKeep,
   onUndo,
 }: {
   layers: { round: string; codings: Coding[]; at: number }[];
+  own: number;
+  hidden: Set<string>;
   inStudy: boolean;
+  onToggle: (key: string) => void;
   onKeep: (round: string) => void;
   onUndo: (round: string) => void;
 }) {
   const t = useT();
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ round: string; kind: "keep" | "undo" } | null>(null);
   const locale = useApp((s) => s.settings.uiLanguage) === "nl" ? "nl-NL" : "en-GB";
+  const eye = (key: string) => {
+    const off = hidden.has(key);
+    return (
+      <button
+        onClick={() => onToggle(key)}
+        aria-pressed={!off}
+        aria-label={t(off ? "coding.layerShow" : "coding.layerHide")}
+        title={t(off ? "coding.layerShow" : "coding.layerHide")}
+        className="grid size-6 shrink-0 place-items-center rounded-md text-fg-2 hover:bg-surface-2 hover:text-fg"
+      >
+        {off ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+      </button>
+    );
+  };
+  const row = (key: string, icon: ReactNode, name: string, n: number) => (
+    <div className={cx("flex items-start gap-1.5", hidden.has(key) && "opacity-60")}>
+      {eye(key)}
+      <span className="mt-1 shrink-0">{icon}</span>
+      <span className="min-w-0 flex-1 pt-0.5">
+        <span className="block font-medium text-fg">{name}</span>
+        <span className="block text-[11px] text-muted">{hidden.has(key) ? t("coding.layerHidden") : t("coding.layerCount", { n })}</span>
+      </span>
+    </div>
+  );
   return (
     <section className="mt-3 rounded-xl border border-line bg-surface-2 p-2.5">
       <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -597,47 +647,54 @@ function Layers({
         {t("coding.layerTitle")}
       </h4>
       <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("coding.layerHint")}</p>
-      <ul className="mt-2 flex flex-col gap-2">
-        {layers.map((l) => (
-          <li key={l.round} className="rounded-lg border border-line bg-surface p-2 text-xs">
-            <p className="text-fg-2">
-              {t("coding.layerRound", {
-                date: new Date(l.at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-                n: l.codings.length,
-              })}
-            </p>
-            {confirm === l.round ? (
-              <div className="mt-2 rounded-lg bg-danger/10 p-2 text-fg">
-                <p>{t(inStudy ? "coding.layerUndoConfirmStudy" : "coding.layerUndoConfirm", { n: l.codings.length })}</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    icon={<Undo2 className="size-3.5" />}
-                    onClick={() => {
-                      setConfirm(null);
-                      onUndo(l.round);
-                    }}
-                  >
-                    {t("coding.layerUndo")}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
-                    {t("common.cancel")}
-                  </Button>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {[...layers].reverse().map((l) => {
+          const date = new Date(l.at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+          const asking = confirm?.round === l.round ? confirm.kind : null;
+          return (
+            <li key={l.round} className="rounded-lg border border-line bg-surface p-1.5 text-xs">
+              {row(l.round, <Sparkles className="size-3.5 shrink-0 text-accent" />, t("coding.layerModel", { date }), l.codings.length)}
+              {asking ? (
+                <div className={cx("mt-1.5 rounded-lg p-2 text-fg", asking === "undo" ? "bg-danger/10" : "bg-accent/10")}>
+                  <p>
+                    {asking === "undo"
+                      ? t(inStudy ? "coding.layerUndoConfirmStudy" : "coding.layerUndoConfirm", { n: l.codings.length })
+                      : t("coding.layerKeepConfirm", { n: l.codings.length })}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={asking === "undo" ? "danger" : "primary"}
+                      icon={asking === "undo" ? <Trash2 className="size-3.5" /> : <Merge className="size-3.5" />}
+                      onClick={() => {
+                        setConfirm(null);
+                        if (asking === "undo") onUndo(l.round);
+                        else onKeep(l.round);
+                      }}
+                    >
+                      {t(asking === "undo" ? "coding.layerUndo" : "coding.layerKeep")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
+                      {t("common.cancel")}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                <Button size="sm" variant="secondary" icon={<Check className="size-3.5" />} onClick={() => onKeep(l.round)}>
-                  {t("coding.layerKeep")}
-                </Button>
-                <Button size="sm" variant="ghost" icon={<Undo2 className="size-3.5" />} onClick={() => setConfirm(l.round)}>
-                  {t("coding.layerUndo")}
-                </Button>
-              </div>
-            )}
-          </li>
-        ))}
+              ) : (
+                <div className="mt-1 flex flex-wrap gap-0.5">
+                  <button className={layerAction} onClick={() => setConfirm({ round: l.round, kind: "keep" })}>
+                    <Merge className="size-3.5" />
+                    {t("coding.layerKeep")}
+                  </button>
+                  <button className={cx(layerAction, "hover:text-danger")} onClick={() => setConfirm({ round: l.round, kind: "undo" })}>
+                    <Trash2 className="size-3.5" />
+                    {t("coding.layerUndo")}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+        <li className="rounded-lg border border-line bg-surface p-1.5 text-xs">{row("own", <StickyNote className="size-3.5 shrink-0 text-fg-2" />, t("coding.layerOwn"), own)}</li>
       </ul>
     </section>
   );

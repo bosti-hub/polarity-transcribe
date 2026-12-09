@@ -20,6 +20,7 @@ import {
   readAnswer,
   roundFor,
   splitParts,
+  stampColors,
   type ReadAnswer,
 } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
@@ -284,7 +285,8 @@ export function ModelDialog({
       onOpenChange(false);
       return;
     }
-    onProposals(read.result.proposals);
+    // Each new code's colour is fixed now, so accepting in any order keeps the colours shown.
+    onProposals(stampColors(codes, proposals, read.result.proposals));
     toast(t("model.added", { n: read.result.proposals.length }), "ok");
     setAnswer("");
     onOpenChange(false);

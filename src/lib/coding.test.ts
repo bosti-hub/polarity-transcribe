@@ -16,12 +16,20 @@ import {
   normalizeName,
   parseAnswer,
   proposalColors,
+  stampColors,
   partText,
   passageText,
   readAnswer,
   roundFor,
   splitParts,
   tidyName,
+  codeColor,
+  harmonizeColors,
+  hueOf,
+  newCode,
+  nextColor,
+  subColor,
+  updateCode,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -298,8 +306,10 @@ describe("accepting proposals", () => {
 
   it("gives each new code the colour its proposals were shown in, whatever is accepted first", () => {
     const round = roundOf(transcript);
-    const r = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Schuldgevoel | b", round, codes, { codings: [], proposals: [] });
+    const read = readAnswer("F02 | NIEUW: Machteloosheid | a\nF04 | NIEUW: Schuldgevoel | b", round, codes, { codings: [], proposals: [] });
+    const r = { proposals: stampColors(codes, [], read.proposals) };
     const shown = proposalColors(codes, r.proposals);
+    // Two new main codes: hues far from the codebook's two (indigo and teal) and from each other.
     expect([...shown.values()]).toEqual([2, 3]);
     // Accept the later one first: it still gets the colour it was shown in.
     const later = r.proposals.find((p) => p.newCode === "Schuldgevoel")!;
@@ -467,5 +477,60 @@ describe("the language model's layer and log", () => {
       ["accepted", 2, 4],
       ["rejected", 2, 5],
     ]);
+  });
+});
+
+describe("code colours", () => {
+  const main = (id: string, color: number): Code => ({ id, name: id, description: "", color, memo: "" });
+
+  it("gives main codes hues far apart, and repeats them only when every hue is used", () => {
+    const book: Code[] = [];
+    for (let i = 0; i < 10; i++) book.push(main(`m${i}`, nextColor(book)));
+    expect(new Set(book.map((c) => hueOf(c.color))).size).toBe(10);
+    // The second main code is not a near neighbour of the first (indigo): not blue or violet.
+    expect([4, 5]).not.toContain(hueOf(book[1].color));
+    const eleventh = nextColor(book);
+    expect(hueOf(eleventh)).toBeGreaterThanOrEqual(0);
+    expect(eleventh).toBeLessThan(10);
+  });
+
+  it("gives subcodes shades of their main code's hue, each one different", () => {
+    const m = main("m", 3);
+    let book: Code[] = [m];
+    const subs: Code[] = [];
+    for (let i = 0; i < 4; i++) {
+      const s = newCode(`s${i}`, book, "m");
+      book = [...book, s];
+      subs.push(s);
+    }
+    expect(subs.every((s) => hueOf(s.color) === 3 && s.parent === "m")).toBe(true);
+    expect(new Set(subs.map((s) => codeColor(s))).size).toBe(4);
+    expect(subs.map(codeColor)).not.toContain(codeColor(m));
+    expect(codeColor(subs[0])).toMatch(/^#[0-9A-F]{6}$/);
+  });
+
+  it("recolours a code moved under a main code, and the subcodes of a main code whose colour changed", () => {
+    const book: Code[] = [main("a", 0), main("b", 2), { ...main("s", subColor(main("a", 0), [])), parent: "a" }];
+    const moved = updateCode(book, { ...book[1], parent: "a" });
+    expect(hueOf(moved.find((c) => c.id === "b")!.color)).toBe(0);
+    const recoloured = updateCode(book, { ...book[0], color: 6 });
+    expect(hueOf(recoloured.find((c) => c.id === "s")!.color)).toBe(6);
+    const freed = updateCode(book, { ...book[2], parent: undefined });
+    expect(codeColor(freed.find((c) => c.id === "s")!)).not.toBe(codeColor(book[0]));
+  });
+
+  it("puts older subcodes in their main code's hue once, and then leaves the codebook alone", () => {
+    const book: Code[] = [main("a", 1), { ...main("s", 7), parent: "a" }, main("b", 4)];
+    const fixed = harmonizeColors(book)!;
+    expect(hueOf(fixed.find((c) => c.id === "s")!.color)).toBe(1);
+    expect(fixed.find((c) => c.id === "b")!.color).toBe(4);
+    expect(harmonizeColors(fixed)).toBeNull();
+  });
+
+  it("shows a proposed new subcode in a shade of its (new) main code", () => {
+    const shown = proposalColors([], [
+      { id: "p", round: "r", n: 1, code: "", newCode: "Werkdruk / Tijdgebrek", reason: "", s: 0, e: 1, speaker: "S2" },
+    ]);
+    expect(hueOf(shown.get(normalizeName("Werkdruk / Tijdgebrek"))!)).toBe(hueOf(shown.get(normalizeName("Werkdruk"))!));
   });
 });

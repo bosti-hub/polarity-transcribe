@@ -3,7 +3,7 @@ title: Coding with a language model
 category: coding
 order: 40
 summary: Prepare a pseudonymised package for a chat model of your choice and read its proposals back in.
-keywords: language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise, main codes, log, undo, layer
+keywords: language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise, main codes, log, undo, layer, colours
 related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
 ---
 
@@ -20,13 +20,18 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 7. Paste the answers one below the other in {ui:model.stepAnswer}, fill in {ui:model.usedModel} and add them.
 8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep.
 
-## The language model layer
+## Layers
 
-What you accept goes into the {ui:coding.layerTitle} first: per round (package), the panel shows how many codings are still in it.
+What you accept goes into a layer of its own: one per round (package), like layers in a drawing program. Under {ui:coding.layerTitle} in the panel you find those layers, with your {ui:coding.layerOwn} at the bottom.
 
-- Change a coding (a memo, for example) or click {ui:coding.keepCoding}, and it becomes your own coding. The star stays, as a reminder that it came from a language model.
-- {ui:coding.layerKeep} makes all codings of a round your own in one go.
-- {ui:coding.layerUndo} removes the codings of that round you have not changed, and the proposals of that round still waiting. Outside a study, the new codes the round made that nothing uses any more go too. In a study they stay in the codebook, because other interviews may use them.
+- The eye hides a layer or shows it again. Hide the language model layer and you see only your own coding; hide your own coding and you see only what the model did. Hiding removes nothing and lasts only while the interview is open.
+- Change a coding (a memo, for example) or click {ui:coding.keepCoding}, and it moves to your own coding. The star stays, as a reminder that it came from a language model.
+- {ui:coding.layerKeep} moves all codings of a round to your own coding in one go. After that you can no longer delete them as a layer.
+- {ui:coding.layerUndo} removes the codings of that round still in the layer, and the proposals of that round still waiting. Outside a study, the new codes the round made that nothing uses any more go too. In a study they stay in the codebook, because other interviews may use them.
+
+## Colours
+
+Each main code gets a colour of its own, as far as possible from the colours already in use; only when all colours are taken do they repeat. A subcode gets a lighter or darker shade of its main code's colour. Change a main code's colour and its subcodes follow.
 
 ## The log
 

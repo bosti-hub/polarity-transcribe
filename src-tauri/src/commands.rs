@@ -616,6 +616,9 @@ pub struct Proposal {
     /// The name of a proposed new code.
     #[serde(skip_serializing_if = "String::is_empty")]
     new_code: String,
+    /// The colour fixed for that new code when the answer was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<u32>,
     reason: String,
     s: f64,
     e: f64,

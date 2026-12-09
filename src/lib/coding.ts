@@ -21,38 +21,171 @@ import { formatClock, itemText, speakerName } from "./transcript";
 /** Code colours: readable as text on light and dark backgrounds, and as a tint behind text. */
 export const CODE_COLORS = ["#4F46E5", "#0F766E", "#B45309", "#BE185D", "#2563EB", "#7C3AED", "#15803D", "#C2410C", "#0E7490", "#A16207"];
 
-export function codeColor(code: Pick<Code, "color"> | undefined): string {
-  return CODE_COLORS[(code?.color ?? 0) % CODE_COLORS.length];
+/**
+ * Shades of a hue, for subcodes: a subcode has its main code's hue, lighter or darker (a share
+ * of white, or of black when negative). Shade 0 is the hue itself, for main codes.
+ */
+const SHADES = [0, 0.3, -0.28, 0.5, -0.45];
+
+/**
+ * A code's colour number holds its hue (an index into CODE_COLORS) and its shade:
+ * `hue + CODE_COLORS.length * shade`. Older codes have only a hue (shade 0).
+ */
+export function hueOf(color: number): number {
+  return color % CODE_COLORS.length;
+}
+function shadeOf(color: number): number {
+  return Math.floor(color / CODE_COLORS.length) % SHADES.length;
+}
+function colorNumber(hue: number, shade: number): number {
+  return hue + CODE_COLORS.length * shade;
 }
 
-/** The colour used least so far, so new codes look different from the ones before. */
+function mix(hex: string, amount: number): string {
+  const towards = amount >= 0 ? 255 : 0;
+  const a = Math.abs(amount);
+  const channel = (i: number) => {
+    const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    return Math.round(v + (towards - v) * a)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(1)}${channel(2)}`.toUpperCase();
+}
+
+export function codeColor(code: Pick<Code, "color"> | undefined): string {
+  const color = code?.color ?? 0;
+  const shade = SHADES[shadeOf(color)];
+  const base = CODE_COLORS[hueOf(color)];
+  return shade ? mix(base, shade) : base;
+}
+
+/** The hue of a palette colour, in degrees. */
+function hueDegrees(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+const HUES = CODE_COLORS.map(hueDegrees);
+const hueDistance = (a: number, b: number) => {
+  const d = Math.abs(HUES[a] - HUES[b]);
+  return Math.min(d, 360 - d);
+};
+
+/**
+ * The colour for a new main code: a hue no main code has yet (or the one used least), and of
+ * those the one furthest from the hues already in use, so main codes look as different as
+ * possible until the palette runs out; then the hues repeat.
+ */
 export function nextColor(codes: Code[]): number {
-  const used = CODE_COLORS.map((_, i) => codes.filter((c) => c.color % CODE_COLORS.length === i).length);
-  return used.indexOf(Math.min(...used));
+  const mains = codes.filter((c) => !c.parent);
+  const used = CODE_COLORS.map((_, i) => mains.filter((c) => hueOf(c.color) === i).length);
+  const least = Math.min(...used);
+  const candidates = used.map((n, i) => (n === least ? i : -1)).filter((i) => i >= 0);
+  // Stay away from the hues used more often than the candidates; when every hue is used as often,
+  // from the hue of the last main code made.
+  let taken = used.map((n, i) => (n > least ? i : -1)).filter((i) => i >= 0);
+  if (taken.length === 0 && mains.length > 0) taken = [hueOf(mains[mains.length - 1].color)];
+  if (taken.length === 0) return colorNumber(candidates[0], 0);
+  let best = candidates[0];
+  let bestScore = -1;
+  for (const c of candidates) {
+    const score = Math.min(...taken.map((t) => hueDistance(c, t)));
+    if (score > bestScore) [best, bestScore] = [c, score];
+  }
+  return colorNumber(best, 0);
+}
+
+/** The colour for a subcode of `parent`: its hue, in the shade its other subcodes use least. */
+export function subColor(parent: Pick<Code, "id" | "color">, codes: Code[], self?: string): number {
+  const hue = hueOf(parent.color);
+  const siblings = codes.filter((c) => c.parent === parent.id && c.id !== self);
+  const used = SHADES.map((_, i) => (i === 0 ? Infinity : siblings.filter((c) => hueOf(c.color) === hue && shadeOf(c.color) === i).length));
+  return colorNumber(hue, used.indexOf(Math.min(...used)));
+}
+
+/**
+ * A changed code put back in the codebook, with the colours that follow from it: a code moved
+ * under a main code takes that code's hue, a subcode made a main code gets a hue of its own,
+ * and the subcodes of a main code whose colour changed follow it (keeping their shades).
+ */
+export function updateCode(codes: Code[], next: Code): Code[] {
+  const prev = codes.find((c) => c.id === next.id);
+  let code = next;
+  if (prev && (prev.parent || undefined) !== (next.parent || undefined)) {
+    const others = codes.filter((c) => c.id !== next.id);
+    const parent = next.parent ? codes.find((c) => c.id === next.parent) : undefined;
+    code = { ...next, color: parent ? subColor(parent, others) : nextColor(others) };
+  }
+  const hueChanged = prev && !code.parent && hueOf(prev.color) !== hueOf(code.color);
+  return codes.map((c) => {
+    if (c.id === code.id) return code;
+    if (hueChanged && c.parent === code.id) return { ...c, color: colorNumber(hueOf(code.color), shadeOf(c.color) || 1) };
+    return c;
+  });
+}
+
+/**
+ * The codebook with every subcode in its main code's hue (codes made before colours followed the
+ * main code). Null when nothing changes.
+ */
+export function harmonizeColors(codes: Code[]): Code[] | null {
+  let out = codes;
+  let changed = false;
+  for (const c of codes) {
+    const parent = c.parent ? out.find((x) => x.id === c.parent) : undefined;
+    const wrong = parent ? hueOf(c.color) !== hueOf(parent.color) || shadeOf(c.color) === 0 : shadeOf(c.color) !== 0;
+    if (!wrong) continue;
+    const color = parent ? subColor(parent, out, c.id) : colorNumber(hueOf(c.color), 0);
+    out = out.map((x) => (x.id === c.id ? { ...x, color } : x));
+    changed = true;
+  }
+  return changed ? out : null;
 }
 
 /**
  * The colour each new code a model proposed will get when it is accepted, so its proposals can
  * already be shown in that colour. Keyed by the normalised name; assigned in the order the
- * proposals appear in the transcript, each one the colour used least so far.
+ * proposals appear in the transcript: a main code the hue furthest from the others, a subcode
+ * a shade of its main code's hue.
  */
 export function proposalColors(codes: Code[], proposals: Proposal[]): Map<string, number> {
   const out = new Map<string, number>();
   const virtual = [...codes];
-  const take = (key: string, name: string) => {
-    if (!key || out.has(key)) return;
-    const color = nextColor(virtual);
+  const findMain = (name: string) => virtual.find((c) => !c.parent && normalizeName(c.name) === normalizeName(name));
+  const add = (key: string, name: string, parent?: Code, fixed?: number): Code => {
+    const color = fixed ?? (parent ? subColor(parent, virtual) : nextColor(virtual));
+    const made: Code = { id: `new:${key}`, name, description: "", color, memo: "", ...(parent ? { parent: parent.id } : {}) };
     out.set(key, color);
-    virtual.push({ id: key, name, description: "", color, memo: "" });
+    virtual.push(made);
+    return made;
   };
-  for (const p of [...proposals].sort((a, b) => a.s - b.s || a.n - b.n)) {
-    if (p.code || !p.newCode) continue;
-    // "Main / Sub" with a main code that does not exist yet: the main code is made too.
-    const { main } = splitName(p.newCode);
-    if (main && !codes.some((c) => !c.parent && normalizeName(c.name) === normalizeName(main))) take(normalizeName(main), main);
-    take(normalizeName(p.newCode), p.newCode);
+  const sorted = [...proposals].sort((a, b) => a.s - b.s || a.n - b.n).filter((p) => !p.code && p.newCode);
+  // First the colours fixed when the answer was read (so accepting in any order changes nothing),
+  // then the others.
+  for (const fixedFirst of [true, false]) {
+    for (const p of sorted) {
+      if ((p.color !== undefined) !== fixedFirst) continue;
+      const key = normalizeName(p.newCode ?? "");
+      if (!key || out.has(key)) continue;
+      // "Main / Sub": a shade of the main code, which is made too when it does not exist yet.
+      const { main, sub } = splitName(p.newCode ?? "");
+      if (main) {
+        const parent = findMain(main) ?? add(normalizeName(main), main, undefined, p.color !== undefined ? colorNumber(hueOf(p.color), 0) : undefined);
+        add(key, sub, parent, p.color);
+      } else add(key, p.newCode ?? "", undefined, p.color);
+    }
   }
   return out;
+}
+
+/** New proposals with the colour fixed that each new code they propose will get. */
+export function stampColors(codes: Code[], waiting: Proposal[], added: Proposal[]): Proposal[] {
+  const colors = proposalColors(codes, [...waiting, ...added]);
+  return added.map((p) => (p.code || !p.newCode ? p : { ...p, color: colors.get(normalizeName(p.newCode)) }));
 }
 
 /** "Main / Sub" as its two names ("A / B / C" is main "A", sub "B / C"); a plain name has no main. */
@@ -119,8 +252,12 @@ export function tidyName(name: string): string {
   return n.slice(0, 80);
 }
 
-export function newCode(name: string, codes: Code[]): Code {
-  return { id: crypto.randomUUID(), name: name.trim(), description: "", color: nextColor(codes), memo: "" };
+/** A new code; a subcode when `parent` is given (in a shade of its main code's hue). */
+export function newCode(name: string, codes: Code[], parent?: string): Code {
+  const main = parent ? codes.find((c) => c.id === parent) : undefined;
+  const id = crypto.randomUUID();
+  const color = main ? subColor(main, codes) : nextColor(codes);
+  return { id, name: name.trim(), description: "", color, memo: "", ...(main ? { parent: main.id } : {}) };
 }
 
 // ------------------------------------------------------------------ fragments
@@ -568,7 +705,7 @@ export function acceptProposals(
   // A new code keeps the colour its proposals were shown in.
   const preview = proposalColors(state.codes, state.proposals);
   const make = (name: string, key: string, parent?: string): string => {
-    const made: Code = { ...newCode(name, codes), ...(parent ? { parent } : {}) };
+    const made = newCode(name, codes, parent);
     made.color = preview.get(key) ?? made.color;
     codes.push(made);
     created.push({ code: made.id, round });
@@ -742,10 +879,11 @@ export function adoptCodes(own: Code[], study: Code[], codings: Coding[], propos
     const same = codes.find((x) => normalizeName(x.name) === normalizeName(c.name) && (x.parent || undefined) === parent);
     if (same) map.set(c.id, same.id);
     else {
+      const main = parent ? codes.find((x) => x.id === parent) : undefined;
       codes.push({
         ...c,
         ...(parent ? { parent } : { parent: undefined }),
-        color: codes.some((x) => x.color === c.color) ? nextColor(codes) : c.color,
+        color: main ? subColor(main, codes) : codes.some((x) => !x.parent && hueOf(x.color) === hueOf(c.color)) ? nextColor(codes) : c.color,
       });
       map.set(c.id, c.id);
     }

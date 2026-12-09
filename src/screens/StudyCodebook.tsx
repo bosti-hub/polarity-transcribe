@@ -3,10 +3,10 @@
 // Coding itself happens in the editor's Codes panel.
 
 import { Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeTree, newCode, normalizeName } from "@/lib/coding";
+import { CODE_COLORS, codeColor, codeTree, harmonizeColors, hueOf, newCode, normalizeName, updateCode } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, Study } from "@/lib/types";
@@ -18,6 +18,12 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
   const t = useT();
   const codes = useMemo(() => study.codes ?? [], [study.codes]);
   const [draft, setDraft] = useState("");
+  // Subcodes made before their colour followed the main code get its hue (once).
+  useEffect(() => {
+    const fixed = harmonizeColors(codes);
+    if (fixed) void save(fixed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [study.id]);
 
   const save = async (next: Code[]) => {
     const { putStudy, toast } = useApp.getState();
@@ -54,7 +60,7 @@ export function StudyCodebook({ study, counts }: { study: Study; counts: Map<str
               mains={codes.filter((c) => !c.parent && c.id !== code.id)}
               hasSubcodes={codes.some((c) => c.parent === code.id)}
               count={counts.get(code.id)}
-              onChange={(c) => void save(codes.map((x) => (x.id === c.id ? c : x)))}
+              onChange={(c) => void save(updateCode(codes, c))}
               onDelete={() => void save(codes.filter((x) => x.id !== code.id).map((x) => (x.parent === code.id ? { ...x, parent: undefined } : x)))}
             />
           ))}
@@ -114,19 +120,23 @@ function CodeLine({
           />
         </div>
         <p className="text-xs text-muted">{count ? t("studyCoding.used", { n: count.passages, k: count.interviews }) : t("studyCoding.unused")}</p>
-        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("coding.color")}>
-          {CODE_COLORS.map((c, i) => (
-            <button
-              key={c}
-              role="radio"
-              aria-checked={code.color % CODE_COLORS.length === i}
-              aria-label={`${t("coding.color")} ${i + 1}`}
-              onClick={() => save({ color: i })}
-              className={cx("size-3.5 rounded-full ring-offset-1 ring-offset-surface", code.color % CODE_COLORS.length === i && "ring-2 ring-fg-2")}
-              style={{ background: c }}
-            />
-          ))}
-        </div>
+        {sub ? (
+          <p className="text-[11px] text-muted">{t("coding.colorFromMain")}</p>
+        ) : (
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("coding.color")}>
+            {CODE_COLORS.map((c, i) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={hueOf(code.color) === i}
+                aria-label={`${t("coding.color")} ${i + 1}`}
+                onClick={() => save({ color: i })}
+                className={cx("size-3.5 rounded-full ring-offset-1 ring-offset-surface", hueOf(code.color) === i && "ring-2 ring-fg-2")}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+        )}
         {!hasSubcodes && mains.length > 0 && (
           <label className="flex flex-col gap-0.5 text-[11px] text-muted">
             {t("coding.under")}

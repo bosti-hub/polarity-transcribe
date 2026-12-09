@@ -26,9 +26,10 @@ release is made, so installed apps are not offered anything.
 - Coding with any language model by copy and paste (always pseudonymised, confirmed first):
   proposals, a second coder, or a third opinion on differences. Since 9 December 2026: open
   coding can ask for main codes (`Main / Sub`, missing main codes are made on accepting),
-  proposals show in the colour their code will keep, accepted proposals stay in a "language
-  model layer" per round until changed or kept (a round can be undone), and a log (step 3)
-  keeps every package shared and answer read, with the model the researcher names.
+  proposals show in the colour their code will keep, accepted proposals stay in a layer per
+  round that can be hidden, merged or deleted, subcodes take a shade of their main code's
+  colour, and a log (step 3, exportable) keeps every package shared and answer read, with the
+  model the researcher names.
 - Two coders: names on codings, exchange via .qdpx, compare per fragment (agreement, Cohen's
   kappa, positive agreement), settle differences, merge.
 - Transcripts made elsewhere (.docx, .txt, .md): imported without audio, or linked to the
@@ -50,8 +51,8 @@ release is made, so installed apps are not offered anything.
 - Everything on Windows (recording, printing, the installer and the Store package): see
   "Testing on Windows" below.
 - After the hardening pass: deleting interviews and audio, detaching a study, the job queue.
-- The language model layer, main codes and the log in the built app with a real model's
-  answer (only tested with the mock backend and unit tests).
+- The layers (hide, merge, delete), colour shades, main codes and the log in the built app
+  with a real model's answer (only tested with the mock backend and unit tests).
 
 A local test build: `npx tauri build --bundles app --features metal --config <a config without
 updater artifacts>` gives `target/release/bundle/macos/Polarity Transcribe.app` (ad hoc signed,
