@@ -456,6 +456,9 @@ const P = {
       `Deel ${i} van ${n}: fragmenten ${a} tot en met ${b} (${from} tot ${to})`,
     whole: (a: string, b: string) => `Fragmenten ${a} tot en met ${b}`,
     divider: (i: number, n: number) => (n > 1 ? `--- TRANSCRIPT, DEEL ${i} VAN ${n} ---` : "--- TRANSCRIPT ---"),
+    earlierOpen: (names: string) =>
+      `Codes die je in de andere delen al voorstelde: ${names}. Gebruik dezelfde naam voor hetzelfde idee, en bedenk alleen een nieuwe code voor wat daar niet bij past.`,
+    earlierNew: (names: string) => `Nieuwe codes die je in de andere delen voorstelde: ${names}. Past een fragment daarbij, schrijf dan NIEUW: met dezelfde naam.`,
   },
   en: {
     intro:
@@ -487,6 +490,9 @@ const P = {
     part: (i: number, n: number, a: string, b: string, from: string, to: string) => `Part ${i} of ${n}: fragments ${a} to ${b} (${from} to ${to})`,
     whole: (a: string, b: string) => `Fragments ${a} to ${b}`,
     divider: (i: number, n: number) => (n > 1 ? `--- TRANSCRIPT, PART ${i} OF ${n} ---` : "--- TRANSCRIPT ---"),
+    earlierOpen: (names: string) =>
+      `Codes you already proposed in the other parts: ${names}. Use the same name for the same idea, and only make up a new code for what does not fit them.`,
+    earlierNew: (names: string) => `New codes you proposed in the other parts: ${names}. If a fragment fits one of them, write NEW: with the same name.`,
   },
 };
 
@@ -546,9 +552,48 @@ export function partText(
   return lines.join("\n") + "\n";
 }
 
-/** Prompt and part together, to paste as one message. */
-export function pasteText(prompt: string, part: string, index: number, count: number, lang: Language): string {
-  return `${prompt}\n\n${P[lang].divider(index + 1, count)}\n${part}`;
+/**
+ * Prompt and part together, to paste as one message. For a later part, `earlier` holds the new
+ * code names the model proposed for the other parts and that wait for a decision, so it keeps
+ * using them, also in a new conversation. (Accepted ones are in the codebook already.)
+ */
+export function pasteText(prompt: string, part: string, index: number, count: number, lang: Language, earlier?: { names: string[]; open: boolean }): string {
+  const L = P[lang];
+  const names = earlier?.names.map(safe).filter(Boolean) ?? [];
+  const note = names.length ? `\n\n${(earlier?.open ? L.earlierOpen : L.earlierNew)(names.join("; "))}` : "";
+  return `${prompt}${note}\n\n${L.divider(index + 1, count)}\n${part}`;
+}
+
+/**
+ * The new code names proposed for the other parts of a round, still waiting for a decision, most
+ * used first; names that match a code of the codebook are left out.
+ */
+export function earlierCodeNames(round: Round, part: number, proposals: Proposal[], codes: Code[]): string[] {
+  const [a, b] = round.parts[part] ?? [0, -1];
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const p of proposals) {
+    if (p.round !== round.id || !p.newCode || (p.n >= a && p.n <= b)) continue;
+    if (matchCode(p.newCode, codes)) continue;
+    const k = normalizeName(p.newCode);
+    if (!k) continue;
+    const entry = counts.get(k) ?? { name: p.newCode.trim(), count: 0 };
+    entry.count++;
+    counts.set(k, entry);
+  }
+  return [...counts.values()]
+    .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
+    .slice(0, 40)
+    .map((x) => x.name);
+}
+
+/** The parts of a round that an answer has been read in for (from the log). */
+export function answeredParts(log: ModelLogEntry[], round: Round): Set<number> {
+  const out = new Set<number>();
+  for (const e of log) {
+    if (e.kind !== "answer" || e.round !== round.id) continue;
+    for (const i of e.parts ?? (round.parts.length === 1 ? [0] : [])) out.add(i);
+  }
+  return out;
 }
 
 /** Speaker names in a package: the pseudonymised names, or the id if a name is missing. */

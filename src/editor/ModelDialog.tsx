@@ -10,8 +10,10 @@ import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/comp
 import { anonymizeText, anonymizeTranscript, findDetails } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
 import {
+  answeredParts,
   buildFragments,
   buildPrompt,
+  earlierCodeNames,
   fragmentLabel,
   keepRounds,
   normalizeName,
@@ -198,28 +200,39 @@ export function ModelDialog({
     onLog({ kind: "package", round: round.id, text: shared, ...(part !== undefined ? { part } : {}) });
   };
 
+  // The round this package belongs to (null while nothing of it was shared yet).
+  const current = useMemo(() => {
+    const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
+    return isNew ? null : round;
+  }, [fragments, parts, speakers, rounds]);
+
   // Which parts of this package were copied, and which came back answered (from the log).
   const progress = useMemo(() => {
     const sent = new Set<number>();
-    const answered = new Set<number>();
-    const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
-    if (isNew) return { sent, answered };
+    if (!current) return { sent, answered: new Set<number>() };
     for (const e of log) {
-      if (e.round !== round.id) continue;
-      if (e.kind === "package") {
-        if (e.part === undefined) parts.forEach((_, i) => sent.add(i));
-        else sent.add(e.part);
-      } else if (e.kind === "answer") {
-        for (const i of e.parts ?? (parts.length === 1 ? [0] : [])) answered.add(i);
-      }
+      if (e.round !== current.id || e.kind !== "package") continue;
+      if (e.part === undefined) parts.forEach((_, i) => sent.add(i));
+      else sent.add(e.part);
     }
-    return { sent, answered };
-  }, [fragments, parts, speakers, rounds, log]);
+    return { sent, answered: answeredParts(log, current) };
+  }, [current, parts, log]);
   const nextPart = parts.findIndex((_, i) => !progress.answered.has(i));
+
+  /** Part i as one message: the instructions, the new codes proposed for the other parts, the part. */
+  const partPaste = (i: number) => {
+    const names = current ? earlierCodeNames(current, i, proposals, codes).map((n) => anonymizeText(n, rules)) : [];
+    return pasteText(prompt, texts[i] ?? "", i, texts.length, lang, { names, open: codes.length === 0 });
+  };
+  // The part shown under "See what you share": the one last copied, else the next to do.
+  const [previewPart, setPreviewPart] = useState<number | null>(null);
+  useEffect(() => setPreviewPart(null), [open, inParts]);
+  const shownPart = Math.min(texts.length - 1, Math.max(0, previewPart ?? nextPart));
 
   const copy = async (key: string, text: string, part?: number) => {
     if (!ready) return;
     remember(text, part);
+    if (part !== undefined) setPreviewPart(part);
     try {
       await copyText(text);
       setCopied(key);
@@ -511,7 +524,7 @@ export function ModelDialog({
                       : t("model.partsNext", { done: [...progress.answered].sort((a, b) => a - b).map((i) => i + 1).join(", "), next: nextPart + 1 })}
                   </Callout>
                 )}
-                {texts.map((text, i) => (
+                {texts.map((_, i) => (
                   <div key={i} className={cx("flex items-center gap-2 rounded-lg border px-3 py-1.5", progress.answered.has(i) ? "border-ok/40 bg-ok/5" : "border-line")}>
                     {progress.answered.has(i) && <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden />}
                     <span className="text-sm font-medium">{texts.length > 1 ? t("model.part", { i: i + 1 }) : t("model.partOne")}</span>
@@ -523,7 +536,7 @@ export function ModelDialog({
                       disabled={!ready}
                       variant={copied === `part${i}` ? "soft" : texts.length > 1 && progress.answered.size > 0 && i === nextPart ? "primary" : "secondary"}
                       icon={copied === `part${i}` ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
-                      onClick={() => void copy(`part${i}`, pasteText(prompt, text, i, texts.length, lang), i)}
+                      onClick={() => void copy(`part${i}`, partPaste(i), i)}
                     >
                       {copied === `part${i}` ? t("model.copied") : t("model.copy")}
                     </Button>
@@ -554,11 +567,30 @@ export function ModelDialog({
 
           {confirmed && (
             <details className="rounded-lg border border-line">
-              <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-fg-2">{t("model.preview")}</summary>
+              <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-fg-2">
+                {texts.length > 1 ? t("model.previewPart", { i: shownPart + 1 }) : t("model.preview")}
+              </summary>
+              {texts.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1 border-t border-line px-3 py-1.5">
+                  {texts.map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setPreviewPart(i)}
+                      aria-pressed={i === shownPart}
+                      className={cx(
+                        "rounded-md px-2 py-0.5 text-xs tabular-nums",
+                        i === shownPart ? "bg-accent text-accent-fg" : "text-fg-2 hover:bg-surface-2",
+                      )}
+                    >
+                      {t("model.part", { i: i + 1 })}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 readOnly
                 rows={12}
-                value={how === "paste" ? pasteText(prompt, texts[0] ?? "", 0, texts.length, lang) : `${prompt}\n\n${texts[0] ?? ""}`}
+                value={how === "paste" ? partPaste(shownPart) : `${prompt}\n\n${texts[shownPart] ?? ""}`}
                 className="block w-full resize-y border-t border-line bg-surface-2 px-3 py-2 font-mono text-[11px] leading-relaxed text-fg-2 outline-none"
               />
             </details>
@@ -597,7 +629,7 @@ export function ModelDialog({
                 placeholder="F012 | … | …"
                 className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
-              {read && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} />}
+              {read && <AnswerSummary read={read} latest={rounds[rounds.length - 1]} asCoder={effectiveAs === "coder"} before={answeredParts(log, read.round)} />}
             </>
           )}
         </div>
@@ -608,13 +640,26 @@ export function ModelDialog({
   );
 }
 
-function AnswerSummary({ read, latest, asCoder }: { read: { result: ReadAnswer; round: Round }; latest: Round; asCoder: boolean }) {
+function AnswerSummary({
+  read,
+  latest,
+  asCoder,
+  before,
+}: {
+  read: { result: ReadAnswer; round: Round };
+  latest: Round;
+  asCoder: boolean;
+  /** Parts of this round read in with an earlier answer. */
+  before: Set<number>;
+}) {
   const t = useT();
   const { result, round } = read;
   const shownCount = asCoder ? result.proposals.filter((p) => p.code).length : result.proposals.length;
   const count = (kind: string) => result.problems.filter((p) => p.kind === kind);
-  const done = round.parts.map((_, i) => i).filter((i) => result.covered[i]);
-  const missing = round.parts.map((_, i) => i).filter((i) => !result.covered[i]);
+  const all = round.parts.map((_, i) => i);
+  const done = all.filter((i) => result.covered[i]);
+  const earlier = all.filter((i) => !result.covered[i] && before.has(i));
+  const missing = all.filter((i) => !result.covered[i] && !before.has(i));
   const list = (ix: number[]) => ix.map((i) => i + 1).join(", ");
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -630,7 +675,8 @@ function AnswerSummary({ read, latest, asCoder }: { read: { result: ReadAnswer; 
       )}
       {round.parts.length > 1 && (
         <p className="text-xs text-fg-2">
-          {done.length > 0 && t("model.partsDone", { list: list(done) })} {missing.length > 0 && <span className="text-warn">{t("model.partsMissing", { list: list(missing) })}</span>}
+          {done.length > 0 && t("model.partsDone", { list: list(done) })} {earlier.length > 0 && t("model.partsBefore", { list: list(earlier) })}{" "}
+          {missing.length > 0 && <span className="text-warn">{t("model.partsMissing", { list: list(missing) })}</span>}
         </p>
       )}
       {!result.ended && result.proposals.length > 0 && <Callout tone="warn">{t("model.notEnded")}</Callout>}

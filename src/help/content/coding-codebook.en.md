@@ -3,7 +3,7 @@ title: A study's codebook
 category: coding
 order: 30
 summary: Manage all codes of a study in one place: names, descriptions, colours, subcodes and memos.
-keywords: codebook, codes, description, subcode, main code, colour, color, memo, delete, delete all codes, start again, study
+keywords: codebook, codes, description, subcode, main code, colour, color, memo, export, word, docx, markdown, overview, writing results, thesis, paper, delete, delete all codes, start again, study
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -18,6 +18,8 @@ Every interview in a study shares the same codebook. In the study's {ui:library.
 5. Turn a code into a subcode by choosing a main code instead of {ui:coding.mainCode} in the drop-down below the colour dots.
 6. Click the bin icon ({ui:coding.remove}) and confirm to delete a code.
 7. To start the coding of the whole study again, for example before importing someone else's coding work, choose {ui:studyCoding.clear} at the top. You confirm twice, and can export the work first with {ui:studyCoding.clearExport}. The codebook, all codings and the language model's waiting proposals go; transcripts, quotes and the language model log stay.
+
+8. When you write up your results, choose {ui:codebookExport.button} at the top. You get a Word or Markdown file with first an overview of all main codes with their subcodes, then per code its description, memo and how often it is used. Under {ui:codebookExport.passages}, choose {ui:codebookExport.none}, a few examples (from as many different participants as possible) or {ui:codebookExport.all} coded passages. The file is pseudonymised by default.
 
 Below each code name you see straight away how many passages and interviews use that code (across all coders combined).
 

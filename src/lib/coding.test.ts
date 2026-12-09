@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Code, Coding, Item, ModelLogEntry, Paragraph, Round, Transcript } from "./types";
 import {
+  answeredParts,
+  earlierCodeNames,
+  pasteText,
   codeLabel,
   codeTree,
   acceptProposals,
@@ -618,5 +621,44 @@ describe("doubtful proposals", () => {
     expect(isDoubt("Geen twijfel: duidelijk")).toBe(false);
     expect(reasonText("Twijfel: misschien loyaliteit")).toBe("misschien loyaliteit");
     expect(reasonText("duidelijk")).toBe("duidelijk");
+  });
+});
+
+describe("parts of a package", () => {
+  const round: Round = {
+    id: "r1",
+    createdAt: 0,
+    fragments: [1, 2, 3, 4, 5, 6].map((n) => ({ n, s: n, e: n + 1, speaker: "S2" })),
+    parts: [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ],
+    speakers: ["S2"],
+  };
+  const proposal = (n: number, newCode: string, r = "r1") => ({ id: `p${n}${newCode}`, round: r, n, code: "", newCode, reason: "", s: n, e: n + 1, speaker: "S2" });
+
+  it("counts the parts read in with earlier answers of the same round", () => {
+    const log: ModelLogEntry[] = [
+      { id: "a", at: 1, kind: "answer", round: "r1", parts: [0] },
+      { id: "b", at: 2, kind: "answer", round: "r1", parts: [1] },
+      { id: "c", at: 3, kind: "answer", round: "other", parts: [2] },
+      { id: "d", at: 4, kind: "package", round: "r1", part: 2 },
+    ];
+    expect([...answeredParts(log, round)].sort()).toEqual([0, 1]);
+  });
+
+  it("lists the new codes waiting from the other parts, most used first, without codebook codes", () => {
+    const codes: Code[] = [{ id: "c1", name: "Werkdruk", description: "", color: 0, memo: "" } as Code];
+    const proposals = [proposal(1, "Steun van collega's"), proposal(2, "Steun van collega’s"), proposal(3, "Twijfel aan zichzelf"), proposal(1, "werkdruk"), proposal(5, "Zelf in deel 3"), proposal(2, "Andere ronde", "r0")];
+    expect(earlierCodeNames(round, 2, proposals, codes)).toEqual(["Steun van collega's", "Twijfel aan zichzelf"]);
+    expect(earlierCodeNames(round, 0, proposals, codes)).toEqual(["Twijfel aan zichzelf", "Zelf in deel 3"]);
+  });
+
+  it("puts the earlier codes between the instructions and the part", () => {
+    const text = pasteText("PROMPT", "PART", 1, 3, "nl", { names: ["A | B", "C"], open: true });
+    expect(text.startsWith("PROMPT\n\nCodes die je in de andere delen al voorstelde: A / B; C.")).toBe(true);
+    expect(text.indexOf("--- TRANSCRIPT, DEEL 2 VAN 3 ---")).toBeGreaterThan(text.indexOf("Codes die"));
+    expect(pasteText("PROMPT", "PART", 1, 3, "en", { names: [], open: false })).toBe("PROMPT\n\n--- TRANSCRIPT, PART 2 OF 3 ---\nPART");
   });
 });

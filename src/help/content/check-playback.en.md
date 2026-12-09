@@ -30,6 +30,7 @@ At the bottom right is {ui:editor.clarity}. It filters out low rumble and boosts
 
 ::: expert Auto-scrolling and key rules
 - Whenever you scroll or click in the text, automatic scrolling pauses for four seconds so the page does not jump away while you edit.
+- When you drag the time bar at the bottom or skip five seconds back or forward, the text scrolls along to that point, also while the sound is paused.
 - Ordinary typing keys (letters, digits, space without Ctrl/Alt) cannot be bound as playback keys, so typing is never blocked.
 - Every editor shortcut is listed together in [[ref-shortcuts]].
 :::

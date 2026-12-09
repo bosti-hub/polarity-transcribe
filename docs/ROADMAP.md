@@ -357,6 +357,17 @@ What a small study cannot do without, kept small:
   importing someone else's work): the codebook, every coding and the waiting proposals in all
   its interviews go; transcripts, quotes and the model log stay. Confirmed twice, with "Export
   first" in the first step.
+- The codebook as a document to write results with (Codes tab, "Codebook as a document…"): Word
+  or Markdown, an overview of the main codes with their subcodes, then per code its description,
+  memo and use (passages and interviews, also with the subcodes counted), with no passages, three
+  examples from different participants, or all coded passages. Pseudonymised by default.
+- Language model packages in parts: from part 2 on, the instructions name the new codes the model
+  proposed in the other parts that still wait for a decision, so it keeps its names also in a new
+  conversation (accepted ones are in the codebook). Reading in part 3 after parts 1 and 2 no
+  longer says "no answer yet to part 1, 2, 4": parts read in before are counted. "See what you
+  share" shows the part last copied (or picked), not always part 1.
+- The transcript follows the playhead when it is moved with the player bar (the time bar, ±5 s),
+  also while paused; before, the text only followed while playing.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

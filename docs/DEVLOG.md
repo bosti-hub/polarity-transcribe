@@ -84,6 +84,19 @@ found no blocker; fixed from it:
 - The Record screen lists the devices every 3 seconds, and each listing ran `sw_vers` on macOS;
   the version is now read once.
 
+**Feedback from testing the 1.0 build (9 December 2026, evening).** The researcher coded with a
+model in four parts and found: reading in part 3 after 1 and 2 said "no answer yet to part 1, 2,
+4" (the summary only looked at the answer being pasted, not at the log), and "See what you share"
+always showed part 1. Both fixed. They also asked whether part 2's prompt carries the codes of
+part 1: it did not, unless they had been accepted (then they are in the codebook and the prompt
+codes deductively with them). Pasting every part in the same conversation, as the hint says,
+kept the model's own memory of them, but a new conversation lost them. Now the instructions of a
+part name the new codes still waiting from the other parts. Not done: keeping a round in open
+(inductive) mode after part 1's codes are accepted; it then codes deductively with at most three
+NEW codes per part, which may be too few for open coding of a long interview. Worth watching.
+Also added on request: the text follows the playhead when the time bar is dragged, and the
+codebook as a Word or Markdown document for writing results.
+
 **Mac App Store: a separate track, not for 1.0.** Weighed on 9 December 2026. The Store requires
 the App Sandbox, which touches: recording the computer's sound (Core Audio process taps; nothing
 confirms they work sandboxed), the watched folder and paths to original recordings (need

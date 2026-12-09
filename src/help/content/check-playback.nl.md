@@ -30,6 +30,7 @@ Onderaan rechts staat {ui:editor.clarity}. Die knop filtert laag gebrom weg en v
 
 ::: expert Details over meescrollen en toetsen
 - Zodra je zelf scrolt of in de tekst klikt, wacht het automatisch meescrollen vier seconden zodat de pagina niet onder je cursor wegspringt.
+- Versleep je de tijdbalk onderaan of spoel je vijf seconden terug of vooruit, dan scrolt de tekst mee naar die plek, ook als het geluid gepauzeerd is.
 - Gewone typetoetsen (letters, cijfers, spatie zonder Ctrl/Alt) kun je niet instellen als afspeeltoets, zodat je normaal kunt blijven typen.
 - Alle sneltoetsen van de editor staan bij elkaar in [[ref-shortcuts]].
 :::

@@ -442,6 +442,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   // Follow the audio: highlight the spoken word and keep it in view.
   const lastManualScroll = useRef(0);
+  /** When the playhead was last moved with the player bar (slider, ±5 s): the text follows, also when paused. */
+  const lastScrub = useRef(0);
+  const scrubbed = useCallback(() => {
+    lastScrub.current = performance.now();
+    lastManualScroll.current = 0;
+  }, []);
   /** A mouse button is down in the transcript (a click, double-click or drag-select is under way). */
   const pointerDown = useRef(false);
   useEffect(() => {
@@ -464,21 +470,27 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         current = -1;
       }
       const idx = rangeAt(ranges.current, time, Math.max(0, current));
-      if (idx === current) return;
+      const scrubbing = performance.now() - lastScrub.current < 1500;
+      if (idx === current && !scrubbing) return;
       // Moving the highlight redraws that text. While someone is selecting, the editor may not
       // have read the new selection from the page yet, and the redraw would wipe it (Backspace
       // then deletes nothing). Wait until the button is up, and read the selection first.
       if (pointerDown.current) return;
-      (ed.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
-      current = idx;
-      const r = idx >= 0 ? ranges.current[idx] : null;
-      setHighlights({ active: r ? { from: r.from, to: r.to } : null });
+      if (idx !== current) {
+        (ed.view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
+        current = idx;
+        const hit = idx >= 0 ? ranges.current[idx] : null;
+        setHighlights({ active: hit ? { from: hit.from, to: hit.to } : null });
+      }
+      // Moved by hand into a pause between words: follow to the next word (nothing is highlighted).
+      const r = idx >= 0 ? ranges.current[idx] : scrubbing ? (ranges.current.find((x) => x.s >= time) ?? ranges.current[ranges.current.length - 1]) : null;
       const box = scrollRef.current;
-      if (r && box && !player.audio.paused && performance.now() - lastManualScroll.current > 4000) {
+      if (r && box && (scrubbing || (!player.audio.paused && performance.now() - lastManualScroll.current > 4000))) {
         const rect = ed.view.coordsAtPos(r.from);
         const view = box.getBoundingClientRect();
         if (rect.top < view.top + 60 || rect.bottom > view.bottom - 120) {
-          box.scrollBy({ top: rect.top - (view.top + view.height * 0.35), behavior: "smooth" });
+          // Dragging the slider sends many seeks: jump, so the text keeps up with the thumb.
+          box.scrollBy({ top: rect.top - (view.top + view.height * 0.35), behavior: scrubbing ? "auto" : "smooth" });
         }
       }
     };
@@ -2047,7 +2059,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         </aside>
       </div>
 
-      {audio && <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} duration={ps.duration || transcript.duration} />}
+      {audio && <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} onScrub={scrubbed} duration={ps.duration || transcript.duration} />}
 
       {picker && (
         <CodePicker
@@ -2341,6 +2353,7 @@ function PlayerBar({
   speakers,
   duration,
   onToggleLoop,
+  onScrub,
 }: {
   player: Player;
   state: PlayerState;
@@ -2348,13 +2361,19 @@ function PlayerBar({
   speakers: Speaker[];
   duration: number;
   onToggleLoop: () => void;
+  /** The playhead is moved by hand: the transcript follows it. */
+  onScrub: () => void;
 }) {
   const t = useT();
   const pct = duration > 0 ? Math.min(100, (state.time / duration) * 100) : 0;
   const speeds = SPEEDS.includes(state.rate) ? SPEEDS : [...SPEEDS, state.rate].sort((a, b) => a - b);
   return (
     <div className="flex h-16 shrink-0 items-center gap-2 border-t border-line bg-surface px-4">
-      <IconButton label={t("editor.back5")} onClick={() => player.skip(-5)}>
+      <IconButton label={t("editor.back5")} onClick={() => {
+          onScrub();
+          player.skip(-5);
+        }}
+      >
         <RotateCcw className="size-[18px]" />
       </IconButton>
       <Tooltip label={state.playing ? t("editor.pause") : t("editor.play")} shortcut="Esc / ⏯">
@@ -2366,7 +2385,11 @@ function PlayerBar({
           {state.playing ? <Pause className="size-[18px] fill-current" /> : <Play className="ml-0.5 size-[18px] fill-current" />}
         </button>
       </Tooltip>
-      <IconButton label={t("editor.forward5")} onClick={() => player.skip(5)}>
+      <IconButton label={t("editor.forward5")} onClick={() => {
+          onScrub();
+          player.skip(5);
+        }}
+      >
         <RotateCw className="size-[18px]" />
       </IconButton>
 
@@ -2380,7 +2403,10 @@ function PlayerBar({
         max={Math.max(1, duration)}
         step={0.1}
         value={Math.min(state.time, duration)}
-        onChange={(e) => player.seek(Number(e.target.value))}
+        onChange={(e) => {
+          onScrub();
+          player.seek(Number(e.target.value));
+        }}
         aria-label={t("editor.play")}
         className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-accent [&::-webkit-slider-thumb]:shadow"
         style={{ background: `linear-gradient(to right, var(--accent) ${pct}%, var(--surface-3) ${pct}%)` }}

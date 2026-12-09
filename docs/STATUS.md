@@ -141,6 +141,11 @@ has Apple notarise it; without them it builds as before (ad hoc).
   demo interview, 24 runs).
 - With "Clicking a word plays it" off: a click on a word while paused moves the play position
   there (Play starts at that word); while playing, nothing jumps.
+- Added 9 December 2026 (evening), only tested with unit tests and the mock backend: the codebook
+  as a Word document opened in Word itself (headings in the navigation pane, the bullet list);
+  dragging the time bar while paused in a long interview (does the text keep up, and does it not
+  fight a manual scroll); a real multi-part package where part 1's new codes are not accepted yet
+  (do they show in part 2's instructions, and does the model reuse them).
 - Reading back a version corrected in Word in the built app, with a real interview whose start
   and end were cut (unit tests use the app's own Word and Markdown exports).
 

@@ -3,7 +3,7 @@
 // is used, and comparing and merging the work of two coders (one of them may be a language
 // model, which can also be asked for a third opinion on the differences).
 
-import { Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, Merge, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
@@ -13,6 +13,9 @@ import { copyText } from "@/lib/clipboard";
 import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, passageText, type CodedRow } from "@/lib/coding";
 import { prepare } from "@/export/index";
 import { buildQdpx } from "@/export/qdpx";
+import { codebookDocx, codebookMarkdown } from "@/export/codebook";
+import { CodebookExportDialog, type CodebookFormat } from "./StudyCodebookExport";
+import type { CodebookPassages } from "@/export/codebook";
 import { useT } from "@/lib/i18n";
 import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
@@ -135,6 +138,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   const codes = useMemo(() => codeTree(study.codes ?? []).map((x) => x.code), [study.codes]);
   const ids = useMemo(() => new Set(codes.map((c) => c.id)), [codes]);
   const [clearing, setClearing] = useState(false);
+  const [exportingBook, setExportingBook] = useState(false);
 
   const items = useMemo(
     () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
@@ -250,6 +254,37 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     }
   };
 
+  // The codebook as a Word or Markdown document, all coders together, to write the results with.
+  const exportCodebook = async ({ format, passages, pseudo: anon }: { format: CodebookFormat; passages: CodebookPassages; pseudo: boolean }): Promise<boolean> => {
+    const allRules = anon ? mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) : [];
+    const name = anon ? anonymizeText(study.name, allRules) : study.name;
+    const path = await pickSavePath(`${name} - ${t("codebookExport.file")}.${format}`, format);
+    if (!path) return false;
+    try {
+      const all = items.map((item) => ({ item, codings: together((item.extras.codings ?? []).filter((c) => ids.has(c.code))) }));
+      const safeCodes = anon
+        ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, allRules), description: anonymizeText(c.description, allRules), memo: anonymizeText(c.memo, allRules) }))
+        : codes;
+      const coded = all.filter((x) => x.codings.length > 0).length;
+      const date = new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
+      const options = {
+        title: `${t("codebookExport.file")}: ${name}`,
+        subtitle: [t("codebookExport.interviews", { n: coded, total: items.length }), date, anon && allRules.length ? t("codebookExport.pseudonymised") : ""].filter(Boolean).join(" · "),
+        lang,
+        codes: safeCodes,
+        rows: rowsOf(all, study, codes, anon),
+        passages,
+      };
+      const bytes = format === "docx" ? await codebookDocx(options) : new TextEncoder().encode(codebookMarkdown(options));
+      await api.writeFile(path, bytes);
+      useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+
   if (!data) return <Loading />;
   const views: { value: View; label: string }[] = [
     { value: "passages", label: t("coding.viewPassages") },
@@ -276,6 +311,9 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         <div className="flex flex-wrap items-center gap-2.5">
           <HelpLink topic="coding-codebook" className="mr-auto" />
+          <Button size="sm" variant="ghost" icon={<BookOpen className="size-3.5" />} disabled={!study.codes?.length} onClick={() => setExportingBook(true)}>
+            {t("codebookExport.button")}
+          </Button>
           {exchange}
           <Button
             size="sm"
@@ -290,6 +328,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         </div>
         <StudyCodebook study={study} counts={usage} />
         <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
+        <CodebookExportDialog open={exportingBook} onClose={() => setExportingBook(false)} hasPseudonyms={hasPseudonyms} onExport={exportCodebook} />
       </div>
     );
   }
