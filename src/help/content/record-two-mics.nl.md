@@ -13,7 +13,7 @@ Als elke spreker dicht bij een eigen microfoon zit (bijvoorbeeld twee telefoons 
 
 1. **Voeg beide opnames toe aan één interview.**
    - **Twee losse bestanden:** sleep beide bestanden tegelijk op het startscherm en kies {ui:library.twoFilesSame}. Of open eerst één opname en klik in {ui:setup.title} op {ui:setup.addSecond}.
-   - **Eén gesplitst stereobestand** (links spreker 1, rechts spreker 2): importeer dat ene bestand. Onder {ui:setup.stereoTitle} ziet de app meestal vanzelf of het {ui:setup.stereoAsTwo} of {ui:setup.stereoAsOne} (zoals een veiligheidsspoor) is; je kunt dat handmatig omzetten.
+   - **Eén gesplitst stereobestand** (links spreker 1, rechts spreker 2): importeer dat ene bestand. Onder {ui:setup.stereoTitle} ziet de app meestal vanzelf of het {ui:setup.stereoAsTwo} of {ui:setup.stereoAsOne} (zoals een safety track) is; je kunt dat handmatig omzetten.
 2. **Controleer de uitlijning.** Bij twee losse bestanden lijnt de app ze onder {ui:setup.trimTitle} automatisch op elkaar uit. Met {ui:setup.linkTracks} aan verschuiven begin en einde voor beide opnames samen. Met {ui:setup.mute} luister je per spoor mee.
 3. **Lukt automatisch uitlijnen niet?** Dan meldt de app dat en zet je begin en einde per opname met de hand gelijk.
 4. Klik op {ui:setup.toOptions} en start de transcriptie.

@@ -16,7 +16,7 @@ Je kunt losse of meerdere audio- en videobestanden rechtstreeks in de app slepen
    - **2 bestanden (bij een gesprek):** de app vraagt in {ui:library.twoFilesTitle} of het {ui:library.twoFilesSame} is (twee microfoons, zie [[record-two-mics]]) of {ui:library.twoFilesSeparate}.
    - **3 of meer bestanden** (of 2+ als {ui:library.kindLecture}): elk bestand wordt een eigen interview en wordt een voor een op de achtergrond ingelezen.
 2. **Controleer naam en datum.** De bestandsnaam wordt de titel van het interview (liggende streepjes worden spaties). De datum komt standaard uit de bestandsdatum van de opname; die kun je later wijzigen bij {ui:interview.title}.
-3. **Snijd begin en einde bij (optioneel).** Onder {ui:setup.trimTitle} zie je de golfvorm. Sleep de begin- en eindrand, zet de afspeelpositie met {Space} en druk op {I} ({ui:setup.setIn}) of {O} ({ui:setup.setOut}), of typ tijden in {ui:setup.inPoint} en {ui:setup.outPoint}. Met {ui:setup.resetTrim} selecteer je weer de hele opname.
+3. **Snijd begin en einde bij (optioneel).** Onder {ui:setup.trimTitle} zie je de waveform. Sleep de begin- en eindrand, zet de afspeelpositie met {Space} en druk op {I} ({ui:setup.setIn}) of {O} ({ui:setup.setOut}), of typ tijden in {ui:setup.inPoint} en {ui:setup.outPoint}. Met {ui:setup.resetTrim} selecteer je weer de hele opname.
 4. Klik op {ui:setup.toOptions} om de taal en opties na te kijken ([[transcribe-options]]).
 
 ::: beginner Waarom begin en einde bijsnijden?
@@ -24,7 +24,7 @@ Aan het begin en einde van een opname staat vaak geklets, geritsel of stilte. Kn
 :::
 
 ::: privacy Je originele bestand blijft onaangeroerd
-De app opent je oorspronkelijke opname alleen om te lezen. Het bestand wordt nooit gewijzigd, verplaatst of verwijderd. Voor afspelen, de golfvorm en transcriberen maakt de app een eigen werkkopie in haar lokale opslagmap. Verwijder je een interview in de app, dan blijft je origineel gewoon staan.
+De app opent je oorspronkelijke opname alleen om te lezen. Het bestand wordt nooit gewijzigd, verplaatst of verwijderd. Voor afspelen, de waveform en transcriberen maakt de app een eigen werkkopie in haar lokale opslagmap. Verwijder je een interview in de app, dan blijft je origineel gewoon staan.
 :::
 
 ::: expert Formaten, waarschuwingen en sneltoetsen
@@ -32,6 +32,6 @@ De app opent je oorspronkelijke opname alleen om te lezen. Het bestand wordt noo
 - **Video:** `mp4`, `mov`, `mkv`, `webm`, `m4v`, `3gp` (alleen het geluid wordt uitgelezen).
 - **Oversturing:** is de opname op veel plekken te hard opgenomen, dan toont de app een waarschuwing op de opnamekaart.
 - **Vervangen of verwijderen:** via het `…`-menu op de opnamekaart in {ui:setup.title} kies je {ui:setup.replace} of {ui:setup.removeFile}.
-- **Sneltoetsen op de golfvorm:** {Space} (afspelen/pauzeren), {I} (begin), {O} (einde), {+} en {-} (in- en uitzoomen).
+- **Sneltoetsen op de waveform:** {Space} (afspelen/pauzeren), {I} (begin), {O} (einde), {+} en {-} (in- en uitzoomen).
 - **Tijden bij export:** ook als je een stuk wegsnijdt, blijven tijdcodes bij export standaard gelijk lopen met je oorspronkelijke opnamebestand.
 :::

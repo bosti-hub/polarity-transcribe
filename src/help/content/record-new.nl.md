@@ -11,7 +11,7 @@ Klik op {ui:home.new} (of {ui:library.newInterview} wanneer je een studie open h
 
 ## Stappen
 
-1. **Kies links eerst wel of geen studie.** Open in de zijbalk een studie als dit interview bij een onderzoek hoort; de taal, woordenlijst, pauzedrempel en deelnemercodes worden dan vanzelf overgenomen. Onder {ui:library.all} start een losse transcriptie zonder studie.
+1. **Kies links eerst wel of geen studie.** Open in de zijbalk een studie als dit interview bij een onderzoek hoort; de taal, woordenlijst, stiltedrempel en deelnemercodes worden dan vanzelf overgenomen. Onder {ui:library.all} start een losse transcriptie zonder studie.
 2. **Kies {ui:library.importKind}.**
    - {ui:library.kindConversation}: voor interviews, gesprekken en focusgroepen. De app houdt sprekers uit elkaar en schrijft standaard woordelijk (met stopwoorden en stiltes).
    - {ui:library.kindLecture}: voor één spreker aan het woord. De app zet het aantal sprekers op 1 en schakelt {ui:setup.verbatim} uit, zodat je direct een leesbare tekst krijgt zonder stopwoorden en stiltes.

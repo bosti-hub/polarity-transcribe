@@ -14,7 +14,7 @@ Wil je meteen een opname uitschrijven en kijken hoe de app werkt? Met deze stapp
 1. **Installeer een spraakmodel** (alleen de eerste keer). Bij de eerste start biedt de app het model {ui:models.standard} aan. Klik op {ui:models.download}. Heb je dat overgeslagen, ga dan naar {ui:common.settings} en kies daar een model (zie [[start-model]]).
 2. **Voeg je opname toe.** Klik op het startscherm op {ui:home.new} (of binnen een studie op {ui:library.newInterview}). Je kunt een audio- of videobestand ook rechtstreeks op het venster slepen.
 3. **Kies het soort opname.** Kies {ui:library.kindConversation} voor een interview of {ui:library.kindLecture} voor één spreker, en selecteer je bestand.
-4. **Controleer audio en sprekers.** In {ui:setup.title} kies je zo nodig {ui:setup.speakers} en knip je het voor- en napraatje weg op de golfvorm. Klik daarna op {ui:setup.toOptions}.
+4. **Controleer audio en sprekers.** In {ui:setup.title} kies je zo nodig {ui:setup.speakers} en knip je het voor- en napraatje weg op de waveform. Klik daarna op {ui:setup.toOptions}.
 5. **Stel taal en termen in.** Controleer {ui:setup.language} en vul bij {ui:setup.glossary} eventueel moeilijke namen of vakwoorden in. Klik op {ui:setup.start}.
 6. **Kijk het transcript na.** Zodra de transcriptie klaar is, opent de editor vanzelf. Klik op een woord om mee te luisteren, verbeter fouten en geef sprekers een naam in het paneel {ui:editor.speakers}.
 7. **Exporteer het resultaat.** Klik rechtsboven op {ui:editor.export}, kies bijvoorbeeld {ui:export.docx} en klik op {ui:export.saveAs}.

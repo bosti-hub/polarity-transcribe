@@ -28,14 +28,14 @@ Hieronder staan de begrippen die je in Polarity Transcribe en bij het uitwerken 
 | **Memo** | Korte onderzoeksnotitie bij een code ({ui:coding.memo}), bij een gecodeerd fragment ({ui:coding.passageMemo}) of bij een interview ({ui:interview.notes}). |
 | **Notatie** | Beschrijving van niet-gesproken gedrag of een opmerking tussen vierkante haken, zoals `[lacht]`, `[zucht]` of `[onverstaanbaar 12:31]`, in te voegen via het paneel {ui:editor.tags}. |
 | **Opvulwoord (stopwoord)** | Aarzelingen zoals `[uhm]`, `[eh]` of `[hmm]`. Ze blijven staan in een woordelijk transcript en verdwijnen in de {ui:export.clean}. |
-| **Pauzedrempel** | De minimale lengte van een stilte ({ui:setup.pauseThreshold}) waarna de app een stiltetag zoals `[stilte 3.5s]` invoegt. Wordt tijdens het transcriberen toegepast. |
 | **Pseudoniemensleutel** | Een los CSV-bestand (via {ui:studyExport.keyTitle}) met het overzicht van welke echte naam door welk pseudoniem is vervangen. Bewaar dit bestand altijd apart van je transcripten. |
 | **REFI-QDA (.qdpx)** | Open uitwisselingsformaat (`.qdpx`) om studies, transcripten, deelnemerskenmerken, codes en gecodeerde fragmenten uit te wisselen tussen analyseprogramma's zoals ATLAS.ti, MAXQDA, NVivo, QualCoder en Polarity Transcribe. |
+| **Safety track** | Een stereobestand waarin beide kanalen dezelfde opname bevatten op een verschillend volume (in plaats van één spreker per kanaal). De app herkent dit automatisch in {ui:setup.title}. |
 | **Spraakmodel (Whisper)** | Het offline spraakherkenningsmodel dat op je computer draait. In {ui:common.settings} kies je tussen {ui:models.standard} (Whisper large-v3-turbo), {ui:models.light} (Whisper small) en {ui:models.max} (Whisper large-v3). |
 | **Sprekers onderscheiden (diarisatie)** | Het automatisch bepalen wie wanneer spreekt: per eigen microfoon, op basis van geluidsrichting bij twee microfoons, of op stemgeluid bij één opname. |
 | **Stemafdruk** | Een reeks van 256 getallen die samenvat hoe de stem van de interviewer klinkt (geen geluidsopname). Alleen gemaakt als je de experimentele stemherkenning per studie aanzet; biometrisch persoonsgegeven. |
+| **Stiltedrempel** | De minimale lengte van een stilte ({ui:setup.pauseThreshold}) waarna de app een stiltetag zoals `[stilte 3.5s]` invoegt. Wordt tijdens het transcriberen toegepast. |
 | **Studie** | Een bundeling van interviews binnen één onderzoek met gedeelde instellingen, deelnemerslijst, pseudoniemen, labels, citaten en een codeboek. |
 | **Subcode** | Een code die één niveau onder een hoofdcode valt in het codeboek. |
 | **Twijfelwoord** | Een geel gemarkeerd woord waarover de spraakherkenning onzeker was. Met {F8} spring je naar het volgende twijfelwoord; de gevoeligheid stel je in via {ui:settings.doubtThreshold}. |
-| **Veiligheidsspoor** | Een stereobestand waarin beide kanalen dezelfde opname bevatten op een verschillend volume (in plaats van één spreker per kanaal). De app herkent dit automatisch in {ui:setup.title}. |
 | **Woordenlijst** | Lijst van namen, plaatsen en vaktermen die de spraakherkenning helpt bij de spelling: per interview ({ui:setup.glossary}), per studie en persoonlijk in {ui:settings.wordList}. |

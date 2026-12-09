@@ -2,8 +2,8 @@
 title: Instellingen vóór het starten
 category: transcribe
 order: 10
-summary: Alle opties op het voorbereidingsscherm: aantal sprekers, bijsnijden, taal, woordelijk of leesbaar, pauzedrempel en interviewgegevens.
-keywords: voorbereiden, opties, instellingen, sprekers, groep, woordelijk, verbatim, pauzedrempel, stiltes, bijsnijden
+summary: Alle opties op het voorbereidingsscherm: aantal sprekers, bijsnijden, taal, woordelijk of leesbaar, stiltedrempel en interviewgegevens.
+keywords: voorbereiden, opties, instellingen, sprekers, groep, woordelijk, verbatim, stiltedrempel, stiltes, bijsnijden
 related: record-import, transcribe-terms, transcribe-queue, record-focus-group
 ---
 
@@ -14,7 +14,7 @@ Voordat de transcriptie begint, doorloop je op het voorbereidingsscherm twee kor
 1. **Stap 1 — {ui:setup.stepAudio}:**
    - Controleer je opname(s). Voeg eventueel met {ui:setup.addSecond} een tweede microfoon toe ([[record-two-mics]]). Bij een stereobestand controleer je {ui:setup.stereoTitle} ({ui:setup.stereoAsOne} of {ui:setup.stereoAsTwo}).
    - Kies bij één opname {ui:setup.speakers}: `1` voor een hoorcollege of presentatie, `2` of `3` voor een gesprek, of {ui:setup.group} voor een focusgroep van 4 tot 8 personen ([[record-focus-group]]).
-   - Snijd onder {ui:setup.trimTitle} eventueel begin en einde bij op de golfvorm ([[record-import]]). Onderaan zie je een schatting van de duur op jouw computer.
+   - Snijd onder {ui:setup.trimTitle} eventueel begin en einde bij op de waveform ([[record-import]]). Onderaan zie je een schatting van de duur op jouw computer.
    - Klik op {ui:setup.toOptions}.
 2. **Stap 2 — {ui:setup.options}:**
    - Controleer {ui:setup.language} ([[record-languages]]).
@@ -38,7 +38,7 @@ De keuzes voor {ui:setup.verbatim}, {ui:setup.pauseThreshold}, bijsnijden en {ui
 :::
 
 ::: expert Studie-standaarden en opnieuw transcriberen
-- Interviews in een studie nemen taal, pauzedrempel en woordenlijst automatisch over uit {ui:library.studySettings}; aanpassingen op dit scherm gelden alleen voor dit interview.
+- Interviews in een studie nemen taal, stiltedrempel en woordenlijst automatisch over uit {ui:library.studySettings}; aanpassingen op dit scherm gelden alleen voor dit interview.
 - Is er nog geen spraakmodel geïnstalleerd, dan blijft {ui:setup.start} uitgeschakeld tot je er een hebt gedownload via {ui:common.settings} ([[start-model]]).
 - Heeft het interview een zelf geïmporteerd transcript ([[export-import-transcript]]), dan overschrijft {ui:setup.start} je tekst niet maar koppelt het je bestaande woorden opnieuw aan de opname.
 :::

@@ -3,7 +3,7 @@ title: Afspelen en sneltoetsen
 category: check
 order: 20
 summary: Luister mee terwijl je typt met klik-om-te-spelen, snelheid, herhalen, terugspringen en een voetschakelaar.
-keywords: afspelen, pauzeren, snelheid, herhalen, lus, terugspoelen, voetschakelaar, sneltoetsen, stem verduidelijken
+keywords: afspelen, pauzeren, snelheid, herhalen, lus, terugspoelen, voetschakelaar, sneltoetsen, stemhelderheid
 related: check-editor, check-doubts, ref-shortcuts, ref-settings
 ---
 
