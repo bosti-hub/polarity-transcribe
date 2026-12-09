@@ -7,6 +7,8 @@ import {
   adoptCodes,
   appendLog,
   keepRound,
+  keepRounds,
+  KEEP_ROUNDS,
   modelLayers,
   undoRound,
   buildFragments,
@@ -432,6 +434,17 @@ describe("rounds and passages", () => {
     expect(first.isNew).toBe(true);
     expect(roundFor(fragments, parts, ["S2"], [first.round]).isNew).toBe(false);
     expect(roundFor(fragments, parts, ["S1", "S2"], [first.round]).isNew).toBe(true);
+  });
+
+  it("keeps an older round while its layer or proposals are still there", () => {
+    const round = (id: string): Round => ({ id, createdAt: 0, fragments: [], parts: [], speakers: [], createdCodes: [`code-${id}`] });
+    const rounds = ["r1", "r2", "r3", "r4", "r5"].map(round);
+    expect(KEEP_ROUNDS).toBe(3);
+    expect(keepRounds(rounds, [], []).map((r) => r.id)).toEqual(["r3", "r4", "r5"]);
+    const kept = keepRounds(rounds, [{ round: "r1" }, { round: undefined }], [{ round: "r2" }]);
+    expect(kept.map((r) => r.id)).toEqual(["r1", "r2", "r3", "r4", "r5"]);
+    // Undoing the old layer still finds the codes it made.
+    expect(kept[0].createdCodes).toEqual(["code-r1"]);
   });
 
   it("finds the words of a passage by time", () => {

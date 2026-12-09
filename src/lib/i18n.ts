@@ -342,6 +342,9 @@ const nl = {
     done: "Gecorrigeerde versie ingelezen ({turns} beurten).",
     undo: "Ongedaan maken",
     undone: "De tekst van vóór de import is teruggezet.",
+    undoTitle: "Versie van vóór de import terugzetten?",
+    undoBody: "De tekst komt terug zoals hij was vlak voor je de gecorrigeerde versie inlas. Alles wat je daarna in de tekst hebt veranderd, gaat verloren.",
+    undoConfirm: "Terugzetten",
   },
   transcriptImport: {
     entry: "Bestaand transcript importeren",
@@ -1600,6 +1603,9 @@ const en: Dict = {
     done: "Corrected version read in ({turns} turns).",
     undo: "Undo",
     undone: "The text from before the import is back.",
+    undoTitle: "Put back the version from before the import?",
+    undoBody: "The text comes back as it was just before you read in the corrected version. Everything you changed in the text since then is lost.",
+    undoConfirm: "Put back",
   },
   transcriptImport: {
     entry: "Import an existing transcript",

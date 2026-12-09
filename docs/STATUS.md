@@ -136,7 +136,8 @@ has Apple notarise it; without them it builds as before (ad hoc).
 - The layers (hide, merge, delete), colour shades, main codes and the log in the built app
   with a real model's answer (only tested with the mock backend and unit tests).
 - Quote export with the whisper and TV voice in the built app after the `vibrato` guard (tested with
-  the same FFmpeg build on the command line, 60 runs).
+  the same FFmpeg build on the command line, 60 runs, and with the macOS app's own FFmpeg on the
+  demo interview, 24 runs).
 - With "Clicking a word plays it" off: a click on a word while paused moves the play position
   there (Play starts at that word); while playing, nothing jumps.
 - Reading back a version corrected in Word in the built app, with a real interview whose start

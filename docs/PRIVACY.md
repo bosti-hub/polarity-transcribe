@@ -204,6 +204,15 @@ pseudonymised transcript is still personal data under the GDPR (article 4(5)), s
 form and ethics application should mention this processing. The answer that is pasted back is
 stored locally with the interview as proposals; nothing is coded until the user accepts it.
 
+Every package that is copied or saved and every answer that is read back is also kept in a log
+with the interview (step 3 of the dialog, the most recent 300 entries), together with the model
+name the user typed and what was accepted or undone. The packages in the log are the pseudonymised
+text as it was shared. The log is part of the interview's coding data: it is deleted with the
+interview and goes along when the study or interview is shared as a ZIP file with a collaborator
+(such a ZIP already holds the full transcript and the audio). It is not part of the transcript,
+REFI-QDA or CSV exports; it only leaves the computer otherwise when the user saves it as a text
+file.
+
 ## Exports
 
 Exports (DOCX, TXT, Markdown, JSON, SRT) are written only to the location the user selects in a

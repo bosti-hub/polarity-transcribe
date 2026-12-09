@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
-import { Button, cx, IconButton, Menu, MenuItem, Segmented, Select, Spinner, Tooltip } from "@/components/ui";
+import { Button, cx, Dialog, IconButton, Menu, MenuItem, Segmented, Select, Spinner, Tooltip } from "@/components/ui";
 import "@/editor/editor.css";
 import { InterviewDetails } from "@/components/InterviewDetails";
 import { ExportDialog, type ExportTab } from "@/editor/ExportDialog";
@@ -1059,6 +1059,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // current text, which is kept aside until the next corrected version, so this can be undone.
   const [corrected, setCorrected] = useState<Transcript | null>(null);
   const [canUndoImport, setCanUndoImport] = useState(false);
+  // From the menu the kept text may be hours old: putting it back loses every edit since, so ask first.
+  const [askUndoImport, setAskUndoImport] = useState(false);
   useEffect(() => {
     api.hasBeforeImport(project.id).then(setCanUndoImport, () => setCanUndoImport(false));
   }, [project.id]);
@@ -1695,7 +1697,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
               {t("corrected.menu")}
             </MenuItem>
             {canUndoImport && (
-              <MenuItem icon={<History />} onSelect={() => void flush().then(undoCorrected)}>
+              <MenuItem icon={<History />} onSelect={() => void flush().then(() => setAskUndoImport(true))}>
                 {t("corrected.undoMenu")}
               </MenuItem>
             )}
@@ -2107,6 +2109,29 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           if (name) updateSettings({ coderName: name });
           if (code) applyCode(code, name);
         }}
+      />
+      <Dialog
+        open={askUndoImport}
+        onOpenChange={setAskUndoImport}
+        title={t("corrected.undoTitle")}
+        description={t("corrected.undoBody")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAskUndoImport(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              icon={<History className="size-4" />}
+              onClick={() => {
+                setAskUndoImport(false);
+                void undoCorrected();
+              }}
+            >
+              {t("corrected.undoConfirm")}
+            </Button>
+          </>
+        }
       />
       <CorrectedImportDialog
         open={!!corrected}

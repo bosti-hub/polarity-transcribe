@@ -62,6 +62,37 @@ API-key route mentioned earlier works too but needs a key file in CI; the Apple 
 three secrets and nothing else. Hardened runtime is on (Tauri's default), and the entitlement for
 the microphone was already there. Not run yet: there is no certificate.
 
+**Checked on the Mac (same day).** The day's commits built on the Mac (`--bundles app --features
+metal`, ad hoc): typecheck, 218 frontend tests and the Rust tests pass; the bundle holds FFmpeg and
+`Resources/demo/polarity-demo.zip`, starts without errors, and Gatekeeper rejects it as expected
+without Developer ID. The TV and whisper chains ran 24 times with the app's own FFmpeg on the demo
+interview: all gave audible output, none only noise or silence. (The TV voice peaks at full scale:
+`alimiter` normalises its output by default. Not changed.) A code review of the day's commits
+found no blocker; fixed from it:
+- "Put back the version from before the import" restored the kept text without asking, so
+  everything edited since a corrected version was read in could be lost (the kept text stays
+  until the next corrected version). The menu item now asks first; the toast's Undo, right after
+  the import, does not.
+- The language model log travels in shared ZIPs (it lives in `extras.json`) while the manual said
+  it stays on the computer. PRIVACY.md and the manual now say so. Not made optional: a shared ZIP
+  is for people who work together and already holds the full transcript and audio, and the log's
+  packages are the pseudonymised text; exports for others (transcript, REFI-QDA, CSV) never hold
+  the log.
+- Only the last three rounds were kept, and a round holds the codes it made: after a fourth
+  package, undoing an older layer left its new codes in the codebook. `keepRounds` keeps an older
+  round while its layer or proposals are still there.
+- The Record screen lists the devices every 3 seconds, and each listing ran `sw_vers` on macOS;
+  the version is now read once.
+
+**Mac App Store: a separate track, not for 1.0.** Weighed on 9 December 2026. The Store requires
+the App Sandbox, which touches: recording the computer's sound (Core Audio process taps; nothing
+confirms they work sandboxed), the watched folder and paths to original recordings (need
+security-scoped bookmarks to survive a restart; Tauri has no support), the FFmpeg sidecar
+(signed with sandbox inheritance), the updater (off, as in the Microsoft Store build), and the
+data folder (a sandboxed app keeps it in `~/Library/Containers/...`, so moving between the two
+builds needs a migration). Plus Apple Distribution and installer certificates, a provisioning
+profile, a .pkg and review per update. 1.0 on the Mac is the signed and notarised DMG.
+
 ## December 2026: whisper and TV voice sometimes only noise or silence
 
 Exporting the demo study's quotes with the whisper voice gave some fragments with only noise and no

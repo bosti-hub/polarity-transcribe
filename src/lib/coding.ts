@@ -581,6 +581,19 @@ export function roundFor(fragments: Fragment[], parts: [number, number][], speak
 /** Rounds kept per interview. */
 export const KEEP_ROUNDS = 3;
 
+/**
+ * The rounds to keep after adding one: the last KEEP_ROUNDS, and any older round that still has
+ * codings in its layer or proposals waiting. Such a round can still be undone, and it holds the
+ * codes it made, which undoing removes again; trimming it would leave those codes behind.
+ */
+export function keepRounds(rounds: Round[], codings: Pick<Coding, "round">[], proposals: Pick<Proposal, "round">[]): Round[] {
+  const live = new Set<string>();
+  for (const c of codings) if (c.round) live.add(c.round);
+  for (const p of proposals) if (p.round) live.add(p.round);
+  const recent = new Set(rounds.slice(-KEEP_ROUNDS).map((r) => r.id));
+  return rounds.filter((r) => recent.has(r.id) || live.has(r.id));
+}
+
 // ------------------------------------------------------------------ reading the answer back
 
 export interface AnswerLine {

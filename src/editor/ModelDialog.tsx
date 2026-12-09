@@ -13,7 +13,7 @@ import {
   buildFragments,
   buildPrompt,
   fragmentLabel,
-  KEEP_ROUNDS,
+  keepRounds,
   normalizeName,
   partText,
   pasteText,
@@ -192,7 +192,7 @@ export function ModelDialog({
   /** Remember which fragment is which passage, so the answer can be read back. */
   const remember = (shared: string, part?: number) => {
     const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
-    if (isNew) onRounds([...rounds, round].slice(-KEEP_ROUNDS));
+    if (isNew) onRounds(keepRounds([...rounds, round], codings, proposals));
     localStorage.setItem(contextKey, context);
     localStorage.setItem(pseudoKey, fingerprint);
     onLog({ kind: "package", round: round.id, text: shared, ...(part !== undefined ? { part } : {}) });

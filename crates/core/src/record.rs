@@ -124,12 +124,17 @@ pub fn system_audio() -> SystemAudio {
     }
 }
 
+/// Asked once: the Record screen lists the devices every few seconds (to see a headset that was
+/// plugged in), and the system's version does not change while the app runs.
 #[cfg(target_os = "macos")]
 fn macos_version() -> Option<(u32, u32)> {
-    let out = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut parts = text.trim().split('.').map(|p| p.parse::<u32>().ok());
-    Some((parts.next()??, parts.next().flatten().unwrap_or(0)))
+    static VERSION: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
+    *VERSION.get_or_init(|| {
+        let out = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut parts = text.trim().split('.').map(|p| p.parse::<u32>().ok());
+        Some((parts.next()??, parts.next().flatten().unwrap_or(0)))
+    })
 }
 
 fn describe(device: &cpal::Device) -> Option<(String, String)> {
