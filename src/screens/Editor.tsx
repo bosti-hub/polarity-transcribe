@@ -1383,20 +1383,32 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   useEffect(() => {
     if (panel !== "codes") setCursorSpans([]);
   }, [panel]);
-  /** After a click in the text: with the Codes panel open, the code of the passage there opens in it. */
+  /**
+   * After a click in the text: with the Codes panel open, the code of the passage there opens in
+   * it. Where several codes lie on the text, each further click there opens the next one.
+   */
+  const cycleRef = useRef({ key: "", i: 0 });
   const focusCodeAtCursor = useCallback(() => {
     const ed = editorRef.current;
     if (!ed || panelRef.current !== "codes" || !ed.state.selection.empty) return;
     const at = timeAt(ed.state.doc, ed.state.selection.from);
     if (at === null) return;
-    // The shortest passage there: with codings inside codings, the one that was clicked most precisely.
-    const hit = spansAt(drawnRef.current, at)
+    // Shortest passage first: with codings inside codings, the one clicked most precisely.
+    const hits = spansAt(drawnRef.current, at)
       .filter((x) => !x.proposed && x.code)
-      .sort((a, b) => a.e - a.s - (b.e - b.s))[0];
-    if (hit) setCodeFocus({ code: hit.code!, coding: hit.id, n: Date.now() });
+      .sort((a, b) => a.e - a.s - (b.e - b.s) || a.s - b.s);
+    if (!hits.length) {
+      cycleRef.current = { key: "", i: 0 };
+      return;
+    }
+    const key = hits.map((x) => x.id).join();
+    const i = cycleRef.current.key === key ? (cycleRef.current.i + 1) % hits.length : 0;
+    cycleRef.current = { key, i };
+    const hit = hits[i];
+    setCodeFocus({ code: hit.code!, coding: hit.id, n: Date.now() });
   }, []);
   // The codes of the passage under the mouse, as a label next to it.
-  const [codeHover, setCodeHover] = useState<{ x: number; y: number; items: DrawnSpan[] } | null>(null);
+  const [codeHover, setCodeHover] = useState<{ x: number; y: number; w: number; items: DrawnSpan[] } | null>(null);
   const hoverKey = useRef("");
   const onTextHover = useCallback(
     (e: React.MouseEvent) => {
@@ -1419,7 +1431,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       if (!items.length) return setCodeHover(null);
       const r = box.getBoundingClientRect();
       const word = el.getBoundingClientRect();
-      setCodeHover({ x: Math.min(e.clientX - r.left, r.width - 240), y: word.bottom - r.top + 4, items: [...items].sort((a, b) => Number(!!a.proposed) - Number(!!b.proposed)) });
+      // As wide as the names need (up to 28rem), moved left near the edge rather than cut off.
+      const x = Math.max(8, Math.min(e.clientX - r.left, r.width - 340));
+      setCodeHover({ x, y: word.bottom - r.top + 6, w: Math.min(448, r.width - x - 8), items: [...items].sort((a, b) => Number(!!a.proposed) - Number(!!b.proposed)) });
     },
     [showCodes],
   );
@@ -1805,17 +1819,24 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
               </div>
             )}
             {codeHover && (
-              <div className="anim-pop pointer-events-none absolute z-20 flex max-w-60 flex-col gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-pop" style={{ left: codeHover.x, top: codeHover.y }}>
+              <div
+                className="anim-pop pointer-events-none absolute z-20 flex w-max flex-col gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm shadow-pop"
+                style={{ left: codeHover.x, top: codeHover.y, maxWidth: codeHover.w }}
+              >
                 {codeHover.items.map((x) => (
-                  <span key={x.id} className="flex min-w-0 items-center gap-1.5">
-                    <span className="size-2.5 shrink-0 rounded-full" style={x.proposed ? { border: `1.5px dashed ${x.color}` } : { background: x.color }} />
-                    <span className="truncate font-medium">{x.path}</span>
+                  <span key={x.id} className="flex min-w-0 items-start gap-2">
+                    <span className="mt-1 size-3 shrink-0 rounded-full" style={x.proposed ? { border: `1.5px dashed ${x.color}` } : { background: x.color }} />
+                    <span className="min-w-0 font-medium leading-snug">{x.path}</span>
                     {(x.proposed || x.round || codersHere.length > 1) && (
-                      <span className="shrink-0 text-muted">{x.proposed ? t("coding.hoverProposal") : x.round ? t("coding.hoverModel") : x.coder || meName}</span>
+                      <span className="ml-auto shrink-0 pl-2 text-xs leading-5 text-muted">{x.proposed ? t("coding.hoverProposal") : x.round ? t("coding.hoverModel") : x.coder || meName}</span>
                     )}
                   </span>
                 ))}
-                {panel !== "codes" && <span className="text-[11px] text-muted">{t("coding.hoverOpen")}</span>}
+                {panel !== "codes" ? (
+                  <span className="text-xs text-muted">{t("coding.hoverOpen")}</span>
+                ) : (
+                  codeHover.items.filter((x) => !x.proposed).length > 1 && <span className="text-xs text-muted">{t("coding.hoverCycle")}</span>
+                )}
               </div>
             )}
             {saidByAt && panel !== "codes" && (

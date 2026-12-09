@@ -40,7 +40,7 @@ Elke hoofdcode krijgt een eigen kleurfamilie, zo ver mogelijk van de families di
 In {ui:model.stepLog} staat wat je met een taalmodel deelde en wat ervan terugkwam: elk pakket dat je kopieerde of bewaarde, elk antwoord dat je inlas (met het model dat je opgaf), en wat je aanvaardde, verwierp, behield of terugdraaide. Klik op {ui:model.logShow} om de tekst zelf te zien, of op {ui:model.logSave} voor een tekstbestand voor je begeleider of je methodeverantwoording. Het logboek blijft op deze computer.
 
 ::: beginner Hoe weet de app welk fragment het model bedoelt?
-De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …). Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).
+De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …) van een beurt, of van een tot drie zinnen uit een lange beurt. Zo komt een code op de zinnen waar hij over gaat en niet op een heel blok. Geeft het model dezelfde code aan fragmenten die op elkaar volgen, dan maakt de app er één passage van. Het pakket vraagt het model ook zuinig te coderen: de meeste fragmenten krijgen één code of geen. Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).
 :::
 
 ::: privacy De app verstuurt zelf niets

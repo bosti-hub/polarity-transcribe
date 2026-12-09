@@ -16,7 +16,7 @@ You code an interview right in the editor, next to the recording. Coded passages
 3. Select a stretch of text in the transcript. The app automatically expands your selection to whole words.
 4. Click {ui:coding.pick}, which appears next to your selection, and pick a code (the codes you used last are on top; type to search, or type a new name to make that code at once). You can also click **+** next to the code in the panel. The first time you code, the app asks for {ui:coding.askTitle}. Enter your name and click {ui:coding.askSave}, or choose {ui:coding.askSkip}.
 5. Click a code's name to expand it. There you can edit its {ui:coding.name}, {ui:coding.description}, {ui:coding.color}, {ui:coding.memo} and {ui:coding.under}, and see all {ui:coding.passages}.
-6. Hover over coloured text to see which code(s) are on it. Click in the text and the code of that passage opens in the panel, the passage is outlined and the whole coded stretch lights up in the text.
+6. Hover over coloured text to see which code(s) are on it. Click in the text and the code of that passage opens in the panel, the passage is outlined and the whole coded stretch lights up in the text. With several codes on the same text, click again: each click opens the next one.
 7. Click a passage in the panel to jump to it and play the recording from that moment.
 8. Click the memo icon ({ui:coding.passageMemo}) next to a passage to write a short note on that specific passage, or the cross ({ui:coding.removeCoding}) to remove the coding.
 

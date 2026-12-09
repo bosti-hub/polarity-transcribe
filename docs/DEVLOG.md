@@ -3,6 +3,33 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: smaller fragments for language model coding
+
+A test interview coded deductively by Claude Sonnet (Medium) with a codebook of 26 codes gave 47
+codings on 26 passages. Their median length was 71 words, the longest 127. Of the passages, 3 had
+three codes and 1 had four, all on the same block. The reasons the model gave were precise; the
+spans were not. At 8:05 it gave four codes to a 110-word fragment, but each code was about one
+sentence in it: "Onrealistische lichamen" about the bodies sentence, "Nep acteren" about the
+acting sentence, and so on. The model can only name whole fragments, and long turns were cut into
+pieces of about 60 words (cut at 90), so every code on a piece covered the whole piece.
+
+**Changed.**
+- Turns over 40 words are cut into pieces of one to three sentences (about 25 words). A long
+  sentence is cut at a comma, semicolon or colon after 40 words, and anything is cut at 60.
+- The package asks to code sparingly: most fragments get one code or none, and a second code only
+  when the fragment really is about two things. This replaces "a fragment may get more than one
+  code".
+- The same code on fragments that follow each other (same speaker) becomes one passage when the
+  answer is read, so one idea over three sentences is one coding, not three.
+- Comparing two coders uses the same fragments, so the agreement figures are now per one to three
+  sentences instead of per 60 words.
+
+**Not changed.** An answer to a package sent before the change still reads correctly: each round
+keeps its own fragments.
+
+**Revisit if** smaller fragments make the model miss context (a code that needs the sentence
+before), or packages of long interviews get too long for a chat.
+
 ## December 2026: signing (SmartScreen and Gatekeeper)
 
 The installers were unsigned, so Windows and macOS warn on first launch.
@@ -73,7 +100,7 @@ Built (ROADMAP.md, section 15). The choice that matters is the unit. MAXQDA comp
 segments (with a required overlap), ATLAS.ti and NVivo per character or per document. Per segment,
 "the same passage" depends on where each coder started and stopped selecting, which students do
 very differently; per character, long passages weigh more than short ones. Here both coders'
-codings are laid over the same fragments of the transcript (a turn, or about 60 words of a long
+codings are laid over the same fragments of the transcript (a turn, or one to three sentences of a long
 turn, as in a package for a language model): a coding counts for a fragment when it covers at
 least 30% of it, or when at least half of the coding lies in it. Per fragment and code there are
 then four cases (both, only A, only B, neither), which give agreement, Cohen's kappa and positive
@@ -130,7 +157,8 @@ Built (ROADMAP.md, section 13). Choices that are not obvious from the code:
 - **Fragment numbers, not quotes.** Asked for quotes, models paraphrase (the local-model test
   below put a paraphrase in quotation marks). Asked for numbers, none of three models invented
   one (docs/research/2026-12-coding-editor-copilot.md, section 5). Turns are cut at sentence
-  ends into pieces of about 60 words so a code lands on what it is about.
+  ends into pieces of about 60 words so a code lands on what it is about (one to three sentences
+  since the later test above).
 - **Code names, not short keys.** The tested prompt used keys such as EMO; the app uses the code
   names the researcher gave, matched loosely (case, accents, "NIEUW:", a key in brackets), so no
   second set of labels has to be kept.

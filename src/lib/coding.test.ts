@@ -76,21 +76,29 @@ describe("fragments", () => {
     expect(f[1].e).toBeCloseTo(3 + 6 * 0.4 + 0.32);
   });
 
-  it("cuts a long turn at sentence ends into pieces of about sixty words", () => {
+  it("cuts a long turn at sentence ends into pieces of one to three sentences", () => {
     const sentence = "dit is een zin van precies tien woorden lang hier.";
     const long = Array.from({ length: 15 }, () => sentence).join(" ");
     const f = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", long, 0)] });
-    expect(f.length).toBe(3);
     expect(f.every((x) => x.text.endsWith("hier."))).toBe(true);
-    expect(f.map((x) => x.text.split(" ").length)).toEqual([60, 60, 30]);
+    expect(f.map((x) => x.text.split(" ").length)).toEqual([30, 30, 30, 30, 30]);
     // Pieces follow each other in time.
     expect(f[1].s).toBeGreaterThan(f[0].e);
   });
 
-  it("cuts a long turn without sentence ends after 130 words", () => {
+  it("keeps a turn of up to forty words whole", () => {
+    const turn40 = Array.from({ length: 4 }, () => "dit is een zin van precies tien woorden lang hier.").join(" ");
+    expect(buildFragments({ ...transcript, paragraphs: [turn("p", "S2", turn40, 0)] }).length).toBe(1);
+  });
+
+  it("cuts a long sentence at a comma, and a turn without any after 60 words", () => {
+    const clauses = Array.from({ length: 9 }, (_, i) => `en toen ging ik naar de winkel nummer ${i},`).join(" ");
+    const f = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", clauses, 0)] });
+    expect(f.length).toBeGreaterThan(1);
+    expect(f.slice(0, -1).every((x) => x.text.endsWith(","))).toBe(true);
     const long = Array.from({ length: 300 }, (_, i) => `woord${i}`).join(" ");
-    const f = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", long, 0)] });
-    expect(f.map((x) => x.text.split(" ").length)).toEqual([130, 130, 40]);
+    const g = buildFragments({ ...transcript, paragraphs: [turn("p", "S2", long, 0)] });
+    expect(g.map((x) => x.text.split(" ").length)).toEqual([60, 60, 60, 60, 60]);
   });
 
   it("labels numbers as wide as the highest", () => {
@@ -261,6 +269,24 @@ describe("reading the answer", () => {
     const third = readAnswer("F04 | Taken afgeschoven | x", round, codes, { codings: coded, proposals: [] });
     expect(third.known).toBe(1);
     expect(third.proposals).toEqual([]);
+  });
+
+  it("joins one code on fragments that follow each other into one passage", () => {
+    const sentence = "dit is een zin van precies tien woorden lang hier.";
+    const long = Array.from({ length: 12 }, () => sentence).join(" ");
+    const t: Transcript = { ...transcript, paragraphs: [turn("p", "S2", long, 0), turn("q", "S1", "En toen?", 60)] };
+    const round = roundOf(t);
+    expect(round.fragments.length).toBe(5);
+    const r = readAnswer("F01 | Emotionele last | a\nF02 | Emotionele last | b\nF02 | Taken afgeschoven | c\nF04 | Emotionele last | d", round, codes, { codings: [], proposals: [] });
+    expect(r.proposals.map((p) => [p.n, p.code, p.reason])).toEqual([
+      [1, "emo", "a; b"],
+      [2, "taak", "c"],
+      [4, "emo", "d"],
+    ]);
+    expect(r.proposals[0].e).toBeCloseTo(round.fragments[1].e);
+    // Read again: the joined passage counts as known.
+    const again = readAnswer("F02 | Emotionele last | b", round, codes, { codings: [], proposals: r.proposals });
+    expect(again.proposals).toEqual([]);
   });
 
   it("tells which parts the answer covers", () => {

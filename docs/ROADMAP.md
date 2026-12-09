@@ -337,7 +337,13 @@ What a small study cannot do without, kept small:
   language model dialog remembers the pseudonymisation confirmation for exactly the same
   pseudonymised text (a fingerprint in local storage; a changed text or rule asks again), and
   shows per part whether it was copied and whether its answer was read in (green), with the next
-  part marked.
+  part marked. With several codes on the same text, each click opens the next one, and the
+  passage opened is drawn with a thicker ring than the others at the cursor. The label is as
+  wide as the code names need.
+- Smaller fragments for language model coding (see DEVLOG): long turns are cut into one to three
+  sentences instead of about 60 words, the package asks to code sparingly, and the same code on
+  fragments that follow each other becomes one passage. Before, a model that coded three
+  sentences of one block with three codes put all three on the whole block.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 

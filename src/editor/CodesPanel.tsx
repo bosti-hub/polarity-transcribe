@@ -112,12 +112,12 @@ export function CodesPanel({
       const el = document.querySelector(`[data-coding="${focus.coding}"]`) ?? document.querySelector(`[data-code-row="${focus.code}"]`);
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 60);
-    const done = window.setTimeout(() => setFlash(null), 1600);
-    return () => {
-      window.clearTimeout(id);
-      window.clearTimeout(done);
-    };
+    return () => window.clearTimeout(id);
   }, [focus]);
+  // The chosen passage stays marked while the cursor is in it.
+  useEffect(() => {
+    if (flash && !here.includes(flash)) setFlash(null);
+  }, [here, flash]);
 
   const add = () => {
     const name = draft.trim();
@@ -458,7 +458,8 @@ function PassageItem({
     <li
       data-coding={c.id}
       className={cx("group/p flex flex-col gap-1 rounded-md border-l-2 bg-surface px-2 py-1.5 transition-shadow", flash && "anim-pop")}
-      style={{ borderColor: color, ...(active || flash ? { boxShadow: `0 0 0 2px ${color}` } : {}) }}
+      // At the cursor: a thin ring; the passage opened by clicking the text: a thick one.
+      style={{ borderColor: color, ...(flash ? { boxShadow: `0 0 0 2.5px ${color}` } : active ? { boxShadow: `0 0 0 1px ${color}` } : {}) }}
     >
       <div className="flex items-start gap-1">
         <button onClick={onPlay} className="min-w-0 flex-1 text-left">

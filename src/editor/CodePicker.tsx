@@ -71,15 +71,19 @@ export function CodePicker({
   }, [x, y, rows.length]);
   useEffect(() => {
     const close = () => onClose();
+    // Scrolling the list itself keeps it open; scrolling the text moves the selection away, so closes it.
+    const wheel = (e: WheelEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
     // Registered after the opening click has finished.
     const id = window.setTimeout(() => {
       window.addEventListener("pointerdown", close);
-      window.addEventListener("wheel", close);
+      window.addEventListener("wheel", wheel, { passive: true });
     });
     return () => {
       window.clearTimeout(id);
       window.removeEventListener("pointerdown", close);
-      window.removeEventListener("wheel", close);
+      window.removeEventListener("wheel", wheel);
     };
   }, [onClose]);
   useEffect(() => {
@@ -121,7 +125,7 @@ export function CodePicker({
         aria-label={t("coding.pickPlaceholder")}
         className="mb-1 h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-sm outline-none focus:border-accent"
       />
-      <div role="listbox" className="flex max-h-72 flex-col overflow-y-auto">
+      <div role="listbox" className="flex max-h-80 flex-col overflow-y-auto overscroll-contain">
         {rows.length === 0 && !canCreate && <p className="px-2.5 py-2 text-xs text-muted">{t("coding.empty")}</p>}
         {rows.map((r, i) => (
           <div key={`${i < recentCount ? "r" : "a"}${r.code.id}`}>

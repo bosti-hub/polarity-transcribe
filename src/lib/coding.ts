@@ -310,16 +310,24 @@ export interface Fragment extends RoundFragment {
   text: string;
 }
 
-/** Turns longer than this are cut at a sentence end. */
-const LONG_TURN = 90;
-/** Aim of a piece of a long turn, in words. */
-const PIECE = 60;
-/** Cut a long turn even without a sentence end after this many words. */
-const HARD_CUT = 130;
+/**
+ * Turns longer than this are cut. A model can only code whole fragments, so their size is the
+ * size of a coded passage: with pieces of 60 words a code for one sentence covered a whole block,
+ * and three codes for three sentences all landed on the same block (tested December 2026).
+ */
+const LONG_TURN = 40;
+/** Aim of a piece of a long turn, in words: one to three sentences. */
+const PIECE = 25;
+/** A long sentence is cut at a comma, semicolon or colon after this many words. */
+const CLAUSE_CUT = 40;
+/** Cut a long turn even without any of those after this many words. */
+const HARD_CUT = 60;
+/** Fewer words than this left in the turn stay with the piece before. */
+const TAIL = 10;
 
 /**
  * The transcript as numbered fragments: one per turn, long turns cut at sentence ends into
- * pieces of about 60 words, so a code lands on the passage it is about.
+ * pieces of one to three sentences (about 25 words), so a code lands on the passage it is about.
  */
 export function buildFragments(t: Transcript): Fragment[] {
   const out: Fragment[] = [];
@@ -354,7 +362,8 @@ function pieces(p: Paragraph): Paragraph["items"][] {
     count++;
     left--;
     const sentenceEnd = /[.?!…]["”’)]*$/.test(it.t);
-    if (left >= 15 && ((count >= PIECE && sentenceEnd) || count >= HARD_CUT)) {
+    const clauseEnd = /[,;:]["”’)]*$/.test(it.t);
+    if (left >= TAIL && ((count >= PIECE && sentenceEnd) || (count >= CLAUSE_CUT && clauseEnd) || count >= HARD_CUT)) {
       out.push(current);
       current = [];
       count = 0;
@@ -430,7 +439,7 @@ const P = {
     noDescription: "(geen beschrijving)",
     rules: "Regels:",
     r1: "Gebruik alleen fragmentnummers die in het transcript staan. Citeer of herschrijf geen tekst uit het transcript.",
-    r2: "Een fragment mag meer dan één code krijgen: schrijf dan één regel per code.",
+    r2: "Codeer zuinig: de meeste fragmenten krijgen één code of geen. Geef een tweede code alleen als het fragment echt over twee dingen gaat, en schrijf dan één regel per code.",
     r3: "Sla fragmenten zonder passende code over.",
     doubt: "Twijfel je of een code past, begin de reden dan met Twijfel:",
     r4: "Past iets belangrijks bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam (hoogstens 3 keer per deel). Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.",
@@ -462,7 +471,7 @@ const P = {
     noDescription: "(no description)",
     rules: "Rules:",
     r1: "Only use fragment numbers that are in the transcript. Do not quote or rewrite text from the transcript.",
-    r2: "A fragment may get more than one code: then write one line per code.",
+    r2: "Code sparingly: most fragments get one code or none. Give a second code only when the fragment really is about two things, and then write one line per code.",
     r3: "Skip fragments that no code fits.",
     doubt: "If you doubt whether a code fits, start the reason with Doubt:",
     r4: "If something important fits no code, write NEW: followed by a proposed code name (at most 3 times per part). If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.",
@@ -704,7 +713,7 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
     if (seen.has(key)) continue;
     seen.add(key);
     const already =
-      existing.proposals.some((p) => p.round === round.id && p.n === l.n && (code ? p.code === code.id : normalizeName(p.newCode ?? "") === normalizeName(newName))) ||
+      existing.proposals.some((p) => p.round === round.id && (p.n === l.n || overlaps(p, f)) && (code ? p.code === code.id : normalizeName(p.newCode ?? "") === normalizeName(newName))) ||
       (code !== null && existing.codings.some((c) => c.code === code.id && overlaps(c, f)));
     if (already) {
       known++;
@@ -722,15 +731,38 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
       speaker: f.speaker,
     });
   }
+  const merged = mergeNeighbours(proposals);
   const counts = new Map<string, { name: string; count: number }>();
-  for (const p of proposals) {
+  for (const p of merged) {
     if (!p.newCode) continue;
     const k = normalizeName(p.newCode);
     const entry = counts.get(k) ?? { name: p.newCode, count: 0 };
     entry.count++;
     counts.set(k, entry);
   }
-  return { proposals, problems, known, covered, newCodes: [...counts.values()].sort((a, b) => b.count - a.count), ended: parsed.ended };
+  return { proposals: merged, problems, known, covered, newCodes: [...counts.values()].sort((a, b) => b.count - a.count), ended: parsed.ended };
+}
+
+/**
+ * Proposals of the same code on fragments that follow each other (same speaker) as one passage:
+ * with fragments of a sentence or two, one idea over three sentences is one coding, not three.
+ */
+function mergeNeighbours(proposals: Proposal[]): Proposal[] {
+  const key = (p: Proposal) => p.code || `new:${normalizeName(p.newCode ?? "")}`;
+  const sorted = [...proposals].sort((a, b) => key(a).localeCompare(key(b)) || a.n - b.n);
+  const out: (Proposal & { to: number })[] = [];
+  let last: (Proposal & { to: number }) | null = null;
+  for (const p of sorted) {
+    if (last && key(last) === key(p) && p.n === last.to + 1 && p.speaker === last.speaker) {
+      last.e = Math.max(last.e, p.e);
+      last.to = p.n;
+      if (p.reason && !last.reason.includes(p.reason)) last.reason = `${last.reason}; ${p.reason}`.slice(0, 300);
+      continue;
+    }
+    last = { ...p, to: p.n };
+    out.push(last);
+  }
+  return out.map(({ to: _to, ...p }) => p).sort((a, b) => a.s - b.s || a.n - b.n);
 }
 
 /**
