@@ -717,6 +717,14 @@ pub async fn copy_original(state: State<'_, AppState>, id: String, dest: String)
     .map_err(|e| e.to_string())?
 }
 
+/// FFmpeg's `vibrato` reads its delay line before it has written it, so its first few
+/// milliseconds can be whatever was in memory. Now and then that holds a NaN or an infinity,
+/// which the filters after it (high-pass, low-pass, compressor) carry forward for the rest of the
+/// fragment: the voice was then gone, leaving a pinned signal (silence) or, after `whisper`'s
+/// random phase, plain noise. Seen in about a third of the fragments (December 2026, FFmpeg 7.1).
+/// This silences the first 10 ms and any sample that is not a finite number.
+const VIBRATO_GUARD: &str = "aeval=exprs='if(lt(t,0.01)+isnan(val(0))+isinf(val(0)),0,max(-4,min(4,val(0))))'";
+
 /// Voice anonymisation for quote fragments. Both modes start from a random factor (0.80 to
 /// 0.88, different for every fragment and not stored anywhere) by which pitch and formants are
 /// lowered at the original speed.
@@ -736,7 +744,7 @@ fn anonymise_filter(mode: &str) -> String {
     let factor = 0.80 + 0.08 * r1;
     let drift = 0.25 + 0.25 * r2;
     let mut chain = format!(
-        "aresample=44100,asetrate={rate},aresample=44100,atempo={tempo:.6},vibrato=f={drift:.3}:d=0.08,\
+        "aresample=44100,asetrate={rate},aresample=44100,atempo={tempo:.6},vibrato=f={drift:.3}:d=0.08,{VIBRATO_GUARD},\
          highpass=f=150,lowpass=f=6000,\
          acompressor=threshold=-26dB:ratio=5:attack=5:release=150:makeup=8,alimiter=limit=0.95",
         rate = (44100.0 * factor).round() as u32,
@@ -950,6 +958,16 @@ mod tests {
     fn anonymise_filter_varies_pitch_shift_across_calls() {
         let samples: std::collections::HashSet<String> = (0..16).map(|_| anonymise_filter("tv")).collect();
         assert!(samples.len() > 8, "expected distinct random filter chains, got {}", samples.len());
+    }
+
+    #[test]
+    fn anonymise_filter_guards_vibrato_before_the_filters_that_carry_its_output() {
+        for mode in ["tv", "whisper"] {
+            let chain = anonymise_filter(mode);
+            let vibrato = chain.find("vibrato=").unwrap();
+            let guard = chain.find(super::VIBRATO_GUARD).unwrap();
+            assert!(vibrato < guard && guard < chain.find("highpass=").unwrap(), "{chain}");
+        }
     }
 }
 

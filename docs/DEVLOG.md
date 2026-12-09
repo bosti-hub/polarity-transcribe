@@ -3,6 +3,21 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## December 2026: whisper and TV voice sometimes only noise or silence
+
+Exporting the demo study's quotes with the whisper voice gave some fragments with only noise and no
+voice, at random; the TV voice had the same fault as silent fragments. Ruled out: the random phase
+of `afftfilt`, the compressor, and format negotiation. With `astats` after each filter of the
+chain, the first bad samples appeared right after `vibrato`, and not on every run: its output was
+then pinned at full scale (-1) or held non-numbers, which the filters after it carried along
+(the limiter turned it into silence, the whisper's phase randomiser into noise). It looks as if
+`vibrato` reads its delay line before it has written it (FFmpeg 7.1.5, our minimal build).
+
+**Changed.** An `aeval` right after `vibrato` silences the first 10 ms and any sample that is not
+a finite number, and clamps the rest to ±4 (the compressor and limiter bring it back down). 60
+exports of the same fragments: none bad, against about a third before. A unit test checks that the
+guard sits between `vibrato` and the filters after it.
+
 ## December 2026: smaller fragments for language model coding
 
 A test interview coded deductively by Claude Sonnet (Medium) with a codebook of 26 codes gave 47
