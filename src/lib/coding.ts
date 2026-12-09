@@ -675,7 +675,7 @@ export function roundFor(
   parts: [number, number][],
   speakers: string[],
   rounds: Round[],
-  how: { scope?: CodingScope; open?: number[]; extra?: string } = {},
+  how: { scope?: CodingScope; open?: number[]; extra?: string; fresh?: boolean } = {},
 ): { round: Round; isNew: boolean } {
   const last = rounds[rounds.length - 1];
   const same =
@@ -683,7 +683,8 @@ export function roundFor(
     sameFragments(last, fragments, parts, speakers) &&
     last.scope === how.scope &&
     JSON.stringify(last.open ?? null) === JSON.stringify(how.open ?? null) &&
-    (last.extra ?? "") === (how.extra?.trim() ?? "");
+    (last.extra ?? "") === (how.extra?.trim() ?? "") &&
+    !!last.fresh === !!how.fresh;
   if (same) return { round: last, isNew: false };
   return {
     round: {
@@ -695,6 +696,7 @@ export function roundFor(
       ...(how.scope ? { scope: how.scope } : {}),
       ...(how.open ? { open: how.open } : {}),
       ...(how.extra?.trim() ? { extra: how.extra.trim() } : {}),
+      ...(how.fresh ? { fresh: true } : {}),
     },
     isNew: true,
   };

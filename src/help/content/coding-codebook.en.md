@@ -3,7 +3,7 @@ title: A study's codebook
 category: coding
 order: 30
 summary: Manage all codes of a study in one place: names, descriptions, colours, subcodes and memos.
-keywords: codebook, codes, merge, merging, lumping, description, subcode, main code, colour, color, memo, export, word, docx, markdown, overview, writing results, thesis, paper, delete, delete all codes, start again, study
+keywords: build codebook, shared codebook, language model, template analysis, codebook, codes, merge, merging, lumping, description, subcode, main code, colour, color, memo, export, word, docx, markdown, overview, writing results, thesis, paper, delete, delete all codes, start again, study
 related: coding-what-is, coding-in-editor, coding-analysis, coding-qdpx
 ---
 
@@ -22,6 +22,17 @@ Every interview in a study shares the same codebook. In the study's {ui:library.
 
 9. When you write up your results, choose {ui:codebookExport.button} at the top. You get a Word or Markdown file with first an overview of all main codes with their subcodes, then per code its description, memo and how often it is used. Under {ui:codebookExport.passages}, choose {ui:codebookExport.none}, a few examples (from as many different participants as possible) or {ui:codebookExport.all} coded passages. The file is pseudonymised by default. With {ui:codebookExport.qdc} you get the codebook without passages for ATLAS.ti, MAXQDA or NVivo ([[coding-qdpx]]).
 
+## One codebook for the whole study
+
+When you code the interviews one after the other, the first interview decides the codebook: its themes, and sometimes the stance in the names ("Disapproval of partner's use" for someone who is fine with it). With {ui:build.button} a language model proposes one codebook for all interviews. This is how it works:
+
+1. **Code openly first.** Code each interview, or a varied selection, with a language model and choose {ui:model.codebookFresh} under {ui:model.codebookUse} ([[coding-llm]]). Each interview then shows its own themes. Duplicate codes are fine at this stage.
+2. **Build.** In the codebook, choose {ui:build.button} at the top and click {ui:build.copy}. The model gets no transcript text: only the codes with their descriptions, how often each interview uses them and a few reasons given with codings, pseudonymised. It proposes a codebook with neutral names and a description (when to use, when not) for each code, and says for each existing code where it goes.
+3. **Review.** Paste the answer in {ui:model.stepAnswer}. You see the new codebook, with for each code which codes it comes from and how often they are used. Codes the model did not place that are in use stay as they are. Click {ui:build.apply}: the app merges and renames the codes in every interview, as with merging below. A mistake? {ui:merge.undo} in the message puts everything back.
+4. **Apply.** Then code each interview with the new codebook: {ui:model.modeOpen} fills in what is still open, or code again with {ui:model.codebookFixed}.
+
+Feel free to change the proposal: names, descriptions and the grouping stay editable.
+
 Below each code name you see straight away how many passages and interviews use that code (across all coders combined).
 
 ## Merging codes
@@ -32,6 +43,10 @@ After open or broad coding you often have more codes than you need: different na
 - Nothing is lost: the descriptions and memos of the merged codes go under those of the code that stays, with their name in front. The memo gets a line saying what was merged and when, for your methods section. Memos on passages stay.
 - Subcodes of a merged main code go under the code that stays (or under its main code, when that code is a subcode itself).
 - A mistake? Click {ui:merge.undo} in the message that follows. It stays for ten seconds.
+
+::: expert Where this way of working comes from
+Code openly on part of the interviews first, then build a codebook and apply and adjust it on all interviews: that is how *template analysis* (King) and *codebook thematic analysis* work. The difference with coding one after the other is that the codebook grows from all interviews at once. Each code's memo says what it was built from, when and with which model, for your methods section.
+:::
 
 ::: beginner Why a description matters
 A short description stops a code from drifting in meaning as you read through your interviews. Write one or two sentences stating when the code applies and when it does not. That description is also sent along when you ask a language model for help ([[coding-llm]]) and is essential when working with a second coder ([[coding-two-coders]]).

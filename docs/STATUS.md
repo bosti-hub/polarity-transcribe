@@ -135,6 +135,8 @@ has Apple notarise it; without them it builds as before (ad hoc).
   codes and the duration groups it showed are gone since. The .qdc is checked against the
   official Codebook.xsd rules in a unit test only.
 - Merging codes in a real study (several interviews, a model layer, two coders), and Undo.
+- Building the codebook with a real model on "Methoden Coderen": does the answer follow the
+  format, are the names neutral and the descriptions usable, and does applying and Undo hold.
 - Coding levels and the fill-in round with a real model: Normal measured on "Methoden Coderen"
   (DEVLOG); still open how much filling in P02 adds, and whether models repeat the package
   reference (PT-…) at the top of their answer.

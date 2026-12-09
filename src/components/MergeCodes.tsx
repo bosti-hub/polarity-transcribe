@@ -24,10 +24,19 @@ export interface MergeBefore {
  * Returns what each changed interview held before, and how many passages moved.
  */
 export async function mergeInStudy(studyId: string, sources: string[], target: string, skip?: string): Promise<{ before: MergeBefore[]; moved: number }> {
+  return remapInStudy(studyId, [{ sources, target }], skip);
+}
+
+/**
+ * Several merges at once (building a codebook for the study), each interview read and saved once.
+ * Returns what each changed interview held before, and how many passages moved.
+ */
+export async function remapInStudy(studyId: string, merges: { sources: string[]; target: string }[], skip?: string): Promise<{ before: MergeBefore[]; moved: number }> {
   const list = (await api.listProjects()).filter((p) => p.studyId === studyId && p.id !== skip);
-  const ids = new Set(sources.filter((id) => id !== target));
+  const ids = new Set(merges.flatMap((m) => m.sources.filter((id) => id !== m.target)));
   const before: MergeBefore[] = [];
   let moved = 0;
+  if (ids.size === 0) return { before, moved };
   for (const p of list) {
     const ex = await api.loadExtras(p.id).catch(() => null);
     if (!ex) continue;
@@ -37,7 +46,13 @@ export async function mergeInStudy(studyId: string, sources: string[], target: s
     if (hits === 0 && !proposals.some((x) => ids.has(x.code))) continue;
     moved += hits;
     before.push({ id: p.id, codings, proposals });
-    await api.saveExtras(p.id, { ...ex, codings: mergeCodings(codings, sources, target), proposals: mergeProposals(proposals, sources, target) });
+    let nextCodings = codings;
+    let nextProposals = proposals;
+    for (const m of merges) {
+      nextCodings = mergeCodings(nextCodings, m.sources, m.target);
+      nextProposals = mergeProposals(nextProposals, m.sources, m.target);
+    }
+    await api.saveExtras(p.id, { ...ex, codings: nextCodings, proposals: nextProposals });
   }
   return { before, moved };
 }

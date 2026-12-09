@@ -31,6 +31,10 @@ The package deliberately asks the model for a fixed approach: with an empty code
 
 The level applies to every interview of a study, so the counts in the matrix stay comparable; the app warns when the previous round in an interview had another level. At every level a fragment gets at most two codes, and the model may give a code to a range of fragments (`F033-F036`) when an idea runs on. The level and any extra instruction are in the log with each package, for your methods section.
 
+## Coding openly while there is a codebook
+
+When your study has codes, the model codes with that codebook by default ({ui:model.codebookFixed}). To let each interview show its own themes first, choose {ui:model.codebookFresh} under {ui:model.codebookUse}: the model codes openly, as if there were no codebook yet. Names already in the codebook become those codes; the rest are new. Then build one codebook for the whole study with {ui:build.button} ([[coding-codebook]]). The choice holds for the whole study and is noted with the package in the log.
+
 ## Filling in what is still open
 
 When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.mode}. The model then gets the whole interview as context, with the codes behind each fragment that has any, and codes only the participant's fragments that have no code yet. Answers about fragments that had a code already are skipped. Useful when your codebook grew after this interview, or to code more broadly than the first time. Waiting proposals count as coded: decide on them first. Working in parts, a part without open fragments need not be sent; the app skips it.

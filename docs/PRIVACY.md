@@ -196,6 +196,14 @@ holds for a package that asks a language model for a third opinion on the differ
 coders: the fragments are pseudonymised with each interview's rules, and the user confirms before
 copying.
 
+A package to build one codebook for a study ("Build codebook…") holds no transcript text: only
+the instructions, the research context, the codes with their descriptions, how often each
+interview uses each code (interviews named by participant code) and up to three of the reasons
+given with codings per code. The study's rules are applied to the context, codes, descriptions
+and participant codes, and each interview's rules to its reasons; the user sees the package before
+copying it. It is not kept in an interview's log; the model name the user types goes into the
+memo of the codes built.
+
 When two coders work together, each coding carries the coder's name (as the user typed it). Coding
 work is exchanged as a REFI-QDA file the user exports and sends themselves; by default its text is
 pseudonymised. What a chat

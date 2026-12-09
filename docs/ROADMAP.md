@@ -379,6 +379,17 @@ What a small study cannot do without, kept small:
   not read, and one code over an answer with a short interviewer turn in it ("mm-hmm") is one
   passage, not several. Each package part has a reference (PT-3F7A-1) that the model repeats; an
   answer pasted into the wrong interview is recognised by it and not read in.
+- One codebook for the study, so the interview coded first does not shape it. In the model dialog,
+  a study with codes can be coded "Open, codebook not fixed yet" (open coding; the choice is kept
+  per study and the round is marked). "Build codebook…" in the study's codebook makes a package
+  with no transcript text: each code (numbered C01…) with its description, its use per interview
+  and up to three of the model's reasons, pseudonymised. The model proposes 3-7 main codes with
+  neutral names and a description (when to use, when not) and assigns every code to one new code.
+  The answer is shown as the new tree with where each code comes from; codes left out that are in
+  use stay, unused ones go. Applying keeps the most used code of each group (its id and codings),
+  renames it, moves it under its main code and merges the others into it in every interview in
+  one pass; old descriptions and memos go to the memo with a dated note (and the model). Undo from
+  the toast. `lib/codebookBuild.ts`, tested.
 - A build number in Settings (number of commits, short hash, build time) and in the name of a local
   test installer (`scripts/build-win-local.ps1`), so test builds of the same version can be told
   apart. Deleting all codes of a study is noted (in red) in the language model log of every

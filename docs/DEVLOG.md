@@ -229,6 +229,14 @@ Each part now carries a reference (`Kenmerk: PT-3F7A-1`: the start of the round 
 that the model is asked to put first in its code block. An answer whose reference belongs to no
 round of the interview is not read in, with a message; an answer without one is read as before.
 
+**Next: one codebook for the study.** Coding interviews one after the other lets the first one
+shape the codebook. Chosen: the template analysis order (open coding of each interview or a
+sample, then build one codebook from all of them, then apply it), with the building done by a
+model from the codebook alone (codes, use per interview, a few reasons), never transcript text,
+so the package is small and holds little that identifies anyone. Sending several transcripts
+together was not chosen: two interviews of 30 and 66 minutes are already some 100,000 characters.
+Not measured yet.
+
 ## December 2026: a demo project with a generated interview
 
 Goal: every installation ships a small, neat example of a transcribed and coded interview (nurse

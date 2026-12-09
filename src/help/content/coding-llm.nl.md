@@ -31,6 +31,10 @@ Het pakket vraagt het model bewust om een vaste aanpak: bij een leeg codeboek in
 
 Het niveau geldt voor alle interviews van een studie, zodat de aantallen in de matrix vergelijkbaar blijven; de app waarschuwt als de vorige ronde in een interview een ander niveau had. Op elk niveau krijgt een fragment hoogstens twee codes, en mag het model een code over een reeks fragmenten geven (`F033-F036`) als een idee doorloopt. Het niveau en een eventuele extra aanwijzing staan bij elk pakket in het logboek, voor je methodeverantwoording.
 
+## Open coderen terwijl er al een codeboek is
+
+Heeft je studie al codes, dan codeert het model standaard met dat codeboek ({ui:model.codebookFixed}). Wil je dat elk interview eerst zijn eigen thema's laat zien, kies dan bij {ui:model.codebookUse} voor {ui:model.codebookFresh}: het model codeert open, alsof er nog geen codeboek is. Namen die al in het codeboek staan, worden die codes; de rest wordt nieuw. Stel daarna met {ui:build.button} één codeboek voor de hele studie samen ([[coding-codebook]]). De keuze geldt voor de hele studie en staat bij het pakket in het logboek.
+
 ## Aanvullen wat nog open ligt
 
 Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:model.modeOpen}. Het model krijgt dan het hele interview als context, met achter elk fragment dat al een code heeft welke codes dat zijn, en codeert alleen de fragmenten van de deelnemer die nog geen code hebben. Antwoorden over fragmenten die al een code hadden, slaat de app over. Handig als je codeboek na dit interview is gegroeid, of als je ruimer wilt coderen dan de eerste keer. Wachtende voorstellen tellen als gecodeerd: beslis daar eerst over. Werk je in delen, dan hoef je een deel zonder open fragmenten niet te sturen; de app slaat het over.

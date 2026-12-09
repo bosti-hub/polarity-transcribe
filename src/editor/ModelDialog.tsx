@@ -131,6 +131,14 @@ export function ModelDialog({
     setScopeState(v);
     localStorage.setItem(scopeKey, v);
   };
+  // With a codebook: use it, or code openly as if there were none yet (one choice per study, so
+  // every interview of a first phase is coded the same way).
+  const freshKey = `pt.coding.fresh:${study?.id ?? project.id}`;
+  const [fresh, setFreshState] = useState(false);
+  const setFresh = (v: boolean) => {
+    setFreshState(v);
+    localStorage.setItem(freshKey, v ? "1" : "0");
+  };
   // Code the whole interview, or only the fragments that have no code yet.
   const [mode, setMode] = useState<"all" | "open">("all");
   const [extra, setExtra] = useState("");
@@ -165,6 +173,7 @@ export function ModelDialog({
     setContext(localStorage.getItem(contextKey) ?? "");
     const savedScope = localStorage.getItem(scopeKey);
     setScopeState(savedScope === "focused" || savedScope === "broad" ? savedScope : "normal");
+    setFreshState(localStorage.getItem(freshKey) === "1");
     // A round still in progress keeps its way of coding, so its next parts belong to it.
     const last = rounds[rounds.length - 1];
     const inProgress = !!last && answeredParts(log, last).size < last.parts.length && log.some((e) => e.kind === "package" && e.round === last.id);
@@ -193,7 +202,7 @@ export function ModelDialog({
   // Clear "Copied" badge when package contents change so the researcher knows to copy again.
   useEffect(() => {
     setCopied(null);
-  }, [speakers, context, inParts, how, groups, scope, mode, extra]);
+  }, [speakers, context, inParts, how, groups, scope, mode, extra, fresh]);
 
   const anon = snapshot?.anon;
   const fragments = useMemo(() => snapshot?.fragments ?? [], [snapshot]);
@@ -208,7 +217,9 @@ export function ModelDialog({
   // Fill in: which fragments of the coded speakers already have a code (shown as context), and
   // which are open. A fill-in round already copied keeps its open fragments, so accepting the
   // answer to part 1 does not turn part 2 into another round.
-  const fill = mode === "open" && codes.length > 0;
+  // Open coding: no codebook yet, or the researcher codes this interview openly on purpose.
+  const openCoding = codes.length === 0 || fresh;
+  const fill = mode === "open" && !openCoding;
   const marks = useMemo(() => {
     if (!fill) return undefined;
     const named = codedMarks(fragments, speakers, codes, codings, proposals);
@@ -231,7 +242,7 @@ export function ModelDialog({
     for (const f of fragments) if (speakers.includes(f.speaker) && !isOpen.has(f.n)) out.set(f.n, marks.get(f.n) ?? []);
     return out;
   }, [marks, openList, fragments, speakers]);
-  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules) };
+  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: codes.length > 0 && fresh };
   const coderCount = fragments.filter((f) => speakers.includes(f.speaker)).length;
   const coderNames = present.filter((s) => speakers.includes(s.id)).map((s) => s.name).join(", ");
   const lastScope = [...rounds].reverse().find((r) => r.scope)?.scope;
@@ -240,25 +251,25 @@ export function ModelDialog({
     () =>
       buildPrompt({
         lang,
-        codes: safeCodes,
+        codes: openCoding ? [] : safeCodes,
         coded: present.filter((s) => speakers.includes(s.id)).map((s) => s.name),
         others: present.filter((s) => !speakers.includes(s.id)).map((s) => s.name),
         context: anonymizeText(context, rules),
         parts: parts.length,
-        groups: codes.length === 0 && groups,
+        groups: openCoding && groups,
         scope,
         fill,
         extra: anonymizeText(extra, rules),
         tagged: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, codes.length, scope, fill, extra],
+    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, openCoding, scope, fill, extra],
   );
   // The round this package belongs to, or will be once shared: its id is in each part's reference.
   const planned = useMemo(
     () => roundFor(fragments, parts, speakers, rounds, roundHow),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fragments, parts, speakers, rounds, scope, openList, extra, rules],
+    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length],
   );
   const texts = useMemo(
     () => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks, packageTag(planned.round.id, i))),
@@ -277,6 +288,7 @@ export function ModelDialog({
       t("model.logHow", { level: scopeName(scope) }),
       ...(openList ? [t("model.logFill", { n: openList.length })] : []),
       ...(roundHow.extra.trim() ? [t("model.logExtra")] : []),
+      ...(roundHow.fresh ? [t("model.logFresh")] : []),
     ].join(" · ");
     onLog({ kind: "package", round: round.id, text: shared, detail, ...(part !== undefined ? { part } : {}) });
   };
@@ -302,7 +314,7 @@ export function ModelDialog({
   /** Part i as one message: the instructions, the new codes proposed for the other parts, the part. */
   const partPaste = (i: number) => {
     const names = current ? earlierCodeNames(current, i, proposals, codes).map((n) => anonymizeText(n, rules)) : [];
-    return pasteText(prompt, texts[i] ?? "", i, texts.length, lang, { names, open: codes.length === 0 });
+    return pasteText(prompt, texts[i] ?? "", i, texts.length, lang, { names, open: openCoding });
   };
   // The part shown under "See what you share": the one last copied, else the next to do.
   const [previewPart, setPreviewPart] = useState<number | null>(null);
@@ -512,7 +524,7 @@ export function ModelDialog({
           />
           <Callout>{t("model.which")}</Callout>
           {codes.length === 0 && <Callout tone="warn">{t("model.openCoding")}</Callout>}
-          {codes.length === 0 && (
+          {openCoding && (
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={groups} onChange={(e) => setGroups(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
               <span>
@@ -565,7 +577,22 @@ export function ModelDialog({
             {lastScope && lastScope !== scope && <p className="mt-1 text-xs text-warn">{t("model.scopeEarlier", { level: scopeName(lastScope) })}</p>}
           </Field>
 
-          {codes.length > 0 && (codings.length > 0 || proposals.length > 0) && (
+          {codes.length > 0 && (
+            <Field label={t("model.codebookUse")}>
+              <Segmented
+                size="sm"
+                value={fresh ? "fresh" : "fixed"}
+                onChange={(v) => setFresh(v === "fresh")}
+                options={[
+                  { value: "fixed", label: t("model.codebookFixed") },
+                  { value: "fresh", label: t("model.codebookFresh") },
+                ]}
+              />
+              <p className="mt-1 text-xs text-fg-2">{t(fresh ? "model.codebookFreshHint" : "model.codebookFixedHint")}</p>
+            </Field>
+          )}
+
+          {codes.length > 0 && !fresh && (codings.length > 0 || proposals.length > 0) && (
             <Field label={t("model.mode")}>
               <Segmented
                 size="sm"

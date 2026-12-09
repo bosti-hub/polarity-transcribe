@@ -501,6 +501,11 @@ describe("rounds and passages", () => {
     expect(first.isNew).toBe(true);
     expect(roundFor(fragments, parts, ["S2"], [first.round]).isNew).toBe(false);
     expect(roundFor(fragments, parts, ["S1", "S2"], [first.round]).isNew).toBe(true);
+    // Coding openly despite a codebook is a round of its own, and remembered as such.
+    const fresh = roundFor(fragments, parts, ["S2"], [first.round], { fresh: true });
+    expect(fresh.isNew).toBe(true);
+    expect(fresh.round.fresh).toBe(true);
+    expect(roundFor(fragments, parts, ["S2"], [first.round, fresh.round], { fresh: true }).isNew).toBe(false);
   });
 
   it("keeps an older round while its layer or proposals are still there", () => {

@@ -25,6 +25,7 @@ import { formatClock, speakerName } from "@/lib/transcript";
 import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 import { Loading, openAt, useStudyData } from "./StudyTools";
 import { StudyCodebook } from "./StudyCodebook";
+import { StudyCodebookBuild } from "./StudyCodebookBuild";
 import { ClearCodesDialog } from "./StudyClearCodes";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
@@ -139,6 +140,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   const codes = useMemo(() => codeTree(study.codes ?? []).map((x) => x.code), [study.codes]);
   const ids = useMemo(() => new Set(codes.map((c) => c.id)), [codes]);
   const [clearing, setClearing] = useState(false);
+  const [building, setBuilding] = useState(false);
   const [exportingBook, setExportingBook] = useState(false);
 
   const items = useMemo(
@@ -330,6 +332,9 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         <div className="flex flex-wrap items-center gap-2.5">
           <HelpLink topic="coding-codebook" className="mr-auto" />
+          <Button size="sm" variant="ghost" icon={<Sparkles className="size-3.5" />} disabled={(study.codes?.length ?? 0) < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
+            {t("build.button")}
+          </Button>
           <Button size="sm" variant="ghost" icon={<BookOpen className="size-3.5" />} disabled={!study.codes?.length} onClick={() => setExportingBook(true)}>
             {t("codebookExport.button")}
           </Button>
@@ -346,6 +351,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
           </Button>
         </div>
         <StudyCodebook study={study} counts={usage} />
+        <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} />
         <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
         <CodebookExportDialog open={exportingBook} onClose={() => setExportingBook(false)} hasPseudonyms={hasPseudonyms} onExport={exportCodebook} />
       </div>

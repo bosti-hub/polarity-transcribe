@@ -499,6 +499,8 @@ export interface Round {
   open?: number[];
   /** The researcher's extra instruction for this round, as shared (pseudonymised). */
   extra?: string;
+  /** Coded openly although the study had a codebook (to build one codebook for the study later). */
+  fresh?: boolean;
 }
 
 /** How broadly a language model codes: only the research question, also clear experiences, or as much as it can. */
