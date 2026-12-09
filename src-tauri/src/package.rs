@@ -1,13 +1,10 @@
 //! Whether the app runs from the Microsoft Store (an MSIX package) and what that changes.
 //!
 //! The Store build is the same executable as the installer build, wrapped in an MSIX package
-//! (`scripts/pack-msix.mjs`). Packaged, two things differ:
-//! - updates come from the Store, so the app's own updater stays off;
-//! - Windows redirects what the app writes under `%LOCALAPPDATA%` to the package's own folder
-//!   (`%LOCALAPPDATA%\Packages\<family>\LocalCache\Local\…`). The app does not notice, but
-//!   Explorer, which runs outside the package, does: a folder the app opens must be the real one.
-
-use std::path::{Path, PathBuf};
+//! (`scripts/pack-msix.mjs`). Packaged, updates come from the Store, so the app's own updater
+//! stays off. The data folder is the same: the package turns file system write virtualisation
+//! off (see `src-tauri/windows/msix/AppxManifest.xml`), so Windows does not move it into the
+//! package's own folder, and both builds see the same studies.
 
 /// The package family name when running from an MSIX package, otherwise `None`.
 #[cfg(windows)]
@@ -49,38 +46,12 @@ pub fn from_store() -> bool {
     family_name().is_some()
 }
 
-/// Where a path under `%LOCALAPPDATA%` really is on disk, for showing it outside the app.
-/// Unchanged when not packaged, when the path lies elsewhere, or when Windows kept the file in
-/// its real place (it does so for folders that existed before the package was installed).
-pub fn on_disk(path: &Path) -> PathBuf {
-    let Some(family) = family_name() else { return path.to_path_buf() };
-    let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return path.to_path_buf() };
-    redirected(path, &local, &family).filter(|p| p.exists()).unwrap_or_else(|| path.to_path_buf())
-}
-
-fn redirected(path: &Path, local: &Path, family: &str) -> Option<PathBuf> {
-    let rest = path.strip_prefix(local).ok()?;
-    Some(local.join("Packages").join(family).join("LocalCache").join("Local").join(rest))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn maps_local_app_data_into_the_package() {
-        let local = Path::new("/u/AppData/Local");
-        let got = redirected(Path::new("/u/AppData/Local/nl.polarity.transcribe/projects"), local, "Fam_123");
-        assert_eq!(
-            got,
-            Some(PathBuf::from("/u/AppData/Local/Packages/Fam_123/LocalCache/Local/nl.polarity.transcribe/projects"))
-        );
-        assert_eq!(redirected(Path::new("/u/Documents/x.docx"), local, "Fam_123"), None);
-    }
-
-    #[test]
     fn not_packaged_under_test() {
         assert!(!from_store());
-        assert_eq!(on_disk(Path::new("/a/b")), PathBuf::from("/a/b"));
     }
 }

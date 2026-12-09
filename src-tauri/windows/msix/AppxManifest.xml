@@ -7,13 +7,18 @@
   must stay exactly as they are there.
 
   A full-trust desktop app: no sandbox. It reads and writes the user's files like the installer
-  build does; only what it writes under %LOCALAPPDATA% ends up in the package's own folder.
+  build does, and that includes its data folder: file system write virtualisation is off
+  (unvirtualizedResources, Windows 10 2004 and later), so the studies are in the real
+  %LOCALAPPDATA%\nl.polarity.transcribe, shared with the installer build, and stay when the app is
+  uninstalled. With virtualisation on, Windows would keep them in the package's own folder and
+  delete them, recordings included, on uninstall.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  IgnorableNamespaces="uap rescap desktop6">
 
   <Identity
     Name="OnPolarity.com.PolarityTranscribe"
@@ -26,11 +31,13 @@
     <PublisherDisplayName>OnPolarity.com</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Offline transcription and light coding of research interviews.</Description>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
 
   <Dependencies>
-    <!-- Windows 10 1809 and later; WebView2 is part of Windows 11 and of updated Windows 10. -->
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <!-- Windows 10 2004 and later (turning write virtualisation off needs it); WebView2 is part
+         of Windows 11 and of updated Windows 10. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
@@ -52,6 +59,8 @@
   <Capabilities>
     <!-- A desktop app outside the sandbox (required for every full-trust app). -->
     <rescap:Capability Name="runFullTrust" />
+    <!-- The data folder in its real place (see the comment at the top). -->
+    <rescap:Capability Name="unvirtualizedResources" />
     <!-- Recording interviews. Windows asks the user once, as for any app. -->
     <DeviceCapability Name="microphone" />
   </Capabilities>

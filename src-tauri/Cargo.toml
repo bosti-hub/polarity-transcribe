@@ -30,3 +30,5 @@ keepawake = "0.6"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
 tauri-plugin-process = "2"
+# One window at a time: a second start (or the other build) brings the open window forward.
+tauri-plugin-single-instance = "2"

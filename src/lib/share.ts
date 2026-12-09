@@ -43,8 +43,10 @@ export async function addDemo(t: TFn): Promise<boolean> {
   try {
     const id = await api.addDemo();
     useApp.getState().dismissToast(busy);
-    const { refreshStudies, showLibrary } = useApp.getState();
+    const { refreshStudies, showLibrary, bumpLibrary } = useApp.getState();
     const studies = await refreshStudies();
+    // The library loaded its interviews before the example came in (the tour adds it).
+    bumpLibrary();
     if (studies.some((s) => s.id === id)) showLibrary(id);
     toast(t("demo.added"), "ok");
     return true;
@@ -69,8 +71,9 @@ export async function importShare(t: TFn, lang: Language, path?: string): Promis
     }).format(new Date());
     const got = await api.importArchive(file, t("share.copySuffix", { date }));
     useApp.getState().dismissToast(busy);
-    const { refreshStudies, showLibrary } = useApp.getState();
+    const { refreshStudies, showLibrary, bumpLibrary } = useApp.getState();
     const studies = await refreshStudies();
+    bumpLibrary();
     const study = studies.find((s) => s.id === got.studyId);
     if (study) showLibrary(study.id);
     toast(

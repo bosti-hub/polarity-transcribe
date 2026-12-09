@@ -308,7 +308,10 @@ What a small study cannot do without, kept small:
   ([HELP-AUTHORING.md](HELP-AUTHORING.md)).
 - Windows through the Microsoft Store: an MSIX package next to the installer, signed by the
   Store, so a Store install shows no SmartScreen warning. In it the app leaves updating to the
-  Store. Not yet submitted or tested on Windows (STATUS.md).
+  Store. Its data folder is the real one (write virtualisation off), shared with the installer
+  build and kept when the app is uninstalled; only one copy of the app runs at a time. Tried
+  locally on Windows; not yet submitted (STATUS.md, "Launch of 1.0"). Version 1.0.0 from here on.
+- Store listing texts (English and Dutch) and screenshots: [STORE-LISTING.md](STORE-LISTING.md).
 - Test builds: the release workflow started by hand keeps the installers and the Store package
   as artifacts and makes no release.
 - Coding with a language model, after testing with students' eyes: proposals in the colour

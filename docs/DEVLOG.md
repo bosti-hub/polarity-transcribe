@@ -36,6 +36,22 @@ researcher installed the 0.1.4 package from its loose files: microphone permissi
 - Nothing stops two copies of the app from running on the same data; a single-instance plugin is
   step 2 there.
 
+**Done the same day, on the Windows PC:**
+- Write virtualisation off in the Store package (see STATUS, "Launch of 1.0", step 1): the
+  data folder is the real one, shared with the installer build, and stays on uninstall. The
+  restricted capability `unvirtualizedResources` needs Windows 10 2004 (19041), now the
+  package's minimum. `package::on_disk` (which mapped paths into the package's folder for
+  Explorer) is gone with it.
+- `tauri-plugin-single-instance`, registered first: a second start brings the open window
+  forward. It releases its lock in `cleanup_before_exit`, which both the updater (before it
+  starts the installer on Windows) and `relaunch` (after an update on macOS) run, so updating
+  still restarts the app.
+- Taking the Store screenshots in a clean data folder showed a bug a new user meets first: after
+  the tour added the example study, the study said "0 interviews" until the window lost and
+  regained focus. The library had loaded its interviews before the import and nothing told it
+  to load again (ZIP import from the library did, through its own reload). `addDemo` and
+  `importShare` now bump the library. Also "1 interviews" in the header is now "1 interview".
+
 **Mac signing, prepared.** The release workflow now imports a Developer ID certificate from the
 `APPLE_CERTIFICATE` secret into a temporary keychain, finds the "Developer ID Application"
 identity and passes it as an extra `--config` (Tauri's documentation does not say whether

@@ -24,28 +24,20 @@ tagged before the steps marked **before tagging** are done.
 
 **Windows and the Store (on the Windows PC)**
 
-1. **Decide: where the Store build keeps its data** (before tagging; recommended: change it).
-   Windows redirects what a Store app writes under `%LOCALAPPDATA%` into the package's own
-   folder and **deletes that folder when the app is uninstalled**: every study, transcript and
-   the only copy of online-interview recordings would go with it, without a warning. A user who
-   moves from the GitHub installer to the Store would also see their old projects next to new
-   ones kept elsewhere. Recommended: turn write virtualisation off in the manifest
-   (`desktop6:FileSystemWriteVirtualization` disabled with the restricted capability
-   `unvirtualizedResources`, Windows 10 2004 / build 19041 and later), so both builds use the
-   real `%LOCALAPPDATA%\nl.polarity.transcribe` and nothing is lost on uninstall; the folder
-   mapping in `src-tauri/src/package.rs` then goes, `MinVersion` becomes 10.0.19041.0 (1809 is
-   out of support, and WebView2 is only certain on newer Windows 10), and the capability gets a
-   line in the Store's justification. The alternative is to keep it and warn in the manual, the
-   privacy statement and the listing.
-2. **One window at a time** (before tagging; recommended). Nothing stops the app from running
-   twice (two double-clicks, or the GitHub and Store builds side by side after step 1), and two
-   processes would write the same projects and job queue. `tauri-plugin-single-instance` brings
-   the open window to the front instead.
+1. ~~Where the Store build keeps its data~~ **done 9 December 2026.** Windows would have kept
+   a Store app's `%LOCALAPPDATA%` writes in the package's own folder and deleted them on
+   uninstall, recordings included. The manifest now turns write virtualisation off
+   (`desktop6:FileSystemWriteVirtualization` disabled, restricted capability
+   `unvirtualizedResources`, `MinVersion` 10.0.19041.0), so both builds use the real
+   `%LOCALAPPDATA%\nl.polarity.transcribe`; the folder mapping in `package.rs` is gone. The
+   capability's justification for Partner Center is in STORE-LISTING.md.
+2. ~~One window at a time~~ **done 9 December 2026** (`tauri-plugin-single-instance`): a second
+   start, also of the other build, brings the open window forward.
 3. **The hand tests** (before tagging): "Not yet tested by hand" and "Testing on Windows" below,
    with the installer and the Store package of the same build, and the Bluetooth earphones
    (recording test with the laptop microphone, and with the earphones' own microphone).
-4. **Screenshots** for the Store (the list in [STORE-LISTING.md](STORE-LISTING.md)), from the
-   example study, in English and Dutch.
+4. ~~Screenshots~~ **done 9 December 2026**: six per language in `docs/store/screenshots`,
+   captions in [STORE-LISTING.md](STORE-LISTING.md).
 5. **Submit to the Store** (after the tag's build): upload the release's MSIX (artifact
    `microsoft-store-msix`), paste the listing, and choose "available but not discoverable" if
    the first days should be quiet. Certification takes hours to a few days. Then put the Store
@@ -202,7 +194,10 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
   `Add-AppxPackage -Register C:\Developer\ptvk\msix\Package\AppxManifest.xml`.
 - 9 December 2026: the locally packed 0.1.4 Store build was installed this way and tried by the
   researcher: microphone permission, the "Microsoft Store" updates line in Settings and the
-  looks are fine.
+  looks are fine. The 1.0.0 package with write virtualisation off was packed the same day
+  (makeappx accepts the manifest) but not yet installed: Developer Mode was off. Installing it
+  is the first Store check in "Testing on Windows"; the single-instance lock was checked with
+  the installer build (a second start opens no second app; after closing it starts again).
 - Everything to paste into Partner Center (descriptions in English and Dutch, features, search
   terms, the `runFullTrust` justification, notes for certification, age rating answers, the
   screenshot list) is in [STORE-LISTING.md](STORE-LISTING.md).
@@ -224,9 +219,9 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
    (Settings → System → For developers), unzip the `.msix` (it is a zip) into a folder, delete
    `AppxBlockMap.xml`, `AppxSignature.p7x` (if present) and `[Content_Types].xml` there, and run
    `Add-AppxPackage -Register .\AppxManifest.xml` in PowerShell in that folder. Remove it
-   afterwards with `Get-AppxPackage *PolarityTranscribe* | Remove-AppxPackage`. Uninstall the
-   installer build first, or test them one after the other, so both do not share one data
-   folder.
+   afterwards with `Get-AppxPackage *PolarityTranscribe* | Remove-AppxPackage`. Both builds
+   share one data folder; only one of them runs at a time (starting the other brings the open
+   window forward).
 5. What to check, in both builds unless marked:
    - first start, the tour and the manual; the model download; a transcription (Vulkan GPU or
      processor), FFmpeg import of an mp3/m4a/video;
@@ -237,9 +232,9 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
      come through?);
    - Print / PDF, copying to the clipboard, exports opened in Explorer ("show in folder");
    - Store build only: Settings shows "Updates" (kept up to date by the Store) without a check
-     button; "Open folder" opens `%LOCALAPPDATA%\Packages\OnPolarity.com.PolarityTranscribe_…\
-     LocalCache\Local\nl.polarity.transcribe`; the taskbar and Start icons look right;
-     uninstalling removes that folder;
+     button; "Open folder" opens `%LOCALAPPDATA%\nl.polarity.transcribe` (the same folder as
+     the installer build: write virtualisation is off), and the studies are still there after
+     uninstalling the Store build; the taskbar and Start icons look right;
    - installer build only: "Check now" in Settings works and says this is the newest version
      (the published 0.1.3 is older than the 1.0.0 test build).
 6. If the Store build works: in Partner Center, Apps and games → Polarity Transcribe → Start

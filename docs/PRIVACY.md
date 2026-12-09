@@ -26,6 +26,12 @@ Each project is stored in the application's local data folder:
 | Windows | `%LOCALAPPDATA%\nl.polarity.transcribe` (typically `C:\Users\<name>\AppData\Local\nl.polarity.transcribe`) |
 | macOS | `~/Library/Application Support/nl.polarity.transcribe` |
 
+The version from the Microsoft Store uses the same folder: its package tells Windows not to
+move the folder into the package's own storage. Studies therefore stay on the computer when the
+application is uninstalled (the Windows installer asks whether to delete them; the Store does
+not), and the installer version and the Store version see the same studies. To remove
+everything, delete this folder as well (Settings > Open folder shows it).
+
 On Windows this is the *Local* (non-roaming) application data folder. It is not synchronised to
 other computers by Windows roaming profiles, which some universities use. Note that a user's own
 backup or sync software (for example OneDrive folder backup, Time Machine or iCloud) may still

@@ -304,7 +304,7 @@ export function Home() {
   return (
     <Frame
       title={study?.name ?? t("library.all")}
-      subtitle={projects ? t("library.count", { n: inView.length }) : undefined}
+      subtitle={projects ? (inView.length === 1 ? t("library.countOne") : t("library.count", { n: inView.length })) : undefined}
       actions={
         <>
           <OfflineBadge />

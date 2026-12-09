@@ -30,7 +30,7 @@ Heb je de app uit de **Microsoft Store**? Dan houdt de Store hem bij en zoekt de
 
 Projecten, afgeleide audiokopieën, modellen en instellingen staan lokaal in de {ui:settings.dataFolder}:
 
-- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een zwervend profiel). Bij de Store-versie bewaart Windows de map in `%LOCALAPPDATA%\Packages\`; {ui:settings.openFolder} opent altijd de juiste.
+- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een zwervend profiel). De Store-versie gebruikt dezelfde map: je studies blijven staan als je de app verwijdert of overstapt tussen de versie van GitHub en die uit de Store. Wil je alles weg, verwijder dan ook deze map ({ui:settings.openFolder}).
 - **Mac:** `~/Library/Application Support/nl.polarity.transcribe`.
 
 Geïmporteerde opnames worden nooit verplaatst of aangepast. Alleen bij een in de app opgenomen online interview is het bestand in de projectmap de enige kopie; exporteer die eerst als je hem wilt bewaren.

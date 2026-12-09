@@ -46,6 +46,14 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 > microphone and the computer's sound (WASAPI loopback) for online interviews, and to open the
 > audio files and write the exports the user chooses. No audio or text leaves the computer.
 
+**Restricted capability `unvirtualizedResources`** (file system write virtualisation off):
+
+> The app keeps the user's research data (interview recordings, transcripts and studies) in
+> %LOCALAPPDATA%\nl.polarity.transcribe. With write virtualisation on, Windows would delete that
+> folder when the app is uninstalled, and with it recordings of which the app holds the only
+> copy. Turning it off keeps the user's data when the app is removed or reinstalled, and lets
+> users who move from the app's own installer to the Store version keep their studies.
+
 **Notes for certification:**
 
 > No account or sign-in is needed. On first start a short tour opens; its last slide adds an
@@ -226,14 +234,24 @@ licenties: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD-PART
 
 ## Screenshots
 
-At least one, up to ten per language; PNG, 1366 × 768 or larger (1920 × 1080 is best), each with
-an optional caption [200]. Taken from the example study, the same set in both interface languages:
+At least one, up to ten per language; PNG, 1366 × 768 or larger, each with an optional caption
+[200]. Ready in [store/screenshots](store/screenshots) at 1920 × 1080, in this order (`en-…`
+for the English listing, `nl-…` for the Dutch one):
 
-| # | Screen | Caption (en) | Bijschrift (nl) |
-|---|--------|--------------|-----------------|
-| 1 | Editor with the transcript, speakers and the player | Check the transcript while you listen: click any word to hear it | Kijk het transcript na terwijl je luistert: klik op een woord om het te horen |
-| 2 | Study overview with interviews and progress | Keep a whole study together: interviews, participants and progress | Houd een hele studie bij elkaar: interviews, deelnemers en voortgang |
-| 3 | Editor with codes in the margin | Code passages with your own codebook | Codeer passages met je eigen codeboek |
-| 4 | Quotes tab | Collect quotes and export them to Word or as audio | Verzamel citaten en exporteer ze naar Word of als audio |
-| 5 | Online interview recording screen | Record online interviews on two tracks, without a meeting bot | Neem online interviews op twee sporen op, zonder meeting-bot |
-| 6 | New transcription setup | Everything stays on your computer | Alles blijft op je eigen computer |
+| File | Screen | Caption (en) | Bijschrift (nl) |
+|------|--------|--------------|-----------------|
+| `01-editor` | Editor: transcript, speakers, coded passages, player | Check the transcript while you listen: click any word to hear it | Kijk het transcript na terwijl je luistert: klik op een woord om het te horen |
+| `02-analysis` | Study, Analysis tab: passages per code | See every coded passage of a study together, per code | Zie alle gecodeerde passages van een studie bij elkaar, per code |
+| `03-codes` | Editor with the codebook panel | Code passages with your own codebook | Codeer passages met je eigen codeboek |
+| `04-quotes` | Quotes export: Word, audio fragments, whisper voice | Export quotes to Word, or as audio in a disguised voice | Exporteer citaten naar Word, of als audio met een onherkenbare stem |
+| `05-record` | Recording an online interview | Record online interviews on two tracks, without a meeting bot | Neem online interviews op twee sporen op, zonder meeting-bot |
+| `06-welcome` | First start | No cloud, no account: everything stays on your computer | Geen cloud, geen account: alles blijft op je computer |
+
+How they were made (to make them again after a redesign): the app in dev mode with its own data
+folder (`npm run tauri -- dev --config '{"identifier":"nl.polarity.transcribe.screens"}'` with
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`), the example study added
+from the tour, and Playwright over CDP rendering the page at 1920 × 1080
+(`Emulation.setDeviceMetricsOverride`). Two things were tidied for the pictures: the "download a
+speech model first" banner (there was no model in that folder) was hidden, and the computer's own
+audio device names on the recording screen were replaced by "Headset microphone" and
+"Headphones".
