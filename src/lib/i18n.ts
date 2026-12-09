@@ -150,7 +150,6 @@ const nl = {
     pick: "Code toekennen…",
     pickTitle: "Code toekennen",
     pickPlaceholder: "Zoek of typ een nieuwe code",
-    pickRecent: "Laatst gebruikt",
     pickNew: "Nieuwe code “{name}”",
     hoverProposal: "voorstel",
     hoverModel: "taalmodel",
@@ -399,6 +398,12 @@ const nl = {
     button: "Importeren (.qdpx)…",
     apart: "Gecodeerd door {names}: als aparte codeurs bewaren",
     apartHint: "Om te vergelijken met je eigen codering (tabblad Codeurs). Uit: alles wordt jouw codering.",
+  },
+  demo: {
+    offer: "Voorbeeldproject toevoegen",
+    offerHint: "Een studie met één getranscribeerd en gecodeerd interview om mee te oefenen (Engelstalig, met computerstemmen). Je kunt het later gewoon verwijderen.",
+    adding: "Voorbeeldproject toevoegen…",
+    added: "Voorbeeldproject toegevoegd. Kijk gerust rond: verwijder het als je het niet meer nodig hebt.",
   },
   studyCoding: {
     workFile: "codeerwerk",
@@ -1402,7 +1407,6 @@ const en: Dict = {
     pick: "Apply a code…",
     pickTitle: "Apply a code",
     pickPlaceholder: "Search or type a new code",
-    pickRecent: "Used last",
     pickNew: "New code “{name}”",
     hoverProposal: "proposal",
     hoverModel: "language model",
@@ -1651,6 +1655,12 @@ const en: Dict = {
     button: "Import (.qdpx)…",
     apart: "Coded by {names}: keep as separate coders",
     apartHint: "To compare with your own coding (Coders tab). Off: everything becomes your coding.",
+  },
+  demo: {
+    offer: "Add the example project",
+    offerHint: "A study with one transcribed and coded interview to practise on (in English, with computer voices). You can simply delete it later.",
+    adding: "Adding the example project…",
+    added: "Example project added. Have a look around, and delete it when you no longer need it.",
   },
   studyCoding: {
     workFile: "coding work",

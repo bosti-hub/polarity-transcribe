@@ -29,8 +29,10 @@ import { Dialog as RDialog } from "radix-ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LevelSwitch } from "@/help/LevelSwitch";
+import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { MOD, shortcutLabel } from "@/lib/keys";
+import { addDemo } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import { tutorialContent, type SlideId, type TutorialArtText } from "@/lib/tutorial";
 import { Button, cx, Kbd } from "./ui";
@@ -50,11 +52,22 @@ export function Tutorial() {
   const updateSettings = useApp((s) => s.updateSettings);
   const [index, setIndex] = useState(0);
   const nextRef = useRef<HTMLButtonElement>(null);
+  // The example study: offered on the last slide (ticked) as long as it is not on this computer.
+  const [demoHere, setDemoHere] = useState(true);
+  const [wantDemo, setWantDemo] = useState(true);
 
   // Every time it opens, start at the first slide.
   useEffect(() => {
-    if (open) setIndex(0);
+    if (!open) return;
+    setIndex(0);
+    setWantDemo(true);
+    api.hasDemo().then(setDemoHere, () => setDemoHere(true));
   }, [open]);
+
+  const finish = () => {
+    setOpen(false);
+    if (!demoHere && wantDemo) void addDemo(t);
+  };
 
   const { slides, art } = tutorialContent(lang);
   const slide = slides[index] ?? slides[0];
@@ -137,6 +150,15 @@ export function Tutorial() {
                 </Button>
               </div>
             )}
+            {last && !demoHere && (
+              <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft/40 px-4 py-3 text-[13px] select-none">
+                <input type="checkbox" checked={wantDemo} onChange={(e) => setWantDemo(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+                <span>
+                  <span className="font-medium">{t("demo.offer")}</span>
+                  <span className="block text-xs text-fg-2">{t("demo.offerHint")}</span>
+                </span>
+              </label>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-3 border-t border-line px-7 py-4">
@@ -156,7 +178,7 @@ export function Tutorial() {
               <ArrowLeft className="size-4" />
               {t("common.back")}
             </Button>
-            <Button ref={nextRef} variant="primary" onClick={() => (last ? setOpen(false) : goTo(index + 1))}>
+            <Button ref={nextRef} variant="primary" onClick={() => (last ? finish() : goTo(index + 1))}>
               {last ? t("tutorial.start") : t("common.next")}
               <ArrowRight className="size-4" />
             </Button>

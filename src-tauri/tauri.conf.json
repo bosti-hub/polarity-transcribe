@@ -43,6 +43,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "resources/demo/polarity-demo.zip": "demo/polarity-demo.zip"
+    },
     "category": "Productivity",
     "copyright": "© 2026 Floris Bos, OnPolarity.com",
     "shortDescription": "Offline interview transcription",

@@ -125,6 +125,9 @@ function participant(code: string, attributes: Record<string, string> = {}): Par
   return { id: `pp-${code}`, code, attributes, notes: "" };
 }
 
+/** Whether the example study was added (the mock uses its first study for it). */
+let mockDemo = false;
+
 const studies: Study[] = [
   {
     id: "s-werkdruk",
@@ -628,6 +631,12 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "export_archive":
       await sleep(300);
       return (args.ids as string[] | undefined)?.length || 1;
+    case "has_demo":
+      return mockDemo;
+    case "add_demo":
+      await sleep(300);
+      mockDemo = true;
+      return studies[0].id;
     case "import_archive":
       await sleep(300);
       return { studyId: null, newStudy: false, interviews: 1 };

@@ -146,6 +146,9 @@ export const api = {
   exportArchive: (studyId: string | null, ids: string[], dest: string) => invoke<number>("export_archive", { studyId, ids, dest }),
   /** Import such a ZIP file; `copySuffix` is added to the name of a study or interview already here. */
   importArchive: (path: string, copySuffix: string) => invoke<ImportedArchive>("import_archive", { path, copySuffix }),
+  /** Add the example study that comes with the app (nothing happens when it is already here); its id. */
+  addDemo: () => invoke<string>("add_demo"),
+  hasDemo: () => invoke<boolean>("has_demo"),
 
   /** Microphones and outputs for recording an online interview. */
   recordingDevices: () => invoke<RecordingDevices>("recording_devices"),

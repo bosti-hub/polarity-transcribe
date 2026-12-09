@@ -11,8 +11,8 @@
 // The package is not signed: the Store signs it on upload. To install it on a test PC first,
 // sign it with a test certificate whose subject is the Publisher in the manifest.
 //
-// What goes in is what the installer puts next to the executable: the app, FFmpeg, DirectML
-// and the Visual C++ runtime. The manifest is src-tauri/windows/msix/AppxManifest.xml.
+// What goes in is what the installer puts next to the executable: the app, FFmpeg, DirectML,
+// the Visual C++ runtime and the example study. The manifest is src-tauri/windows/msix/AppxManifest.xml.
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -70,6 +70,11 @@ mkdirSync(pkg, { recursive: true });
 copyFileSync(exe, join(pkg, "polarity-transcribe.exe")); // the name in the manifest
 copyFileSync(ffmpeg, join(pkg, "ffmpeg.exe"));
 for (const dll of dlls) copyFileSync(join(runtime, dll), join(pkg, dll));
+// The example study (bundle.resources in tauri.conf.json): the app looks for it next to the executable.
+const demo = join(root, "src-tauri", "resources", "demo", "polarity-demo.zip");
+if (!existsSync(demo)) fail("src-tauri/resources/demo/polarity-demo.zip is missing");
+mkdirSync(join(pkg, "demo"), { recursive: true });
+copyFileSync(demo, join(pkg, "demo", "polarity-demo.zip"));
 const msixDir = join(root, "src-tauri", "windows", "msix");
 cpSync(join(msixDir, "Assets"), join(pkg, "Assets"), { recursive: true });
 const manifest = readFileSync(join(msixDir, "AppxManifest.xml"), "utf8").replaceAll("{{VERSION}}", msixVersion);

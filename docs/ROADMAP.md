@@ -107,7 +107,9 @@ recording with several conversations.
 - Quote export: numbered, as Word, CSV, text or Markdown, with an audio fragment per quote (MP3,
   M4A or WAV) and optional voice anonymisation: a TV voice (clear and loud, about 80% of words
   still recognised by the speech model) or an irreversible whisper (about 60%), and a beep over
-  pseudonymised names, placed by the word timings (done, November 2026).
+  pseudonymised names, placed by the word timings (done, November 2026). A fault in FFmpeg's
+  `vibrato` that made about a third of the voice-anonymised fragments noise or silence is guarded
+  against since December 2026 (DEVLOG.md).
 - Search across all interviews of a study, with the hit in context and a click to the audio.
 - Coding came later (sections 13 and 15): a light version for small studies, including two-coder
   comparison. Full qualitative analysis (networks, word clouds, large teams) still belongs in QDA
@@ -355,17 +357,17 @@ What a small study cannot do without, kept small:
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
 
-## 17. Demo project (December 2026, the content is ready; the app does not load it yet)
+## 17. Demo project (December 2026)
 
-- A finished example study to ship with every installation, so a new user sees a neat
+- A finished example study comes with every installation, so a new user sees a neat
   transcribed and coded interview: one participant (P01, a nurse), a 3.5 minute interview with
   computer-generated voices, a codebook of 5 main codes and 8 subcodes, 17 codings, 3 quotes, memos
   and pseudonyms. English only for now. How it was made, what it cost and the licence of the
   voices: DEVLOG.md.
-- Made as the app's own study export (`demo/out/Polarity Transcribe demo project.zip`), so
-  `share::import` loads it and it follows no app version. What the app still has to do is in
-  STATUS.md ("Demo project"): bundle the file, an "Open demo project" button, manual, privacy and
-  notices text.
+- Made as the app's own study export, so `share::import` loads it and it follows no app version.
+  Offered on the tour's last slide with a ticked box (so it is added unless the user unticks it,
+  and never silently into a researcher's real library); the tour can be reopened to add it again
+  after deleting it.
 - Later: a Dutch version (same script translated; the audio costs about the same again), and a
   second participant as a text-only interview (no audio, no cost) so the Analysis tab has something
   to compare.

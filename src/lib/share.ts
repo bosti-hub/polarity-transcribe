@@ -37,6 +37,24 @@ export async function exportShare(t: TFn, what: { study: Study; inStudy: number 
   }
 }
 
+/** Add the example study that comes with the app and show it. */
+export async function addDemo(t: TFn): Promise<boolean> {
+  const busy = toast(t("demo.adding"));
+  try {
+    const id = await api.addDemo();
+    useApp.getState().dismissToast(busy);
+    const { refreshStudies, showLibrary } = useApp.getState();
+    const studies = await refreshStudies();
+    if (studies.some((s) => s.id === id)) showLibrary(id);
+    toast(t("demo.added"), "ok");
+    return true;
+  } catch (e) {
+    useApp.getState().dismissToast(busy);
+    toast(errorMessage(e), "error");
+    return false;
+  }
+}
+
 /** Import a ZIP file (picked here when no path is given) and show what came in. */
 export async function importShare(t: TFn, lang: Language, path?: string): Promise<boolean> {
   const file = path ?? (await pickFile("ZIP", ["zip"]));

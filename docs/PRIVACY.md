@@ -162,6 +162,14 @@ interview, the text it replaces is kept in `before-import.json` next to it so th
 undone; it is not part of a shared project and is deleted with the interview. Nothing is sent
 anywhere.
 
+## The example project
+
+The app comes with an example study (one interview, written for the purpose and read by
+computer-generated voices; nobody real is in it). It is only added when the user leaves its box
+ticked on the tour's last slide: it is then imported from the app's own installation folder into
+the local data folder, like any shared study. Nothing is downloaded or sent. It can be deleted like
+any other study.
+
 ## Coding with a language model
 
 The coding feature can prepare a package for a chat-based language model (for example Microsoft

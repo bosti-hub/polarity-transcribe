@@ -17,6 +17,7 @@ installers and the models the app downloads contain or use the following third-p
 | [Tauri](https://tauri.app) and the Rust crates listed in `Cargo.lock` | Application shell and engine | MIT and/or Apache-2.0 (a few: BSD, ISC, MPL-2.0, Unicode) |
 | [React](https://react.dev), [TipTap](https://tiptap.dev) / ProseMirror, [Radix UI](https://www.radix-ui.com), [lucide](https://lucide.dev), [docx](https://docx.js.org), [zustand](https://github.com/pmndrs/zustand), [Tailwind CSS](https://tailwindcss.com) and the other packages listed in `package-lock.json` | User interface and export | MIT, ISC or Apache-2.0 |
 | [Inter](https://rsms.me/inter/) typeface (bundled, so no font is fetched from the internet) | User interface | SIL Open Font License 1.1 |
+| Example study (`demo/polarity-demo.zip`): a written interview read by computer-generated voices made with [ElevenLabs](https://elevenlabs.io) on a paid plan | The optional example project | Script and coding: MIT, as the app; audio: used under the ElevenLabs paid-plan commercial licence |
 
 FFmpeg (with LAME) is called as a separate program and is not linked into the application. The
 source code is available from <https://ffmpeg.org/releases/> and

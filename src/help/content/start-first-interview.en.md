@@ -3,7 +3,7 @@ title: Your first interview in 5 minutes
 category: start
 order: 20
 summary: The shortest path from a recording on your computer to a checked and exported transcript.
-keywords: first interview, quick start, getting started, tutorial, walkthrough, export
+keywords: first interview, quick start, getting started, tutorial, walkthrough, export, example project, demo
 related: start-model, start-workflow, record-new, check-editor
 ---
 
@@ -23,6 +23,10 @@ Want to transcribe a recording right away and see how the app works? Follow thes
 How long transcription takes depends on your computer. With a graphics card or an Apple Silicon Mac, an hour of audio often finishes in a few minutes; on an older laptop it can take roughly the length of the recording. The app keeps your computer awake and remembers its place if you close it halfway through.
 
 Always plan to proofread the transcript against the audio. Names, accents and overlapping speech still need a quick human check.
+:::
+
+::: tip Look around in an example first
+On the tour's last slide, {ui:demo.offer} is ticked. Leave it ticked and you get a study with one interview that is already transcribed and coded (in English, with computer voices) to practise on: playback, codes, quotes and exports. Delete the study when you no longer need it; {ui:tutorial.openLong} lets you add it again later.
 :::
 
 ::: tip Start with a short test clip

@@ -3,7 +3,7 @@ title: Je eerste interview in 5 minuten
 category: start
 order: 20
 summary: De kortste route van een opname op je computer naar een nagekeken en geëxporteerd transcript.
-keywords: eerste interview, snelstart, beginnen, tutorial, korte route, exporteren
+keywords: eerste interview, snelstart, beginnen, tutorial, korte route, exporteren, voorbeeldproject, demo
 related: start-model, start-workflow, record-new, check-editor
 ---
 
@@ -23,6 +23,10 @@ Wil je meteen een opname uitschrijven en kijken hoe de app werkt? Met deze stapp
 Hoe lang het transcriberen duurt, hangt af van je computer. Met een grafische kaart of een moderne Mac gaat een uur audio vaak in enkele minuten; op een oudere laptop kan het ongeveer even lang duren als de opname zelf. De app houdt je computer wakker en onthoudt waar ze was als je haar tussentijds sluit.
 
 Reken erop dat je het transcript altijd nog moet nakijken naast de audio. Namen, dialect en door elkaar praten vragen om een snelle menselijke controle.
+:::
+
+::: tip Eerst rondkijken in een voorbeeld
+Op de laatste slide van de rondleiding staat {ui:demo.offer} aangevinkt. Laat je dat staan, dan krijg je een studie met één al getranscribeerd en gecodeerd interview (Engelstalig, met computerstemmen) om mee te oefenen: afspelen, codes, citaten en exports. Verwijder de studie als je haar niet meer nodig hebt; via {ui:tutorial.openLong} kun je haar later opnieuw toevoegen.
 :::
 
 ::: tip Begin met een kort proefstukje

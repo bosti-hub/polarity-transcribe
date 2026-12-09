@@ -1,0 +1,5 @@
+# The ElevenLabs key (never commit it), the generated audio, tests and archive, and the import
+# check's build. The archive the app ships is src-tauri/resources/demo/polarity-demo.zip.
+.env
+out/
+importcheck/target/

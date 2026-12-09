@@ -80,6 +80,8 @@ pub fn run() {
             diagnostics::system_info,
             share::export_archive,
             share::import_archive,
+            share::add_demo,
+            share::has_demo,
             models::list_models,
             models::download_model,
             models::cancel_download,

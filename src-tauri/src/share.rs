@@ -50,3 +50,39 @@ pub async fn import_archive(app: AppHandle, path: String, copy_suffix: String) -
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// The demo study's id, fixed when the archive is made (`demo/build_demo.py`).
+pub const DEMO_STUDY: &str = "polarity-demo-study";
+/// Where the demo archive is bundled, relative to the app's resources.
+const DEMO_ARCHIVE: &str = "demo/polarity-demo.zip";
+
+/// Add the example study that comes with the app: one coded interview with computer-generated
+/// voices. When it is already here, nothing is imported again (an import of an existing study
+/// would make a copy). Returns the study's id.
+#[tauri::command]
+pub async fn add_demo(app: AppHandle) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
+        let state = app.state::<AppState>();
+        let _guard = state.study_lock.lock().unwrap();
+        if state.studies.load(DEMO_STUDY).is_ok() {
+            return Ok(DEMO_STUDY.to_string());
+        }
+        let path = app
+            .path()
+            .resolve(DEMO_ARCHIVE, tauri::path::BaseDirectory::Resource)
+            .map_err(|e| e.to_string())?;
+        if !path.is_file() {
+            return Err("the example project is not part of this installation".into());
+        }
+        let got = share::import(&state.store, &state.studies, &path, " (2)").map_err(err)?;
+        Ok(got.study_id.unwrap_or_else(|| DEMO_STUDY.to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Whether the example study is on this computer (to offer adding it).
+#[tauri::command]
+pub fn has_demo(app: AppHandle) -> bool {
+    app.state::<AppState>().studies.load(DEMO_STUDY).is_ok()
+}

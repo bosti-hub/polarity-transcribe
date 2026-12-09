@@ -557,4 +557,25 @@ mod tests {
         assert!(a.store.list().is_empty());
         let _ = fs::remove_dir_all(&a.root);
     }
+
+    /// The example study bundled with the app still imports with the current structures (if a
+    /// change breaks this, rebuild it with `python -I demo/build_demo.py`).
+    #[test]
+    fn the_bundled_example_study_imports() {
+        let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/demo/polarity-demo.zip");
+        if !zip.is_file() {
+            return;
+        }
+        let a = place();
+        let got = import(&a.store, &a.studies, &zip, " (2)").unwrap();
+        assert_eq!(got.study_id.as_deref(), Some("polarity-demo-study"));
+        assert!(got.new_study);
+        assert_eq!(got.interviews, 1);
+        let study = a.studies.load("polarity-demo-study").unwrap();
+        assert!(!study.codes.is_empty());
+        let p = &a.store.list()[0];
+        let dir = a.store.dir(&p.id).unwrap();
+        assert!(dir.join(files::TRANSCRIPT).is_file() && dir.join(PLAYBACK_FILE).is_file());
+        let _ = fs::remove_dir_all(&a.root);
+    }
 }
