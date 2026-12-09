@@ -11,6 +11,9 @@
 #       login keychain (for local builds), and sets the GitHub secrets APPLE_CERTIFICATE,
 #       APPLE_CERTIFICATE_PASSWORD and APPLE_TEAM_ID. Deletes the unprotected key afterwards.
 #
+#   scripts/mac-signing.sh upload-p12
+#       Only if 'install' stopped before GitHub: sends the existing .p12 (asks its password).
+#
 #   scripts/mac-signing.sh notary-api ~/Downloads/AuthKey_ABC123XYZ.p8 <issuer-id>
 #       Notarisation with an App Store Connect API key (recommended): sets APPLE_API_KEY,
 #       APPLE_API_ISSUER and APPLE_API_KEY_P8, and stores a notarytool profile for local tests.
@@ -105,6 +108,23 @@ install)
   # The key now lives in the keychain and, password-protected, in the .p12.
   rm -P "$DIR/developer-id.key" 2>/dev/null || rm -f "$DIR/developer-id.key"
   rm -f "$pem" "$DIR/DeveloperID.certSigningRequest"
+  say "Done. Team ID: $team. Put $p12 and its password in your password manager."
+  ;;
+
+upload-p12)
+  # The .p12 made by 'install' to GitHub, when 'install' stopped before that step.
+  p12="$DIR/DeveloperID.p12"
+  [ -f "$p12" ] || die "no $p12 (run 'install' first)"
+  read -r -s -p "The password of $p12: " P12_PASS; echo
+  export P12_PASS
+  "$OPENSSL" pkcs12 -in "$p12" -noout -passin env:P12_PASS 2>/dev/null || die "wrong password for $p12"
+  team="$(security find-identity -v -p codesigning | sed -n 's/.*Developer ID Application: .*(\([A-Z0-9]\{10\}\))".*/\1/p' | head -1)"
+  [ -n "$team" ] || die "no valid Developer ID identity in the keychain"
+  base64 -i "$p12" | gh_secret APPLE_CERTIFICATE
+  printf '%s' "$P12_PASS" | gh_secret APPLE_CERTIFICATE_PASSWORD
+  printf '%s' "$team" | gh_secret APPLE_TEAM_ID
+  unset P12_PASS
+  rm -f "$DIR/developer-id.key" "$DIR/developer-id.pem" "$DIR/DeveloperID.certSigningRequest"
   say "Done. Team ID: $team. Put $p12 and its password in your password manager."
   ;;
 
