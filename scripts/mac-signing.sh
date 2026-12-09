@@ -80,9 +80,22 @@ install)
     -name "Polarity Transcribe Developer ID" -out "$p12" -passout env:P12_PASS
   chmod 600 "$p12"
 
-  security import "$p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$P12_PASS" -T /usr/bin/codesign >/dev/null
-  echo "  imported into the login keychain"
-  security find-identity -v -p codesigning | grep "Developer ID Application" || die "the keychain shows no Developer ID identity"
+  login="$HOME/Library/Keychains/login.keychain-db"
+  if security import "$p12" -k "$login" -P "$P12_PASS" -T /usr/bin/codesign >/dev/null 2>&1; then
+    echo "  imported into the login keychain"
+  else
+    echo "  already in the login keychain"
+  fi
+  # codesign only trusts the certificate with Apple's intermediate next to it, which a Mac
+  # without Xcode does not have. Anything else than Apple's would not chain to Apple's root, and
+  # find-identity -v below would still say no.
+  if ! security find-certificate -c "Developer ID Certification Authority" "$login" /Library/Keychains/System.keychain >/dev/null 2>&1; then
+    curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$DIR/DeveloperIDG2CA.cer"
+    security import "$DIR/DeveloperIDG2CA.cer" -k "$login" >/dev/null
+    rm -f "$DIR/DeveloperIDG2CA.cer"
+    echo "  added Apple's intermediate certificate (Developer ID Certification Authority G2)"
+  fi
+  security find-identity -v -p codesigning | grep "Developer ID Application" || die "the keychain shows no valid Developer ID identity"
 
   base64 -i "$p12" | gh_secret APPLE_CERTIFICATE
   printf '%s' "$P12_PASS" | gh_secret APPLE_CERTIFICATE_PASSWORD
