@@ -16,6 +16,13 @@ Started by hand (Actions → Release → Run workflow) the release workflow is a
 the Windows installer, the Mac DMG and the Store package are kept as the run's artifacts and no
 release is made, so installed apps are not offered anything.
 
+**Build numbers.** The version stays 1.0.0 between releases; a build is told apart by its build
+number, the number of commits (`git rev-list --count HEAD`), with the short commit hash and the
+build time. Settings shows it ("build 98 (abc1234) · 9 Dec 20:21"; a `*` after the hash means it
+was built with uncommitted changes). Local Windows test builds: `scripts/build-win-local.ps1`
+copies the installer to `target/testbuild-local` as "Polarity Transcribe 1.0.0 build N.exe"
+("build N-dev" with uncommitted changes). Name the build number when handing over a build.
+
 ## Launch of 1.0 (to do, in this order)
 
 The first final release goes out three ways at once: the GitHub installer (Windows, unsigned),

@@ -5,6 +5,7 @@ import { FileOutput, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, Dialog } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { appendLog } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Study } from "@/lib/types";
@@ -45,9 +46,12 @@ export function ClearCodesDialog({
       let removed = 0;
       for (const p of list) {
         const ex = await api.loadExtras(p.id).catch(() => null);
-        if (!ex || (!ex.codings?.length && !ex.proposals?.length)) continue;
-        removed += ex.codings?.length ?? 0;
-        await api.saveExtras(p.id, { ...ex, codings: [], proposals: [] });
+        if (!ex || (!ex.codings?.length && !ex.proposals?.length && !ex.modelLog?.length)) continue;
+        const n = ex.codings?.length ?? 0;
+        removed += n;
+        // Noted in the interview's language model log, so the log tells what happened to its coding.
+        const modelLog = appendLog(ex.modelLog ?? [], { kind: "cleared", n, detail: t("model.logClearedDetail", { c: counts.codes, n, p: ex.proposals?.length ?? 0 }) });
+        await api.saveExtras(p.id, { ...ex, codings: [], proposals: [], modelLog });
       }
       putStudy(await api.updateStudy(study.id, { codes: [] }));
       bumpLibrary();

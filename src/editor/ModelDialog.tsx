@@ -173,7 +173,16 @@ export function ModelDialog({
     const coded = all.filter((s) => !looksLikeInterviewer(realName(s.id), study, project) && !looksLikeInterviewer(s.name, study, project));
     setSpeakers((coded.length ? coded : all).map((s) => s.id));
     setInParts(snapshot.anon.duration > PARTS_FROM_MINUTES * 60);
-    if (rounds.length > 0 && proposals.length === 0 && codings.length === 0) setStep("answer");
+    // Open at the answer while a part was copied and its answer is not read in yet; else at the package.
+    const lastRound = rounds[rounds.length - 1];
+    const waiting =
+      !!lastRound &&
+      log.some((e) => {
+        if (e.kind !== "package" || e.round !== lastRound.id) return false;
+        const answered = answeredParts(log, lastRound);
+        return e.part === undefined ? answered.size < lastRound.parts.length : !answered.has(e.part);
+      });
+    setStep(waiting ? "answer" : "package");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshot]);
 
@@ -833,6 +842,8 @@ function logLabel(t: T, e: ModelLogEntry): string {
       return t(e.restored ? "model.logKeptRestored" : "model.logKept", { n: e.n ?? 0 });
     case "undone":
       return t("model.logUndone");
+    case "cleared":
+      return t("model.logCleared");
   }
 }
 
@@ -849,9 +860,9 @@ function ModelLog({ log }: { log: ModelLogEntry[] }) {
       ) : (
         <ul className="flex max-h-[55vh] flex-col gap-1.5 overflow-y-auto">
           {newest.map((e) => (
-            <li key={e.id} className="rounded-lg border border-line px-3 py-2 text-xs">
+            <li key={e.id} className={cx("rounded-lg border px-3 py-2 text-xs", e.kind === "cleared" ? "border-danger/40 bg-danger/5" : "border-line")}>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-medium text-fg">{logLabel(t, e)}</span>
+                <span className={cx("font-medium", e.kind === "cleared" ? "text-danger" : "text-fg")}>{logLabel(t, e)}</span>
                 <span className="text-muted tabular-nums">{new Date(e.at).toLocaleString(locale)}</span>
                 {e.round && <span className="font-mono text-[11px] text-muted">{t("model.logRound", { id: e.round.slice(0, 8) })}</span>}
                 {e.model && <span className="rounded bg-surface-2 px-1.5 text-[11px] text-fg-2">{e.model}</span>}

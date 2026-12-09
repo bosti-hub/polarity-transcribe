@@ -442,8 +442,9 @@ export interface ModelLogEntry {
    * package: a package copied or saved; answer: an answer read in; accepted / rejected:
    * proposals decided on; merged: a round's layer merged into the own coding; undone: a round's
    * layer deleted. kept: "keep" in the first test build of layers (see restoreKeptRounds).
+   * cleared: every code of the study deleted ("Delete all codes"), with this interview's codings.
    */
-  kind: "package" | "answer" | "accepted" | "rejected" | "merged" | "kept" | "undone";
+  kind: "package" | "answer" | "accepted" | "rejected" | "merged" | "kept" | "undone" | "cleared";
   /** A package: the part it held (0-based; missing = all parts). */
   part?: number;
   /** An answer: the parts it covered (0-based). */

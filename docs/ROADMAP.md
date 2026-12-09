@@ -368,6 +368,11 @@ What a small study cannot do without, kept small:
   longer codes (ATLAS.ti listed "laughs" and "short pause" next to the real codes), and the
   interview's duration is no longer a document variable (ATLAS.ti makes a document group of every
   variable value, so "Duur (min)::28.8"). Participant, date and interviewer stay.
+- A build number in Settings (number of commits, short hash, build time) and in the name of a local
+  test installer (`scripts/build-win-local.ps1`), so test builds of the same version can be told
+  apart. Deleting all codes of a study is noted (in red) in the language model log of every
+  interview it touched. The language model dialog opens at the package again once the answers
+  of the copied parts are read in (it stayed at "Read the answer").
 - How broadly a language model codes, per study: Focused, Normal (default) or Broad, instead of
   "code sparingly"; ranges of fragments for an idea that runs on; more new code names per part.
   "Only what is still open" fills in a coded interview (the rest goes as context with its codes),

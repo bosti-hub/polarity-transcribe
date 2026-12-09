@@ -229,6 +229,7 @@ export function SettingsScreen() {
               <div className="text-sm font-semibold tracking-tight">Polarity Transcribe</div>
               <div className="mt-0.5 text-xs text-muted">
                 {info ? t("settings.version", { v: info.version }) : null}
+                {info && __BUILD__.number > 0 && ` · ${t("settings.build", { n: __BUILD__.number, commit: `${__BUILD__.commit}${__BUILD__.dirty ? "*" : ""}`, date: new Date(__BUILD__.date).toLocaleString(settings.uiLanguage === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })}`}
                 {info && " · "}
                 {t("settings.license")}
               </div>
