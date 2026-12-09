@@ -134,7 +134,8 @@ notary-api)
   keyid="$(basename "$p8" .p8)"; keyid="${keyid#AuthKey_}"
   [ ${#keyid} -eq 10 ] || die "could not read the key ID from the file name (expected AuthKey_<10 characters>.p8)"
   mkdir -p "$DIR" && chmod 700 "$DIR"
-  cp "$p8" "$DIR/" && chmod 600 "$DIR/$(basename "$p8")"
+  [ "$(cd "$(dirname "$p8")" && pwd)" = "$DIR" ] || cp "$p8" "$DIR/"
+  chmod 600 "$DIR/$(basename "$p8")"
   xcrun notarytool store-credentials "$PROFILE" --key "$DIR/$(basename "$p8")" --key-id "$keyid" --issuer "$issuer"
   printf '%s' "$keyid" | gh_secret APPLE_API_KEY
   printf '%s' "$issuer" | gh_secret APPLE_API_ISSUER
