@@ -12,7 +12,7 @@
 // ones (docs/research/2026-12-coding-editor-copilot.md, section 5): every line was readable and
 // no model invented a fragment number, but a small model codes about half as much.
 
-import type { Code, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript } from "./types";
+import type { Code, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
 import { formatCsv } from "./csv";
 import { formatClock, itemText, speakerName } from "./transcript";
 
@@ -422,7 +422,18 @@ export interface PackageOptions {
   parts: number;
   /** Open coding: ask the model to group its codes under a few main codes ("Main / Sub"). */
   groups?: boolean;
+  /** How broadly to code (default "normal"). */
+  scope?: CodingScope;
+  /** Fill in an interview coded before: only fragments without "[already coded: …]" get codes. */
+  fill?: boolean;
+  /** The researcher's extra instruction for this round. */
+  extra?: string;
 }
+
+/** New code names a model may make per part, by scope. */
+export const NEW_CODES: Record<CodingScope, number> = { focused: 3, normal: 5, broad: 8 };
+/** At most this many codes in open coding (without / with main codes), by scope. */
+const OPEN_LIMIT: Record<CodingScope, [number, number]> = { focused: [10, 15], normal: [12, 20], broad: [18, 30] };
 
 const P = {
   nl: {
@@ -433,18 +444,30 @@ const P = {
       `Taak: ken codes uit het codeboek hieronder toe aan de uitspraken van ${coded}.${others ? ` Codeer geen uitspraken van ${others}.` : ""} Codeer deductief: geef een code alleen als het fragment past bij de beschrijving.`,
     open: (coded: string, others: string) =>
       `Taak: stel codes voor bij de uitspraken van ${coded} (open, inductief coderen).${others ? ` Codeer geen uitspraken van ${others}.` : ""} Blijf dicht bij wat de deelnemer zegt en interpreteer niet verder dan de tekst. Gebruik korte, beschrijvende codenamen van één tot vier woorden, en dezelfde naam voor hetzelfde idee.`,
-    limit: "Gebruik hoogstens 12 verschillende codes.",
+    fill: (coded: string, others: string) =>
+      `Taak: vul de codering aan van een interview dat al voor een deel gecodeerd is. Ken codes uit het codeboek hieronder toe aan de uitspraken van ${coded}.${others ? ` Codeer geen uitspraken van ${others}.` : ""} Fragmenten die eindigen op [al gecodeerd: …] hebben al een code: ze staan er als context bij, codeer ze niet opnieuw. Veel open fragmenten zetten een antwoord voort dat al een code heeft; past die code, gebruik hem dan ook voor het open fragment.`,
+    limit: (n: number) => `Gebruik hoogstens ${n} verschillende codes.`,
     parts: (n: number) => `Het transcript komt in ${n} delen. Codeer elk deel zodra je het krijgt, met dezelfde regels, en gebruik dezelfde codenamen.`,
+    extra: (s: string) => `Extra aanwijzing van de onderzoeker voor deze ronde: ${s} (De regels en de vorm van het antwoord hieronder blijven gelden.)`,
+    topic: (context: boolean) => (context ? "de onderzoeksvraag" : "het onderwerp van het interview"),
+    scope: {
+      focused: (topic: string) => `Codeer gericht: alleen wat direct over ${topic} gaat. Sla de rest over, ook als het interessant is.`,
+      normal: (topic: string) =>
+        `Codeer wat over ${topic} gaat, ruim opgevat, en de duidelijke ervaringen, gevoelens en opvattingen van de deelnemer. Sla alleen over wat daar niet onder valt, zoals vulzinnen, praktische zaken en vragen terug.`,
+      broad: () => "Codeer ruim: elk fragment waarin de deelnemer iets inhoudelijks zegt, krijgt een code. Sla alleen vulzinnen, praktische zaken en vragen terug over.",
+    },
+    precise: "Een fragment krijgt hoogstens twee codes. Geef een tweede code alleen als het fragment echt over twee dingen gaat, en schrijf dan één regel per code.",
+    range: "Loopt een idee door over fragmenten die op elkaar volgen, geef dan de hele reeks in één regel, zoals F033-F036.",
+    coded: (names: string) => (names ? `[al gecodeerd: ${names}]` : "[al gecodeerd]"),
     codebook: "Codeboek:",
     noDescription: "(geen beschrijving)",
     rules: "Regels:",
     r1: "Gebruik alleen fragmentnummers die in het transcript staan. Citeer of herschrijf geen tekst uit het transcript.",
-    r2: "Codeer zuinig: de meeste fragmenten krijgen één code of geen. Geef een tweede code alleen als het fragment echt over twee dingen gaat, en schrijf dan één regel per code.",
-    r3: "Sla fragmenten zonder passende code over.",
     doubt: "Twijfel je of een code past, begin de reden dan met Twijfel:",
-    r4: "Past iets belangrijks bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam (hoogstens 3 keer per deel). Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.",
-    groups:
-      "Deel je codes in onder 3 tot 7 hoofdcodes (thema's), met hoogstens 20 codes in totaal. Schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek.",
+    r4: (n: number) =>
+      `Past iets wat je volgens deze regels codeert bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam. Bedenk hoogstens ${n} nieuwe codenamen per deel; een nieuwe code mag op meer fragmenten. Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.`,
+    groups: (n: number) =>
+      `Deel je codes in onder 3 tot 7 hoofdcodes (thema's), met hoogstens ${n} codes in totaal. Schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek.`,
     r5: "Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:",
     example: (code: string) => `F012 | ${code} | reden in hoogstens 12 woorden`,
     exampleOpen: "codenaam",
@@ -468,18 +491,30 @@ const P = {
       `Task: assign codes from the codebook below to what ${coded} says.${others ? ` Do not code what ${others} says.` : ""} Code deductively: only give a code when the fragment fits its description.`,
     open: (coded: string, others: string) =>
       `Task: propose codes for what ${coded} says (open, inductive coding).${others ? ` Do not code what ${others} says.` : ""} Stay close to what the participant says and do not interpret beyond the text. Use short, descriptive code names of one to four words, and the same name for the same idea.`,
-    limit: "Use at most 12 different codes.",
+    fill: (coded: string, others: string) =>
+      `Task: fill in the coding of an interview that is partly coded already. Assign codes from the codebook below to what ${coded} says.${others ? ` Do not code what ${others} says.` : ""} Fragments ending in [already coded: …] have a code already: they are there as context, do not code them again. Many open fragments continue an answer that already has a code; if that code fits, use it for the open fragment too.`,
+    limit: (n: number) => `Use at most ${n} different codes.`,
     parts: (n: number) => `The transcript comes in ${n} parts. Code each part as soon as you get it, with the same rules and the same code names.`,
+    extra: (s: string) => `Extra instruction from the researcher for this round: ${s} (The rules and the form of the answer below still apply.)`,
+    topic: (context: boolean) => (context ? "the research question" : "the subject of the interview"),
+    scope: {
+      focused: (topic: string) => `Code in a focused way: only what is directly about ${topic}. Skip the rest, even when it is interesting.`,
+      normal: (topic: string) =>
+        `Code what is about ${topic}, taken broadly, and the participant's clear experiences, feelings and views. Only skip what falls outside that, such as filler, practical matters and questions back.`,
+      broad: () => "Code broadly: every fragment in which the participant says something of substance gets a code. Only skip filler, practical matters and questions back.",
+    },
+    precise: "A fragment gets at most two codes. Give a second code only when the fragment really is about two things, and then write one line per code.",
+    range: "When an idea runs over fragments that follow each other, give the whole range in one line, such as F033-F036.",
+    coded: (names: string) => (names ? `[already coded: ${names}]` : "[already coded]"),
     codebook: "Codebook:",
     noDescription: "(no description)",
     rules: "Rules:",
     r1: "Only use fragment numbers that are in the transcript. Do not quote or rewrite text from the transcript.",
-    r2: "Code sparingly: most fragments get one code or none. Give a second code only when the fragment really is about two things, and then write one line per code.",
-    r3: "Skip fragments that no code fits.",
     doubt: "If you doubt whether a code fits, start the reason with Doubt:",
-    r4: "If something important fits no code, write NEW: followed by a proposed code name (at most 3 times per part). If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.",
-    groups:
-      "Group your codes under 3 to 7 main codes (themes), with at most 20 codes in total. Write each code as main code / subcode, for example Workload / Lack of time.",
+    r4: (n: number) =>
+      `If something you code by these rules fits no code, write NEW: followed by a proposed code name. Make up at most ${n} new code names per part; a new code may go on more fragments. If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.`,
+    groups: (n: number) =>
+      `Group your codes under 3 to 7 main codes (themes), with at most ${n} codes in total. Write each code as main code / subcode, for example Workload / Lack of time.`,
     r5: "Answer with one code block and nothing else. Every line has exactly this form:",
     example: (code: string) => `F012 | ${code} | reason in at most 12 words`,
     exampleOpen: "code name",
@@ -511,20 +546,31 @@ export function buildPrompt(o: PackageOptions): string {
   const L = P[o.lang];
   const coded = list(o.coded, L.and);
   const others = list(o.others, L.and);
+  const scope = o.scope ?? "normal";
+  const context = o.context.trim();
+  const extra = o.extra?.trim().replace(/\s+/g, " ") ?? "";
   const lines = [L.intro, ""];
-  if (o.context.trim()) lines.push(`${L.context} ${o.context.trim().replace(/\s+/g, " ")}`, "");
+  if (context) lines.push(`${L.context} ${context.replace(/\s+/g, " ")}`, "");
+  if (extra) lines.push(L.extra(extra), "");
+  const coding = [L.r1, L.scope[scope](L.topic(!!context)), L.precise, L.range, L.doubt];
+  const numbered = (rules: string[]) => rules.map((r, i) => `${i + 1}. ${r}`);
   if (o.codes.length > 0) {
-    lines.push(L.task(coded, others));
+    lines.push(o.fill ? L.fill(coded, others) : L.task(coded, others));
     if (o.parts > 1) lines.push(L.parts(o.parts));
     lines.push("", L.codebook);
     // Subcodes with their main code in front, so the model can tell them apart.
     for (const { code } of codeTree(o.codes)) lines.push(`${safe(codeLabel(code, o.codes))} – ${code.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.doubt}`, `5. ${L.r4}`, `6. ${L.r5}`, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))), `7. ${L.r6}`);
+    const rules = numbered([...coding, L.r4(NEW_CODES[scope]), L.r5, L.r6]);
+    rules.splice(rules.length - 1, 0, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))));
+    lines.push("", L.rules, ...rules);
   } else {
+    const [limit, grouped] = OPEN_LIMIT[scope];
     lines.push(L.open(coded, others));
-    lines.push(o.groups ? L.groups : L.limit);
+    lines.push(o.groups ? L.groups(grouped) : L.limit(limit));
     if (o.parts > 1) lines.push(L.parts(o.parts));
-    lines.push("", L.rules, `1. ${L.r1}`, `2. ${L.r2}`, `3. ${L.r3}`, `4. ${L.doubt}`, `5. ${L.r5}`, L.example(o.groups ? L.exampleGroups : L.exampleOpen), `6. ${L.r6}`);
+    const rules = numbered([...coding, L.r5, L.r6]);
+    rules.splice(rules.length - 1, 0, L.example(o.groups ? L.exampleGroups : L.exampleOpen));
+    lines.push("", L.rules, ...rules);
   }
   return lines.join("\n");
 }
@@ -537,6 +583,8 @@ export function partText(
   count: number,
   names: (speaker: string) => string,
   lang: Language,
+  /** Fill-in round: what fragments already coded are coded with, as context. */
+  marks?: Map<number, string[]>,
 ): string {
   const L = P[lang];
   const total = fragments.length ? fragments[fragments.length - 1].n : 0;
@@ -548,7 +596,10 @@ export function partText(
       ? L.part(index + 1, count, a, b, formatClock(inPart[0].s), formatClock(inPart[inPart.length - 1].e))
       : L.whole(a, b);
   const lines = [L.header, head, ""];
-  for (const f of inPart) lines.push(`${fragmentLabel(f.n, total)} [${formatClock(f.s)}] ${names(f.speaker)}: ${f.text}`);
+  for (const f of inPart) {
+    const mark = marks?.get(f.n);
+    lines.push(`${fragmentLabel(f.n, total)} [${formatClock(f.s)}] ${names(f.speaker)}: ${f.text}${mark ? ` ${L.coded(mark.map(safe).join("; "))}` : ""}`);
+  }
   return lines.join("\n") + "\n";
 }
 
@@ -602,14 +653,20 @@ export function packageNames(t: Transcript): (id: string) => string {
 }
 
 /** The round to remember for these fragments: the last one if it has the same fragments. */
-export function roundFor(fragments: Fragment[], parts: [number, number][], speakers: string[], rounds: Round[]): { round: Round; isNew: boolean } {
+export function roundFor(
+  fragments: Fragment[],
+  parts: [number, number][],
+  speakers: string[],
+  rounds: Round[],
+  how: { scope?: CodingScope; open?: number[]; extra?: string } = {},
+): { round: Round; isNew: boolean } {
   const last = rounds[rounds.length - 1];
   const same =
     last &&
-    last.fragments.length === fragments.length &&
-    last.fragments.every((f, i) => f.n === fragments[i].n && Math.abs(f.s - fragments[i].s) < 0.01 && Math.abs(f.e - fragments[i].e) < 0.01) &&
-    JSON.stringify(last.parts) === JSON.stringify(parts) &&
-    JSON.stringify([...last.speakers].sort()) === JSON.stringify([...speakers].sort());
+    sameFragments(last, fragments, parts, speakers) &&
+    last.scope === how.scope &&
+    JSON.stringify(last.open ?? null) === JSON.stringify(how.open ?? null) &&
+    (last.extra ?? "") === (how.extra?.trim() ?? "");
   if (same) return { round: last, isNew: false };
   return {
     round: {
@@ -618,9 +675,60 @@ export function roundFor(fragments: Fragment[], parts: [number, number][], speak
       fragments: fragments.map(({ n, s, e, speaker }) => ({ n, s, e, speaker })),
       parts,
       speakers,
+      ...(how.scope ? { scope: how.scope } : {}),
+      ...(how.open ? { open: how.open } : {}),
+      ...(how.extra?.trim() ? { extra: how.extra.trim() } : {}),
     },
     isNew: true,
   };
+}
+
+/** Whether a round was made from these fragments, parts and speakers. */
+export function sameFragments(round: Round, fragments: Fragment[], parts: [number, number][], speakers: string[]): boolean {
+  return (
+    round.fragments.length === fragments.length &&
+    round.fragments.every((f, i) => f.n === fragments[i].n && Math.abs(f.s - fragments[i].s) < 0.01 && Math.abs(f.e - fragments[i].e) < 0.01) &&
+    JSON.stringify(round.parts) === JSON.stringify(parts) &&
+    JSON.stringify([...round.speakers].sort()) === JSON.stringify([...speakers].sort())
+  );
+}
+
+/**
+ * For a round that fills in: per fragment of the coded speakers that already has a coding or a
+ * waiting proposal (same speaker, overlapping in time), the names of those codes. The fragments
+ * of those speakers that are not in it are the open ones.
+ */
+export function codedMarks(
+  fragments: RoundFragment[],
+  speakers: string[],
+  codes: Code[],
+  codings: Pick<Coding, "code" | "s" | "e" | "speaker">[],
+  proposals: Pick<Proposal, "code" | "newCode" | "s" | "e" | "speaker">[],
+): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  const nameOf = (id: string) => {
+    const c = codes.find((x) => x.id === id);
+    return c ? codeLabel(c, codes) : "";
+  };
+  for (const f of fragments) {
+    if (!speakers.includes(f.speaker)) continue;
+    const names = new Set<string>();
+    let hit = false;
+    for (const c of codings) {
+      if (c.speaker !== f.speaker || !overlaps(c, f)) continue;
+      hit = true;
+      const n = nameOf(c.code);
+      if (n) names.add(n);
+    }
+    for (const p of proposals) {
+      if (p.speaker !== f.speaker || !overlaps(p, f)) continue;
+      hit = true;
+      const n = p.code ? nameOf(p.code) : tidyName(p.newCode ?? "");
+      if (n) names.add(n);
+    }
+    if (hit) out.set(f.n, [...names]);
+  }
+  return out;
 }
 
 /** Rounds kept per interview. */
@@ -709,7 +817,7 @@ export function parseAnswer(text: string): { lines: AnswerLine[]; unread: string
   return { lines, unread, ended };
 }
 
-export type ProblemKind = "unread" | "unknownFragment" | "notCoded";
+export type ProblemKind = "unread" | "unknownFragment" | "notCoded" | "alreadyCoded";
 
 export interface Problem {
   kind: ProblemKind;
@@ -743,6 +851,7 @@ function overlaps(a: { s: number; e: number }, b: { s: number; e: number }): boo
 export function readAnswer(text: string, round: Round, codes: Code[], existing: { codings: Coding[]; proposals: Proposal[] }): ReadAnswer {
   const parsed = parseAnswer(text);
   const byN = new Map(round.fragments.map((f) => [f.n, f]));
+  const open = round.open ? new Set(round.open) : null;
   const problems: Problem[] = parsed.unread.map((line) => ({ kind: "unread" as const, line }));
   const proposals: Proposal[] = [];
   const seen = new Set<string>();
@@ -759,6 +868,11 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
     });
     if (round.speakers.length > 0 && !round.speakers.includes(f.speaker)) {
       problems.push({ kind: "notCoded", line: l.raw });
+      continue;
+    }
+    // A round that fills in: fragments coded before were context only.
+    if (open && !open.has(l.n)) {
+      problems.push({ kind: "alreadyCoded", line: l.raw });
       continue;
     }
     const code = matchCode(l.code, codes);

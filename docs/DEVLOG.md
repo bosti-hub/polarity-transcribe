@@ -162,6 +162,46 @@ keeps its own fragments.
 **Revisit if** smaller fragments make the model miss context (a code that needs the sentence
 before), or packages of long interviews get too long for a chat.
 
+## December 2026: how broadly a language model codes, and filling in what is open
+
+A study of two interviews on young adults' porn use, coded by Claude Sonnet (Medium), looked
+"meagre" to the researcher. Measured on the fragments of the participant:
+
+| | P01 (29 min) | P02 (66 min) |
+|---|---|---|
+| How | open coding, then a deductive rerun | deductive, 4 parts |
+| Fragments with a code | 67% (83% of the words) | 32% (41% of the words) |
+| Codings per 10 minutes | 25 | 10 |
+
+In P02 coverage fell from 46% in part 1 to 23-31% later. Of its 160 open fragments, 107 (67%)
+were in an answer that had a coding elsewhere: 23 of the 29 answers over more fragments were
+coded only in part. In 77 answer lines the model never gave a range of fragments, which the
+parser has always read: with fragments of one to three sentences and "code sparingly", it coded
+the start of an answer and left the rest. P02 was also coded with 26 codes while the codebook now
+has 38: six came from its own later parts and two from P01's rerun, never offered to P02. The cap
+of three NEW per part was reached in parts 1 and 2, and in part 2 twelve of 19 lines began with
+"Doubt:". A plain rerun of P01 gave 11 new codings against 79 repeats. Open themes the researcher
+counts as within the question (cultural norms, exoticisation) fitted no code. What was coded the
+researcher judged good.
+
+**Changed.**
+- "Code sparingly" is replaced by a choice per study (stored with the study's research question,
+  in local storage): Focused (only the research question), Normal (the question taken broadly
+  plus the participant's clear experiences, feelings and views; the default) and Broad (everything
+  of substance). At every level a fragment gets at most two codes and an idea over fragments that
+  follow each other is given as a range (F033-F036). New code names per part: 3, 5 or 8 (they may
+  go on more fragments; before it read as three lines). Open coding allows 10/15, 12/20 or 18/30
+  codes.
+- A round can fill in an interview coded before: the whole transcript goes as context, fragments
+  of the coded speakers that have a coding or a waiting proposal end in "[already coded: names]",
+  and only the open ones are read from the answer (the round keeps their numbers; a round in
+  progress keeps them while its parts are answered and accepted).
+- An optional extra instruction per round, pseudonymised with the rules, kept on the round and in
+  the package's log line with the level.
+
+**Not measured yet.** Whether ranges make passages too long, and how much a fill-in round of P02
+adds; to be checked with the researcher's next run.
+
 ## December 2026: a demo project with a generated interview
 
 Goal: every installation ships a small, neat example of a transcribed and coded interview (nurse

@@ -3,7 +3,7 @@ title: Coderen met een taalmodel
 category: coding
 order: 40
 summary: Een gepseudonimiseerd pakket maken voor een chatmodel naar keuze en voorstellen terug inlezen.
-keywords: taalmodel, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coderen, voorstellen, pakket, pseudonimiseren, hoofdcodes, logboek, terugdraaien, laag
+keywords: taalmodel, AI, LLM, gericht, ruim, aanvullen, open fragmenten, tweede ronde, Copilot, ChatGPT, Claude, Gemini, open coderen, voorstellen, pakket, pseudonimiseren, hoofdcodes, logboek, terugdraaien, laag
 related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
 ---
 
@@ -13,14 +13,27 @@ Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of G
 
 1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.withModel} (of kies die optie via {ui:home.more} bij het interview).
 2. Kies in {ui:model.stepPackage} onder {ui:model.speakers} wie gecodeerd wordt (de interviewer staat standaard uit) en vul optioneel {ui:model.context} in.
-3. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}. Is je codeboek nog leeg, dan staat {ui:model.groups} aan: het model deelt zijn codes dan in onder 3 tot 7 hoofdcodes.
-4. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt. Bij een volgend pakket staat het vinkje al aan, zolang de gepseudonimiseerde tekst niet veranderd is.
-5. Kies bij {ui:model.how} voor {ui:model.paste} (klik op {ui:model.copy} per deel) of {ui:model.attach} ({ui:model.copyPrompt} en {ui:model.saveFiles}).
-6. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek. Werk je deel voor deel, dan wordt elk deel waarvan je het antwoord hebt ingelezen groen, en staat het volgende deel klaar. Stelde het model in een eerder deel nieuwe codes voor waar je nog niet over besliste, dan staan die namen in de opdracht van de volgende delen, zodat het model ze opnieuw gebruikt, ook in een nieuw gesprek. Aanvaarde codes staan al in het codeboek. Met {ui:model.preview} kies je welk deel je bekijkt.
-7. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar, vul bij {ui:model.usedModel} in welk model je gebruikte en voeg ze toe.
-8. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}). Elk voorstel staat al in de kleur die de code houdt. Twijfelde het model of een code past, dan staat er {ui:coding.doubt} bij: kijk daar extra goed naar. Aanvaard je zo'n voorstel, dan staat de twijfel in de memo.
+3. Kies bij {ui:model.scope} voor {ui:model.scopeFocused}, {ui:model.scopeNormal} of {ui:model.scopeBroad} (zie hieronder). Wil je het model voor deze ronde iets extra meegeven, schrijf het dan bij {ui:model.extra}.
+4. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}. Is je codeboek nog leeg, dan staat {ui:model.groups} aan: het model deelt zijn codes dan in onder 3 tot 7 hoofdcodes.
+5. Controleer {ui:model.pseudo}. Vindt de controle nog mogelijke namen, klik dan op {ui:model.checkNow} ([[privacy-pseudonyms]]). Vink daarna de bevestiging aan; met {ui:model.preview} zie je precies wat je deelt. Bij een volgend pakket staat het vinkje al aan, zolang de gepseudonimiseerde tekst niet veranderd is.
+6. Kies bij {ui:model.how} voor {ui:model.paste} (klik op {ui:model.copy} per deel) of {ui:model.attach} ({ui:model.copyPrompt} en {ui:model.saveFiles}).
+7. Plak deel 1 in een nieuwe chat en wacht op het antwoord; plak eventuele volgende delen in hetzelfde gesprek. Werk je deel voor deel, dan wordt elk deel waarvan je het antwoord hebt ingelezen groen, en staat het volgende deel klaar. Stelde het model in een eerder deel nieuwe codes voor waar je nog niet over besliste, dan staan die namen in de opdracht van de volgende delen, zodat het model ze opnieuw gebruikt, ook in een nieuw gesprek. Aanvaarde codes staan al in het codeboek. Met {ui:model.preview} kies je welk deel je bekijkt.
+8. Plak de antwoorden in {ui:model.stepAnswer} onder elkaar, vul bij {ui:model.usedModel} in welk model je gebruikte en voeg ze toe.
+9. Beoordeel elk voorstel in {ui:coding.title} met {ui:coding.accept} of {ui:coding.reject} (of {ui:coding.acceptAll} / {ui:coding.rejectAll}). Elk voorstel staat al in de kleur die de code houdt. Twijfelde het model of een code past, dan staat er {ui:coding.doubt} bij: kijk daar extra goed naar. Aanvaard je zo'n voorstel, dan staat de twijfel in de memo.
 
 Het pakket vraagt het model bewust om een vaste aanpak: bij een leeg codeboek inductief (dicht bij wat de deelnemer zegt, zonder verder te interpreteren), met een codeboek deductief (een code alleen als het fragment bij de beschrijving past). Schrijf dus goede beschrijvingen bij je codes: het model krijgt ze mee.
+
+## Hoe ruim coderen
+
+- **{ui:model.scopeFocused}:** alleen wat direct over je onderzoeksvraag gaat. Past bij gericht coderen (*focused coding*), als je al weet waar je naar zoekt.
+- **{ui:model.scopeNormal}:** je onderzoeksvraag, ruim opgevat, en de duidelijke ervaringen, gevoelens en opvattingen van de deelnemer. Zo werkt de meeste thematische analyse.
+- **{ui:model.scopeBroad}:** zoveel mogelijk, zoals regel-voor-regel coderen (*initial coding*) in een verkennende fase. Je krijgt meer codes, die je daarna samenvoegt.
+
+Het niveau geldt voor alle interviews van een studie, zodat de aantallen in de matrix vergelijkbaar blijven; de app waarschuwt als de vorige ronde in een interview een ander niveau had. Op elk niveau krijgt een fragment hoogstens twee codes, en mag het model een code over een reeks fragmenten geven (`F033-F036`) als een idee doorloopt. Het niveau en een eventuele extra aanwijzing staan bij elk pakket in het logboek, voor je methodeverantwoording.
+
+## Aanvullen wat nog open ligt
+
+Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:model.modeOpen}. Het model krijgt dan het hele interview als context, met achter elk fragment dat al een code heeft welke codes dat zijn, en codeert alleen de fragmenten van de deelnemer die nog geen code hebben. Antwoorden over fragmenten die al een code hadden, slaat de app over. Handig als je codeboek na dit interview is gegroeid, of als je ruimer wilt coderen dan de eerste keer. Wachtende voorstellen tellen als gecodeerd: beslis daar eerst over.
 
 ## Lagen
 
@@ -40,7 +53,7 @@ Elke hoofdcode krijgt een eigen kleurfamilie, zo ver mogelijk van de families di
 In {ui:model.stepLog} staat wat je met een taalmodel deelde en wat ervan terugkwam: elk pakket dat je kopieerde of bewaarde, elk antwoord dat je inlas (met het model dat je opgaf), en wat je aanvaardde, verwierp, behield of terugdraaide. Klik op {ui:model.logShow} om de tekst zelf te zien, of op {ui:model.logSave} voor een tekstbestand voor je begeleider of je methodeverantwoording. Het logboek hoort bij het interview: het gaat mee als je de studie of het interview als ZIP deelt met wie met je samenwerkt, en verlaat je computer verder alleen als je het zelf als tekstbestand bewaart.
 
 ::: beginner Hoe weet de app welk fragment het model bedoelt?
-De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …) van een beurt, of van een tot drie zinnen uit een lange beurt. Zo komt een code op de zinnen waar hij over gaat en niet op een heel blok. Geeft het model dezelfde code aan fragmenten die op elkaar volgen, dan maakt de app er één passage van. Het pakket vraagt het model ook zuinig te coderen: de meeste fragmenten krijgen één code of geen. Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).
+De app knipt het transcript in genummerde fragmenten (`F001`, `F002`, …) van een beurt, of van een tot drie zinnen uit een lange beurt. Zo komt een code op de zinnen waar hij over gaat en niet op een heel blok. Geeft het model dezelfde code aan fragmenten die op elkaar volgen, dan maakt de app er één passage van. Loopt een idee over meer fragmenten door, dan geeft het model een reeks (`F033-F036`). Het model noemt alleen die nummers en citeert nooit tekst, zodat het geen citaten kan verzinnen: de app zoekt de juiste tekst en tijd er zelf bij. Is je codeboek leeg, dan stelt het model zelf codes voor (*open coderen*).
 :::
 
 ::: privacy De app verstuurt zelf niets

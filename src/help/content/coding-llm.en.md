@@ -3,7 +3,7 @@ title: Coding with a language model
 category: coding
 order: 40
 summary: Prepare a pseudonymised package for a chat model of your choice and read its proposals back in.
-keywords: language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise, main codes, log, undo, layer, colours
+keywords: focused, broad, fill in, open fragments, second round, language model, AI, LLM, Copilot, ChatGPT, Claude, Gemini, open coding, proposals, package, pseudonymise, main codes, log, undo, layer, colours
 related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonyms
 ---
 
@@ -13,14 +13,27 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 
 1. Click {ui:coding.withModel} in the editor's {ui:coding.title} panel (or choose it from {ui:home.more} on the interview).
 2. In {ui:model.stepPackage}, choose under {ui:model.speakers} whose words to code (the interviewer is unticked by default) and optionally fill in {ui:model.context}.
-3. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under 3 to 7 main codes.
-4. Check {ui:model.pseudo}. If possible names remain, click {ui:model.checkNow} ([[privacy-pseudonyms]]). Then tick the confirmation box; {ui:model.preview} shows exactly what you share. For a next package the box is already ticked, as long as the pseudonymised text has not changed.
-5. Under {ui:model.how}, pick {ui:model.paste} ({ui:model.copy} per part) or {ui:model.attach} ({ui:model.copyPrompt} and {ui:model.saveFiles}).
-6. Paste part 1 into a new chat and wait for the reply; paste any remaining parts into the same conversation. Working part by part, each part whose answer you read in turns green, and the next part is ready. If the model proposed new codes in an earlier part that you have not decided on yet, the instructions of the next parts name them, so the model uses them again, also in a new conversation. Accepted codes are in the codebook already. Under {ui:model.preview} you choose which part to look at.
-7. Paste the answers one below the other in {ui:model.stepAnswer}, fill in {ui:model.usedModel} and add them.
-8. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep. Where the model doubted whether a code fits, it says {ui:coding.doubt}: look at those closely. Accept one and the doubt is in the memo.
+3. Under {ui:model.scope}, choose {ui:model.scopeFocused}, {ui:model.scopeNormal} or {ui:model.scopeBroad} (see below). To give the model something extra for this round, write it under {ui:model.extra}.
+4. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under 3 to 7 main codes.
+5. Check {ui:model.pseudo}. If possible names remain, click {ui:model.checkNow} ([[privacy-pseudonyms]]). Then tick the confirmation box; {ui:model.preview} shows exactly what you share. For a next package the box is already ticked, as long as the pseudonymised text has not changed.
+6. Under {ui:model.how}, pick {ui:model.paste} ({ui:model.copy} per part) or {ui:model.attach} ({ui:model.copyPrompt} and {ui:model.saveFiles}).
+7. Paste part 1 into a new chat and wait for the reply; paste any remaining parts into the same conversation. Working part by part, each part whose answer you read in turns green, and the next part is ready. If the model proposed new codes in an earlier part that you have not decided on yet, the instructions of the next parts name them, so the model uses them again, also in a new conversation. Accepted codes are in the codebook already. Under {ui:model.preview} you choose which part to look at.
+8. Paste the answers one below the other in {ui:model.stepAnswer}, fill in {ui:model.usedModel} and add them.
+9. Review each proposal in {ui:coding.title} with {ui:coding.accept} or {ui:coding.reject} (or {ui:coding.acceptAll} / {ui:coding.rejectAll}). Each proposal already shows in the colour its code will keep. Where the model doubted whether a code fits, it says {ui:coding.doubt}: look at those closely. Accept one and the doubt is in the memo.
 
 The package deliberately asks the model for a fixed approach: with an empty codebook inductive (close to what the participant says, without interpreting further), with a codebook deductive (a code only when the fragment fits its description). So write good descriptions for your codes: the model gets them.
+
+## How broadly to code
+
+- **{ui:model.scopeFocused}:** only what is directly about your research question. Suits *focused coding*, when you already know what you are looking for.
+- **{ui:model.scopeNormal}:** your research question, taken broadly, and the participant's clear experiences, feelings and views. This is how most thematic analysis works.
+- **{ui:model.scopeBroad}:** as much as possible, like line-by-line *initial coding* in an exploratory phase. You get more codes, which you merge afterwards.
+
+The level applies to every interview of a study, so the counts in the matrix stay comparable; the app warns when the previous round in an interview had another level. At every level a fragment gets at most two codes, and the model may give a code to a range of fragments (`F033-F036`) when an idea runs on. The level and any extra instruction are in the log with each package, for your methods section.
+
+## Filling in what is still open
+
+When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.mode}. The model then gets the whole interview as context, with the codes behind each fragment that has any, and codes only the participant's fragments that have no code yet. Answers about fragments that had a code already are skipped. Useful when your codebook grew after this interview, or to code more broadly than the first time. Waiting proposals count as coded: decide on them first.
 
 ## Layers
 
@@ -40,7 +53,7 @@ Each main code gets a colour family of its own, as far as possible from the fami
 {ui:model.stepLog} shows what you shared with a language model and what came back of it: every package you copied or saved, every answer you read in (with the model you named), and what you accepted, rejected, kept or undid. Click {ui:model.logShow} to see the text itself, or {ui:model.logSave} for a text file for your supervisor or your methods section. The log belongs to the interview: it goes along when you share the study or the interview as a ZIP with someone you work with, and otherwise only leaves your computer when you save it as a text file yourself.
 
 ::: beginner How does the app know which passage the model means?
-The app splits the transcript into numbered fragments (`F001`, `F002`, …): a turn, or one to three sentences of a long turn. That way a code lands on the sentences it is about, not on a whole block. When the model gives the same code to fragments that follow each other, the app makes them one passage. The package also asks the model to code sparingly: most fragments get one code or none. The model only names those numbers and never quotes text, so it cannot invent or alter quotes: the app looks up the exact words and times itself. With an empty codebook, the model proposes new codes (*open coding*).
+The app splits the transcript into numbered fragments (`F001`, `F002`, …): a turn, or one to three sentences of a long turn. That way a code lands on the sentences it is about, not on a whole block. When the model gives the same code to fragments that follow each other, the app makes them one passage. When an idea runs over more fragments, the model gives a range (`F033-F036`). The model only names those numbers and never quotes text, so it cannot invent or alter quotes: the app looks up the exact words and times itself. With an empty codebook, the model proposes new codes (*open coding*).
 :::
 
 ::: privacy The app sends nothing itself

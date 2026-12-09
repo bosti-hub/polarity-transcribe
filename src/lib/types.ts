@@ -489,7 +489,19 @@ export interface Round {
   speakers: string[];
   /** Codes made when its proposals were accepted (removed again when the round is undone). */
   createdCodes?: string[];
+  /** How broadly the model was asked to code (missing in rounds made before there was a choice). */
+  scope?: CodingScope;
+  /**
+   * A round that fills in an interview coded before: the fragments that had no code yet when it
+   * was made. Only these are read from its answer; the others were sent as context.
+   */
+  open?: number[];
+  /** The researcher's extra instruction for this round, as shared (pseudonymised). */
+  extra?: string;
 }
+
+/** How broadly a language model codes: only the research question, also clear experiences, or as much as it can. */
+export type CodingScope = "focused" | "normal" | "broad";
 
 export interface RoundFragment {
   n: number;

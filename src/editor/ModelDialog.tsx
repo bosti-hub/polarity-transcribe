@@ -13,6 +13,7 @@ import {
   answeredParts,
   buildFragments,
   buildPrompt,
+  codedMarks,
   earlierCodeNames,
   fragmentLabel,
   keepRounds,
@@ -21,6 +22,7 @@ import {
   pasteText,
   readAnswer,
   roundFor,
+  sameFragments,
   splitParts,
   stampColors,
   type ReadAnswer,
@@ -34,7 +36,7 @@ import { participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AnonymizeRule, Code, Coding, Language, ModelLogEntry, Project, Proposal, Round, Study, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, CodingScope, Language, ModelLogEntry, Project, Proposal, Round, Study, Transcript } from "@/lib/types";
 
 type Step = "package" | "answer" | "log";
 
@@ -118,6 +120,16 @@ export function ModelDialog({
 
   const contextKey = `pt.coding.context:${study?.id ?? project.id}`;
   const [context, setContext] = useState("");
+  // How broadly to code: one choice per study (or interview outside a study), so counts compare.
+  const scopeKey = `pt.coding.scope:${study?.id ?? project.id}`;
+  const [scope, setScopeState] = useState<CodingScope>("normal");
+  const setScope = (v: CodingScope) => {
+    setScopeState(v);
+    localStorage.setItem(scopeKey, v);
+  };
+  // Code the whole interview, or only the fragments that have no code yet.
+  const [mode, setMode] = useState<"all" | "open">("all");
+  const [extra, setExtra] = useState("");
   const [speakers, setSpeakers] = useState<string[]>([]);
   const [inParts, setInParts] = useState(true);
   // Open coding: let the model group its codes under main codes.
@@ -147,6 +159,13 @@ export function ModelDialog({
     setConfirmed(before === fingerprint);
     setCopied(null);
     setContext(localStorage.getItem(contextKey) ?? "");
+    const savedScope = localStorage.getItem(scopeKey);
+    setScopeState(savedScope === "focused" || savedScope === "broad" ? savedScope : "normal");
+    // A round still in progress keeps its way of coding, so its next parts belong to it.
+    const last = rounds[rounds.length - 1];
+    const inProgress = !!last && answeredParts(log, last).size < last.parts.length && log.some((e) => e.kind === "package" && e.round === last.id);
+    setMode(inProgress && last.open ? "open" : "all");
+    setExtra(inProgress ? (last.extra ?? "") : "");
     const all = snapshot.anon.speakers.filter((s) => snapshot.anon.paragraphs.some((p) => p.speaker === s.id));
     // Check interviewer identity against both the original and pseudonymised names so a pseudonymised
     // interviewer ("Floris" -> "[I]") is still recognised as interviewer and excluded from coding.
@@ -161,7 +180,7 @@ export function ModelDialog({
   // Clear "Copied" badge when package contents change so the researcher knows to copy again.
   useEffect(() => {
     setCopied(null);
-  }, [speakers, context, inParts, how, groups]);
+  }, [speakers, context, inParts, how, groups, scope, mode, extra]);
 
   const anon = snapshot?.anon;
   const fragments = useMemo(() => snapshot?.fragments ?? [], [snapshot]);
@@ -173,6 +192,37 @@ export function ModelDialog({
     [codes, rules],
   );
 
+  // Fill in: which fragments of the coded speakers already have a code (shown as context), and
+  // which are open. A fill-in round already copied keeps its open fragments, so accepting the
+  // answer to part 1 does not turn part 2 into another round.
+  const fill = mode === "open" && codes.length > 0;
+  const marks = useMemo(() => {
+    if (!fill) return undefined;
+    const named = codedMarks(fragments, speakers, codes, codings, proposals);
+    for (const [n, list] of named) named.set(n, list.map((x) => anonymizeText(x, rules)));
+    return named;
+  }, [fill, fragments, speakers, codes, codings, proposals, rules]);
+  const openNow = useMemo(() => (marks ? fragments.filter((f) => speakers.includes(f.speaker) && !marks.has(f.n)).map((f) => f.n) : []), [marks, fragments, speakers]);
+  const keptOpen = useMemo(() => {
+    const last = rounds[rounds.length - 1];
+    if (!fill || !last?.open || last.scope !== scope || !sameFragments(last, fragments, parts, speakers)) return null;
+    if ((last.extra ?? "") !== anonymizeText(extra, rules).trim()) return null;
+    if (answeredParts(log, last).size >= last.parts.length) return null;
+    return log.some((e) => e.kind === "package" && e.round === last.id) ? last.open : null;
+  }, [fill, rounds, scope, fragments, parts, speakers, extra, rules, log]);
+  const openList = fill ? (keptOpen ?? openNow) : undefined;
+  const shownMarks = useMemo(() => {
+    if (!marks || !openList) return undefined;
+    const isOpen = new Set(openList);
+    const out = new Map<number, string[]>();
+    for (const f of fragments) if (speakers.includes(f.speaker) && !isOpen.has(f.n)) out.set(f.n, marks.get(f.n) ?? []);
+    return out;
+  }, [marks, openList, fragments, speakers]);
+  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules) };
+  const coderCount = fragments.filter((f) => speakers.includes(f.speaker)).length;
+  const coderNames = present.filter((s) => speakers.includes(s.id)).map((s) => s.name).join(", ");
+  const lastScope = [...rounds].reverse().find((r) => r.scope)?.scope;
+
   const prompt = useMemo(
     () =>
       buildPrompt({
@@ -183,28 +233,37 @@ export function ModelDialog({
         context: anonymizeText(context, rules),
         parts: parts.length,
         groups: codes.length === 0 && groups,
+        scope,
+        fill,
+        extra: anonymizeText(extra, rules),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, codes.length],
+    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, codes.length, scope, fill, extra],
   );
-  const texts = useMemo(() => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang)), [parts, fragments, lang, anon]); // eslint-disable-line react-hooks/exhaustive-deps
+  const texts = useMemo(() => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks)), [parts, fragments, lang, anon, shownMarks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ready = confirmed && speakers.length > 0 && fragments.length > 0;
+  const ready = confirmed && speakers.length > 0 && fragments.length > 0 && (!fill || (openList?.length ?? 0) > 0);
 
   /** Remember which fragment is which passage, so the answer can be read back. */
   const remember = (shared: string, part?: number) => {
-    const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
+    const { round, isNew } = roundFor(fragments, parts, speakers, rounds, roundHow);
     if (isNew) onRounds(keepRounds([...rounds, round], codings, proposals));
     localStorage.setItem(contextKey, context);
     localStorage.setItem(pseudoKey, fingerprint);
-    onLog({ kind: "package", round: round.id, text: shared, ...(part !== undefined ? { part } : {}) });
+    const detail = [
+      t("model.logHow", { level: scopeName(scope) }),
+      ...(openList ? [t("model.logFill", { n: openList.length })] : []),
+      ...(roundHow.extra.trim() ? [t("model.logExtra")] : []),
+    ].join(" · ");
+    onLog({ kind: "package", round: round.id, text: shared, detail, ...(part !== undefined ? { part } : {}) });
   };
 
   // The round this package belongs to (null while nothing of it was shared yet).
   const current = useMemo(() => {
-    const { round, isNew } = roundFor(fragments, parts, speakers, rounds);
+    const { round, isNew } = roundFor(fragments, parts, speakers, rounds, roundHow);
     return isNew ? null : round;
-  }, [fragments, parts, speakers, rounds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fragments, parts, speakers, rounds, scope, openList, extra, rules]);
 
   // Which parts of this package were copied, and which came back answered (from the log).
   const progress = useMemo(() => {
@@ -333,6 +392,10 @@ export function ModelDialog({
     onOpenChange(false);
   };
 
+  function scopeName(s: CodingScope): string {
+    return t(s === "focused" ? "model.scopeFocused" : s === "broad" ? "model.scopeBroad" : "model.scopeNormal");
+  }
+
   const partLabel = (i: number) => {
     const [a, b] = parts[i];
     const total = fragments.length ? fragments[fragments.length - 1].n : 0;
@@ -457,6 +520,52 @@ export function ModelDialog({
               spellCheck
               onChange={(e) => setContext(e.target.value)}
               placeholder={t("model.contextPlaceholder")}
+              className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
+            />
+          </Field>
+
+          <Field label={t("model.scope")} hint={study ? t("model.scopeSaved") : undefined}>
+            <Segmented
+              size="sm"
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: "focused", label: t("model.scopeFocused") },
+                { value: "normal", label: t("model.scopeNormal") },
+                { value: "broad", label: t("model.scopeBroad") },
+              ]}
+            />
+            <p className="mt-1 text-xs text-fg-2">{t(scope === "focused" ? "model.scopeFocusedHint" : scope === "broad" ? "model.scopeBroadHint" : "model.scopeNormalHint")}</p>
+            {lastScope && lastScope !== scope && <p className="mt-1 text-xs text-warn">{t("model.scopeEarlier", { level: scopeName(lastScope) })}</p>}
+          </Field>
+
+          {codes.length > 0 && (codings.length > 0 || proposals.length > 0) && (
+            <Field label={t("model.mode")}>
+              <Segmented
+                size="sm"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "all", label: t("model.modeAll") },
+                  { value: "open", label: t("model.modeOpen") },
+                ]}
+              />
+              {fill && (
+                <p className={cx("mt-1 text-xs", openList && openList.length > 0 ? "text-fg-2" : "text-warn")}>
+                  {openList && openList.length > 0 ? t("model.modeOpenHint", { open: openList.length, all: coderCount, who: coderNames }) : t("model.modeOpenNone", { who: coderNames })}
+                  {keptOpen && <span className="block text-muted">{t("model.modeOpenKept")}</span>}
+                </p>
+              )}
+            </Field>
+          )}
+
+          <Field label={t("model.extra")} hint={t("model.extraHint")}>
+            <textarea
+              value={extra}
+              rows={2}
+              spellCheck
+              onChange={(e) => setExtra(e.target.value)}
+              placeholder={t("model.extraPlaceholder")}
               className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </Field>
@@ -687,6 +796,7 @@ function AnswerSummary({
               count("unread").length && t("model.unread", { n: count("unread").length }),
               count("unknownFragment").length && t("model.unknownFragment", { n: count("unknownFragment").length }),
               count("notCoded").length && t("model.notCoded", { n: count("notCoded").length }),
+              count("alreadyCoded").length && t("model.alreadyCoded", { n: count("alreadyCoded").length }),
             ]
               .filter(Boolean)
               .join(" · ")}

@@ -127,6 +127,8 @@ has Apple notarise it; without them it builds as before (ad hoc).
   December 2026 (two interviews, codes with subcodes, the code distribution chart); annotation
   codes and the duration groups it showed are gone since. The .qdc is checked against the
   official Codebook.xsd rules in a unit test only.
+- Coding levels and the fill-in round with a real model: does Normal code the experiences without
+  noise, do ranges stay short, and how much does filling in P02 of "Methoden Coderen" add.
 - The code matrix as .xlsx opened in Excel itself (checked with openpyxl only: values, fills,
   font colours and the frozen pane read back right) and as .docx in Word.
 - Two coders on two computers.

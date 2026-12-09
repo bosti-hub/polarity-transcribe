@@ -16,6 +16,8 @@ import {
   undoRound,
   buildFragments,
   buildPrompt,
+  codedMarks,
+  NEW_CODES,
   fragmentLabel,
   matchCode,
   normalizeName,
@@ -185,7 +187,7 @@ describe("prompt", () => {
     const p = buildPrompt({ lang: "nl", codes: [], coded: ["P03"], others: [], context: "", parts: 1, groups: true });
     expect(p).toContain("3 tot 7 hoofdcodes");
     expect(p).toContain("F012 | hoofdcode / subcode | reden");
-    expect(p).toContain("4. Twijfel je of een code past, begin de reden dan met Twijfel:");
+    expect(p).toContain("5. Twijfel je of een code past, begin de reden dan met Twijfel:");
     expect(p).not.toContain("hoogstens 12 verschillende");
   });
 
@@ -660,5 +662,65 @@ describe("parts of a package", () => {
     expect(text.startsWith("PROMPT\n\nCodes die je in de andere delen al voorstelde: A / B; C.")).toBe(true);
     expect(text.indexOf("--- TRANSCRIPT, DEEL 2 VAN 3 ---")).toBeGreaterThan(text.indexOf("Codes die"));
     expect(pasteText("PROMPT", "PART", 1, 3, "en", { names: [], open: false })).toBe("PROMPT\n\n--- TRANSCRIPT, PART 2 OF 3 ---\nPART");
+  });
+});
+
+describe("how broadly to code, and filling in", () => {
+  it("asks for the chosen level, ranges and at most two codes, instead of coding sparingly", () => {
+    const focused = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "Hoe ervaren zij werkdruk?", parts: 1, scope: "focused" });
+    expect(focused).toContain("Codeer gericht: alleen wat direct over de onderzoeksvraag gaat.");
+    expect(focused).toContain(`hoogstens ${NEW_CODES.focused} nieuwe codenamen per deel`);
+    const normal = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 1 });
+    expect(normal).toContain("Codeer wat over het onderwerp van het interview gaat, ruim opgevat, en de duidelijke ervaringen");
+    expect(normal).toContain("Een fragment krijgt hoogstens twee codes.");
+    expect(normal).toContain("geef dan de hele reeks in één regel, zoals F033-F036.");
+    expect(normal).not.toContain("zuinig");
+    const broad = buildPrompt({ lang: "en", codes: [], coded: ["P03"], others: [], context: "", parts: 1, scope: "broad", groups: true });
+    expect(broad).toContain("Code broadly: every fragment");
+    expect(broad).toContain("at most 30 codes in total");
+    // The rules stay numbered in order.
+    const numbers = normal.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => Number(l.split(".")[0]));
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+  });
+
+  it("reads a range of fragments as one passage", () => {
+    const t: Transcript = { ...transcript, paragraphs: [transcript.paragraphs[0], turn("a", "S2", "Ik word boos.", 3), turn("b", "S2", "En machteloos.", 5), turn("c", "S2", "Elke dag.", 7)] };
+    const fragments = buildFragments(t);
+    const round = roundFor(fragments, splitParts(fragments, null), ["S2"], []).round;
+    const r = readAnswer("F02-F04 | Emotionele last | loopt door", round, codes, { codings: [], proposals: [] });
+    expect(r.proposals).toHaveLength(1);
+    expect(r.proposals[0]).toMatchObject({ s: fragments[1].s, e: fragments[3].e });
+  });
+
+  it("puts the extra instruction in the prompt and fills in only the open fragments", () => {
+    const p = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: ["Interviewer"], context: "", parts: 1, fill: true, extra: "Let op   schaamte." });
+    expect(p).toContain("Extra aanwijzing van de onderzoeker voor deze ronde: Let op schaamte.");
+    expect(p).toContain("Taak: vul de codering aan");
+    expect(p).toContain("[al gecodeerd: …]");
+
+    const fragments = buildFragments(transcript);
+    const coded = [{ code: "emo", s: fragments[1].s, e: fragments[1].e, speaker: "S2" }];
+    const marks = codedMarks(fragments, ["S2"], codes, coded, []);
+    expect([...marks]).toEqual([[2, ["Emotionele last"]]]);
+    const text = partText(fragments, [1, 4], 0, 1, (id) => (id === "S1" ? "Interviewer" : "P03"), "nl", marks);
+    expect(text).toContain("F02 [0:03] P03: Ik word boos en voel me machteloos. [al gecodeerd: Emotionele last]");
+    expect(text).toContain("F04 [0:11] P03: Die schuiven alles op mij af.\n");
+
+    const parts = splitParts(fragments, null);
+    const { round } = roundFor(fragments, parts, ["S2"], [], { scope: "normal", open: [4] });
+    expect(round).toMatchObject({ scope: "normal", open: [4] });
+    const r = readAnswer("F02 | Taken afgeschoven | x\nF04 | Taken afgeschoven | y", round, codes, { codings: [], proposals: [] });
+    expect(r.proposals.map((x) => x.n)).toEqual([4]);
+    expect(r.problems.map((x) => x.kind)).toEqual(["alreadyCoded"]);
+  });
+
+  it("starts a new round when the level, the open fragments or the instruction change", () => {
+    const fragments = buildFragments(transcript);
+    const parts = splitParts(fragments, null);
+    const first = roundFor(fragments, parts, ["S2"], [], { scope: "normal" }).round;
+    expect(roundFor(fragments, parts, ["S2"], [first], { scope: "normal" }).isNew).toBe(false);
+    expect(roundFor(fragments, parts, ["S2"], [first], { scope: "broad" }).isNew).toBe(true);
+    expect(roundFor(fragments, parts, ["S2"], [first], { scope: "normal", open: [4] }).isNew).toBe(true);
+    expect(roundFor(fragments, parts, ["S2"], [first], { scope: "normal", extra: "x" }).isNew).toBe(true);
   });
 });
