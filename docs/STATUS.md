@@ -52,19 +52,17 @@ The Apple Developer account (individual) is active. The release workflow is read
 9 December 2026: with the secrets below it signs the app with the Developer ID certificate and
 has Apple notarise it; without them it builds as before (ad hoc).
 
-7. **Certificate and secrets with `scripts/mac-signing.sh`** (steps in BUILDING.md, "Signing the
-   Mac app"). Done on 9 December 2026: `request` (key and CSR in `~/.polarity-signing`).
-   To do by the researcher: upload `DeveloperID.certSigningRequest` at developer.apple.com →
-   Certificates → + → Developer ID Application (G2 Sub-CA), download the `.cer`, then run
-   `scripts/mac-signing.sh install <the .cer>` (asks for a new .p12 password; sets
-   `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_TEAM_ID`).
-8. **Notarisation credentials**: an App Store Connect API key (Users and Access → Integrations →
-   Team Keys, access "Developer"; download the `.p8`) and `scripts/mac-signing.sh notary-api
-   <AuthKey_….p8> <issuer ID>`, or an app-specific password and `scripts/mac-signing.sh
-   notary-appleid <e-mail>`. The release workflow takes either (API key first).
-9. **A local check**: `scripts/mac-signing.sh build` signs, notarises, staples and checks a local
-   build (`spctl` must say "source=Notarized Developer ID"). Keep the `.p12`, its password and
-   the `.p8` in a password manager.
+7. ~~Certificate and secrets~~ **done 9 December 2026** with `scripts/mac-signing.sh` (BUILDING.md,
+   "Signing the Mac app"): the Developer ID Application certificate (team CRCN49BW42) is in the
+   Mac's login keychain, with Apple's G2 intermediate, which a Mac without Xcode lacks; GitHub has
+   `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and `APPLE_TEAM_ID`. The .p12 and the
+   API key's .p8 are in `~/.polarity-signing` (to keep in a password manager).
+8. ~~Notarisation credentials~~ **done 9 December 2026**: an App Store Connect API key; GitHub has
+   `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_P8`, and the Mac a notarytool profile
+   `polarity-notary`.
+9. ~~A local check~~ **done 9 December 2026**: a local build signed with the Developer ID was
+   accepted by the notary service without issues (the first submission took about 40 minutes),
+   stapled, and `spctl` says "source=Notarized Developer ID".
 10. **A test build** (only with the researcher's go-ahead: Actions → Release → Run workflow).
     On the Mac: open the DMG from the run's artifacts; macOS must open the app without any
     warning. Check with `spctl -a -vvv "/Applications/Polarity Transcribe.app"` (expects
