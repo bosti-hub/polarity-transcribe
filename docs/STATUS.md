@@ -307,6 +307,16 @@ Results on it are in DEVLOG ("typed transcripts linked to the recording").
   (DEVLOG, "a local language model").
 - Coding follow-ups in ROADMAP "Later": a .qdc codebook import, memos beyond a passage's,
   exporting coded passages to Word. A direct link with the Copilot API is not planned.
+- Coding without copy and paste, looked into 10 December 2026 and set aside for now. Copilot has
+  no API for student accounts (the Chat API needs the paid Microsoft 365 Copilot licence per
+  user), so copy and paste stays the route that works with every chat service. A local MCP server
+  (about 8 days) works mainly in Claude Desktop and starts the coding in the chat, not in the app,
+  which the researcher found confusing. If ever built, the app calling the model itself with the
+  user's own API key (Claude, ChatGPT, Gemini; about 10 days) is the route: it starts from the app
+  and logs the exact model and reasoning setting, but makes leaving the computer an opt-in, falls
+  outside the university's agreements, and needs a paid API account (Gemini's free tier uses the
+  data). Models naming their own model in the answer: only as a check next to what the researcher
+  fills in, never as the record (version often wrong, reasoning setting unknown to the model).
 
 ## How work is done here
 
