@@ -1059,4 +1059,26 @@ describe("letting a complete round replace the earlier layers", () => {
     // The same fragments coded openly are another round.
     expect(roundFor(fr, [[1, 1]], ["S2"], [first.round], { scope: "normal" }).isNew).toBe(true);
   });
+
+  it("starts a new round for coding again once the last round is answered", () => {
+    const fr = [
+      { n: 1, s: 0, e: 1, speaker: "S2", text: "a" },
+      { n: 2, s: 1, e: 2, speaker: "S2", text: "b" },
+    ];
+    const how = { scope: "normal" as const, complete: true };
+    const one = roundFor(fr, [[1, 2]], ["S2"], [], how).round;
+    const copied: ModelLogEntry[] = [{ id: "p", at: 1, kind: "package", round: one.id, text: "…" }];
+    // Copied, no answer yet: copying again is the same round, so the answer still fits.
+    expect(roundFor(fr, [[1, 2]], ["S2"], [one], how, copied).isNew).toBe(false);
+    // Answered: the same settings make a new round (with its own reference), not more of the old one.
+    const answered: ModelLogEntry[] = [...copied, { id: "a", at: 2, kind: "answer", round: one.id, n: 3, parts: [0], text: "…" }];
+    const again = roundFor(fr, [[1, 2]], ["S2"], [one], how, answered);
+    expect(again.isNew).toBe(true);
+    expect(again.round.id).not.toBe(one.id);
+    // In parts: a round with a part still to answer goes on.
+    const two = roundFor(fr, [[1, 1], [2, 2]], ["S2"], [], how).round;
+    const half: ModelLogEntry[] = [{ id: "a2", at: 2, kind: "answer", round: two.id, n: 1, parts: [0], text: "…" }];
+    expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, half).isNew).toBe(false);
+    expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, [...half, { id: "a3", at: 3, kind: "answer", round: two.id, n: 1, parts: [1], text: "…" }]).isNew).toBe(true);
+  });
 });

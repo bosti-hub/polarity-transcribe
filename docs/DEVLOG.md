@@ -254,6 +254,16 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**Coding again landed in the old round (10 December 2026, later still).** P01 coded again with
+the new rules came back into the round it was coded in before: the same settings reused the last
+round, meant for copying a package again while waiting, but also once that round was answered.
+The answer was read into it (14 new proposals, 116 lines known), so the interview had both answers
+mixed in one layer and step 5 had nothing older to replace. Now a last round with every part
+answered is done: a new package is a new round with its own reference. (Compared on their own:
+the new answer had 53 lines against 38, 11% of the coded fragments with two or more codes
+against 7%, and added Mixed feelings, Certainty within the relationship and Reasons to watch;
+Relationship and viewing still went unused.)
+
 **One code per passage (10 December 2026, late).** The clean test study done again: open
 coding with Sonnet (High), the codebook built with Opus (High), both interviews coded with it.
 No new codes came in (the stricter rule works). The same share of the participant's fragments got

@@ -695,10 +695,18 @@ export function roundFor(
   speakers: string[],
   rounds: Round[],
   how: { scope?: CodingScope; open?: number[]; extra?: string; fresh?: boolean; complete?: boolean } = {},
+  /**
+   * The interview's model log. A last round with every part answered is done: a package after it
+   * is a new round, also with the same settings, so coding again is a layer of its own (that step
+   * 5 of the codebook card can let replace the older one) and not read into the old round.
+   */
+  log?: ModelLogEntry[],
 ): { round: Round; isNew: boolean } {
   const last = rounds[rounds.length - 1];
+  const done = !!last && !!log && answeredParts(log, last).size >= last.parts.length;
   const same =
     last &&
+    !done &&
     sameFragments(last, fragments, parts, speakers) &&
     last.scope === how.scope &&
     JSON.stringify(last.open ?? null) === JSON.stringify(how.open ?? null) &&

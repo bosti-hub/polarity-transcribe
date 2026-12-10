@@ -271,9 +271,9 @@ export function ModelDialog({
   );
   // The round this package belongs to, or will be once shared: its id is in each part's reference.
   const planned = useMemo(
-    () => roundFor(fragments, parts, speakers, rounds, roundHow),
+    () => roundFor(fragments, parts, speakers, rounds, roundHow, log),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length, fill],
+    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length, fill, log],
   );
   const texts = useMemo(
     () => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks, packageTag(planned.round.id, i))),

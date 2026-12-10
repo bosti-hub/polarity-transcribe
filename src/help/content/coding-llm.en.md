@@ -41,7 +41,7 @@ When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.m
 
 ## Layers
 
-What you accept goes into a layer of its own: one per round (package), like layers in a drawing program. Under {ui:coding.layerTitle} in the panel you find those layers, with your {ui:coding.layerOwn} at the bottom. Each layer is whole in itself: when the model gives a passage the same code as an earlier round, that code goes into the new layer too, so removing the older layer leaves the passage coded. Only what you coded that way yourself is skipped.
+What you accept goes into a layer of its own: one per round (package), like layers in a drawing program. A round lasts until every part is answered: copying the package again while you wait for an answer keeps the same round. A package made after that, even with the same choices, is a new round with a new reference. Under {ui:coding.layerTitle} in the panel you find those layers, with your {ui:coding.layerOwn} at the bottom. Each layer is whole in itself: when the model gives a passage the same code as an earlier round, that code goes into the new layer too, so removing the older layer leaves the passage coded. Only what you coded that way yourself is skipped.
 
 - The eye hides a layer or shows it again. Hide the language model layer and you see only your own coding; hide your own coding and you see only what the model did. Hiding removes nothing and lasts only while the interview is open.
 - Change a coding (a memo, for example) or click {ui:coding.keepCoding}, and it moves to your own coding. The star stays, as a reminder that it came from a language model.
