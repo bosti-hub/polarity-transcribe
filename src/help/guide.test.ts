@@ -54,11 +54,14 @@ describe("guide for an AI assistant", () => {
     }
   });
 
-  it("asks the assistant to keep to the manual and to code elsewhere", () => {
-    expect(guide("nl")).toContain("Verzin geen knoppen");
-    expect(guide("nl")).toContain("nieuw gesprek buiten dit project");
-    expect(guide("en")).toContain("Do not make up buttons");
-    expect(guide("en")).toContain("new chat outside this project");
+  it("tells the assistant facts, not rules, and where the source is", () => {
+    const withSource = guideMarkdown(registry, "en", { ui: (key) => lookupKey("en", key), version: "1", os: "Windows", source: "https://example.org/tree/abc1234" });
+    expect(withSource).toContain("is at https://example.org/tree/abc1234.");
+    expect(guide("en")).not.toContain("source code of this version");
+    for (const lang of ["nl", "en"] as Language[]) {
+      const head = guide(lang).split("\n## ")[1];
+      expect(head).not.toMatch(/\b(verzin|vraag niet|antwoord in|do not|don't|answer in)\b/i);
+    }
   });
 
   it("stays small enough to attach to a chat", () => {

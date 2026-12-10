@@ -12,6 +12,9 @@ import type { Language } from "@/lib/types";
 import { guideMarkdown } from "./guide";
 import type { Registry } from "./registry";
 
+/** The app's public repository: the guide points to the source of the version that saved it. */
+const SOURCE = "https://github.com/bosti-hub/polarity-transcribe";
+
 export function GuideButton({ registry, lang }: { registry: Registry; lang: Language }) {
   const t = useT();
   const save = async () => {
@@ -22,6 +25,7 @@ export function GuideButton({ registry, lang }: { registry: Registry; lang: Lang
         ui: (key) => lookupKey(lang, key),
         version,
         os: isMac ? "macOS" : "Windows",
+        source: __BUILD__.commit ? `${SOURCE}/tree/${__BUILD__.commit}` : undefined,
       });
       const path = await pickSavePath(t("help.guideFile"), "md");
       if (!path) return;

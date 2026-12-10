@@ -13,7 +13,7 @@ Een AI-assistent zoals Claude, ChatGPT, Copilot of Gemini kan je stap voor stap 
 
 ## Stappen
 
-1. Klik hierboven (of op de beginpagina van Help) op {ui:help.saveGuide} en kies waar het bestand komt. Het is een Markdown-bestand (`.md`) in de taal van de app, met bovenaan je versie van de app en een korte instructie voor de assistent.
+1. Klik hierboven (of op de beginpagina van Help) op {ui:help.saveGuide} en kies waar het bestand komt. Het is een Markdown-bestand (`.md`) in de taal van de app, met bovenaan je versie van de app en waar de broncode van die versie staat.
 2. Geef het bestand aan je assistent:
    - **Claude:** maak een project en zet het bestand bij de kennis van het project. Elk gesprek in dat project kent dan de handleiding.
    - **ChatGPT:** maak een project en voeg het bestand eraan toe.
@@ -27,11 +27,11 @@ Kan je dienst geen projecten maken, voeg het bestand dan toe aan het eerste beri
 
 - Hij kent wat in deze handleiding staat, voor jouw versie van de app. Bewaar het bestand opnieuw na een update.
 - Hij ziet je scherm, je interviews en je instellingen niet. Vertel wat je ziet, of neem een melding letterlijk over.
-- Het bestand vraagt hem niets te verzinnen: staat iets niet in de handleiding, dan hoort hij dat te zeggen. Klopt zijn uitleg niet met wat je ziet, kijk dan in Help in de app.
+- Hij kan zich vergissen. Klopt zijn uitleg niet met wat je ziet, kijk dan in Help in de app.
 
 ## Coderen doe je in een ander gesprek
 
-Plak een pakket uit {ui:model.title} niet in het project met de handleiding, maar in een nieuw gesprek daarbuiten ([[coding-llm]]). Anders leest het model de handleiding mee, en die kan zijn codering kleuren. Het bestand vraagt de assistent ook om dat aan te raden.
+Plak een pakket uit {ui:model.title} niet in het project met de handleiding, maar in een nieuw gesprek daarbuiten ([[coding-llm]]). Anders leest het model de handleiding mee, en die kan zijn codering kleuren.
 
 ::: privacy Wat je deelt
 Het bestand bevat alleen de tekst van deze handleiding, de versie van de app en of je Windows of macOS gebruikt: geen interviews, namen, projecten of instellingen. Vraagt de assistent om een stuk transcript om een probleem te begrijpen, deel dan alleen een kort stuk dat je eerst hebt gepseudonimiseerd ([[privacy-pseudonyms]]), en gebruik alleen een chatdienst die je instelling toestaat.

@@ -239,8 +239,9 @@ file.
 
 The Help screen can save the manual as one Markdown file, for the user to give to an AI assistant
 (Claude, ChatGPT, Copilot, Gemini) that guides them through the application. The file holds the
-manual's text in the interface language, the application's version and whether it runs on Windows
-or macOS; no projects, transcripts, names, settings or folder paths. The application does not send
+manual's text in the interface language, the application's version, a link to that version's
+source code on GitHub and whether it runs on Windows or macOS; no projects, transcripts, names,
+settings or folder paths. The application does not send
 it anywhere: the user chooses where it is saved and passes it on themselves. The manual's page on
 it asks the user to share at most a short pseudonymised piece of transcript with such an assistant,
 and only through a service their institution allows.

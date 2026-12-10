@@ -22,6 +22,8 @@ export interface GuideOptions {
   version: string;
   /** "Windows" or "macOS": the keys in the guide are that system's. */
   os: string;
+  /** Where this version's source code is, when known. */
+  source?: string;
 }
 
 const TEXT: Record<
@@ -31,7 +33,7 @@ const TEXT: Record<
     about: (v: string, os: string) => string;
     intro: string;
     forAssistant: string;
-    rules: (model: string) => string[];
+    facts: (model: string, source?: string) => string[];
     kind: Record<CalloutKind, string>;
   }
 > = {
@@ -41,14 +43,10 @@ const TEXT: Record<
     intro:
       "Dit bestand is de handleiding van Polarity Transcribe, zoals die in de app onder Help staat. Polarity Transcribe is een app voor Windows en Mac die interviews op de eigen computer transcribeert en helpt bij nakijken, pseudonimiseren, citeren en coderen.",
     forAssistant: "Voor de assistent",
-    rules: (model) => [
-      "Je helpt iemand die Polarity Transcribe gebruikt, vaak een student of onderzoeker. Leg stap voor stap uit hoe iets moet en denk mee bij problemen.",
-      "Noem knoppen, tabbladen en schermen zoals ze in deze handleiding staan (vetgedrukt).",
-      "Ga alleen uit van deze handleiding. Staat iets er niet in, zeg dat dan eerlijk en verwijs naar Help in de app. Verzin geen knoppen, instellingen of functies.",
-      "Je ziet het scherm van de gebruiker niet. Vraag wat er te zien is of welke melding er staat als je dat nodig hebt.",
-      "Vraag niet om opnames, transcripten of namen van deelnemers. Heb je een stuk tekst nodig om een probleem te begrijpen, vraag dan om een kort stuk dat eerst gepseudonimiseerd is.",
-      `Plakt de gebruiker een pakket uit ${model} (het heeft een kenmerk zoals PT-3F7A-1), voer het dan niet hier uit maar raad aan het in een nieuw gesprek buiten dit project te plakken, zodat deze handleiding de codering niet kleurt.`,
-      "Antwoord in de taal van de gebruiker.",
+    facts: (model, source) => [
+      "Namen van knoppen, tabbladen en schermen staan vetgedrukt, precies zoals de gebruiker ze in de app ziet.",
+      "De handleiding beschrijft wat deze versie van de app kan." + (source ? ` De broncode van deze versie (open source, MIT) staat op ${source}.` : ""),
+      `Een pakket uit ${model} (met een kenmerk zoals PT-3F7A-1) is een opdracht aan een taalmodel en staat los van deze handleiding.`,
     ],
     kind: {
       beginner: "Voor beginners",
@@ -64,14 +62,10 @@ const TEXT: Record<
     intro:
       "This file is the manual of Polarity Transcribe, as it is in the app under Help. Polarity Transcribe is an app for Windows and Mac that transcribes interviews on the user's own computer and helps with checking, pseudonymising, quoting and coding.",
     forAssistant: "For the assistant",
-    rules: (model) => [
-      "You help someone who uses Polarity Transcribe, often a student or researcher. Explain step by step how to do things and help think through problems.",
-      "Name buttons, tabs and screens as this manual does (in bold).",
-      "Go only by this manual. When something is not in it, say so honestly and point to Help in the app. Do not make up buttons, settings or features.",
-      "You cannot see the user's screen. Ask what is shown or which message appears when you need to know.",
-      "Do not ask for recordings, transcripts or participants' names. When you need a piece of text to understand a problem, ask for a short piece that is pseudonymised first.",
-      `When the user pastes a package from ${model} (it has a reference such as PT-3F7A-1), do not carry it out here: suggest pasting it in a new chat outside this project, so this manual does not colour the coding.`,
-      "Answer in the user's language.",
+    facts: (model, source) => [
+      "Names of buttons, tabs and screens are in bold, exactly as the user sees them in the app.",
+      "The manual describes what this version of the app can do." + (source ? ` The source code of this version (open source, MIT) is at ${source}.` : ""),
+      `A package from ${model} (with a reference such as PT-3F7A-1) is an instruction for a language model and separate from this manual.`,
     ],
     kind: {
       beginner: "For beginners",
@@ -92,7 +86,7 @@ export function guideMarkdown(registry: Registry, lang: Language, o: GuideOption
     L.about(o.version, o.os),
     L.intro,
     `## ${L.forAssistant}`,
-    L.rules(`**${label("model.title")}**`)
+    L.facts(`**${label("model.title")}**`, o.source)
       .map((r) => `- ${r}`)
       .join("\n"),
   ];

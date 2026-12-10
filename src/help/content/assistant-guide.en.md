@@ -13,7 +13,7 @@ An AI assistant such as Claude, ChatGPT, Copilot or Gemini can guide you through
 
 ## Steps
 
-1. Click {ui:help.saveGuide} above (or on the first page of Help) and choose where the file goes. It is a Markdown file (`.md`) in the app's language, with your version of the app and a short instruction for the assistant at the top.
+1. Click {ui:help.saveGuide} above (or on the first page of Help) and choose where the file goes. It is a Markdown file (`.md`) in the app's language, with your version of the app and where that version's source code is at the top.
 2. Give the file to your assistant:
    - **Claude:** make a project and add the file to the project's knowledge. Every chat in that project then knows the manual.
    - **ChatGPT:** make a project and add the file to it.
@@ -27,11 +27,11 @@ When your service cannot make projects, attach the file to the first message of 
 
 - It knows what is in this manual, for your version of the app. Save the file again after an update.
 - It cannot see your screen, your interviews or your settings. Say what you see, or copy a message word for word.
-- The file asks it not to make anything up: when something is not in the manual, it should say so. When its explanation does not match what you see, look in Help in the app.
+- It can be wrong. When its explanation does not match what you see, look in Help in the app.
 
 ## Code in another chat
 
-Do not paste a package from {ui:model.title} in the project with the manual, but in a new chat outside it ([[coding-llm]]). Otherwise the model reads the manual too, and that can colour its coding. The file also asks the assistant to suggest this.
+Do not paste a package from {ui:model.title} in the project with the manual, but in a new chat outside it ([[coding-llm]]). Otherwise the model reads the manual too, and that can colour its coding.
 
 ::: privacy What you share
 The file holds only the text of this manual, the app's version and whether you use Windows or macOS: no interviews, names, projects or settings. When the assistant asks for a piece of transcript to understand a problem, share only a short piece you pseudonymised first ([[privacy-pseudonyms]]), and only use a chat service your institution allows.

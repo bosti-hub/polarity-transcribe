@@ -267,9 +267,11 @@ quoting text. The researcher asked whether a CLAUDE.md with the app could guide 
 this work was guided. A CLAUDE.md is only read by Claude Code in a project folder; students use a
 chat (Claude, ChatGPT, Copilot, Gemini), and every one of them takes a file in a project, a Gem or
 an attachment. So Help now saves the manual itself as one Markdown file (about 170 kB, some 45,000
-tokens, in the interface language) with the version and a short instruction for the assistant on
-top: keep to the manual, make nothing up, ask for no interview text, code in a new chat outside
-the project. It is made from the same topic files at the moment of saving, so it cannot go out of
+tokens, in the interface language) with the version on top. A first version also gave the
+assistant rules (keep to the manual, make nothing up, ask for no interview text); the researcher
+found that too much steering of someone else's assistant, so it now states three facts: button
+names are in bold as in the app, the manual covers this version (with a link to its source code on
+GitHub at the build's commit), and a coding package is separate from the manual. It is made from the same topic files at the moment of saving, so it cannot go out of
 date apart from the manual; there is no second text to keep up. Not yet tried with a real
 assistant.
 
