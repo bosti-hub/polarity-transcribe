@@ -18,7 +18,7 @@
     "pseudonyms": [{ "find": "Anna", "replace": "[P01]" }],
     "keepTerms": ["Utrecht"],
     "voiceRecognition": true,
-    "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p" }],
+    "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p", "createdAt": 5 }],
     "codebookLog": [
       {
         "at": 9,
@@ -42,7 +42,7 @@
     "reviewedUntil": 12.5,
     "quotes": [{ "id": "q", "text": "t", "s": 1.5, "e": 2.5, "speaker": "S1", "note": "n", "createdAt": 5 }],
     "keepTerms": ["Utrecht"],
-    "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p" }],
+    "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p", "createdAt": 5 }],
     "codings": [
       { "id": "g", "code": "c", "s": 1.5, "e": 2.5, "speaker": "S2", "memo": "m", "createdAt": 6, "origin": "model", "coder": "Bo", "round": "r" }
     ],

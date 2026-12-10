@@ -181,6 +181,22 @@ pub struct Code {
     /// Id of the main code this is a subcode of; "" for a main code.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub parent: String,
+    /// When the code came into the study's codebook (milliseconds since the epoch), set when the
+    /// study saves it; 0 for a code from before.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub created_at: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// When each code came into the codebook: kept for a code already there (also when the interface
+/// sent it without), `now` for a new one. A code put back (an undo) keeps the time it has.
+pub fn stamp_codes(old: &[Code], codes: &mut [Code], now: u64) {
+    for c in codes.iter_mut().filter(|c| c.created_at == 0) {
+        c.created_at = old.iter().find(|o| o.id == c.id).map_or(now, |o| o.created_at);
+    }
 }
 
 /// One replacement: `find` (a name or other identifying detail) becomes `replace`.
@@ -361,6 +377,16 @@ mod tests {
     /// Every field the interface writes into a study comes back from a save (see the same test
     /// for an interview's extras in src-tauri, and src/lib/stored.test.ts, which ties the shared
     /// file to the TypeScript types).
+    #[test]
+    fn a_code_keeps_the_time_it_came_into_the_codebook() {
+        let code = |id: &str, at: u64| Code { id: id.into(), name: id.into(), created_at: at, ..Default::default() };
+        let old = vec![code("a", 5), code("b", 0)];
+        // "a" sent without its time, "b" from before the mark, "c" new, "d" put back with its own time.
+        let mut new = vec![code("a", 0), code("b", 0), code("c", 0), code("d", 3)];
+        stamp_codes(&old, &mut new, 99);
+        assert_eq!(new.iter().map(|c| c.created_at).collect::<Vec<_>>(), vec![5, 0, 99, 3]);
+    }
+
     #[test]
     fn a_study_keeps_every_field_the_interface_writes() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../src/lib/fixtures/stored.json")).unwrap();

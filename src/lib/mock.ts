@@ -430,6 +430,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         const events = codebookEvent ? [{ ...codebookEvent, at: now }] : codebookChanges(s.codes ?? [], patch.codes ?? [], now);
         s.codebookLog = logCodebook(s.codebookLog ?? [], events);
       }
+      if (patch.codes) patch.codes = patch.codes.map((c) => (c.createdAt ? c : { ...c, createdAt: (s.codes ?? []).some((o) => o.id === c.id) ? (s.codes ?? []).find((o) => o.id === c.id)?.createdAt : now }));
       Object.assign(s, patch, { updatedAt: now });
       if (!s.voiceRecognition) delete voicePrints[id];
       return { ...s };

@@ -254,6 +254,18 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**New codes while coding with the codebook (10 December 2026, night).** Should the model be kept
+from adding codes once the codebook is built? No: in codebook approaches (template analysis,
+framework) the codebook is fixed but not frozen, and forcing a passage into a code that does not
+fit is the worse error. But a new code then is a decision, with a description, and the coder looks
+back at the transcripts done before. The instructions allowed 3/5/8 new names per part, as loose
+as open coding, and two of the four new codes in the test were near-duplicates. So: stricter
+instructions (a new code only for a substantial part that fits nothing; between an existing code
+and a new one, the existing one with "Doubt:"; 1/2/3 per part), and the card lists what came in
+later per interview, to merge, check or leave, logged. Not a model round to look back: the
+researcher found one more round per new code too much; merging settles most, and reading one
+interview for one theme is quick with search.
+
 **The whole route on a clean study (10 December 2026, later).** The researcher ran it again on a
 new copy of "Methoden Coderen" (two interviews) with build 104: open coding, build, read through,
 code again with the codebook over the whole interview, replace. It went as designed: both codebook

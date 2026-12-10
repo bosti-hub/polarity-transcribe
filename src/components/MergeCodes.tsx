@@ -7,10 +7,10 @@ import { GitMerge, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog, Field, Select, TextInput } from "@/components/ui";
 import { api } from "@/lib/api";
-import { codeColor, codeLabel, codeTree, mergeCodings, mergeProposals } from "@/lib/coding";
+import { codeColor, codeLabel, codeTree, mergeCodebook, mergeCodings, mergeProposals } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
-import type { Code, Coding, Language, Proposal } from "@/lib/types";
+import type { Code, CodebookEvent, Coding, Language, Proposal, Study } from "@/lib/types";
 
 /** An interview's codings and proposals before a merge, to put back. */
 export interface MergeBefore {
@@ -211,6 +211,32 @@ export function MergeCodesDialog({
 }
 
 /** Shows the result with "Undo"; `undo` puts everything back. */
+/** Save a study's codebook, shown at once and then as the backend has it. */
+export async function saveStudyCodes(study: Study, next: Code[], codebookEvent?: Omit<CodebookEvent, "at">): Promise<void> {
+  const { putStudy } = useApp.getState();
+  putStudy({ ...study, codes: next });
+  putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) }));
+}
+
+/**
+ * Merge codes of a study, in its codebook (logged) and in every interview; the toast can undo it.
+ * `sources` are all the codes merged, the target among them; `name` is the merged code's name.
+ */
+export async function mergeStudyCodes(study: Study, sources: string[], target: string, name: string, t: ReturnType<typeof useT>, lang: Language): Promise<void> {
+  const before = study.codes ?? [];
+  const names = sources.filter((id) => id !== target).map((id) => before.find((c) => c.id === id)?.name ?? "");
+  const next = mergeCodebook(before, sources, target, { name, note: mergeNote(t, lang, names) });
+  const into = next.find((c) => c.id === target)?.name ?? "";
+  await saveStudyCodes(study, next, { kind: "merged", names: sources.map((id) => codeLabel(before.find((c) => c.id === id) as Code, before)), to: into });
+  const { before: interviews, moved } = await mergeInStudy(study.id, sources, target);
+  useApp.getState().bumpLibrary();
+  toastMerged(t, moved, into, async () => {
+    await saveStudyCodes(study, before, { kind: "undone", from: "merged" });
+    await restoreInterviews(interviews);
+    useApp.getState().bumpLibrary();
+  });
+}
+
 export function toastMerged(t: ReturnType<typeof useT>, n: number, name: string, undo: () => Promise<void>) {
   useApp.getState().toast(t("merge.done", { n, name }), "ok", {
     label: t("merge.undo"),

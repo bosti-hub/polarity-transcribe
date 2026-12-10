@@ -31,6 +31,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Tags,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -39,7 +40,7 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { Badge, Button, Callout, cx, Dialog, IconButton, Menu, MenuItem, MenuSeparator, Progress, Select, Spinner, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import type { TFn } from "@/lib/i18n";
+import type { TFn, TKey } from "@/lib/i18n";
 import { canQueue, interviewDate, participantCodes, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
 import { onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { exportShare, importShare } from "@/lib/share";
@@ -47,6 +48,7 @@ import { activeModel, useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
 import { lastInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import type { Language, Project, ProjectPatch, Study } from "@/lib/types";
+import { codingStage, type CodingStage } from "@/lib/coding";
 import { ParticipantsTable } from "./Participants";
 import { DeleteStudyDialog, NewStudyDialog, StudySettingsDialog } from "./StudyDialogs";
 import { TranscriptImportDialog } from "@/components/TranscriptImport";
@@ -656,6 +658,7 @@ function InterviewList({
     return out;
   }, [projects, stageFor]);
   const allTags = useMemo(() => [...new Set(projects.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b)), [projects]);
+  const coding = useCodingStages(projects);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -721,6 +724,7 @@ function InterviewList({
               key={p.id}
               project={p}
               stage={stageFor(p)}
+              coding={coding.get(p.id)}
               study={studies.find((s) => s.id === p.studyId)}
               showStudy={!study}
               onRename={() => setRenaming(p)}
@@ -760,6 +764,60 @@ function openRoute(p: Project) {
   else go({ name: "setup", id: p.id });
 }
 
+/**
+ * How far each transcribed interview's coding is, read from its coding data whenever the list
+ * shows (coming back from the editor remounts it). The label is a hint: an interview whose data
+ * cannot be read just has none.
+ */
+function useCodingStages(projects: Project[]): Map<string, CodingStage> {
+  const version = useApp((s) => s.libraryVersion);
+  const ready = projects.filter((p) => p.status === "ready");
+  const key = `${version}|${ready.map((p) => `${p.id}:${p.updatedAt}`).join()}`;
+  const [stages, setStages] = useState(() => new Map<string, CodingStage>());
+  useEffect(() => {
+    let alive = true;
+    void Promise.all(
+      ready.map((p) =>
+        api.loadExtras(p.id).then(
+          (extras) => [p.id, codingStage(extras)] as const,
+          () => null,
+        ),
+      ),
+    ).then((list) => alive && setStages(new Map(list.filter((x) => x !== null))));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return stages;
+}
+
+const CODING_LABEL: Record<Exclude<CodingStage, "none">, [TKey, TKey]> = {
+  coded: ["codingStage.coded", "codingStage.codedHint"],
+  open: ["codingStage.open", "codingStage.openHint"],
+  finishing: ["codingStage.finishing", "codingStage.finishingHint"],
+  codebook: ["codingStage.codebook", "codingStage.codebookHint"],
+};
+
+/** A quiet label next to the status: the status is the researcher's, this one the app's. */
+function CodingLabel({ stage }: { stage: CodingStage }) {
+  const t = useT();
+  if (stage === "none") return null;
+  const [label, hint] = CODING_LABEL[stage];
+  return (
+    <span
+      title={t(hint)}
+      className={cx(
+        "hidden h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium sm:inline-flex",
+        stage === "codebook" ? "border-ok/40 text-ok" : "border-line text-fg-2",
+      )}
+    >
+      <Tags className="size-3" />
+      {t(label)}
+    </span>
+  );
+}
+
 function StageBadge({ stage, pct }: { stage: Stage; pct?: number }) {
   const t = useT();
   const style = STAGE_STYLE[stage];
@@ -769,6 +827,7 @@ function StageBadge({ stage, pct }: { stage: Stage; pct?: number }) {
 function InterviewRow({
   project,
   stage,
+  coding,
   study,
   showStudy,
   onRename,
@@ -777,6 +836,7 @@ function InterviewRow({
 }: {
   project: Project;
   stage: Stage;
+  coding?: CodingStage;
   study: Study | undefined;
   showStudy: boolean;
   onRename: () => void;
@@ -838,7 +898,10 @@ function InterviewRow({
           {stage === "importing" && <Progress value={importPct ?? 0} className="mt-2 h-1 max-w-56" />}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1.5">
-          <StageBadge stage={stage} pct={importPct} />
+          <span className="flex items-center gap-1.5">
+            {coding && project.status === "ready" && <CodingLabel stage={coding} />}
+            <StageBadge stage={stage} pct={importPct} />
+          </span>
           <span className="text-xs text-muted tabular-nums">{shortDay(interviewDate(project), lang)}</span>
         </span>
       </button>

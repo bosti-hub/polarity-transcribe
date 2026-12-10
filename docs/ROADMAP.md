@@ -410,6 +410,19 @@ What a small study cannot do without, kept small:
   code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
   together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
   is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- New codes while coding with the codebook: allowed, but rarer and never unseen. The instructions
+  say the codebook is fixed: a new code only when a substantial part of the interview fits no
+  code, at most 1/2/3 per part (focused/normal/broad, was 3/5/8), and between an existing code and
+  a new one the existing one with "Doubt:". Each code now has the time it came into the study's
+  codebook (`createdAt`, set by the backend; for older codes the last "added" entry in the
+  codebook log with its full name). Step 4 of the codebook card lists, per interview, codes that
+  came in after it was coded with the codebook and that another interview uses: merge with an
+  existing code, checked, or leave it (both logged, with Undo).
+- The interview list shows how far each interview's coding is, next to the researcher's own
+  status: coded openly, codebook to finish, coded with codebook, or just coded (by hand or filled
+  in; when that is finished only the researcher knows). The app derives it from the rounds, the
+  model log and the codings; it is not a fifth status. A codebook round whose layer was undone no
+  longer counts as complete, so step 5 can no longer offer to take the open layer away after it.
 - The ZIP for Polarity Transcribe is also a tab in both export dialogs (study and interview), next
   to Transcript and Quotes, with what it holds and that it is not pseudonymised; students look for
   "a copy of my work" under Export. Deleting a study with its interviews asks a second time, with

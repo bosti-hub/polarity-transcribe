@@ -157,7 +157,7 @@ export interface Study {
  */
 export interface CodebookEvent {
   at: number;
-  kind: "added" | "removed" | "renamed" | "moved" | "described" | "merged" | "built" | "descriptions" | "imported" | "cleared" | "undone";
+  kind: "added" | "removed" | "renamed" | "moved" | "described" | "merged" | "built" | "descriptions" | "imported" | "cleared" | "undone" | "checked" | "left";
   code?: string;
   names?: string[];
   from?: string;
@@ -437,6 +437,8 @@ export interface Code {
   memo: string;
   /** Id of the main code this is a subcode of; empty or missing for a main code. */
   parent?: string;
+  /** When the code came into the study's codebook (set by the app when it saves it); missing for a code from before. */
+  createdAt?: number;
 }
 
 /** A passage coded with a code, anchored in transcript time so it survives editing. */

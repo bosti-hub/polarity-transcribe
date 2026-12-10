@@ -12,7 +12,7 @@
 // ones (docs/research/2026-12-coding-editor-copilot.md, section 5): every line was readable and
 // no model invented a fragment number, but a small model codes about half as much.
 
-import type { Code, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
+import type { Code, CodebookEvent, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
 import { formatCsv } from "./csv";
 import { formatClock, itemText, speakerName } from "./transcript";
 
@@ -435,7 +435,11 @@ export interface PackageOptions {
 }
 
 /** New code names a model may make per part, by scope. */
-export const NEW_CODES: Record<CodingScope, number> = { focused: 3, normal: 5, broad: 8 };
+/**
+ * At most this many new code names per part when coding with a codebook, by scope. Few: the
+ * codebook is fixed, and a model that may add many makes near-duplicates of existing codes.
+ */
+export const NEW_CODES: Record<CodingScope, number> = { focused: 1, normal: 2, broad: 3 };
 /** At most this many codes in open coding (without / with main codes), by scope. */
 const OPEN_LIMIT: Record<CodingScope, [number, number]> = { focused: [10, 15], normal: [12, 20], broad: [18, 30] };
 
@@ -469,7 +473,7 @@ const P = {
     r1: "Gebruik alleen fragmentnummers die in het transcript staan. Citeer of herschrijf geen tekst uit het transcript.",
     doubt: "Twijfel je of een code past, begin de reden dan met Twijfel:",
     r4: (n: number) =>
-      `Past iets wat je volgens deze regels codeert bij geen enkele code, schrijf dan NIEUW: gevolgd door een voorstel voor de codenaam. Bedenk hoogstens ${n} nieuwe codenamen per deel; een nieuwe code mag op meer fragmenten. Past de nieuwe code onder een hoofdcode uit het codeboek, schrijf dan NIEUW: hoofdcode / nieuwe subcode.`,
+      `Het codeboek ligt vast. Bedenk alleen een nieuwe code als een wezenlijk deel van wat de deelnemer zegt bij geen enkele code past, ook niet ruim opgevat. Twijfel je tussen een code uit het codeboek en een nieuwe, kies dan de code uit het codeboek en begin de reden met Twijfel:. Schrijf voor een nieuwe code NIEUW: gevolgd door een voorstel voor de codenaam, of NIEUW: hoofdcode / nieuwe subcode als hij onder een hoofdcode uit het codeboek past. Bedenk hoogstens ${n} nieuwe ${n === 1 ? "codenaam" : "codenamen"} per deel; een nieuwe code mag op meer fragmenten.`,
     groups: (n: number) =>
       `Deel je codes in onder 3 tot 7 hoofdcodes (thema's), met hoogstens ${n} codes in totaal. Schrijf elke code als hoofdcode / subcode, bijvoorbeeld Werkdruk / Tijdgebrek.`,
     r5: "Antwoord met één codeblok en niets anders. Elke regel heeft precies deze vorm:",
@@ -518,7 +522,7 @@ const P = {
     r1: "Only use fragment numbers that are in the transcript. Do not quote or rewrite text from the transcript.",
     doubt: "If you doubt whether a code fits, start the reason with Doubt:",
     r4: (n: number) =>
-      `If something you code by these rules fits no code, write NEW: followed by a proposed code name. Make up at most ${n} new code names per part; a new code may go on more fragments. If the new code belongs under a main code of the codebook, write NEW: main code / new subcode.`,
+      `The codebook is fixed. Only make up a new code when a substantial part of what the participant says fits no code, not even taken broadly. If you hesitate between a code from the codebook and a new one, choose the code from the codebook and start the reason with Doubt:. For a new code write NEW: followed by a proposed code name, or NEW: main code / new subcode when it belongs under a main code of the codebook. Make up at most ${n} new code ${n === 1 ? "name" : "names"} per part; a new code may go on more fragments.`,
     groups: (n: number) =>
       `Group your codes under 3 to 7 main codes (themes), with at most ${n} codes in total. Write each code as main code / subcode, for example Workload / Lack of time.`,
     r5: "Answer with one code block and nothing else. Every line has exactly this form:",
@@ -1115,9 +1119,11 @@ export function completeRound(
   extras: { rounds?: Round[]; modelLog?: ModelLogEntry[]; proposals?: Proposal[]; codings?: Coding[] },
   since: number,
 ): { round: Round; ready: boolean } | null {
-  const round = [...(extras.rounds ?? [])].reverse().find((r) => r.complete && !r.open && !r.fresh && r.createdAt > since);
-  if (!round) return null;
   const log = extras.modelLog ?? [];
+  // A round whose layer was taken away again is no coding with the codebook: it must not take
+  // the earlier layers with it.
+  const round = [...(extras.rounds ?? [])].reverse().find((r) => r.complete && !r.open && !r.fresh && r.createdAt > since && !roundUndone(log, r.id));
+  if (!round) return null;
   const answered = answeredParts(log, round).size >= round.parts.length;
   const waiting = (extras.proposals ?? []).some((p) => p.round === round.id);
   const accepted =
@@ -1129,6 +1135,114 @@ export function completeRound(
  * The layers a complete round replaces: those of the model rounds before it (open coding, filling
  * in, an older codebook). The researcher's own codings are in no layer and stay.
  */
+/** The round's layer was taken away (Undo) after it was last accepted. */
+export function roundUndone(log: ModelLogEntry[], round: string): boolean {
+  const last = (kind: ModelLogEntry["kind"]) => Math.max(-Infinity, ...log.filter((e) => e.kind === kind && e.round === round).map((e) => e.at));
+  return last("undone") > last("accepted");
+}
+
+/**
+ * How far an interview's coding is, as far as the app can tell, for a label in the list:
+ * - "none": nothing coded and nothing waiting;
+ * - "coded": coded by hand, or filled in by a language model with the codebook (when that is
+ *   finished only the researcher knows; that is what the Done status is for);
+ * - "open": a language model coded openly (also a round from before rounds were marked), and
+ *   there is no round over the whole interview with the codebook yet;
+ * - "finishing": such a round is there, but parts or proposals are still open, or the model
+ *   rounds before it are still there (step 5 of the codebook card);
+ * - "codebook": coded with the codebook over the whole interview, nothing of the rounds before it left.
+ */
+export type CodingStage = "none" | "coded" | "open" | "finishing" | "codebook";
+
+export function codingStage(extras: { rounds?: Round[]; modelLog?: ModelLogEntry[]; proposals?: Proposal[]; codings?: Coding[] }): CodingStage {
+  const codings = extras.codings ?? [];
+  const proposals = extras.proposals ?? [];
+  if (codings.length === 0 && proposals.length === 0) return "none";
+  const log = extras.modelLog ?? [];
+  const complete = completeRound(extras, -Infinity);
+  // A package copied but never answered is not a round under way.
+  if (complete && log.some((e) => e.kind === "answer" && e.round === complete.round.id)) {
+    const older = olderLayers(codings, extras.rounds ?? [], complete.round);
+    return complete.ready && older.length === 0 ? "codebook" : "finishing";
+  }
+  const openRounds = new Set((extras.rounds ?? []).filter((r) => !r.complete && !r.open).map((r) => r.id));
+  const openWork =
+    proposals.some((p) => openRounds.has(p.round)) ||
+    codings.some((c) => c.round && openRounds.has(c.round)) ||
+    log.some((e) => e.kind === "accepted" && (e.n ?? 0) > 0 && e.round && openRounds.has(e.round) && !roundUndone(log, e.round));
+  return openWork ? "open" : "coded";
+}
+
+/**
+ * When a code came into the codebook: its own mark (set when the study saves its codebook), or,
+ * for a code from before that mark, the last "added" entry in the codebook log with its name.
+ * Unknown (renamed since, or from before the log) is 0: as old as the codebook.
+ */
+export function addedAt(code: Code, codes: Code[], log: CodebookEvent[]): number {
+  if (code.createdAt) return code.createdAt;
+  const label = codeLabel(code, codes);
+  let at = 0;
+  for (const e of log) if (e.kind === "added" && e.names?.includes(label)) at = e.at;
+  return at;
+}
+
+/** When an interview was last coded with the codebook (built at `since`): an answer accepted in a round that was no open coding. */
+export function codedWithCodebookAt(extras: { rounds?: Round[]; modelLog?: ModelLogEntry[] }, since: number): number {
+  const log = extras.modelLog ?? [];
+  let at = 0;
+  for (const e of log) {
+    if (e.kind !== "accepted" || e.at <= since || !(e.n ?? 0) || !e.round) continue;
+    if (extras.rounds?.find((r) => r.id === e.round)?.fresh || roundUndone(log, e.round)) continue;
+    at = Math.max(at, e.at);
+  }
+  return at;
+}
+
+/** The researcher noted in the codebook log that they checked the interview for the code, or left it (and did not undo that). */
+function settledLater(log: CodebookEvent[], code: string, project: string): boolean {
+  let settled = false;
+  for (const e of log) {
+    if (e.code !== code || e.to !== project) continue;
+    if (e.kind === "checked" || e.kind === "left") settled = true;
+    else if (e.kind === "undone") settled = false;
+  }
+  return settled;
+}
+
+/**
+ * Per interview, the codes that came into the codebook after it was coded with the codebook and
+ * that other interviews use while it does not: it never had the chance to get them, where a
+ * researcher coding by hand would go back. Settled once the code is merged away (it is gone),
+ * or the researcher noted they checked the interview for it or left it.
+ */
+export function laterCodes(
+  codes: Code[],
+  log: CodebookEvent[],
+  items: { id: string; extras: { rounds?: Round[]; modelLog?: ModelLogEntry[]; codings?: Coding[] } }[],
+  since: number,
+): Map<string, { code: Code; usedIn: string[] }[]> {
+  const users = new Map<string, Set<string>>();
+  for (const i of items) {
+    for (const c of i.extras.codings ?? []) {
+      if (!users.has(c.code)) users.set(c.code, new Set());
+      users.get(c.code)?.add(i.id);
+    }
+  }
+  const out = new Map<string, { code: Code; usedIn: string[] }[]>();
+  for (const i of items) {
+    const at = codedWithCodebookAt(i.extras, since);
+    if (!at) continue;
+    const later = codes
+      .filter((c) => {
+        const by = users.get(c.id);
+        return !!by && by.size > 0 && !by.has(i.id) && addedAt(c, codes, log) > at && !settledLater(log, c.id, i.id);
+      })
+      .map((code) => ({ code, usedIn: [...(users.get(code.id) ?? [])] }));
+    if (later.length > 0) out.set(i.id, later);
+  }
+  return out;
+}
+
 export function olderLayers(codings: Coding[], rounds: Round[], round: Round): { round: string; codings: number }[] {
   const made = new Map(rounds.map((r) => [r.id, r.createdAt]));
   return modelLayers(codings)

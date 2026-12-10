@@ -9,8 +9,8 @@ import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, mergeCodebook, newCode, normalizeName, updateCode } from "@/lib/coding";
-import { MergeCodesDialog, mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, newCode, normalizeName, updateCode } from "@/lib/coding";
+import { MergeCodesDialog, mergeStudyCodes } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, CodebookEvent, Study } from "@/lib/types";
@@ -71,20 +71,13 @@ export function StudyCodebook({
 
   /** Merge in the codebook and in every interview of the study; the toast can undo it. */
   const merge = async (sources: string[], target: string, name: string) => {
-    const before = codes;
-    const names = sources.filter((id) => id !== target).map((id) => codes.find((c) => c.id === id)?.name ?? "");
-    const next = mergeCodebook(codes, sources, target, { name, note: mergeNote(t, lang, names) });
-    const into = next.find((c) => c.id === target)?.name ?? "";
-    await save(next, { kind: "merged", names: sources.map((id) => codeLabel(codes.find((c) => c.id === id) as Code, codes)), to: into });
-    const { before: interviews, moved } = await mergeInStudy(study.id, sources, target);
-    useApp.getState().bumpLibrary();
-    setSelected([]);
-    setActive(target);
-    toastMerged(t, moved, into, async () => {
-      await save(before, { kind: "undone", from: "merged" });
-      await restoreInterviews(interviews);
-      useApp.getState().bumpLibrary();
-    });
+    try {
+      await mergeStudyCodes(study, sources, target, name, t, lang);
+      setSelected([]);
+      setActive(target);
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    }
   };
 
   /** Ticked codes under another main code (or made main codes); a main code with subcodes stays. */

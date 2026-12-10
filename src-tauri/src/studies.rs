@@ -173,6 +173,7 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         if let Some(codes) = patch.codes {
             let old = std::mem::take(&mut s.codes);
             s.codes = clean_codes(codes);
+            pt_core::study::stamp_codes(&old, &mut s.codes, now);
             let events = match stamped {
                 Some(e) => vec![e],
                 None => codebook_changes(&old, &s.codes, now),

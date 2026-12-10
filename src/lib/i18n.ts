@@ -591,6 +591,18 @@ const nl = {
     s4: "Codeer elk interview opnieuw met dit codeboek",
     s4Status: "{n} van {m} interviews gedaan. Kies in het venster van het taalmodel Met het codeboek en Het hele interview: dan kan deze codering in stap 5 de eerdere vervangen.",
     s4Open: "{name} coderen",
+    s4LaterStatus: "{n} later toegevoegde code(s) nog na te lopen",
+    s4Later:
+      "Na het coderen kwamen er codes bij die een ander interview wel gebruikt. Wie met de hand codeert, kijkt dan terug: voeg de code samen met een bestaande, of loop het interview er zelf op na.",
+    s4LaterItem: "{code}, gebruikt in {in}",
+    s4Merge: "Samenvoegen…",
+    s4MergePick: "Kies een code…",
+    s4MergeDo: "Samenvoegen",
+    s4Checked: "Nagelopen",
+    s4CheckedHint: "Je hebt {name} zelf op deze code nagelezen. Dat komt in het logboek.",
+    s4Leave: "Zo laten",
+    s4LeaveHint: "Je loopt {name} niet na op deze code. Dat komt in het logboek, voor je methodeverantwoording.",
+    s4Noted: "Genoteerd in het logboek van het codeboek.",
     s5: "Laat de codering met het codeboek de eerdere vervangen",
     s5Status:
       "{n} van {m} interviews klaar. Coderingen van eerdere modelrondes (open coderen, aanvullen) gaan weg; wat je zelf codeerde, aanpaste of behield blijft staan.",
@@ -630,11 +642,14 @@ const nl = {
     imported: "{n} codes geïmporteerd (QDPX)",
     cleared: "Alle codes verwijderd ({n})",
     undone: "Ongedaan gemaakt: {what}",
+    checked: "‘{name}’ kwam er later bij; {interview} daarop nagelopen",
+    left: "‘{name}’ kwam er later bij; {interview} bewust niet daarop nagelopen",
     what: {
       built: "het samenstellen van het codeboek",
       merged: "het samenvoegen",
       descriptions: "het overnemen van de beschrijvingen",
       other: "de vorige stap",
+      later: "het afvinken van een later toegevoegde code",
     },
   },
   merge: {
@@ -869,6 +884,17 @@ const nl = {
     importedInto: "{n} interview(s) toegevoegd aan ‘{name}’.",
     copySuffix: " (geïmporteerd {date})",
     notReady: "Delen kan zodra het interview getranscribeerd is.",
+  },
+  codingStage: {
+    coded: "Gecodeerd",
+    codedHint: "Gecodeerd met de hand, of aangevuld door een taalmodel. Of het af is, weet alleen jij: zet het interview dan op Afgerond.",
+    open: "Open gecodeerd",
+    openHint: "Open gecodeerd met een taalmodel; nog niet over het hele interview met het codeboek.",
+    finishing: "Codeboek: nog afronden",
+    finishingHint:
+      "Er is een ronde met het codeboek over het hele interview, maar er staan nog delen of voorstellen open, of de eerdere modelcodering staat er nog (stap 5 op de codeboekkaart van de studie).",
+    codebook: "Gecodeerd met codeboek",
+    codebookHint: "Het hele interview is gecodeerd met het codeboek; van eerdere modelrondes staat er niets meer.",
   },
   studyExport: {
     title: "Studie exporteren",
@@ -2119,6 +2145,18 @@ const en: Dict = {
     s4: "Code each interview again with this codebook",
     s4Status: "{n} of {m} interviews done. In the language model window choose With the codebook and The whole interview: then this coding can replace the earlier one in step 5.",
     s4Open: "Code {name}",
+    s4LaterStatus: "{n} code(s) added later still to check",
+    s4Later:
+      "Codes came in after coding that another interview does use. Someone coding by hand looks back then: merge the code with an existing one, or check the interview for it yourself.",
+    s4LaterItem: "{code}, used in {in}",
+    s4Merge: "Merge…",
+    s4MergePick: "Choose a code…",
+    s4MergeDo: "Merge",
+    s4Checked: "Checked",
+    s4CheckedHint: "You read {name} for this code yourself. That goes into the log.",
+    s4Leave: "Leave it",
+    s4LeaveHint: "You do not check {name} for this code. That goes into the log, for your methods section.",
+    s4Noted: "Noted in the codebook log.",
     s5: "Let the coding with the codebook replace the earlier one",
     s5Status:
       "{n} of {m} interviews done. Codings of earlier model rounds (open coding, filling in) go; what you coded, changed or kept yourself stays.",
@@ -2158,11 +2196,14 @@ const en: Dict = {
     imported: "{n} codes imported (QDPX)",
     cleared: "All codes deleted ({n})",
     undone: "Undone: {what}",
+    checked: "“{name}” came in later; {interview} checked for it",
+    left: "“{name}” came in later; {interview} deliberately not checked for it",
     what: {
       built: "building the codebook",
       merged: "merging",
       descriptions: "taking the descriptions",
       other: "the step before",
+      later: "ticking off a code that came in later",
     },
   },
   merge: {
@@ -2397,6 +2438,17 @@ const en: Dict = {
     importedInto: "{n} interview(s) added to ‘{name}’.",
     copySuffix: " (imported {date})",
     notReady: "Sharing is possible once the interview is transcribed.",
+  },
+  codingStage: {
+    coded: "Coded",
+    codedHint: "Coded by hand, or filled in by a language model. Whether it is finished only you know: set the interview to Done then.",
+    open: "Coded openly",
+    openHint: "Coded openly with a language model; not yet over the whole interview with the codebook.",
+    finishing: "Codebook: to finish",
+    finishingHint:
+      "There is a round with the codebook over the whole interview, but parts or proposals are still open, or the earlier model coding is still there (step 5 on the study's codebook card).",
+    codebook: "Coded with codebook",
+    codebookHint: "The whole interview is coded with the codebook; nothing of earlier model rounds is left.",
   },
   studyExport: {
     title: "Export study",

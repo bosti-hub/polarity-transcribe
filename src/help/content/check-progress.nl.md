@@ -25,6 +25,13 @@ In het zijpaneel {ui:interview.title} kies je onder {ui:interview.review} de fas
 - **{ui:interview.review_anonymised}** — namen en herkenbare gegevens zijn gepseudonimiseerd.
 - **{ui:interview.review_done}** — helemaal klaar voor of na analyse.
 
+Naast de status kan een tweede, omlijnd label staan. Dat zet de app zelf, uit de codering van het interview; je kunt het niet kiezen. Wijs ernaar voor uitleg.
+
+- **{ui:codingStage.open}** — een taalmodel heeft open gecodeerd; een ronde met het codeboek over het hele interview is er nog niet.
+- **{ui:codingStage.finishing}** — die ronde is er, maar er staan nog delen of voorstellen open, of de eerdere modelcodering staat er nog (stap 5 op de codeboekkaart, [[coding-codebook]]).
+- **{ui:codingStage.codebook}** — het hele interview is gecodeerd met het codeboek en van eerdere modelrondes staat er niets meer.
+- **{ui:codingStage.coded}** — met de hand gecodeerd, of door een taalmodel aangevuld. Of dat af is, kan de app niet weten: zet het interview dan op {ui:interview.review_done}.
+
 Staan er meer dan drie interviews in het overzicht of in een studie, dan verschijnt bovenaan automatisch een filterbalk. Je filtert daar op status (of kiest {ui:library.filterAll}), op {ui:library.tags} en met het vak {ui:home.search}. Met {ui:library.clearFilters} zie je weer alles.
 
 ::: beginner Verschil tussen de twee markeringen

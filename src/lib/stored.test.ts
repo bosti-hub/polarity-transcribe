@@ -31,7 +31,7 @@ const study: Full<Study> = {
   pseudonyms: [{ find: "Anna", replace: "[P01]" }],
   keepTerms: ["Utrecht"],
   voiceRecognition: true,
-  codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p" }],
+  codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p", createdAt: 5 }],
   codebookLog: [{ at: 9, kind: "built", code: "c", names: ["A"], from: "x", to: "y", model: "M", text: "antwoord", package: "pakket", before: 40, n: 24 }],
 };
 
@@ -42,7 +42,7 @@ const extras: Full<ProjectExtras> = {
   reviewedUntil: 12.5,
   quotes: [{ id: "q", text: "t", s: 1.5, e: 2.5, speaker: "S1", note: "n", createdAt: 5 }],
   keepTerms: ["Utrecht"],
-  codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p" }],
+  codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p", createdAt: 5 }],
   codings: [{ id: "g", code: "c", s: 1.5, e: 2.5, speaker: "S2", memo: "m", createdAt: 6, origin: "model", coder: "Bo", round: "r" }],
   proposals: [{ id: "p", round: "r", n: 3, code: "", newCode: "Nieuw", color: 4, reason: "r", s: 1.5, e: 2.5, speaker: "S2" }],
   rounds: [

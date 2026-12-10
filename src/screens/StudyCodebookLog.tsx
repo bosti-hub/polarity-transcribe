@@ -41,9 +41,23 @@ export function eventText(e: CodebookEvent, t: TFn): string {
       return t("codebookLog.imported", { n: e.n ?? 0 });
     case "cleared":
       return t("codebookLog.cleared", { n: e.n ?? 0 });
+    case "checked":
+      return t("codebookLog.checked", { name: e.names?.[0] ?? "", interview: e.names?.[1] ?? "" });
+    case "left":
+      return t("codebookLog.left", { name: e.names?.[0] ?? "", interview: e.names?.[1] ?? "" });
     case "undone":
       return t("codebookLog.undone", {
-        what: t(e.from === "built" ? "codebookLog.what.built" : e.from === "merged" ? "codebookLog.what.merged" : e.from === "descriptions" ? "codebookLog.what.descriptions" : "codebookLog.what.other"),
+        what: t(
+          e.from === "built"
+            ? "codebookLog.what.built"
+            : e.from === "merged"
+              ? "codebookLog.what.merged"
+              : e.from === "descriptions"
+                ? "codebookLog.what.descriptions"
+                : e.from === "checked" || e.from === "left"
+                  ? "codebookLog.what.later"
+                  : "codebookLog.what.other",
+        ),
       });
     default:
       return e.kind;

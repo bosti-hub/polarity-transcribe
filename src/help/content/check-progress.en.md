@@ -25,6 +25,13 @@ In the {ui:interview.title} side panel, set the interview's stage under {ui:inte
 - **{ui:interview.review_anonymised}** — names and identifying details have been pseudonymised.
 - **{ui:interview.review_done}** — completely finished.
 
+Next to the status there may be a second, outlined label. The app sets it itself, from the interview's coding; you cannot choose it. Point at it for an explanation.
+
+- **{ui:codingStage.open}** — a language model coded openly; there is no round with the codebook over the whole interview yet.
+- **{ui:codingStage.finishing}** — that round is there, but parts or proposals are still open, or the earlier model coding is still there (step 5 on the codebook card, [[coding-codebook]]).
+- **{ui:codingStage.codebook}** — the whole interview is coded with the codebook and nothing of earlier model rounds is left.
+- **{ui:codingStage.coded}** — coded by hand, or filled in by a language model. Whether that is finished the app cannot know: set the interview to {ui:interview.review_done} then.
+
 Whenever the library or a study holds more than three interviews, a filter bar appears automatically at the top. Filter by status (or choose {ui:library.filterAll}), by {ui:library.tags} and with {ui:home.search}. Click {ui:library.clearFilters} to show everything again.
 
 ::: beginner Difference between the two markers

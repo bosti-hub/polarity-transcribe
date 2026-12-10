@@ -6,17 +6,18 @@
 // how far it is and has a button for what to do next. Folded away, or hidden for a study that
 // works differently.
 
-import { Check, ChevronDown, ChevronRight, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, GitMerge, Sparkles, X } from "lucide-react";
 import { useState } from "react";
-import { Button, cx } from "@/components/ui";
+import { Button, cx, Select } from "@/components/ui";
+import { mergeStudyCodes } from "@/components/MergeCodes";
 import { api, errorMessage } from "@/lib/api";
-import { appendLog, completeRound, olderLayers, withoutLayers } from "@/lib/coding";
+import { appendLog, codeLabel, codeTree, completeRound, laterCodes, olderLayers, roundUndone, withoutLayers } from "@/lib/coding";
 import { lastBuilt } from "@/lib/codebookLog";
 import { HelpLink } from "@/help/HelpLink";
 import { useT } from "@/lib/i18n";
 import { participantCodes } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
-import type { Project, ProjectExtras, Study } from "@/lib/types";
+import type { Code, Project, ProjectExtras, Study } from "@/lib/types";
 
 type GuideState = "open" | "folded" | "hidden";
 
@@ -50,7 +51,9 @@ export function CodebookGuide({
   // round with the codebook (not an open one).
   const since = Math.max(built?.at ?? 0, ...(study.codebookLog ?? []).filter((e) => e.kind === "descriptions").map((e) => e.at));
   const filled = (extras: ProjectExtras) =>
-    (extras.modelLog ?? []).some((e) => (e.kind === "accepted" || e.kind === "answer") && e.at > since && !extras.rounds?.find((r) => r.id === e.round)?.fresh);
+    (extras.modelLog ?? []).some(
+      (e) => (e.kind === "accepted" || e.kind === "answer") && e.at > since && !extras.rounds?.find((r) => r.id === e.round)?.fresh && !roundUndone(extras.modelLog ?? [], e.round ?? ""),
+    );
   // Step 5: per interview, the complete round with the codebook and the older model layers it can
   // replace. "replace" when it is ready, "waiting" while parts or proposals are open; an interview
   // without older model layers (or that was filled in rather than coded again) has nothing to do.
@@ -61,11 +64,14 @@ export function CodebookGuide({
     return { complete, older, state, n: older.reduce((a, l) => a + l.codings, 0), kept: (extras.codings ?? []).filter((c) => complete && c.round === complete.round.id).length };
   };
   const toReplace = coded.filter((i) => replacing(i.extras).state !== "none");
+  // Codes that came in after an interview was coded with the codebook, used elsewhere but not there.
+  const later = built ? laterCodes(codes, study.codebookLog ?? [], coded.map((i) => ({ id: i.project.id, extras: i.extras })), since) : new Map<string, { code: Code; usedIn: string[] }[]>();
+  const laterCount = [...later.values()].reduce((n, l) => n + l.length, 0);
   const done = [
     coded.length >= 2,
     !!built,
     !!built && codes.length > 0 && undescribed === 0,
-    !!built && coded.length > 0 && coded.every((i) => filled(i.extras)),
+    !!built && coded.length > 0 && coded.every((i) => filled(i.extras)) && laterCount === 0,
     !!built && coded.length > 0 && coded.every((i) => filled(i.extras)) && toReplace.length === 0,
   ];
   const now = done.indexOf(false);
@@ -78,6 +84,48 @@ export function CodebookGuide({
   const label = (p: Project) => participantCodes(p, study) || p.name;
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A code that came in later, being merged: "project:code", and the code it goes into.
+  const [merging, setMerging] = useState<{ key: string; into: string } | null>(null);
+  const nameOf = (id: string) => {
+    const p = items.find((i) => i.project.id === id)?.project;
+    return p ? label(p) : "";
+  };
+
+  /** Note in the codebook log that the interview was checked for a code that came in later, or left. */
+  const settle = async (project: Project, code: Code, kind: "checked" | "left") => {
+    const { putStudy, toast } = useApp.getState();
+    const names = [codeLabel(code, codes), label(project)];
+    setBusy(true);
+    try {
+      putStudy(await api.updateStudy(study.id, { codebookEvent: { kind, code: code.id, names, to: project.id } }));
+      toast(t("guide.s4Noted"), "ok", {
+        label: t("merge.undo"),
+        run: () =>
+          void api
+            .updateStudy(study.id, { codebookEvent: { kind: "undone", from: kind, code: code.id, names, to: project.id } })
+            .then(putStudy, (e) => toast(errorMessage(e), "error")),
+      });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Merge a code that came in later into one the interview could have had. */
+  const mergeLater = async (code: Code, into: string) => {
+    const target = codes.find((c) => c.id === into);
+    if (!target) return;
+    setBusy(true);
+    try {
+      await mergeStudyCodes(study, [code.id, into], into, target.name, t, lang);
+      setMerging(null);
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   /** Take the older model layers of an interview away, read fresh from disk; the toast can undo it. */
   const replace = async (project: Project) => {
@@ -166,8 +214,13 @@ export function CodebookGuide({
     },
     {
       title: t("guide.s4"),
-      status: built ? t("guide.s4Status", { n: coded.filter((i) => filled(i.extras)).length, m: coded.length }) : "",
+      status: built
+        ? [t("guide.s4Status", { n: coded.filter((i) => filled(i.extras)).length, m: coded.length }), laterCount > 0 ? t("guide.s4LaterStatus", { n: laterCount }) : ""]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
       action: built ? (
+        <>
         <div className="flex flex-wrap gap-1.5">
           {coded.map(({ project, extras }) =>
             filled(extras) ? (
@@ -182,6 +235,58 @@ export function CodebookGuide({
             ),
           )}
         </div>
+        {laterCount > 0 && (
+          <div className="flex basis-full flex-col gap-1.5 pl-9">
+            <p className="text-xs text-fg-2">{t("guide.s4Later")}</p>
+            {coded.flatMap(({ project }) =>
+              (later.get(project.id) ?? []).map(({ code, usedIn }) => {
+                const key = `${project.id}:${code.id}`;
+                return (
+                  <div key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs">
+                    <span className="min-w-0 flex-1">
+                      <span className="font-semibold">{label(project)}</span>
+                      {" · "}
+                      {t("guide.s4LaterItem", { code: codeLabel(code, codes), in: usedIn.map(nameOf).filter(Boolean).join(", ") })}
+                    </span>
+                    {merging?.key === key ? (
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <Select className="h-7 max-w-64 text-xs" value={merging.into} onChange={(e) => setMerging({ key, into: e.target.value })} aria-label={t("guide.s4Merge")}>
+                          <option value="">{t("guide.s4MergePick")}</option>
+                          {codeTree(codes)
+                            .filter((x) => x.code.id !== code.id)
+                            .map((x) => (
+                              <option key={x.code.id} value={x.code.id}>
+                                {codeLabel(x.code, codes)}
+                              </option>
+                            ))}
+                        </Select>
+                        <Button size="sm" variant="primary" disabled={busy || !merging.into} onClick={() => void mergeLater(code, merging.into)}>
+                          {t("guide.s4MergeDo")}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setMerging(null)}>
+                          {t("common.cancel")}
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="flex flex-wrap items-center gap-1">
+                        <Button size="sm" variant="secondary" icon={<GitMerge className="size-3.5" />} disabled={busy} onClick={() => setMerging({ key, into: "" })}>
+                          {t("guide.s4Merge")}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title={t("guide.s4CheckedHint", { name: label(project) })} onClick={() => void settle(project, code, "checked")}>
+                          {t("guide.s4Checked")}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title={t("guide.s4LeaveHint", { name: label(project) })} onClick={() => void settle(project, code, "left")}>
+                          {t("guide.s4Leave")}
+                        </Button>
+                      </span>
+                    )}
+                  </div>
+                );
+              }),
+            )}
+          </div>
+        )}
+        </>
       ) : null,
     },
     {

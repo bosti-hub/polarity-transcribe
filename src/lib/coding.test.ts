@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Code, Coding, Item, ModelLogEntry, Paragraph, Round, Transcript } from "./types";
+import type { Code, Coding, Item, ModelLogEntry, Paragraph, Proposal, Round, Transcript } from "./types";
 import {
   answeredParts,
   earlierCodeNames,
@@ -49,6 +49,9 @@ import {
   withoutLayers,
   olderLayers,
   completeRound,
+  codingStage,
+  laterCodes,
+  addedAt,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -771,7 +774,11 @@ describe("how broadly to code, and filling in", () => {
   it("asks for the chosen level, ranges and at most two codes, instead of coding sparingly", () => {
     const focused = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "Hoe ervaren zij werkdruk?", parts: 1, scope: "focused" });
     expect(focused).toContain("Codeer gericht: alleen wat direct over de onderzoeksvraag gaat.");
-    expect(focused).toContain(`hoogstens ${NEW_CODES.focused} nieuwe codenamen per deel`);
+    expect(NEW_CODES.focused).toBe(1);
+    expect(focused).toContain("hoogstens 1 nieuwe codenaam per deel");
+    // The codebook is fixed: between a code of it and a new one, the code of it, with a doubt.
+    expect(focused).toContain("Het codeboek ligt vast.");
+    expect(focused).toContain("kies dan de code uit het codeboek en begin de reden met Twijfel:");
     const normal = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 1 });
     expect(normal).toContain("Codeer wat over het onderwerp van het interview gaat, ruim opgevat, en de duidelijke ervaringen");
     expect(normal).toContain("Een fragment krijgt hoogstens twee codes.");
@@ -874,6 +881,98 @@ describe("fill-in parts", () => {
     const round = { id: "r", createdAt: 0, fragments: [], parts: [[1, 10], [11, 20], [21, 30]] as [number, number][], speakers: ["S2"], open: [3, 25] };
     expect(answeredParts([], round)).toEqual(new Set([1]));
     expect(answeredParts([{ id: "a", at: 1, kind: "answer", round: "r", parts: [0] }], round)).toEqual(new Set([0, 1]));
+  });
+});
+
+describe("codes that came into the codebook after an interview was coded with it", () => {
+  const code = (id: string, name: string, createdAt?: number, parent?: string): Code => ({ id, name, description: "", color: 0, memo: "", ...(parent ? { parent } : {}), ...(createdAt ? { createdAt } : {}) });
+  const coding = (c: string): Coding => ({ id: c + Math.random(), code: c, s: 0, e: 1, speaker: "S1", memo: "" }) as unknown as Coding;
+  const round = (id: string, fresh = false): Round => ({ id, createdAt: 0, parts: [[0, 9]], codes: [], ...(fresh ? { fresh: true } : {}) }) as unknown as Round;
+  const accepted = (r: string, at: number): ModelLogEntry => ({ kind: "accepted", round: r, at, n: 3 }) as unknown as ModelLogEntry;
+  const built = 100;
+  // R01 coded with the codebook at 200; R02 at 300, which added "Verveling" at 300.
+  const codes = [code("w", "Werk", 50), code("v", "Verveling", 300)];
+  const r01 = { id: "R01", extras: { rounds: [round("a")], modelLog: [accepted("a", 200)], codings: [coding("w")] } };
+  const r02 = { id: "R02", extras: { rounds: [round("b")], modelLog: [accepted("b", 300)], codings: [coding("w"), coding("v")] } };
+
+  it("finds a code the other interview uses that came in after this one was coded", () => {
+    const later = laterCodes(codes, [], [r01, r02], built);
+    expect(later.get("R01")?.map((x) => [x.code.id, x.usedIn])).toEqual([["v", ["R02"]]]);
+    // The interview whose round made it has it.
+    expect(later.has("R02")).toBe(false);
+  });
+
+  it("leaves out what is not a gap", () => {
+    // Not used anywhere yet: nothing to look back for.
+    expect(laterCodes([...codes, code("x", "Leeg", 400)], [], [r01, r02], built).get("R01")?.map((x) => x.code.id)).toEqual(["v"]);
+    // Used by this interview too.
+    expect(laterCodes(codes, [], [{ ...r01, extras: { ...r01.extras, codings: [coding("w"), coding("v")] } }, r02], built).size).toBe(0);
+    // Coded with the codebook after the code came in.
+    expect(laterCodes(codes, [], [{ ...r01, extras: { ...r01.extras, modelLog: [accepted("a", 350)] } }, r02], built).size).toBe(0);
+    // Only coded openly (or before the build): step 4 asks to code it first.
+    expect(laterCodes(codes, [], [{ ...r01, extras: { ...r01.extras, rounds: [round("a", true)] } }, r02], built).size).toBe(0);
+    expect(laterCodes(codes, [], [{ ...r01, extras: { ...r01.extras, modelLog: [accepted("a", 90)] } }, r02], built).size).toBe(0);
+    // A code from before the mark, without a log entry: as old as the codebook.
+    expect(laterCodes([code("w", "Werk"), code("v", "Verveling")], [], [r01, r02], built).size).toBe(0);
+  });
+
+  it("is settled by a note in the log, until that is undone", () => {
+    const checked = { at: 400, kind: "checked" as const, code: "v", names: ["Verveling", "R01"], to: "R01" };
+    expect(laterCodes(codes, [checked], [r01, r02], built).size).toBe(0);
+    expect(laterCodes(codes, [{ ...checked, kind: "left" as const }], [r01, r02], built).size).toBe(0);
+    // About another interview: still open here.
+    expect(laterCodes(codes, [{ ...checked, to: "R09" }], [r01, r02], built).size).toBe(1);
+    expect(laterCodes(codes, [checked, { at: 410, kind: "undone" as const, from: "checked", code: "v", to: "R01" }], [r01, r02], built).size).toBe(1);
+  });
+
+  it("knows when a code from before the mark came in from the log, by its full name", () => {
+    const main = code("m", "Motieven");
+    const sub = code("v", "Verveling", undefined, "m");
+    const log = [{ at: 120, kind: "added" as const, names: ["Iets"] }, { at: 300, kind: "added" as const, names: ["Motieven / Verveling", "Ander"] }];
+    expect(addedAt(sub, [main, sub], log)).toBe(300);
+    expect(addedAt(main, [main, sub], log)).toBe(0);
+    expect(addedAt(code("v", "Verveling", 77), [], log)).toBe(77);
+  });
+});
+
+describe("the coding stage of an interview, for its label in the list", () => {
+  const open: Round = { id: "o", createdAt: 1, parts: [[0, 9]], codes: [] } as unknown as Round;
+  const full: Round = { id: "f", createdAt: 5, parts: [[0, 9]], codes: [], complete: true } as unknown as Round;
+  const c = (id: string, round?: string) => ({ id, code: "k", s: 0, e: 1, speaker: "S1", memo: "", ...(round ? { round } : {}) }) as unknown as Coding;
+  const log = (kind: ModelLogEntry["kind"], round: string, at: number, n = 1) => ({ kind, round, at, n, parts: [0] }) as unknown as ModelLogEntry;
+
+  it("tells nothing coded, coded by hand, coded openly and filled in", () => {
+    expect(codingStage({})).toBe("none");
+    expect(codingStage({ codings: [c("a")] })).toBe("coded");
+    // Filled in with the codebook: no open coding.
+    const fill = { ...open, id: "fill", open: [3, 4] } as Round;
+    expect(codingStage({ rounds: [fill], codings: [c("a"), c("b", "fill")], modelLog: [log("answer", "fill", 2), log("accepted", "fill", 3)] })).toBe("coded");
+    expect(codingStage({ rounds: [open], codings: [c("a", "o")], modelLog: [log("answer", "o", 2), log("accepted", "o", 3)] })).toBe("open");
+    // Kept as own coding, still model work.
+    expect(codingStage({ rounds: [open], codings: [c("a")], modelLog: [log("answer", "o", 2), log("accepted", "o", 3)] })).toBe("open");
+  });
+
+  it("is coded with the codebook only once the rounds before are gone", () => {
+    const base = { rounds: [open, full], modelLog: [log("answer", "o", 2), log("accepted", "o", 3), log("answer", "f", 6), log("accepted", "f", 7)] };
+    expect(codingStage({ ...base, codings: [c("a", "o"), c("b", "f")] })).toBe("finishing");
+    expect(codingStage({ ...base, codings: [c("b", "f"), c("own")] })).toBe("codebook");
+    // A proposal still waiting.
+    expect(codingStage({ ...base, codings: [c("b", "f")], proposals: [{ round: "f" } as unknown as Proposal] })).toBe("finishing");
+  });
+
+  it("does not count a codebook round that was copied but never answered, or that was undone", () => {
+    const copied = { rounds: [open, full], codings: [c("a", "o")], modelLog: [log("answer", "o", 2), log("accepted", "o", 3)] };
+    expect(codingStage(copied)).toBe("open");
+    const undone = {
+      rounds: [open, full],
+      codings: [c("a", "o")],
+      modelLog: [log("answer", "o", 2), log("accepted", "o", 3), log("answer", "f", 6), log("accepted", "f", 7), log("undone", "f", 8)],
+    };
+    expect(codingStage(undone)).toBe("open");
+    // And then the card must not offer to take the open layer away.
+    expect(completeRound(undone, 0)).toBeNull();
+    // Read in again after the undo: it counts again.
+    expect(completeRound({ ...undone, modelLog: [...undone.modelLog, log("accepted", "f", 9)] }, 0)?.round.id).toBe("f");
   });
 });
 
