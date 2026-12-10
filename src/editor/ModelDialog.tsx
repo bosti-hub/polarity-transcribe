@@ -245,7 +245,8 @@ export function ModelDialog({
     for (const f of fragments) if (speakers.includes(f.speaker) && !isOpen.has(f.n)) out.set(f.n, marks.get(f.n) ?? []);
     return out;
   }, [marks, openList, fragments, speakers]);
-  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: codes.length > 0 && fresh };
+  // A round over the whole interview with the codebook: its layer can replace the ones before it.
+  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: codes.length > 0 && fresh, complete: !openCoding && !fill };
   const coderCount = fragments.filter((f) => speakers.includes(f.speaker)).length;
   const coderNames = present.filter((s) => speakers.includes(s.id)).map((s) => s.name).join(", ");
   const lastScope = [...rounds].reverse().find((r) => r.scope)?.scope;
@@ -272,7 +273,7 @@ export function ModelDialog({
   const planned = useMemo(
     () => roundFor(fragments, parts, speakers, rounds, roundHow),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length],
+    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length, fill],
   );
   const texts = useMemo(
     () => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks, packageTag(planned.round.id, i))),

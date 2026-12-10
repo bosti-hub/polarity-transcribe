@@ -46,6 +46,9 @@ import {
   packageTag,
   answerTags,
   roundHasTag,
+  withoutLayers,
+  olderLayers,
+  completeRound,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -287,6 +290,23 @@ describe("reading the answer", () => {
     const third = readAnswer("F04 | Taken afgeschoven | x", round, codes, { codings: coded, proposals: [] });
     expect(third.known).toBe(1);
     expect(third.proposals).toEqual([]);
+    // Coded in this round's own layer: read before as well.
+    const own = readAnswer("F04 | Taken afgeschoven | x", round, codes, { codings: [{ ...coded[0], round: round.id }], proposals: [] });
+    expect(own.known).toBe(1);
+  });
+
+  it("does not lean on another model round's layer: each round's layer is whole", () => {
+    const round = roundOf(transcript);
+    // The same code on the same passage in an older model round, and as the researcher's own.
+    const older = [{ id: "c", code: "taak", s: 11, e: 13, speaker: "S2", memo: "", createdAt: 0, origin: "model" as const, round: "older" }];
+    const r = readAnswer("F04 | Taken afgeschoven | x", round, codes, { codings: older, proposals: [] });
+    expect(r.known).toBe(0);
+    expect(r.proposals.map((p) => [p.n, p.code])).toEqual([[4, "taak"]]);
+    // Accepted, it becomes a coding in this round's layer next to the older one.
+    const next = acceptProposals(new Set([r.proposals[0].id]), { codes, codings: older, proposals: r.proposals });
+    expect(next.codings.map((c) => c.round)).toEqual(["older", round.id]);
+    // Without the older layer, this round still codes the passage.
+    expect(withoutLayers({ codings: next.codings, proposals: [] }, ["older"]).codings.map((c) => [c.code, c.round])).toEqual([["taak", round.id]]);
   });
 
   it("joins one code on fragments that follow each other into one passage", () => {
@@ -446,6 +466,9 @@ describe("accepting proposals", () => {
     const coded = [{ id: "c", code: "emo", s: 3, e: 5.7, speaker: "S2", memo: "", createdAt: 0 }];
     const p = { id: "p", round: "r", n: 2, code: "emo", reason: "", s: 3, e: 5.7, speaker: "S2" };
     expect(acceptProposals(new Set(["p"]), { codes, codings: coded, proposals: [p] }).codings.length).toBe(1);
+    // In the same round's layer: once as well. In another round's layer: each layer has its own.
+    expect(acceptProposals(new Set(["p"]), { codes, codings: [{ ...coded[0], round: "r" }], proposals: [p] }).codings.length).toBe(1);
+    expect(acceptProposals(new Set(["p"]), { codes, codings: [{ ...coded[0], round: "q" }], proposals: [p] }).codings.length).toBe(2);
   });
 });
 
@@ -583,6 +606,13 @@ describe("the language model's layer and log", () => {
     expect(undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], new Set(["m3"])).codes.map((c) => c.id)).toEqual(["own", "m3"]);
     // The other interviews could not be read: nothing is removed from the codebook.
     expect(undoRound("r1", { codes: book, codings, proposals: [] }, ["m1", "m2"], null).codes).toBe(book);
+  });
+
+  it("keeps a code the round made once it has a description or a memo (it is in the codebook now)", () => {
+    const described = book.map((c) => (c.id === "m2" ? { ...c, description: "Wat iemand doet om te stoppen." } : c.id === "m1" ? { ...c, memo: "uit de bouw" } : c));
+    const r = undoRound("r1", { codes: described, codings, proposals: [] }, ["m1", "m2"], new Set());
+    expect(r.codes.map((c) => c.id)).toEqual(["own", "m1", "m2", "m3"]);
+    expect(r.codesRemoved).toBe(0);
   });
 
   it("keeps a main code that a code it does not remove still hangs under", () => {
@@ -844,5 +874,70 @@ describe("fill-in parts", () => {
     const round = { id: "r", createdAt: 0, fragments: [], parts: [[1, 10], [11, 20], [21, 30]] as [number, number][], speakers: ["S2"], open: [3, 25] };
     expect(answeredParts([], round)).toEqual(new Set([1]));
     expect(answeredParts([{ id: "a", at: 1, kind: "answer", round: "r", parts: [0] }], round)).toEqual(new Set([0, 1]));
+  });
+});
+
+describe("letting a complete round replace the earlier layers", () => {
+  const frag = (n: number) => ({ n, s: n, e: n + 1, speaker: "S2" });
+  const round = (id: string, createdAt: number, more: Partial<Round> = {}): Round => ({
+    id,
+    createdAt,
+    fragments: [frag(1), frag(2)],
+    parts: [
+      [1, 1],
+      [2, 2],
+    ],
+    speakers: ["S2"],
+    ...more,
+  });
+  const coding = (id: string, r?: string): Coding => ({ id, code: "emo", s: 1, e: 2, speaker: "S2", memo: "", createdAt: 1, ...(r ? { origin: "model" as const, round: r } : {}) });
+  const answered = (r: string, parts: number[]): ModelLogEntry => ({ id: `a${parts.join()}`, at: 1, kind: "answer", round: r, parts });
+  const open = round("open", 10);
+  const fill = round("fill", 20, { open: [2] });
+  const full = round("full", 30, { complete: true });
+  const codings = [coding("o1", "open"), coding("o2", "open"), coding("f1", "fill"), coding("n1", "full"), coding("mine")];
+
+  it("finds the newest complete round after the codebook, and whether it is ready", () => {
+    const log = [answered("full", [0]), answered("full", [1])];
+    expect(completeRound({ rounds: [open, fill, full], modelLog: log, codings }, 5)).toMatchObject({ round: { id: "full" }, ready: true });
+    // Not before the codebook was built, not open coding, not filling in.
+    expect(completeRound({ rounds: [open, fill, full], modelLog: log, codings }, 30)).toBeNull();
+    expect(completeRound({ rounds: [open, round("fresh", 40, { complete: true, fresh: true })], modelLog: log, codings }, 5)).toBeNull();
+    expect(completeRound({ rounds: [round("f2", 40, { complete: true, open: [1] })], modelLog: log, codings }, 5)).toBeNull();
+    // A round made before the flag existed is never taken for a complete one.
+    expect(completeRound({ rounds: [round("legacy", 40)], modelLog: log, codings }, 5)).toBeNull();
+  });
+
+  it("is not ready while a part is unanswered, a proposal waits, or nothing was accepted", () => {
+    const log = [answered("full", [0]), answered("full", [1])];
+    expect(completeRound({ rounds: [full], modelLog: [answered("full", [0])], codings }, 5)?.ready).toBe(false);
+    const waiting = { id: "p", round: "full", n: 1, code: "emo", reason: "", s: 1, e: 2, speaker: "S2" };
+    expect(completeRound({ rounds: [full], modelLog: log, codings, proposals: [waiting] }, 5)?.ready).toBe(false);
+    expect(completeRound({ rounds: [full], modelLog: log, codings: [coding("o1", "open")] }, 5)?.ready).toBe(false);
+    // Kept as own coding (no layer any more), but accepted according to the log: ready.
+    expect(completeRound({ rounds: [full], modelLog: [...log, { id: "x", at: 2, kind: "accepted", round: "full", n: 3 }], codings: [] }, 5)?.ready).toBe(true);
+  });
+
+  it("replaces only the model layers of rounds before it", () => {
+    const later = round("later", 40);
+    const all = [...codings, coding("l1", "later")];
+    expect(olderLayers(all, [open, fill, full, later], full)).toEqual([
+      { round: "open", codings: 2 },
+      { round: "fill", codings: 1 },
+    ]);
+    const waiting = { id: "p", round: "open", n: 1, code: "emo", reason: "", s: 1, e: 2, speaker: "S2" };
+    const next = withoutLayers({ codings: all, proposals: [waiting] }, ["open", "fill"]);
+    // The complete round, the later one and the researcher's own coding stay.
+    expect(next.codings.map((c) => c.id)).toEqual(["n1", "mine", "l1"]);
+    expect([next.removed, next.withdrawn, next.proposals.length]).toEqual([3, 1, 0]);
+  });
+
+  it("marks a round over the whole interview with the codebook as complete, and keeps it apart", () => {
+    const fr = [{ n: 1, s: 0, e: 1, speaker: "S2", text: "a" }];
+    const first = roundFor(fr, [[1, 1]], ["S2"], [], { scope: "normal", complete: true });
+    expect(first.round.complete).toBe(true);
+    expect(roundFor(fr, [[1, 1]], ["S2"], [first.round], { scope: "normal", complete: true }).isNew).toBe(false);
+    // The same fragments coded openly are another round.
+    expect(roundFor(fr, [[1, 1]], ["S2"], [first.round], { scope: "normal" }).isNew).toBe(true);
   });
 });

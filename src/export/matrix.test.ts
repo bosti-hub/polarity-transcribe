@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { parseXml, child, children } from "../lib/xml";
 import { codeColor } from "../lib/coding";
 import type { Code } from "../lib/types";
-import { matrixDocx, matrixMarkdown, matrixShare, matrixXlsx, shade, type MatrixTable } from "./matrix";
+import { dotPng, matrixDocx, matrixMarkdown, matrixShare, matrixXlsx, shade, type MatrixTable } from "./matrix";
 
 const codes: Code[] = [
   { id: "m", name: "Werkdruk & tijd", description: "", color: 2, memo: "" },
@@ -73,11 +73,24 @@ describe("code matrix export", () => {
     }
   });
 
+  it("draws a colour dot as a valid PNG", () => {
+    const png = dotPng("2171CC", 8);
+    expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const view = new DataView(png.buffer, png.byteOffset);
+    expect(view.getUint32(16)).toBe(8);
+    expect(strFromU8(png.subarray(png.length - 8, png.length - 4))).toBe("IEND");
+    // The CRC of IEND is fixed by the format.
+    expect(view.getUint32(png.length - 4)).toBe(0xae426082);
+  });
+
   it("writes a shaded Word table and a plain Markdown table", async () => {
     const xml = strFromU8(unzipSync(await matrixDocx(table))["word/document.xml"]);
     expect(xml).toContain("<w:tbl>");
     expect(xml).toContain(`w:fill="${shade(codeColor(codes[0]), 34)}"`);
     expect(xml).toContain("Werkdruk &amp; tijd");
+    // The colour dot is a picture, not a character that depends on the reader's fonts.
+    expect(xml).not.toContain("■");
+    expect(xml).toContain("<w:drawing>");
     const md = matrixMarkdown(table);
     expect(md).toContain("| Code | P01 | P02 \\| nacht | Totaal |");
     expect(md).toContain("| --- | ---: | ---: | ---: |");

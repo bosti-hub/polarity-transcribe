@@ -254,6 +254,28 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**Coding again replaces the open coding (10 December 2026).** Looking at "Methoden Coderen" after
+the repair: the labels fit the text, and where the two model layers differ it is interpretation.
+But the second round (the whole interview with the codebook) was not a coding of its own: 37 of
+its lines were skipped as "read before" because the open layer had the same code there, so its
+layer had holes, and undoing the open layer would have left those passages uncoded. Worse, the
+skip was judged against labels of the moment: the round ran before the repair, and four of its
+assignments in P02 were lost when the repair gave the old codings their own codes back. What a
+researcher coding by hand does: once the codebook is fixed, code all material again with it; the
+first, open codes are gone. So now each model round's layer is whole in itself (only this round
+and the researcher's own codings count as read before), a round over the whole interview with the
+codebook is marked complete, and the codebook card has a fifth step that lets it replace the
+earlier model layers, interview by interview, with the counts shown first and Undo.
+Considered and left: asking the model for smaller passages (the long codings are whole answers;
+a second code already goes on the sentence it is about, and smaller pieces lose context), smaller
+parts (no sign of trouble at 15 minutes), showing the interviewer's question with short passages
+and a "looks like" hint for a misspelt code name (both helpful, but the researcher thought they
+might get in the way, or be clicked through unread).
+The short passages without context ("No, no, no.") were all in the open layer: a range over a
+question-and-answer exchange cut at each question. The codebook round had none of 8 words or
+fewer. The analysis already merges overlapping passages of one code when all coders are shown
+together, so two layers did not count double there; they did make passages longer.
+
 **An old answer applied again (9 December 2026, late).** To take the descriptions, the researcher
 pasted the same answer again. The app should have offered only that, but it recognised "the
 codebook is already like this" only when every code matched, and Partner had been moved since.

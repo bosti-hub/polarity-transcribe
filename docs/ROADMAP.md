@@ -410,6 +410,23 @@ What a small study cannot do without, kept small:
   code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
   together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
   is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- Coding again with the codebook replaces the open coding, as a researcher coding by hand would
+  code everything again once the codebook is fixed. Each model round's layer is whole in itself:
+  an answer line is only "read before" when the same round or the researcher's own coding has it,
+  no longer when another model round's layer does (that left the newer layer with holes, and
+  undoing the older one would have left passages uncoded). A round over the whole interview with
+  the codebook is marked `complete`. Step 5 of the codebook card, once such a round is finished
+  (all parts answered, no proposal waiting, something accepted), offers per interview to take away
+  the layers of the model rounds before it: with the counts first, the researcher's own and
+  changed codings untouched, the codebook untouched, logged in the interview's model log, and Undo
+  in the toast. Rounds made before the flag existed are never taken for complete ones. The stored
+  shapes are now tied together: `src/lib/fixtures/stored.json` has every field, the Rust tests
+  round-trip it, and `stored.test.ts` does not compile when a stored TypeScript type has a field
+  the file lacks.
+- The code matrix in Word marks each code with a dot in its colour drawn as a small picture
+  (`dotPng`), not a ■ character, which showed as an "n" where the reader's fonts lacked it.
+  Undoing a model round no longer removes a code it made once that code has a description or a
+  memo: after a codebook build the open round still "made" most codebook codes.
 - Answers bound to their package. A package for building the codebook and one for a third
   opinion carry a reference (`CB-7F3A2C`, `TO-…`) made from what they number, and the numbering
   of the last packages is remembered (`lib/packageRef.ts`). An answer is read with the numbering

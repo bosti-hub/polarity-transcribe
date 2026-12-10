@@ -527,6 +527,11 @@ export interface Round {
   extra?: string;
   /** Coded openly although the study had a codebook (to build one codebook for the study later). */
   fresh?: boolean;
+  /**
+   * The whole interview coded with the codebook (not open coding, not filling in). Its layer
+   * stands on its own, so it can replace the layers of the rounds before it.
+   */
+  complete?: boolean;
 }
 
 /** How broadly a language model codes: only the research question, also clear experiences, or as much as it can. */

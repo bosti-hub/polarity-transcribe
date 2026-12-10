@@ -139,6 +139,10 @@ has Apple notarise it; without them it builds as before (ad hoc).
   neutral, 40 codes to 24, applying held; the descriptions were lost, fixed, see DEVLOG). Still
   open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
   descriptions from that answer in the built app.
+- Added 10 December 2026, unit tests and the mock backend only (the mock keeps one set of extras
+  for every interview): step 5 of the codebook card (replace the earlier model coding), the
+  `complete` mark on a round, and model layers that no longer lean on each other. To test in the
+  built app: the whole route open coding → build → code again → replace, on two interviews.
 - Added 9 December 2026 (late), unit tests and the mock backend only: the package references and
   their blocks in the built app (build dialog, third opinion), the tick for an untagged model
   answer, and whether models repeat `Kenmerk: CB-…` at the top of their answer.

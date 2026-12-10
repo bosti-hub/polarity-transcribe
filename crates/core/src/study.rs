@@ -359,22 +359,12 @@ mod tests {
     use super::*;
 
     /// Every field the interface writes into a study comes back from a save (see the same test
-    /// for an interview's extras in src-tauri).
+    /// for an interview's extras in src-tauri, and src/lib/stored.test.ts, which ties the shared
+    /// file to the TypeScript types).
     #[test]
     fn a_study_keeps_every_field_the_interface_writes() {
-        let full = serde_json::json!({
-            "id": "s", "name": "Studie", "createdAt": 1, "updatedAt": 2, "language": "nl", "tagLanguage": "en",
-            "glossary": ["term"], "pauseThreshold": 3.5, "interviewer": "Floor", "interviewerLabel": "Interviewer",
-            "participantPrefix": "P", "attributes": ["Leeftijd"], "tags": ["Pilot"],
-            "participants": [{ "id": "p", "code": "P01", "attributes": { "Leeftijd": "21" }, "notes": "n" }],
-            "notes": "memo", "pseudonyms": [{ "find": "Anna", "replace": "[P01]" }], "keepTerms": ["Utrecht"],
-            "voiceRecognition": true,
-            "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p" }],
-            "codebookLog": [{
-                "at": 9, "kind": "built", "code": "c", "names": ["A"], "from": "x", "to": "y", "model": "M",
-                "text": "antwoord", "package": "pakket", "before": 40, "n": 24
-            }]
-        });
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../src/lib/fixtures/stored.json")).unwrap();
+        let full = fixture["study"].clone();
         let study: Study = serde_json::from_value(full.clone()).unwrap();
         assert_eq!(serde_json::to_value(&study).unwrap(), full);
     }

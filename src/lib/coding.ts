@@ -677,7 +677,7 @@ export function roundFor(
   parts: [number, number][],
   speakers: string[],
   rounds: Round[],
-  how: { scope?: CodingScope; open?: number[]; extra?: string; fresh?: boolean } = {},
+  how: { scope?: CodingScope; open?: number[]; extra?: string; fresh?: boolean; complete?: boolean } = {},
 ): { round: Round; isNew: boolean } {
   const last = rounds[rounds.length - 1];
   const same =
@@ -686,7 +686,8 @@ export function roundFor(
     last.scope === how.scope &&
     JSON.stringify(last.open ?? null) === JSON.stringify(how.open ?? null) &&
     (last.extra ?? "") === (how.extra?.trim() ?? "") &&
-    !!last.fresh === !!how.fresh;
+    !!last.fresh === !!how.fresh &&
+    !!last.complete === !!how.complete;
   if (same) return { round: last, isNew: false };
   return {
     round: {
@@ -699,6 +700,7 @@ export function roundFor(
       ...(how.open ? { open: how.open } : {}),
       ...(how.extra?.trim() ? { extra: how.extra.trim() } : {}),
       ...(how.fresh ? { fresh: true } : {}),
+      ...(how.complete ? { complete: true } : {}),
     },
     isNew: true,
   };
@@ -941,9 +943,13 @@ export function readAnswer(text: string, round: Round, codes: Code[], existing: 
     const key = `${l.n}|${code?.id ?? normalizeName(newName)}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    // Read before: in this round (the same answer pasted again), or a coding of the researcher's
+    // own (no round). Not a coding in another model round's layer: each round's layer is whole in
+    // itself, so undoing or replacing an older one leaves no passage without the code this round
+    // gave it.
     const already =
       existing.proposals.some((p) => p.round === round.id && (p.n === l.n || overlaps(p, f)) && (code ? p.code === code.id : normalizeName(p.newCode ?? "") === normalizeName(newName))) ||
-      (code !== null && existing.codings.some((c) => c.code === code.id && overlaps(c, f)));
+      (code !== null && existing.codings.some((c) => (!c.round || c.round === round.id) && c.code === code.id && overlaps(c, f)));
     if (already) {
       known++;
       continue;
@@ -1053,8 +1059,9 @@ export function acceptProposals(
     round = p.round;
     if (!codeId && p.newCode) codeId = resolveOrCreate(p.newCode);
     if (!codes.some((c) => c.id === codeId)) continue;
-    // Scope overlap deduplication to the accepting coder so a colleague's coding does not block acceptance.
-    if (codings.some((c) => c.code === codeId && (c.coder || undefined) === selfCoder && overlaps(c, p))) continue;
+    // Scope overlap deduplication to the accepting coder so a colleague's coding does not block
+    // acceptance, and to this round's layer and the coder's own codings (see readAnswer).
+    if (codings.some((c) => c.code === codeId && (c.coder || undefined) === selfCoder && (!c.round || c.round === p.round) && overlaps(c, p))) continue;
     codings.push({
       id: crypto.randomUUID(),
       code: codeId,
@@ -1100,6 +1107,50 @@ export function modelLayers(codings: Coding[]): { round: string; codings: Coding
 }
 
 /**
+ * The newest round after `since` that coded the whole interview with the codebook, and whether
+ * its layer is ready to replace the ones before it: every part answered, no proposal of it still
+ * waiting, and something of it accepted. Null when there is no such round.
+ */
+export function completeRound(
+  extras: { rounds?: Round[]; modelLog?: ModelLogEntry[]; proposals?: Proposal[]; codings?: Coding[] },
+  since: number,
+): { round: Round; ready: boolean } | null {
+  const round = [...(extras.rounds ?? [])].reverse().find((r) => r.complete && !r.open && !r.fresh && r.createdAt > since);
+  if (!round) return null;
+  const log = extras.modelLog ?? [];
+  const answered = answeredParts(log, round).size >= round.parts.length;
+  const waiting = (extras.proposals ?? []).some((p) => p.round === round.id);
+  const accepted =
+    (extras.codings ?? []).some((c) => c.round === round.id) || log.some((e) => e.kind === "accepted" && e.round === round.id && (e.n ?? 0) > 0);
+  return { round, ready: answered && !waiting && accepted };
+}
+
+/**
+ * The layers a complete round replaces: those of the model rounds before it (open coding, filling
+ * in, an older codebook). The researcher's own codings are in no layer and stay.
+ */
+export function olderLayers(codings: Coding[], rounds: Round[], round: Round): { round: string; codings: number }[] {
+  const made = new Map(rounds.map((r) => [r.id, r.createdAt]));
+  return modelLayers(codings)
+    .filter((l) => l.round !== round.id && (made.get(l.round) ?? l.since) < round.createdAt)
+    .map((l) => ({ round: l.round, codings: l.codings.length }));
+}
+
+/**
+ * Take the layers of these rounds away: their codings and waiting proposals. The codebook is not
+ * touched (its codes belong to the study).
+ */
+export function withoutLayers(
+  state: { codings: Coding[]; proposals: Proposal[] },
+  rounds: string[],
+): { codings: Coding[]; proposals: Proposal[]; removed: number; withdrawn: number } {
+  const gone = new Set(rounds);
+  const codings = state.codings.filter((c) => !c.round || !gone.has(c.round));
+  const proposals = state.proposals.filter((p) => !gone.has(p.round));
+  return { codings, proposals, removed: state.codings.length - codings.length, withdrawn: state.proposals.length - proposals.length };
+}
+
+/**
  * Rounds "kept" in the first test build of the layers (December 2026), where keeping took a
  * round's codings out of their layer for good: its model codings go back into the layer, once.
  * Since then a round leaves its layer only by merging, logged as "merged". A coding goes back to
@@ -1139,7 +1190,9 @@ export function withoutRound(c: Coding): Coding {
  * Undo a round: its codings still in the model's layer and its waiting proposals go, and so do
  * the codes the round made that nothing uses any more. `usedElsewhere` are the codes used in the
  * study's other interviews (the codebook is shared): those stay, as do all codes when it is null
- * (the other interviews could not be read).
+ * (the other interviews could not be read). A code with a description or a memo stays as well:
+ * someone described it since (by hand, or a codebook built with a language model, which keeps the
+ * codes it maps onto), so it belongs to the codebook now and not to the round's guess.
  */
 export function undoRound(
   round: string,
@@ -1154,7 +1207,8 @@ export function undoRound(
     const used = new Set([...codings.map((c) => c.code), ...proposals.map((p) => p.code), ...usedElsewhere]);
     const madeSet = new Set(made);
     // A main code the round made stays when a code it does not remove still hangs under it.
-    const drop = new Set(state.codes.filter((c) => madeSet.has(c.id) && !used.has(c.id)).map((c) => c.id));
+    const described = (c: Code) => c.description.trim() !== "" || c.memo.trim() !== "";
+    const drop = new Set(state.codes.filter((c) => madeSet.has(c.id) && !used.has(c.id) && !described(c)).map((c) => c.id));
     for (const c of state.codes) if (c.parent && drop.has(c.parent) && !drop.has(c.id)) drop.delete(c.parent);
     codes = state.codes.filter((c) => !drop.has(c.id));
   }

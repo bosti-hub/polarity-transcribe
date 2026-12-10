@@ -584,8 +584,19 @@ const nl = {
     s3Done: "Elke code heeft een beschrijving.",
     s3Show: "Toon {n} zonder beschrijving",
     s4: "Codeer elk interview opnieuw met dit codeboek",
-    s4Status: "{n} van {m} interviews gedaan. Kies in het venster van het taalmodel Met het codeboek, en Alleen wat nog open ligt.",
-    s4Open: "{name} aanvullen",
+    s4Status: "{n} van {m} interviews gedaan. Kies in het venster van het taalmodel Met het codeboek en Het hele interview: dan kan deze codering in stap 5 de eerdere vervangen.",
+    s4Open: "{name} coderen",
+    s5: "Laat de codering met het codeboek de eerdere vervangen",
+    s5Status:
+      "{n} van {m} interviews klaar. Coderingen van eerdere modelrondes (open coderen, aanvullen) gaan weg; wat je zelf codeerde, aanpaste of behield blijft staan.",
+    s5Replace: "{name} vervangen",
+    s5Waiting: "{name}: eerst alle delen en voorstellen afhandelen",
+    s5Confirm:
+      "{name}: {n} coderingen van eerdere modelrondes gaan weg. De {k} coderingen van de ronde met het codeboek blijven, net als alles wat je zelf codeerde of aanpaste. Het codeboek verandert niet.",
+    s5Do: "Vervangen",
+    s5Done: "{name}: {n} coderingen van eerdere modelrondes weggehaald.",
+    s5Log: "vervangen door de ronde met het codeboek van {when}",
+    s5Changed: "Dit interview is intussen veranderd. Kijk opnieuw en probeer het nog eens.",
   },
   codebookLog: {
     button: "Logboek",
@@ -2088,8 +2099,19 @@ const en: Dict = {
     s3Done: "Every code has a description.",
     s3Show: "Show {n} without description",
     s4: "Code each interview again with this codebook",
-    s4Status: "{n} of {m} interviews done. In the language model window choose With the codebook, and Only what is still open.",
-    s4Open: "Fill in {name}",
+    s4Status: "{n} of {m} interviews done. In the language model window choose With the codebook and The whole interview: then this coding can replace the earlier one in step 5.",
+    s4Open: "Code {name}",
+    s5: "Let the coding with the codebook replace the earlier one",
+    s5Status:
+      "{n} of {m} interviews done. Codings of earlier model rounds (open coding, filling in) go; what you coded, changed or kept yourself stays.",
+    s5Replace: "Replace in {name}",
+    s5Waiting: "{name}: first finish all parts and proposals",
+    s5Confirm:
+      "{name}: {n} codings of earlier model rounds go. The {k} codings of the round with the codebook stay, as does everything you coded or changed yourself. The codebook does not change.",
+    s5Do: "Replace",
+    s5Done: "{name}: {n} codings of earlier model rounds taken away.",
+    s5Log: "replaced by the round with the codebook of {when}",
+    s5Changed: "This interview changed in the meantime. Look again and try once more.",
   },
   codebookLog: {
     button: "Log",

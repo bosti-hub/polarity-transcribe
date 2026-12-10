@@ -41,12 +41,12 @@ Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:mo
 
 ## Lagen
 
-Wat je aanvaardt, komt in een eigen laag: één per ronde (pakket), zoals lagen in een tekenprogramma. Onder {ui:coding.layerTitle} in het paneel staan die lagen, met je {ui:coding.layerOwn} onderaan.
+Wat je aanvaardt, komt in een eigen laag: één per ronde (pakket), zoals lagen in een tekenprogramma. Onder {ui:coding.layerTitle} in het paneel staan die lagen, met je {ui:coding.layerOwn} onderaan. Elke laag is compleet op zichzelf: geeft het model een fragment dezelfde code als een eerdere ronde, dan komt die code ook in de nieuwe laag. Haal je de oudere laag weg, dan blijft het fragment dus gecodeerd. Alleen wat je zelf al zo codeerde, slaat de app over.
 
 - Met het oogje verberg je een laag of toon je hem weer. Verberg je de taalmodel-laag, dan zie je alleen je eigen codering; verberg je je eigen codering, dan zie je alleen wat het taalmodel deed. Verbergen haalt niets weg en geldt alleen zolang het interview open is.
 - Pas je een codering aan (bijvoorbeeld een memo), of klik je op {ui:coding.keepCoding}, dan gaat ze naar je eigen codering. Het sterretje blijft staan als herinnering dat ze van een taalmodel kwam.
 - {ui:coding.layerKeep} zet alle coderingen van een ronde in één keer over naar je eigen codering. Daarna kun je ze niet meer als laag verwijderen.
-- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die nog in de laag staan, en ook de voorstellen van die ronde die nog wachten. De nieuwe codes die de ronde maakte verdwijnen ook, als niets ze nog gebruikt: geen andere laag, geen eigen codering en, in een studie, geen ander interview. Codes die je zelf maakte blijven altijd staan.
+- {ui:coding.layerUndo} haalt de coderingen van die ronde weg die nog in de laag staan, en ook de voorstellen van die ronde die nog wachten. De nieuwe codes die de ronde maakte verdwijnen ook, als niets ze nog gebruikt: geen andere laag, geen eigen codering en, in een studie, geen ander interview. Codes die je zelf maakte blijven altijd staan, net als codes met een beschrijving of memo (zoals de codes van een samengesteld codeboek).
 
 ## Kleuren
 

@@ -1,10 +1,12 @@
 // The code matrix (codes × interviews or groups) as a file with its colours: Excel (.xlsx, written
 // here as a small Office Open XML package, no library), Word (a shaded table) and Markdown (a plain
 // table; Markdown has no colours). Each cell gets the shade it has on screen: the code's colour
-// mixed with white, stronger the more often the code occurs there.
+// mixed with white, stronger the more often the code occurs there. In Word each code has a dot in
+// its colour, as on screen: a small picture, because a character such as ■ or ● depends on the
+// fonts of the computer that opens the file (elsewhere it showed as an "n").
 
-import { strToU8, zipSync } from "fflate";
-import { AlignmentType, Document, Packer, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
+import { strToU8, zipSync, zlibSync } from "fflate";
+import { AlignmentType, Document, ImageRun, Packer, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { codeColor } from "../lib/coding";
 import type { Code } from "../lib/types";
 
@@ -157,10 +159,76 @@ export function matrixXlsx(m: MatrixTable): Uint8Array {
   return zipSync(files);
 }
 
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** A filled circle in a colour ("RRGGBB") as a PNG, with smooth edges on a transparent ground. */
+export function dotPng(hex: string, size = 32): Uint8Array {
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const row = 1 + size * 4;
+  const raw = new Uint8Array(row * size);
+  const mid = size / 2;
+  for (let y = 0; y < size; y++) {
+    raw[y * row] = 0; // no filter
+    for (let x = 0; x < size; x++) {
+      // Coverage of the pixel by the circle, from 4 × 4 samples.
+      let inside = 0;
+      for (let sy = 0; sy < 4; sy++)
+        for (let sx = 0; sx < 4; sx++) {
+          const dx = x + (sx + 0.5) / 4 - mid;
+          const dy = y + (sy + 0.5) / 4 - mid;
+          if (dx * dx + dy * dy <= (mid - 0.5) * (mid - 0.5)) inside++;
+        }
+      raw.set([r, g, b, Math.round((inside / 16) * 255)], y * row + 1 + x * 4);
+    }
+  }
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length);
+    out.set(strToU8(type), 4);
+    out.set(data, 8);
+    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  };
+  const head = new Uint8Array(13);
+  const hv = new DataView(head.buffer);
+  hv.setUint32(0, size);
+  hv.setUint32(4, size);
+  head.set([8, 6, 0, 0, 0], 8); // 8 bits, RGBA, deflate, adaptive filtering, no interlace
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", zlibSync(raw)), chunk("IEND", new Uint8Array(0))];
+  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    png.set(p, at);
+    at += p.length;
+  }
+  return png;
+}
+
 /** The matrix as a Word table, the cells shaded as on screen; landscape when it is wide. */
 export async function matrixDocx(m: MatrixTable): Promise<Uint8Array> {
   const max = maxOf(m);
-  const cell = (children: TextRun[], o: { fill?: string; right?: boolean; indent?: boolean } = {}) =>
+  const dots = new Map<string, Uint8Array>();
+  const dot = (code: Code) => {
+    const hex = hexOf(code);
+    if (!dots.has(hex)) dots.set(hex, dotPng(hex));
+    return new ImageRun({ type: "png", data: dots.get(hex)!, transformation: { width: 8, height: 8 }, altText: { name: code.name, description: code.name, title: code.name } });
+  };
+  const cell = (children: (TextRun | ImageRun)[], o: { fill?: string; right?: boolean; indent?: boolean } = {}) =>
     new TableCell({
       ...(o.fill ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: o.fill } } : {}),
       margins: { top: 40, bottom: 40, left: 80, right: 80 },
@@ -174,7 +242,7 @@ export async function matrixDocx(m: MatrixTable): Promise<Uint8Array> {
     const sub = !!code.parent && m.codes.some((c) => c.id === code.parent);
     return new TableRow({
       children: [
-        cell([new TextRun({ text: "■ ", color: hexOf(code), size: 18 }), new TextRun({ text: code.name, bold: !sub, size: 18 })], { indent: sub }),
+        cell([dot(code), new TextRun({ text: ` ${code.name}`, bold: !sub, size: 18 })], { indent: sub }),
         ...m.counts[i].map((n) => {
           const share = matrixShare(n, max);
           return cell([new TextRun({ text: n > 0 ? String(n) : "", size: 18 })], { right: true, fill: share ? shade(codeColor(code), share) : undefined });
