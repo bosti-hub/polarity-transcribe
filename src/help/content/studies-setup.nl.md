@@ -29,5 +29,5 @@ Nee. Voor een losse opname of hoorcollege kun je gewoon onder {ui:library.all} w
 - **Zijbalkmenu:** via {ui:home.more} naast een studie open je ook {ui:studyExport.title}, {ui:share.export}, {ui:studyExport.keyTitle} en {ui:methods.title}.
 - **Deelnemerskenmerken:** kolommen zoals leeftijd of functie voeg je niet in de instellingen toe, maar in het tabblad {ui:library.tabParticipants} ([[studies-interview-details]]).
 - **Stemherkenning:** onderaan {ui:library.studySettings} staat de optionele functie {ui:study.voice.title} (standaard uit; zie [[transcribe-voices]]).
-- **Studie verwijderen:** kies {ui:study.delete} in het zijbalkmenu of onderaan {ui:library.studySettings}. Je kiest tussen {ui:library.deleteStudyOnly} (je interviews blijven bewaard onder {ui:library.all}) of {ui:library.deleteStudyAll} (ook de interviews en audiokopieën worden gewist; je originele opnames blijven altijd staan).
+- **Studie verwijderen:** kies {ui:study.delete} in het zijbalkmenu of onderaan {ui:library.studySettings}. Je kiest tussen {ui:library.deleteStudyOnly} (je interviews blijven bewaard onder {ui:library.all}) of {ui:library.deleteStudyAll} (ook de interviews en audiokopieën worden gewist; je originele opnames blijven altijd staan). Bij {ui:library.deleteStudyAll} vraagt de app het nog een keer, en kun je eerst een ZIP als back-up bewaren.
 :::

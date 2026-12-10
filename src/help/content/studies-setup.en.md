@@ -29,5 +29,5 @@ No. For a single recording or lecture you can simply work under {ui:library.all}
 - **Sidebar menu:** {ui:home.more} next to a study also opens {ui:studyExport.title}, {ui:share.export}, {ui:studyExport.keyTitle} and {ui:methods.title}.
 - **Participant attributes:** columns such as age group or role are not added in study settings, but in the {ui:library.tabParticipants} tab ([[studies-interview-details]]).
 - **Voice recognition:** at the bottom of {ui:library.studySettings} sits the optional {ui:study.voice.title} feature (off by default; see [[transcribe-voices]]).
-- **Delete a study:** choose {ui:study.delete} in the sidebar menu or at the bottom of {ui:library.studySettings}. Pick either {ui:library.deleteStudyOnly} (your interviews remain under {ui:library.all}) or {ui:library.deleteStudyAll} (the interviews and working audio copies are removed too; your original recordings are never touched).
+- **Delete a study:** choose {ui:study.delete} in the sidebar menu or at the bottom of {ui:library.studySettings}. Pick either {ui:library.deleteStudyOnly} (your interviews remain under {ui:library.all}) or {ui:library.deleteStudyAll} (the interviews and working audio copies are removed too; your original recordings are never touched). With {ui:library.deleteStudyAll} the app asks once more, and you can save a ZIP as a backup first.
 :::

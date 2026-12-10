@@ -139,6 +139,12 @@ has Apple notarise it; without them it builds as before (ad hoc).
   neutral, 40 codes to 24, applying held; the descriptions were lost, fixed, see DEVLOG). Still
   open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
   descriptions from that answer in the built app.
+- Open since 10 December 2026: codes the model adds during one interview's codebook round are not
+  offered to the interviews coded with the codebook before it (seen in the clean test of the
+  route). Ideas: mark those interviews on the codebook card, or have the codebook round not add
+  codes. Not decided.
+- Added 10 December 2026, later, mock backend only: the ZIP tab in both export dialogs and the
+  second question when deleting a study with its interviews.
 - Added 10 December 2026, unit tests and the mock backend only (the mock keeps one set of extras
   for every interview): step 5 of the codebook card (replace the earlier model coding), the
   `complete` mark on a round, and model layers that no longer lean on each other. To test in the

@@ -1,11 +1,12 @@
 // Creating a study, its settings, and deleting it.
 
-import { AlertTriangle, AudioLines, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Share2, ShieldAlert, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Callout, Dialog, Field, IconButton, Switch, TextInput } from "@/components/ui";
 import { api, errorMessage, events } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { exportShare } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import { InterviewLanguagePicker as LanguagePicker } from "@/components/InterviewLanguagePicker";
 import { isInterviewLanguage } from "@/lib/languages";
@@ -394,9 +395,15 @@ function VoiceSection({ study, label }: { study: Study; label: string }) {
   );
 }
 
+/**
+ * Deleting a study. Keeping the interviews needs one step (they keep their codes); deleting them
+ * too asks a second time, with a way to save a ZIP first, because that cannot be undone.
+ */
 export function DeleteStudyDialog({ study, interviews, onClose, onDone }: { study: Study | null; interviews: number; onClose: () => void; onDone: () => void }) {
   const t = useT();
   const [busy, setBusy] = useState<"all" | "study" | null>(null);
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [study]);
 
   const run = async (deleteInterviews: boolean) => {
     if (!study) return;
@@ -415,12 +422,42 @@ export function DeleteStudyDialog({ study, interviews, onClose, onDone }: { stud
     }
   };
 
+  if (sure && study)
+    return (
+      <Dialog
+        open
+        onOpenChange={(o) => !o && !busy && onClose()}
+        title={t("library.deleteSureTitle")}
+        description={t("library.deleteSure", { name: study.name, n: interviews })}
+        width={600}
+        dismissable={!busy}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSure(false)} disabled={busy !== null}>
+              {t("common.back")}
+            </Button>
+            <Button variant="danger" loading={busy === "all"} icon={<Trash2 className="size-4" />} onClick={() => void run(true)}>
+              {t("library.deleteSureYes")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-center gap-4 rounded-xl border border-line px-3.5 py-3">
+          <span className="min-w-0 flex-1 text-sm text-fg-2">{t("library.deleteSureBackup")}</span>
+          <Button variant="soft" icon={<Share2 className="size-4" />} disabled={busy !== null} onClick={() => void exportShare(t, { study, inStudy: interviews })}>
+            {t("export.zipSave")}
+          </Button>
+        </div>
+      </Dialog>
+    );
+
   return (
     <Dialog
       open={study !== null}
       onOpenChange={(o) => !o && onClose()}
       title={t("library.deleteStudyTitle")}
       description={study ? t("library.deleteStudyBody", { name: study.name, n: interviews }) : undefined}
+      width={600}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -430,7 +467,7 @@ export function DeleteStudyDialog({ study, interviews, onClose, onDone }: { stud
             {t("library.deleteStudyOnly")}
           </Button>
           {interviews > 0 && (
-            <Button variant="danger" loading={busy === "all"} icon={<Trash2 className="size-4" />} onClick={() => void run(true)}>
+            <Button variant="danger" icon={<Trash2 className="size-4" />} disabled={busy !== null} onClick={() => setSure(true)}>
               {t("library.deleteStudyAll")}
             </Button>
           )}

@@ -12,7 +12,7 @@ With {ui:studyExport.title} you write every transcribed interview of a study int
 ## Steps
 
 1. Select the study in the sidebar and click {ui:studyExport.title} in the top bar, or open {ui:home.more} next to the study and choose {ui:studyExport.title}.
-2. Keep the tab on {ui:export.tabTranscript} (or choose {ui:quotes.title} to export all quotes of the study, see [[quotes-make-export]]).
+2. Keep the tab on {ui:export.tabTranscript} (or choose {ui:quotes.title} to export all quotes of the study, see [[quotes-make-export]]). To keep the study or pass it on to go on working in Polarity Transcribe (a backup, another computer, a fellow student), choose {ui:export.tabZip} and {ui:export.zipSave} ([[export-share-zip]]).
 3. Choose a format (default {ui:export.maxqda}; see [[export-formats]]) and adjust the layout options.
 4. Choose which extra files to include: {ui:studyExport.qdpx}, {ui:studyExport.csv}, {ui:studyExport.originals} and {ui:studyExport.onlyChecked}.
 5. Click {ui:studyExport.choose}. The app creates a subfolder named after the study inside the folder you pick.

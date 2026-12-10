@@ -410,6 +410,10 @@ What a small study cannot do without, kept small:
   code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
   together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
   is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- The ZIP for Polarity Transcribe is also a tab in both export dialogs (study and interview), next
+  to Transcript and Quotes, with what it holds and that it is not pseudonymised; students look for
+  "a copy of my work" under Export. Deleting a study with its interviews asks a second time, with
+  a button to save that ZIP first. Dialog footers wrap instead of pushing a button out of the box.
 - Coding again with the codebook replaces the open coding, as a researcher coding by hand would
   code everything again once the codebook is fixed. Each model round's layer is whole in itself:
   an answer line is only "read before" when the same round or the researcher's own coding has it,

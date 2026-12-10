@@ -12,7 +12,7 @@ Met {ui:studyExport.title} schrijf je alle getranscribeerde interviews van een s
 ## Stappen
 
 1. Selecteer de studie in de zijbalk en klik bovenin op {ui:studyExport.title}, of open {ui:home.more} naast de studie en kies {ui:studyExport.title}.
-2. Laat het tabblad op {ui:export.tabTranscript} staan (of kies {ui:quotes.title} voor alle citaten van de studie, zie [[quotes-make-export]]).
+2. Laat het tabblad op {ui:export.tabTranscript} staan (of kies {ui:quotes.title} voor alle citaten van de studie, zie [[quotes-make-export]]). Wil je de studie bewaren of doorgeven om er in Polarity Transcribe verder aan te werken (een back-up, een andere computer, een medestudent)? Kies dan {ui:export.tabZip} en {ui:export.zipSave} ([[export-share-zip]]).
 3. Kies een bestandsformaat (standaard {ui:export.maxqda}; zie [[export-formats]]) en stel de opmaakopties in.
 4. Kies welke extra bestanden meegaan: {ui:studyExport.qdpx}, {ui:studyExport.csv}, {ui:studyExport.originals} en {ui:studyExport.onlyChecked}.
 5. Klik op {ui:studyExport.choose}. De app maakt in de gekozen map een nieuwe map met de naam van de studie.

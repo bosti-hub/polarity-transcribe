@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Sheet, ShieldAlert, Subtitles, Table2 } from "lucide-react";
+import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Share2, Sheet, ShieldAlert, Subtitles, Table2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, cx, Dialog, Segmented, Select, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
@@ -10,6 +10,7 @@ import { api, errorMessage, sourceFolderOf } from "@/lib/api";
 import { useT, type TKey } from "@/lib/i18n";
 import { exportContext } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
+import { exportShare } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
 import { hasAudio } from "@/lib/manual";
@@ -277,19 +278,20 @@ export function ExportDialog({
   };
 
   const onQuotes = tab === "quotes";
+  const onZip = tab === "zip";
   const anyBusy = busy || quoteExport.busy;
   const runQuotes = () => quoteExport.run().catch((e) => toast(errorMessage(e), "error"));
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !anyBusy && onOpenChange(o)}
-      title={onQuotes ? t("quoteExport.title") : t("export.title")}
+      title={onQuotes ? t("quoteExport.title") : onZip ? t("export.tabZip") : t("export.title")}
       width={600}
       dismissable={!anyBusy}
       footer={
         <>
           <HelpLink
-            topic={onQuotes ? "quotes-make-export" : "export-formats"}
+            topic={onQuotes ? "quotes-make-export" : onZip ? "export-share-zip" : "export-formats"}
             className="mr-auto"
             onOpen={(topic) => {
               if (anyBusy) return;
@@ -304,6 +306,18 @@ export function ExportDialog({
           {onQuotes ? (
             <Button variant="primary" loading={quoteExport.busy} disabled={quotes.count === 0} onClick={() => void runQuotes()}>
               {quoteExport.busyLabel ?? t("quoteExport.export")}
+            </Button>
+          ) : onZip ? (
+            <Button
+              variant="primary"
+              icon={<Share2 className="size-4" />}
+              disabled={project.status !== "ready"}
+              onClick={() => {
+                onOpenChange(false);
+                void exportShare(t, { project });
+              }}
+            >
+              {t("export.zipSave")}
             </Button>
           ) : (
             <Button variant="primary" loading={busy} onClick={run}>
@@ -320,6 +334,8 @@ export function ExportDialog({
         ) : (
           quoteExport.form
         )
+      ) : onZip ? (
+        <ZipPanel study={false} />
       ) : (
       <div className="flex flex-col gap-4">
         <FormatPicker value={format} onChange={setFormat} />
@@ -405,7 +421,7 @@ function useRemembered<T extends string | boolean>(key: string, fallback: T): [T
   return [value, set];
 }
 
-export type ExportTab = "transcript" | "quotes";
+export type ExportTab = "transcript" | "quotes" | "zip";
 
 /** Transcript or quotes: the same dialog, two tabs. Shared with the study export. */
 export function ExportTabs({ tab, onTab, quotes }: { tab: ExportTab; onTab: (tab: ExportTab) => void; quotes: number }) {
@@ -418,8 +434,26 @@ export function ExportTabs({ tab, onTab, quotes }: { tab: ExportTab; onTab: (tab
         options={[
           { value: "transcript", label: t("export.tabTranscript") },
           { value: "quotes", label: `${t("quotes.title")} (${quotes})` },
+          { value: "zip", label: t("export.tabZip") },
         ]}
       />
+    </div>
+  );
+}
+
+/**
+ * The ZIP for Polarity Transcribe itself: the interview or study as it is in the app, to open
+ * again with ZIP import. It sits with the other exports because a student looking for "a copy of
+ * my work" looks under Export, not in a menu.
+ */
+export function ZipPanel({ study }: { study: boolean }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-fg-2">{t(study ? "export.zipStudy" : "export.zipInterview")}</p>
+      <Callout tone="warn" icon={<ShieldAlert />}>
+        {t("export.zipPrivacy")}
+      </Callout>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 // Export a whole study into a folder: one transcript per interview in the chosen format, and
 // optionally the participants table, a REFI-QDA project and the original recordings.
 
-import { FolderDown, ShieldAlert } from "lucide-react";
+import { FolderDown, Share2, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, Dialog, Progress, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
-import { ExportTabs, FormatOptions, FormatPicker, useNotation, type ExportTab } from "@/editor/ExportDialog";
+import { ExportTabs, FormatOptions, FormatPicker, useNotation, ZipPanel, type ExportTab } from "@/editor/ExportDialog";
 import { EXTENSION, exportTranscript, prepare, type ExportFormat, type ExportOptions } from "@/export";
 import { sanitizeFileName } from "@/export/common";
 import { buildQdpx, type QdpxInterview } from "@/export/qdpx";
@@ -17,6 +17,7 @@ import { translate, useT } from "@/lib/i18n";
 import { exportContext, isoDay, interviewDate, participantCodes } from "@/lib/interviews";
 import { hasAudio } from "@/lib/manual";
 import { pickFolder } from "@/lib/platform";
+import { exportShare } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import type { AnonymizeRule, Project, Study } from "@/lib/types";
 import { participantsCsv } from "./Participants";
@@ -90,6 +91,7 @@ export function StudyExportDialog({
   );
   const quoteExport = useQuoteExport(quoteSource, onClose);
   const onQuotes = tab === "quotes";
+  const onZip = tab === "zip";
 
   const ready = projects.filter((p) => p.status === "ready");
   const selected = useMemo(
@@ -212,14 +214,14 @@ export function StudyExportDialog({
         <>
           <div className="mr-auto flex items-center gap-3">
             <HelpLink
-              topic={onQuotes ? "quotes-make-export" : "export-study"}
+              topic={onQuotes ? "quotes-make-export" : onZip ? "export-share-zip" : "export-study"}
               onOpen={(topic) => {
                 if (busy) return;
                 onClose();
                 useApp.getState().go({ name: "help", topic });
               }}
             />
-            {!onQuotes && <span className="text-xs text-muted">{t("studyExport.count", { n: selected.length, total: projects.length })}</span>}
+            {!onQuotes && !onZip && <span className="text-xs text-muted">{t("studyExport.count", { n: selected.length, total: projects.length })}</span>}
           </div>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
@@ -233,6 +235,19 @@ export function StudyExportDialog({
               onClick={() => void quoteExport.run().catch((e) => useApp.getState().toast(errorMessage(e), "error"))}
             >
               {quoteExport.busyLabel ?? t("quoteExport.export")}
+            </Button>
+          ) : onZip ? (
+            <Button
+              variant="primary"
+              icon={<Share2 className="size-4" />}
+              disabled={ready.length === 0}
+              onClick={() => {
+                if (!study) return;
+                onClose();
+                void exportShare(t, { study, inStudy: projects.length });
+              }}
+            >
+              {t("export.zipSave")}
             </Button>
           ) : (
             <Button variant="primary" icon={<FolderDown className="size-4" />} loading={busy} disabled={selected.length === 0} onClick={() => void run()}>
@@ -249,6 +264,11 @@ export function StudyExportDialog({
         ) : (
           quoteExport.form
         )
+      ) : onZip ? (
+        <div className="flex flex-col gap-3">
+          <ZipPanel study />
+          {ready.length === 0 && <p className="text-[13px] text-muted">{t("studyExport.none")}</p>}
+        </div>
       ) : progress ? (
         <div className="flex flex-col gap-2 py-6">
           <span className="text-sm">{t("studyExport.working", { n: progress.done, total: progress.total })}</span>

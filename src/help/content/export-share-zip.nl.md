@@ -11,8 +11,8 @@ Met {ui:share.export} bundel je een getranscribeerd interview of een hele studie
 
 ## Stappen: delen
 
-1. **Hele studie:** ga in de zijbalk op de studie staan, open {ui:home.more} en kies {ui:share.export}.
-2. **Eén interview:** open {ui:home.more} naast het interview op het startscherm (of rechtsboven in de editor) en kies {ui:share.export}.
+1. **Hele studie:** kies {ui:studyExport.title} en het tabblad {ui:export.tabZip}, of ga in de zijbalk op de studie staan, open {ui:home.more} en kies {ui:share.export}.
+2. **Eén interview:** kies in de editor {ui:editor.export} en het tabblad {ui:export.tabZip}, of open {ui:home.more} naast het interview op het startscherm (of rechtsboven in de editor) en kies {ui:share.export}.
 3. Kies waar je het ZIP-bestand bewaart. De bestandsnaam bevat automatisch de naam, datum en tijd.
 
 ## Stappen: importeren

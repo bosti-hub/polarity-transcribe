@@ -254,6 +254,19 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**The whole route on a clean study (10 December 2026, later).** The researcher ran it again on a
+new copy of "Methoden Coderen" (two interviews) with build 104: open coding, build, read through,
+code again with the codebook over the whole interview, replace. It went as designed: both codebook
+rounds read every line as new ("0 al eerder ingelezen"), both were marked complete, and step 5
+took away 35 and 73 open codings and nothing else. What is left: 37 and 91 codings, all from the
+codebook round; none on the interviewer; none of 8 words or fewer (median 91 and 67 words, the
+relevant sentence sometimes a sentence or two in); 93% and 97% of the participant's words coded;
+every subcode used. The labels read right against their descriptions. One gap: the model added 4
+codes during the codebook rounds (without a description), 3 of them in the second interview's
+round, after the first interview had been coded with the codebook. The first interview never had
+the chance to get those codes, where a researcher coding by hand would go back to it. Open; not
+built yet.
+
 **Coding again replaces the open coding (10 December 2026).** Looking at "Methoden Coderen" after
 the repair: the labels fit the text, and where the two model layers differ it is interpretation.
 But the second round (the whole interview with the codebook) was not a coding of its own: 37 of

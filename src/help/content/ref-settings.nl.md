@@ -39,7 +39,7 @@ Geïmporteerde opnames worden nooit verplaatst of aangepast. Alleen bij een in d
 
 1. **Interview:** open {ui:home.more} naast het interview > {ui:common.delete} > {ui:home.deleteConfirm}. Het transcript en de afgeleide audiokopieën verdwijnen; originele geïmporteerde opnames en exports blijven staan (bij een in de app opgenomen online interview verdwijnt de opname wel mee).
 2. **Opname vóór transcriberen:** klik in {ui:setup.title} op {ui:setup.removeFile} (het origineel blijft staan).
-3. **Studie:** open {ui:home.more} naast de studie (of {ui:library.studySettings}) > {ui:study.delete}. Kies {ui:library.deleteStudyOnly} (interviews blijven onder {ui:library.all}) of {ui:library.deleteStudyAll}.
+3. **Studie:** open {ui:home.more} naast de studie (of {ui:library.studySettings}) > {ui:study.delete}. Kies {ui:library.deleteStudyOnly} (interviews blijven onder {ui:library.all}, met hun codes) of {ui:library.deleteStudyAll}. Dat laatste vraagt de app nog een keer, met de mogelijkheid om eerst een ZIP te bewaren.
 
 ::: privacy Schijfversleuteling
 Verwijderen is op een SSD geen forensisch wissen. Gebruik schijfversleuteling (BitLocker of FileVault) en verwijder projecten zodra je klaar bent (zie [[privacy-overview]]).
