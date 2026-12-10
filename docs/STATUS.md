@@ -160,8 +160,10 @@ has Apple notarise it; without them it builds as before (ad hoc).
   second question when deleting a study with its interviews.
 - Added 10 December 2026, unit tests and the mock backend only (the mock keeps one set of extras
   for every interview): step 5 of the codebook card (replace the earlier model coding), the
-  `complete` mark on a round, and model layers that no longer lean on each other. To test in the
-  built app: the whole route open coding → build → code again → replace, on two interviews.
+  `complete` mark on a round, and model layers that no longer lean on each other. The whole
+  route open coding → build → code again → replace was done in the built app on two interviews
+  ("Methoden Coderen", P01 and P02, builds 108 and 109, 10 December 2026), with Claude Sonnet;
+  it showed the round-reuse bug fixed in build 109.
 - Added 9 December 2026 (late), unit tests and the mock backend only: the package references and
   their blocks in the built app (build dialog, third opinion), the tick for an untagged model
   answer, and whether models repeat `Kenmerk: CB-…` at the top of their answer.
@@ -171,8 +173,8 @@ has Apple notarise it; without them it builds as before (ad hoc).
   log the same events as the mock; a study from before the log shows the last build from its memo
   note).
 - Coding levels and the fill-in round with a real model: Normal measured on "Methoden Coderen"
-  (DEVLOG); still open how much filling in P02 adds, and whether models repeat the package
-  reference (PT-…) at the top of their answer.
+  (DEVLOG); still open how much filling in P02 adds. Claude Sonnet repeats the package reference
+  (`Kenmerk: PT-…`) at the top of its answer; other models not yet seen.
 - The code matrix as .xlsx opened in Excel itself (checked with openpyxl only: values, fills,
   font colours and the frozen pane read back right) and as .docx in Word.
 - Two coders on two computers.
