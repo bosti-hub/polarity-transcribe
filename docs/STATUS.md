@@ -140,8 +140,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
   open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
   descriptions from that answer in the built app.
 - Added 10 December 2026, late: the codebook round's rules for more themes per fragment, shorter
-  ranges and a last pass per code. Unit tests only; to be tried by coding P01 of the clean test
-  study again (see DEVLOG) and comparing it with the round before.
+  ranges and a last pass per code. Tried the same evening on P01 of the clean test study in build
+  109 (a new round, step 5 replaced the old one; see DEVLOG). P02 is still coded with the rules
+  before, so the two are not yet coded alike.
 - Added 10 December 2026, night, unit tests, the mock backend and a check on a copy of the clean
   test study (P01 gets exactly the three codes that came in with P02): codes that came in later on
   the codebook card, and the stricter instructions on new codes. Not yet run in the built app;

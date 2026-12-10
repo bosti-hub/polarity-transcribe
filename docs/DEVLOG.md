@@ -254,6 +254,18 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**P01 coded again, clean (10 December 2026, evening).** Build 109, Sonnet (High), a new round
+(its own reference, nothing read before), then step 5 replaced the old one. Against the first
+codebook round: 90 answer lines instead of 38, 19% of the coded fragments with two or more codes
+instead of 7% (P02, coded with the rules before: 15%), 82% of the participant's fragments coded
+instead of 85% (single fragments now, a few left between them). New: Mixed feelings where she
+wanted the excitement but not as its only source, Certainty within the relationship (twice, with
+a doubt), Control at "not dependent, like coffee", genres beside the ethics of gangbangs. Still
+not used: Relationship and viewing (its description gives P02's examples: distance, availability)
+and Reasons to watch. The friends' sexual exploration went to the main code Partner and
+surroundings instead of Sexual openness and education. What is left is the codebook's
+descriptions and the researcher's judgement, not the rules.
+
 **Coding again landed in the old round (10 December 2026, later still).** P01 coded again with
 the new rules came back into the round it was coded in before: the same settings reused the last
 round, meant for copying a package again while waiting, but also once that round was answered.
