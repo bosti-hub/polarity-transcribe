@@ -820,6 +820,8 @@ const nl = {
     more: "Meer uitleg",
     moreLabel: "Meer uitleg in de handleiding",
     navLabel: "Onderwerpen",
+    saveGuide: "Handleiding voor je AI-assistent bewaren…",
+    guideFile: "Polarity Transcribe - handleiding voor AI-assistent",
   },
   tutorial: {
     open: "Rondleiding",
@@ -2375,6 +2377,8 @@ const en: Dict = {
     more: "More help",
     moreLabel: "More help in the manual",
     navLabel: "Topics",
+    saveGuide: "Save the manual for your AI assistant…",
+    guideFile: "Polarity Transcribe - guide for AI assistants",
   },
   tutorial: {
     open: "Quick tour",

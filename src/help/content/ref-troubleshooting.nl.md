@@ -7,7 +7,7 @@ keywords: problemen, fout, smartscreen, gatekeeper, mac, windows, geen geluid, m
 related: start-model, record-online, check-doubts, ref-settings
 ---
 
-Kom je ergens niet uit? Hieronder staan de meest voorkomende problemen met directe oplossingen.
+Kom je ergens niet uit? Hieronder staan de meest voorkomende problemen met directe oplossingen. Staat je probleem er niet bij, dan kan een AI-assistent met deze handleiding meedenken ([[assistant-guide]]).
 
 ## Waarschuwing bij het installeren (Windows en Mac)
 

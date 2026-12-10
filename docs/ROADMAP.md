@@ -487,6 +487,12 @@ What a small study cannot do without, kept small:
   also while paused; before, the text only followed while playing.
 - Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
   signed installer for GitHub downloads (SignPath, later).
+- The manual for an AI assistant: Help saves the whole manual as one Markdown file (about 170 kB,
+  in the interface language, with the app's version and a short instruction for the assistant on
+  top), made from the same topic files, so Claude, ChatGPT, Copilot or Gemini can guide a user
+  through the app without guessing at buttons. Its own section in the manual explains where to
+  put it (a project, a Gem, an attachment) and to code in another chat. The manual's model page
+  now names the limit of coding with a language model: whole fragments, not a few words of one.
 
 ## 17. Demo project (December 2026)
 

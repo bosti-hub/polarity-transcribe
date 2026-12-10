@@ -9,6 +9,8 @@ import { Kbd, cx } from "@/components/ui";
 import { lookupKey, useT } from "@/lib/i18n";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import type { HelpLevel, Language } from "@/lib/types";
+import { GuideButton } from "./GuideButton";
+import { uiLabel } from "./guide";
 import type { Block, CalloutKind, Inline } from "./parse";
 import { textOf } from "./registry";
 import type { Registry } from "./registry";
@@ -65,8 +67,7 @@ function Inlines({ nodes, ctx }: { nodes: Inline[]; ctx: ArticleContext }) {
           case "key":
             return <ShortcutKeys key={i} keys={n.keys} />;
           case "ui": {
-            const raw = lookupKey(ctx.lang, n.key);
-            const label = raw ? raw.replace(/\s*\(\{n\}\)/g, "").replace(/\{n\}/g, "…") : n.key;
+            const label = uiLabel(lookupKey(ctx.lang, n.key), n.key);
             return (
               <span key={i} className="rounded bg-surface-3 px-1 py-px text-[0.95em] font-medium text-fg">
                 {label}
@@ -212,7 +213,13 @@ function Blocks({ blocks, ctx }: { blocks: Block[]; ctx: ArticleContext }) {
               </pre>
             );
           case "generated":
-            return <ShortcutsTable key={i} lang={ctx.lang} />;
+            return b.name === "guide" ? (
+              <div key={i} className="my-4">
+                <GuideButton registry={ctx.registry} lang={ctx.lang} />
+              </div>
+            ) : (
+              <ShortcutsTable key={i} lang={ctx.lang} />
+            );
           case "hr":
             return <hr key={i} className="my-6 border-line" />;
         }

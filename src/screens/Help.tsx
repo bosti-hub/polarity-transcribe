@@ -1,7 +1,7 @@
 // The manual: a list of topics on the left (with search), the topic on the right. What is in it
 // comes from the files in src/help/content; this screen only shows them.
 
-import { ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronRight, FolderTree, Lightbulb, Mic, PenLine, Quote, Rocket, Search, Share2, ShieldCheck, Tags, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, BookOpen, Bot, ChevronRight, FolderTree, Lightbulb, Mic, PenLine, Quote, Rocket, Search, Share2, ShieldCheck, Tags, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/Frame";
@@ -10,6 +10,7 @@ import { Article } from "@/help/Article";
 import { CATEGORIES } from "@/help/categories";
 import type { HelpCategory } from "@/help/categories";
 import { registry } from "@/help/content";
+import { GuideButton } from "@/help/GuideButton";
 import { LevelSwitch } from "@/help/LevelSwitch";
 import { blocksOf, neighbours, textOf, topicsIn } from "@/help/registry";
 import type { Topic } from "@/help/registry";
@@ -29,6 +30,7 @@ const ICONS: Record<HelpCategory["icon"], ReactNode> = {
   folders: <FolderTree />,
   share: <Share2 />,
   book: <BookOpen />,
+  bot: <Bot />,
 };
 
 export function HelpScreen() {
@@ -192,10 +194,13 @@ function Hub({ lang, onOpen }: { lang: Language; onOpen: (id: string) => void })
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-card">
         <LevelSwitch />
-        <Button size="sm" variant="ghost" onClick={() => useApp.getState().setTutorialOpen(true)}>
-          <Lightbulb className="size-4" />
-          {t("tutorial.openLong")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <GuideButton registry={registry} lang={lang} />
+          <Button size="sm" variant="ghost" onClick={() => useApp.getState().setTutorialOpen(true)}>
+            <Lightbulb className="size-4" />
+            {t("tutorial.openLong")}
+          </Button>
+        </div>
       </div>
 
       {pathTopics.length > 0 && (

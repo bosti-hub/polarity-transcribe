@@ -7,7 +7,7 @@ keywords: troubleshooting, problem, error, smartscreen, gatekeeper, mac, windows
 related: start-model, record-online, check-doubts, ref-settings
 ---
 
-Stuck on something? Below are the most common problems and how to fix them.
+Stuck on something? Below are the most common problems and how to fix them. When yours is not among them, an AI assistant with this manual can help you think it through ([[assistant-guide]]).
 
 ## Installation warning (Windows and Mac)
 

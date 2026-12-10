@@ -11,15 +11,15 @@
 //   | tables |                   with a |---| row under the header
 //   ::: beginner / ::: expert    blocks shown open or closed depending on the reader's level
 //   ::: tip / warning / privacy  always shown; an optional title after the word
-//   {{shortcuts}}                a generated block (see GeneratedName)
+//   {{shortcuts}}, {{guide}}     a generated block (see GeneratedName)
 //   \* \` \{ \[                  a backslash shows the next character as it is
 
 export type CalloutKind = "beginner" | "expert" | "tip" | "warning" | "privacy";
 export const CALLOUT_KINDS: readonly CalloutKind[] = ["beginner", "expert", "tip", "warning", "privacy"];
 
 /** Blocks the app fills in itself, so they cannot go out of date. */
-export type GeneratedName = "shortcuts";
-export const GENERATED_NAMES: readonly GeneratedName[] = ["shortcuts"];
+export type GeneratedName = "shortcuts" | "guide";
+export const GENERATED_NAMES: readonly GeneratedName[] = ["shortcuts", "guide"];
 
 export type Inline =
   | { t: "text"; text: string }

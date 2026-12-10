@@ -235,6 +235,16 @@ interview and goes along when the study or interview is shared as a ZIP file wit
 REFI-QDA or CSV exports; it only leaves the computer otherwise when the user saves it as a text
 file.
 
+## The manual for an AI assistant
+
+The Help screen can save the manual as one Markdown file, for the user to give to an AI assistant
+(Claude, ChatGPT, Copilot, Gemini) that guides them through the application. The file holds the
+manual's text in the interface language, the application's version and whether it runs on Windows
+or macOS; no projects, transcripts, names, settings or folder paths. The application does not send
+it anywhere: the user chooses where it is saved and passes it on themselves. The manual's page on
+it asks the user to share at most a short pseudonymised piece of transcript with such an assistant,
+and only through a service their institution allows.
+
 ## Exports
 
 Exports (DOCX, TXT, Markdown, JSON, SRT, XLSX for the code matrix, and the codebook as a

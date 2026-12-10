@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 9 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 10 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -119,10 +119,11 @@ has Apple notarise it; without them it builds as before (ad hoc).
 - A hardening pass on 8 December 2026 (21 commits, see DEVLOG): privacy across exports and
   shares, voice prints, atomic writes and the job queue, recording races, the editor, and the
   coding and import code.
-- A modular bilingual manual (`src/help/content/*.{nl,en}.md`, 45 topics with search,
+- A modular bilingual manual (`src/help/content/*.{nl,en}.md`, 46 topics with search,
   Beginner/Experienced level switch, student starter path, generated shortcuts and contextual
   `?` / "More help" links) and a six-slide first-start tour covering everything the app can do.
-  See [HELP-AUTHORING.md](HELP-AUTHORING.md).
+  See [HELP-AUTHORING.md](HELP-AUTHORING.md). Help can save the whole manual as one Markdown file
+  for an AI assistant.
 
 ## Not yet tested by hand (do before tagging v1.0.0)
 
@@ -141,8 +142,13 @@ has Apple notarise it; without them it builds as before (ad hoc).
   descriptions from that answer in the built app.
 - Added 10 December 2026, late: the codebook round's rules for more themes per fragment, shorter
   ranges and a last pass per code. Tried the same evening on P01 of the clean test study in build
-  109 (a new round, step 5 replaced the old one; see DEVLOG). P02 is still coded with the rules
-  before, so the two are not yet coded alike.
+  109 (a new round, step 5 replaced the old one; see DEVLOG), then P02 the same way: both
+  interviews are now coded with the same rules.
+- Added 10 December 2026, late evening, unit tests and the mock backend only: the manual for an AI
+  assistant (Help, "Save the manual for your AI assistant…", and its own section). To try: save it
+  in the built app, give it to Claude (a project), ChatGPT, Copilot and Gemini, and ask a few
+  questions from the manual and one that is not in it (does it say so instead of making up a
+  button?).
 - Added 10 December 2026, night, unit tests, the mock backend and a check on a copy of the clean
   test study (P01 gets exactly the three codes that came in with P02): codes that came in later on
   the codebook card, and the stricter instructions on new codes. Not yet run in the built app;

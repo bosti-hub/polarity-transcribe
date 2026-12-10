@@ -74,6 +74,7 @@ Put in an expert block what someone who has used MAXQDA or ATLAS.ti wants to kno
 | `\| a \| b \|` with a `\|---\|---\|` line below | a table |
 | `::: beginner` … `:::` | a block, also `expert`, `tip`, `warning`, `privacy`; a title may follow the word |
 | `{{shortcuts}}` | the generated table of editor shortcuts (`src/help/shortcuts.ts`) |
+| `{{guide}}` | the button that saves the whole manual as one Markdown file for an AI assistant (`src/help/guide.ts`; that file is made from these topics, so a new topic is in it by itself) |
 | `\*`, `\{`, `\[` | the character itself |
 
 The interface label keys are the dot paths in `src/lib/i18n.ts` (`home.new`, `library.newInterview`,

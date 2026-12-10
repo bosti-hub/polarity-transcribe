@@ -254,6 +254,25 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**P02 coded again, and the manual for an AI assistant (10 December 2026, late evening).** P02
+coded again the same way (Sonnet High, its own reference, nothing read before, step 5 replaced the
+older round): 103 answer lines instead of 96, 22% of the coded fragments with two or more codes
+instead of 15%, coverage the same (82%), no new codes. Both interviews are now coded with the same
+rules; P01 has 19% with two or more codes, so the difference that was left is the interviews, not
+the instructions. What this way of coding cannot do is now in the manual ("Limits" on the model
+page, a line under the deliberate limits of coding): the model codes whole fragments (a turn, or
+one to three sentences), never a few words inside one, which ATLAS.ti and MAXQDA let you do by
+hand, and so does this app. That is the price of the model naming only fragment numbers and never
+quoting text. The researcher asked whether a CLAUDE.md with the app could guide users the way
+this work was guided. A CLAUDE.md is only read by Claude Code in a project folder; students use a
+chat (Claude, ChatGPT, Copilot, Gemini), and every one of them takes a file in a project, a Gem or
+an attachment. So Help now saves the manual itself as one Markdown file (about 170 kB, some 45,000
+tokens, in the interface language) with the version and a short instruction for the assistant on
+top: keep to the manual, make nothing up, ask for no interview text, code in a new chat outside
+the project. It is made from the same topic files at the moment of saving, so it cannot go out of
+date apart from the manual; there is no second text to keep up. Not yet tried with a real
+assistant.
+
 **P01 coded again, clean (10 December 2026, evening).** Build 109, Sonnet (High), a new round
 (its own reference, nothing read before), then step 5 replaced the old one. Against the first
 codebook round: 90 answer lines instead of 38, 19% of the coded fragments with two or more codes

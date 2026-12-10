@@ -39,6 +39,12 @@ Heeft je studie al codes, dan codeert het model standaard met dat codeboek ({ui:
 
 Is een interview al gecodeerd, dan kun je bij {ui:model.mode} kiezen voor {ui:model.modeOpen}. Het model krijgt dan het hele interview als context, met achter elk fragment dat al een code heeft welke codes dat zijn, en codeert alleen de fragmenten van de deelnemer die nog geen code hebben. Antwoorden over fragmenten die al een code hadden, slaat de app over. Handig als je codeboek na dit interview is gegroeid, of als je ruimer wilt coderen dan de eerste keer. Wachtende voorstellen tellen als gecodeerd: beslis daar eerst over. Werk je in delen, dan hoef je een deel zonder open fragmenten niet te sturen; de app slaat het over.
 
+## Grenzen
+
+- **Het model codeert hele fragmenten.** Een voorstel staat altijd op een heel fragment: een beurt, of een tot drie zinnen uit een lange beurt. Gaat maar een deel van een fragment over de code, dan krijgt toch het hele fragment de code. In ATLAS.ti of MAXQDA kies je bij elke codering zelf welke woorden erbij horen. Dat kan hier ook, maar alleen als je zelf codeert: selecteer de woorden die je wilt, geef ze de code en haal de codering van het model weg ([[coding-in-editor]]). Het model noemt bewust alleen fragmentnummers en citeert geen tekst: zo kan het geen citaat verzinnen of een code op de verkeerde woorden zetten.
+- **Het model ziet alleen het pakket.** Het kent je codeboek met de beschrijvingen en dit ene interview, niet je andere interviews. Gebruikt het een code in een interview niet terwijl je die wel verwacht, lees dan zelf na en scherp zo nodig de beschrijving van de code aan ([[coding-codebook]]).
+- **Het model is een tweede mening.** Hetzelfde pakket geeft niet twee keer precies hetzelfde antwoord, en modellen verschillen onderling. Jij beslist over elk voorstel.
+
 ## Lagen
 
 Wat je aanvaardt, komt in een eigen laag: één per ronde (pakket), zoals lagen in een tekenprogramma. Een ronde loopt tot elk deel beantwoord is: kopieer je het pakket nog eens terwijl je op een antwoord wacht, dan blijft het dezelfde ronde. Maak je daarna weer een pakket, ook met dezelfde keuzes, dan is dat een nieuwe ronde met een nieuw kenmerk. Onder {ui:coding.layerTitle} in het paneel staan die lagen, met je {ui:coding.layerOwn} onderaan. Elke laag is compleet op zichzelf: geeft het model een fragment dezelfde code als een eerdere ronde, dan komt die code ook in de nieuwe laag. Haal je de oudere laag weg, dan blijft het fragment dus gecodeerd. Alleen wat je zelf al zo codeerde, slaat de app over.

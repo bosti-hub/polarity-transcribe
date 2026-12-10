@@ -51,5 +51,5 @@ Polarity Transcribe dekt de basis van kwalitatief coderen voor kleine studies (z
 - Fragmenten lezen, een matrix bekijken, samen voorkomende codes opzoeken en zoeken met voorwaarden ([[coding-analysis]]).
 
 ::: expert Bewuste grenzen
-Deze app vervangt geen volledige QDA-software zoals ATLAS.ti, MAXQDA of NVivo. Netwerkweergaven, woordwolken, diepere lagen subcodes, grote teams op een server en automatisch coderen zonder controle zitten er bewust niet in. Groeit je project daar voorbij, exporteer je studie dan als `.qdpx` en werk daar verder ([[coding-qdpx]]).
+Deze app vervangt geen volledige QDA-software zoals ATLAS.ti, MAXQDA of NVivo. Netwerkweergaven, woordwolken, diepere lagen subcodes, grote teams op een server en automatisch coderen zonder controle zitten er bewust niet in. Een taalmodel codeert hier hele fragmenten (een beurt, of een tot drie zinnen); een kleiner stuk codeer je zelf ([[coding-llm#grenzen|Grenzen]]). Groeit je project daar voorbij, exporteer je studie dan als `.qdpx` en werk daar verder ([[coding-qdpx]]).
 :::

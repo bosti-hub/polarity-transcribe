@@ -51,5 +51,5 @@ Polarity Transcribe covers the essentials of qualitative coding for small studie
 - Reading passages per code, viewing a matrix, checking co-occurring codes and running queries ([[coding-analysis]]).
 
 ::: expert Deliberate limits
-This app does not replace full QDA software such as ATLAS.ti, MAXQDA or NVivo. Network views, word clouds, deeper levels of subcodes, large teams on a server and automatic coding without review are deliberately left out. If your project outgrows this, export your study as `.qdpx` and continue there ([[coding-qdpx]]).
+This app does not replace full QDA software such as ATLAS.ti, MAXQDA or NVivo. Network views, word clouds, deeper levels of subcodes, large teams on a server and automatic coding without review are deliberately left out. A language model codes whole fragments here (a turn, or one to three sentences); a smaller piece you code yourself ([[coding-llm#limits|Limits]]). If your project outgrows this, export your study as `.qdpx` and continue there ([[coding-qdpx]]).
 :::

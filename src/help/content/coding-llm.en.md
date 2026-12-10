@@ -39,6 +39,12 @@ When your study has codes, the model codes with that codebook by default ({ui:mo
 
 When an interview is coded already, choose {ui:model.modeOpen} under {ui:model.mode}. The model then gets the whole interview as context, with the codes behind each fragment that has any, and codes only the participant's fragments that have no code yet. Answers about fragments that had a code already are skipped. Useful when your codebook grew after this interview, or to code more broadly than the first time. Waiting proposals count as coded: decide on them first. Working in parts, a part without open fragments need not be sent; the app skips it.
 
+## Limits
+
+- **The model codes whole fragments.** A proposal is always on a whole fragment: a turn, or one to three sentences of a long turn. When only part of a fragment is about the code, the whole fragment still gets it. In ATLAS.ti or MAXQDA you choose the exact words of each coding. You can do that here too, but only when you code yourself: select the words you want, give them the code and remove the model's coding ([[coding-in-editor]]). The model deliberately names only fragment numbers and quotes no text: that way it cannot invent a quote or put a code on the wrong words.
+- **The model only sees the package.** It knows your codebook with the descriptions and this one interview, not your other interviews. When it leaves out a code you expected in an interview, read the passages yourself and sharpen the code's description if needed ([[coding-codebook]]).
+- **The model is a second opinion.** The same package does not give exactly the same answer twice, and models differ from each other. You decide on every proposal.
+
 ## Layers
 
 What you accept goes into a layer of its own: one per round (package), like layers in a drawing program. A round lasts until every part is answered: copying the package again while you wait for an answer keeps the same round. A package made after that, even with the same choices, is a new round with a new reference. Under {ui:coding.layerTitle} in the panel you find those layers, with your {ui:coding.layerOwn} at the bottom. Each layer is whole in itself: when the model gives a passage the same code as an earlier round, that code goes into the new layer too, so removing the older layer leaves the passage coded. Only what you coded that way yourself is skipped.

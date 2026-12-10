@@ -6,7 +6,7 @@ import type { Language } from "@/lib/types";
 export interface HelpCategory {
   id: string;
   /** A lucide icon, by name (drawn in the Help screen). */
-  icon: "rocket" | "mic" | "audio" | "pen" | "shield" | "quote" | "tag" | "folders" | "share" | "book";
+  icon: "rocket" | "mic" | "audio" | "pen" | "shield" | "quote" | "tag" | "folders" | "share" | "book" | "bot";
   title: Record<Language, string>;
   blurb: Record<Language, string>;
 }
@@ -71,5 +71,11 @@ export const CATEGORIES: HelpCategory[] = [
     icon: "book",
     title: { nl: "Naslag", en: "Reference" },
     blurb: { nl: "Sneltoetsen, woordenlijst, problemen oplossen.", en: "Shortcuts, glossary, troubleshooting." },
+  },
+  {
+    id: "assistant",
+    icon: "bot",
+    title: { nl: "Hulp van een AI-assistent", en: "Help from an AI assistant" },
+    blurb: { nl: "De handleiding meegeven aan Claude, ChatGPT, Copilot of Gemini.", en: "Give the manual to Claude, ChatGPT, Copilot or Gemini." },
   },
 ];
