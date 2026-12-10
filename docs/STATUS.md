@@ -139,6 +139,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
   neutral, 40 codes to 24, applying held; the descriptions were lost, fixed, see DEVLOG). Still
   open: other models (GPT, Gemini, a local one) and their answer formats, and taking the
   descriptions from that answer in the built app.
+- Added 10 December 2026, late: the codebook round's rules for more themes per fragment, shorter
+  ranges and a last pass per code. Unit tests only; to be tried by coding P01 of the clean test
+  study again (see DEVLOG) and comparing it with the round before.
 - Added 10 December 2026, night, unit tests, the mock backend and a check on a copy of the clean
   test study (P01 gets exactly the three codes that came in with P02): codes that came in later on
   the codebook card, and the stricter instructions on new codes. Not yet run in the built app;

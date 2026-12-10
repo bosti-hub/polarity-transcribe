@@ -466,6 +466,10 @@ const P = {
     },
     precise: "Een fragment krijgt hoogstens twee codes. Geef een tweede code alleen als het fragment echt over twee dingen gaat, en schrijf dan één regel per code.",
     range: "Loopt een idee door over fragmenten die op elkaar volgen, geef dan de hele reeks in één regel, zoals F033-F036.",
+    themes:
+      "Gaat een fragment over meer thema's, zoals het stoppen én de relatie, geef dan per thema de code die past, elk op een eigen regel (hoogstens drie per fragment). 'Niet voor …' in een beschrijving sluit geen code uit een ander thema uit.",
+    rangeSplit: "Loopt een idee door over fragmenten die op elkaar volgen, geef dan de reeks in één regel, zoals F033-F036, maar begin een nieuwe regel zodra er een ander onderwerp bij komt.",
+    check: "Loop voor je antwoordt elke code van het codeboek langs: passen er passages bij die je nog miste, neem die dan ook op. Voeg geen code toe die niet past.",
     coded: (names: string) => (names ? `[al gecodeerd: ${names}]` : "[al gecodeerd]"),
     codebook: "Codeboek:",
     noDescription: "(geen beschrijving)",
@@ -515,6 +519,10 @@ const P = {
     },
     precise: "A fragment gets at most two codes. Give a second code only when the fragment really is about two things, and then write one line per code.",
     range: "When an idea runs over fragments that follow each other, give the whole range in one line, such as F033-F036.",
+    themes:
+      "When a fragment is about more themes, such as stopping and the relationship, give the fitting code of each theme, each on its own line (at most three per fragment). 'Not for …' in a description does not rule out a code of another theme.",
+    rangeSplit: "When an idea runs over fragments that follow each other, give the range in one line, such as F033-F036, but start a new line as soon as another subject comes in.",
+    check: "Before you answer, go through every code of the codebook: if passages fit it that you missed, include them too. Do not add a code that does not fit.",
     coded: (names: string) => (names ? `[already coded: ${names}]` : "[already coded]"),
     codebook: "Codebook:",
     noDescription: "(no description)",
@@ -572,7 +580,12 @@ export function buildPrompt(o: PackageOptions): string {
     lines.push("", L.codebook);
     // Subcodes with their main code in front, so the model can tell them apart.
     for (const { code } of codeTree(o.codes)) lines.push(`${safe(codeLabel(code, o.codes))} – ${code.description.trim().replace(/\s+/g, " ") || L.noDescription}`);
-    const rules = numbered([...coding, L.r4(NEW_CODES[scope]), ...(o.tagged ? [L.tag] : []), L.r5, L.r6]);
+    // Coding the whole interview with the codebook: codes of different themes together, shorter
+    // ranges and a last pass per code. With one code per passage and long ranges, an interview whose
+    // wording is not the one the codebook's descriptions grew from kept half its themes unsaid. A
+    // fill-in round keeps the plain rules: there most fragments are coded already.
+    const own = o.fill ? coding : [L.r1, L.scope[scope](L.topic(!!context)), L.themes, L.rangeSplit, L.doubt];
+    const rules = numbered([...own, L.r4(NEW_CODES[scope]), ...(o.fill ? [] : [L.check]), ...(o.tagged ? [L.tag] : []), L.r5, L.r6]);
     rules.splice(rules.length - 1, 0, L.example(safe(codeLabel(codeTree(o.codes)[0].code, o.codes))));
     lines.push("", L.rules, ...rules);
   } else {

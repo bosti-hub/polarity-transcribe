@@ -410,6 +410,10 @@ What a small study cannot do without, kept small:
   code on the right. Ticking codes gives "Move to" a main code (or to main code) and "Merge…"
   together; no drag and drop, which the web view does not deliver reliably on Windows. The toolbar
   is a summary, "Build codebook…", "Log" and a "More" menu (exports, .qdpx import, delete all).
+- Coding the whole interview with the codebook asks for codes of more themes on one fragment (at
+  most three; "Not for …" in a description does not rule out a code of another theme), a new line
+  as soon as another subject comes in, and a last pass through every code. Open coding and filling
+  in keep at most two codes and whole ranges.
 - New codes while coding with the codebook: allowed, but rarer and never unseen. The instructions
   say the codebook is fixed: a new code only when a substantial part of the interview fits no
   code, at most 1/2/3 per part (focused/normal/broad, was 3/5/8), and between an existing code and

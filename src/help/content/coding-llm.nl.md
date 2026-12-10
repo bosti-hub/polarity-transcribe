@@ -29,7 +29,7 @@ Het pakket vraagt het model bewust om een vaste aanpak: bij een leeg codeboek in
 - **{ui:model.scopeNormal}:** je onderzoeksvraag, ruim opgevat, en de duidelijke ervaringen, gevoelens en opvattingen van de deelnemer. Zo werkt de meeste thematische analyse.
 - **{ui:model.scopeBroad}:** zoveel mogelijk, zoals regel-voor-regel coderen (*initial coding*) in een verkennende fase. Je krijgt meer codes, die je daarna samenvoegt.
 
-Het niveau geldt voor alle interviews van een studie, zodat de aantallen in de matrix vergelijkbaar blijven; de app waarschuwt als de vorige ronde in een interview een ander niveau had. Op elk niveau krijgt een fragment hoogstens twee codes, en mag het model een code over een reeks fragmenten geven (`F033-F036`) als een idee doorloopt. Het niveau en een eventuele extra aanwijzing staan bij elk pakket in het logboek, voor je methodeverantwoording.
+Het niveau geldt voor alle interviews van een studie, zodat de aantallen in de matrix vergelijkbaar blijven; de app waarschuwt als de vorige ronde in een interview een ander niveau had. Op elk niveau mag het model een code over een reeks fragmenten geven (`F033-F036`) als een idee doorloopt. Bij open coderen en aanvullen krijgt een fragment hoogstens twee codes. Codeer je het hele interview met het codeboek, dan mag een fragment van elk thema de code krijgen die past (hoogstens drie), begint het model een nieuwe regel zodra er een ander onderwerp bij komt, en loopt het voordat het antwoordt elke code van het codeboek nog één keer langs. Zo blijft een tweede thema in een lange passage niet liggen. Het niveau en een eventuele extra aanwijzing staan bij elk pakket in het logboek, voor je methodeverantwoording.
 
 ## Open coderen terwijl er al een codeboek is
 

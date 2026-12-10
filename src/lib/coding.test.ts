@@ -176,8 +176,10 @@ describe("prompt", () => {
     expect(p).toContain("F012 | Emotionele last | reden in hoogstens 12 woorden");
     expect(p).toContain("Sluit af met de regel: EINDE");
     expect(p).not.toContain("delen");
-    // Short enough for chats that limit a message to 2,000 characters.
-    expect(p.length).toBeLessThan(2000);
+    // The instructions stay short. (Under 2,000 characters was the aim for chats that limit a typed
+    // message; a real codebook of 20 to 30 codes goes well over that anyway, and the package is
+    // pasted whole. See DEVLOG, 10 December 2026.)
+    expect(p.length).toBeLessThan(2500);
   });
 
   it("mentions the parts and the research question when there are any", () => {
@@ -781,9 +783,27 @@ describe("how broadly to code, and filling in", () => {
     expect(focused).toContain("kies dan de code uit het codeboek en begin de reden met Twijfel:");
     const normal = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 1 });
     expect(normal).toContain("Codeer wat over het onderwerp van het interview gaat, ruim opgevat, en de duidelijke ervaringen");
-    expect(normal).toContain("Een fragment krijgt hoogstens twee codes.");
-    expect(normal).toContain("geef dan de hele reeks in één regel, zoals F033-F036.");
     expect(normal).not.toContain("zuinig");
+    // With the codebook: codes of more themes together, shorter ranges and a last pass per code.
+    expect(normal).toContain("geef dan per thema de code die past, elk op een eigen regel (hoogstens drie per fragment).");
+    expect(normal).toContain("'Niet voor …' in een beschrijving sluit geen code uit een ander thema uit.");
+    expect(normal).toContain("begin een nieuwe regel zodra er een ander onderwerp bij komt.");
+    expect(normal).toContain("Loop voor je antwoordt elke code van het codeboek langs");
+    expect(normal).not.toContain("hoogstens twee codes");
+    // The last pass comes after the coding rules, before the form of the answer.
+    expect(normal.indexOf("Loop voor je antwoordt")).toBeGreaterThan(normal.indexOf("Het codeboek ligt vast."));
+    expect(normal.indexOf("Loop voor je antwoordt")).toBeLessThan(normal.indexOf("Antwoord met één codeblok"));
+    expect(buildPrompt({ lang: "en", codes, coded: ["P03"], others: [], context: "", parts: 1 })).toContain("Before you answer, go through every code of the codebook");
+    // Open coding and filling in keep at most two codes and whole ranges, without the last pass.
+    const open = buildPrompt({ lang: "nl", codes: [], coded: ["P03"], others: [], context: "", parts: 1 });
+    const fill = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: [], context: "", parts: 1, fill: true });
+    for (const p of [open, fill]) {
+      expect(p).toContain("Een fragment krijgt hoogstens twee codes.");
+      expect(p).toContain("geef dan de hele reeks in één regel, zoals F033-F036.");
+      expect(p).not.toContain("Loop voor je antwoordt");
+    }
+    const fillNumbers = fill.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => Number(l.split(".")[0]));
+    expect(fillNumbers).toEqual(fillNumbers.map((_, i) => i + 1));
     const broad = buildPrompt({ lang: "en", codes: [], coded: ["P03"], others: [], context: "", parts: 1, scope: "broad", groups: true });
     expect(broad).toContain("Code broadly: every fragment");
     expect(broad).toContain("at most 30 codes in total");

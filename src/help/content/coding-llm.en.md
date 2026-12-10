@@ -29,7 +29,7 @@ The package deliberately asks the model for a fixed approach: with an empty code
 - **{ui:model.scopeNormal}:** your research question, taken broadly, and the participant's clear experiences, feelings and views. This is how most thematic analysis works.
 - **{ui:model.scopeBroad}:** as much as possible, like line-by-line *initial coding* in an exploratory phase. You get more codes, which you merge afterwards.
 
-The level applies to every interview of a study, so the counts in the matrix stay comparable; the app warns when the previous round in an interview had another level. At every level a fragment gets at most two codes, and the model may give a code to a range of fragments (`F033-F036`) when an idea runs on. The level and any extra instruction are in the log with each package, for your methods section.
+The level applies to every interview of a study, so the counts in the matrix stay comparable; the app warns when the previous round in an interview had another level. At every level the model may give a code to a range of fragments (`F033-F036`) when an idea runs on. In open coding and filling in, a fragment gets at most two codes. Coding the whole interview with the codebook, a fragment may get the fitting code of each theme (at most three), the model starts a new line as soon as another subject comes in, and before it answers it goes through every code of the codebook once more. That way a second theme in a long passage is not left out. The level and any extra instruction are in the log with each package, for your methods section.
 
 ## Coding openly while there is a codebook
 

@@ -254,6 +254,24 @@ kept, so it could not be read again afterwards. Changes:
 - A codebook log keeps every change with the package and the answer of a build. It also gives a
   methods section its audit trail, which was asked for separately.
 
+**One code per passage (10 December 2026, late).** The clean test study done again: open
+coding with Sonnet (High), the codebook built with Opus (High), both interviews coded with it.
+No new codes came in (the stricter rule works). The same share of the participant's fragments got
+a code in both (P01 85%, P02 82%), but P01 got 38 answer lines over 136 fragments, often long
+ranges with one code (F102-F116, F218-F237), and only 7% of its coded fragments got two codes
+(P02 15%). Read against the codebook, P01 has passages for Mixed feelings (curiosity that turned
+traumatic), Relationship and viewing (reflecting on the relationship made her stop), Certainty
+within the relationship (what his watching does to them as a couple; "he will reach me") and
+Reasons to watch: the model even wrote "reflection on the relationship" in a reason and gave only
+Cutting down or stopping. Same model, same rules, so the rules are the lever: "a second code only
+when the fragment really is about two things", whole ranges for a running idea, and "Not for …"
+read as "not both". Codebook rounds now allow the fitting code of each theme (at most three),
+split a range when another subject comes in, and end with a pass per code that adds what fits
+and nothing that does not. Open coding and filling in keep the old rules. The instructions with a
+two-code test codebook are now about 2,100 characters; the aim of under 2,000 (older reports of
+Copilot's limit for a typed message) no longer held for any real codebook (30 codes: over 6,000),
+so the test allows 2,500 and keeps the rules short.
+
 **New codes while coding with the codebook (10 December 2026, night).** Should the model be kept
 from adding codes once the codebook is built? No: in codebook approaches (template analysis,
 framework) the codebook is fixed but not frozen, and forcing a passage into a code that does not
