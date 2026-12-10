@@ -10,9 +10,12 @@ import { blocksOf, textOf, topicsIn } from "./registry";
 import type { Registry } from "./registry";
 import { SHORTCUT_GROUPS } from "./shortcuts";
 
-/** An interface label as the manual shows it: counts left out ("Kopiëren ({n})" → "Kopiëren"). */
+/** An interface label as the manual shows it: counts left out ("Kopiëren ({n})" → "Kopiëren"), plural forms. */
 export function uiLabel(raw: string | undefined, key: string): string {
-  return raw ? raw.replace(/\s*\(\{n\}\)/g, "").replace(/\{n\}/g, "…") : key;
+  if (!raw) return key;
+  // "{n:proposal|proposals}" → "proposals", as choosePlurals in i18n does without a number.
+  const plural = raw.replace(/\{\w+:(?:[^{}|]|\{\w+\})*\|((?:[^{}|]|\{\w+\})*)\}/g, "$1");
+  return plural.replace(/\s*\(\{n\}\)/g, "").replace(/\{n\}/g, "…");
 }
 
 export interface GuideOptions {

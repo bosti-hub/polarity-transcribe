@@ -86,7 +86,7 @@ describe("manual content", () => {
         for (const key of refs.ui) {
           const val = lookupKey(lang, key);
           if (val === undefined) bad.push(`${t.id}.${lang}: {ui:${key}}`);
-          else if (/\{(?!n\})[^}]+\}/.test(val)) bad.push(`${t.id}.${lang}: {ui:${key}} has placeholder "${val}"`);
+          else if (/\{(?!n\})[^}]+\}/.test(val.replace(/\{n:(?:[^{}|]|\{\w+\})*\|((?:[^{}|]|\{\w+\})*)\}/g, "$1"))) bad.push(`${t.id}.${lang}: {ui:${key}} has placeholder "${val}"`);
         }
         for (const g of refs.generated) if (!(GENERATED_NAMES as readonly string[]).includes(g)) bad.push(`${t.id}.${lang}: {{${g}}}`);
       }
