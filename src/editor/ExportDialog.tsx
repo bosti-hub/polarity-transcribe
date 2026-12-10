@@ -51,9 +51,38 @@ export const FORMAT_GROUPS: { label: TKey; formats: FormatInfo[] }[] = [
   { label: "export.groupData", formats: [{ id: "json", label: "export.json", icon: <FileCode2 className="size-4" /> }] },
 ];
 
-/** The formats as cards in labelled groups; shared with the study export. */
-export function FormatPicker({ value, onChange, only }: { value: ExportFormat; onChange: (f: ExportFormat) => void; only?: ExportFormat[] }) {
+/**
+ * The formats as cards in labelled groups; shared with the study export. With `zip`, the ZIP for
+ * Polarity Transcribe itself is a card among the analysis software: where a student looks for
+ * "my work, to go on with", and not a tab to overlook.
+ */
+export function FormatPicker({
+  value,
+  onChange,
+  only,
+  zip,
+}: {
+  value: ExportFormat;
+  onChange: (f: ExportFormat) => void;
+  only?: ExportFormat[];
+  zip?: { checked: boolean; onPick: () => void };
+}) {
   const t = useT();
+  const card = (key: string, checked: boolean, onClick: () => void, icon: React.ReactNode, label: TKey, hint?: TKey) => (
+    <button
+      key={key}
+      role="radio"
+      aria-checked={checked}
+      onClick={onClick}
+      className={cx("flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors", checked ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2")}
+    >
+      <span className={cx("mt-0.5", checked ? "text-accent" : "text-muted")}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{t(label)}</span>
+        {hint && <span className="block text-xs leading-snug text-muted">{t(hint)}</span>}
+      </span>
+    </button>
+  );
   return (
     <div className="flex flex-col gap-3" role="radiogroup" aria-label={t("export.format")}>
       {FORMAT_GROUPS.map((g) => {
@@ -63,24 +92,8 @@ export function FormatPicker({ value, onChange, only }: { value: ExportFormat; o
           <div key={g.label}>
             <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{t(g.label)}</div>
             <div className="grid grid-cols-2 gap-1.5">
-              {formats.map((f) => (
-                <button
-                  key={f.id}
-                  role="radio"
-                  aria-checked={value === f.id}
-                  onClick={() => onChange(f.id)}
-                  className={cx(
-                    "flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
-                    value === f.id ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2",
-                  )}
-                >
-                  <span className={cx("mt-0.5", value === f.id ? "text-accent" : "text-muted")}>{f.icon}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">{t(f.label)}</span>
-                    {f.hint && <span className="block text-xs leading-snug text-muted">{t(f.hint)}</span>}
-                  </span>
-                </button>
-              ))}
+              {formats.map((f) => card(f.id, !zip?.checked && value === f.id, () => onChange(f.id), f.icon, f.label, f.hint))}
+              {zip && g.label === "export.groupAnalysis" && card("zip", zip.checked, zip.onPick, <Share2 className="size-4" />, "export.zip", "export.zipHint")}
             </div>
           </div>
         );
@@ -226,6 +239,12 @@ export function ExportDialog({
   const toast = useApp((s) => s.toast);
   const study = useApp((s) => s.studies.find((x) => x.id === project.studyId));
   const [format, setFormat] = useState<ExportFormat>("docx");
+  // The ZIP for the app itself, chosen among the formats.
+  const [zip, setZip] = useState(false);
+  const pick = (f: ExportFormat) => {
+    setZip(false);
+    setFormat(f);
+  };
   const [timestamps, setTimestamps] = useState(true);
   const [numbering, setNumbering] = useState<ExportOptions["numbering"]>("none");
   const [clean, setClean] = useState(false);
@@ -278,14 +297,14 @@ export function ExportDialog({
   };
 
   const onQuotes = tab === "quotes";
-  const onZip = tab === "zip";
+  const onZip = !onQuotes && zip;
   const anyBusy = busy || quoteExport.busy;
   const runQuotes = () => quoteExport.run().catch((e) => toast(errorMessage(e), "error"));
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !anyBusy && onOpenChange(o)}
-      title={onQuotes ? t("quoteExport.title") : onZip ? t("export.tabZip") : t("export.title")}
+      title={onQuotes ? t("quoteExport.title") : t("export.title")}
       width={600}
       dismissable={!anyBusy}
       footer={
@@ -334,11 +353,13 @@ export function ExportDialog({
         ) : (
           quoteExport.form
         )
-      ) : onZip ? (
-        <ZipPanel study={false} />
       ) : (
       <div className="flex flex-col gap-4">
-        <FormatPicker value={format} onChange={setFormat} />
+        <FormatPicker value={format} onChange={pick} zip={{ checked: zip, onPick: () => setZip(true) }} />
+        {onZip ? (
+          <ZipPanel study={false} />
+        ) : (
+        <>
         <FormatOptions
           format={format}
           timestamps={timestamps}
@@ -391,6 +412,8 @@ export function ExportDialog({
             {t("export.doubtsWarning", { n: doubts })}
           </Callout>
         )}
+        </>
+        )}
       </div>
       )}
     </Dialog>
@@ -421,7 +444,7 @@ function useRemembered<T extends string | boolean>(key: string, fallback: T): [T
   return [value, set];
 }
 
-export type ExportTab = "transcript" | "quotes" | "zip";
+export type ExportTab = "transcript" | "quotes";
 
 /** Transcript or quotes: the same dialog, two tabs. Shared with the study export. */
 export function ExportTabs({ tab, onTab, quotes }: { tab: ExportTab; onTab: (tab: ExportTab) => void; quotes: number }) {
@@ -434,7 +457,6 @@ export function ExportTabs({ tab, onTab, quotes }: { tab: ExportTab; onTab: (tab
         options={[
           { value: "transcript", label: t("export.tabTranscript") },
           { value: "quotes", label: `${t("quotes.title")} (${quotes})` },
-          { value: "zip", label: t("export.tabZip") },
         ]}
       />
     </div>

@@ -11,8 +11,8 @@ With {ui:share.export} you pack a transcribed interview or a whole study into on
 
 ## Steps: sharing
 
-1. **Whole study:** choose {ui:studyExport.title} and the {ui:export.tabZip} tab, or hover over the study in the sidebar, open {ui:home.more} and choose {ui:share.export}.
-2. **One interview:** choose {ui:editor.export} in the editor and the {ui:export.tabZip} tab, or open {ui:home.more} next to the interview on the start screen (or at the top right of the editor) and choose {ui:share.export}.
+1. **Whole study:** choose {ui:studyExport.title} and, under {ui:export.groupAnalysis}, {ui:export.zip}, or hover over the study in the sidebar, open {ui:home.more} and choose {ui:share.export}.
+2. **One interview:** choose {ui:editor.export} in the editor and, under {ui:export.groupAnalysis}, {ui:export.zip}, or open {ui:home.more} next to the interview on the start screen (or at the top right of the editor) and choose {ui:share.export}.
 3. Choose where to save the ZIP file. Its name automatically includes the title, date and time.
 
 ## Steps: importing

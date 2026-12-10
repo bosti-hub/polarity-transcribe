@@ -1204,13 +1204,14 @@ const nl = {
     maxqdaHint: "Word met tijdstempels: na importeren gekoppeld aan de opname",
     nvivo: "NVivo",
     tabTranscript: "Transcript",
-    tabZip: "ZIP voor Polarity Transcribe",
+    zip: "Polarity Transcribe (ZIP)",
+    zipHint: "Om in de app verder te werken: back-up, andere computer of medestudent",
     zipStudy:
       "Eén bestand met de hele studie zoals hij in de app staat: alle getranscribeerde interviews met afspeelaudio, het codeboek en de codering, citaten, notities, deelnemers en pseudonimiseringsregels. Voor een back-up, een andere computer of een medestudent die ook Polarity Transcribe gebruikt. Openen gaat met ZIP importeren, linksonder op het startscherm.",
     zipInterview:
       "Eén bestand met dit interview zoals het in de app staat: het transcript met afspeelaudio, de codering met het codeboek, citaten, notities en pseudonimiseringsregels. Voor een back-up, een andere computer of een medestudent die ook Polarity Transcribe gebruikt. Openen gaat met ZIP importeren, linksonder op het startscherm.",
     zipPrivacy:
-      "Niet gepseudonimiseerd: de ZIP bevat de echte namen, de audio en de pseudonimiseringsregels. Deel hem alleen met wie het onderzoek mag inzien. Voor analyse in MAXQDA, ATLAS.ti of NVivo gebruik je het tabblad Transcript.",
+      "Niet gepseudonimiseerd: de ZIP bevat de echte namen, de audio en de pseudonimiseringsregels. Deel hem alleen met wie het onderzoek mag inzien. Voor analyse in MAXQDA, ATLAS.ti of NVivo kies je hierboven die software.",
     zipSave: "ZIP bewaren…",
     csv: "CSV (tabel)",
     csvHint: "Een beurt per rij, voor Excel of SPSS",
@@ -2758,13 +2759,14 @@ const en: Dict = {
     maxqdaHint: "Word with timestamps: linked to the recording after import",
     nvivo: "NVivo",
     tabTranscript: "Transcript",
-    tabZip: "ZIP for Polarity Transcribe",
+    zip: "Polarity Transcribe (ZIP)",
+    zipHint: "To go on working in the app: backup, another computer or a fellow student",
     zipStudy:
       "One file with the whole study as it is in the app: every transcribed interview with playback audio, the codebook and the coding, quotes, notes, participants and pseudonymisation rules. For a backup, another computer or a fellow student who also uses Polarity Transcribe. It opens with ZIP import, at the bottom left of the start screen.",
     zipInterview:
       "One file with this interview as it is in the app: the transcript with playback audio, the coding with the codebook, quotes, notes and pseudonymisation rules. For a backup, another computer or a fellow student who also uses Polarity Transcribe. It opens with ZIP import, at the bottom left of the start screen.",
     zipPrivacy:
-      "Not pseudonymised: the ZIP holds the real names, the audio and the pseudonymisation rules. Share it only with people allowed to see the research. For analysis in MAXQDA, ATLAS.ti or NVivo, use the Transcript tab.",
+      "Not pseudonymised: the ZIP holds the real names, the audio and the pseudonymisation rules. Share it only with people allowed to see the research. For analysis in MAXQDA, ATLAS.ti or NVivo, choose that software above.",
     zipSave: "Save ZIP…",
     csv: "CSV (table)",
     csvHint: "One turn per row, for Excel or SPSS",

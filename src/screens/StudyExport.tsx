@@ -56,6 +56,12 @@ export function StudyExportDialog({
   const uiLanguage = useApp((s) => s.settings.uiLanguage);
   const version = useApp((s) => s.info?.version ?? "");
   const [format, setFormat] = useState<ExportFormat>("maxqda");
+  // The ZIP for the app itself, chosen among the formats.
+  const [zip, setZip] = useState(false);
+  const pick = (f: ExportFormat) => {
+    setZip(false);
+    setFormat(f);
+  };
   const [timestamps, setTimestamps] = useState(true);
   const [numbering, setNumbering] = useState<ExportOptions["numbering"]>("none");
   const [clean, setClean] = useState(false);
@@ -91,7 +97,7 @@ export function StudyExportDialog({
   );
   const quoteExport = useQuoteExport(quoteSource, onClose);
   const onQuotes = tab === "quotes";
-  const onZip = tab === "zip";
+  const onZip = !onQuotes && zip;
 
   const ready = projects.filter((p) => p.status === "ready");
   const selected = useMemo(
@@ -264,11 +270,6 @@ export function StudyExportDialog({
         ) : (
           quoteExport.form
         )
-      ) : onZip ? (
-        <div className="flex flex-col gap-3">
-          <ZipPanel study />
-          {ready.length === 0 && <p className="text-[13px] text-muted">{t("studyExport.none")}</p>}
-        </div>
       ) : progress ? (
         <div className="flex flex-col gap-2 py-6">
           <span className="text-sm">{t("studyExport.working", { n: progress.done, total: progress.total })}</span>
@@ -276,7 +277,11 @@ export function StudyExportDialog({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <FormatPicker value={format} onChange={setFormat} only={["docx", "maxqda", "nvivo", "csv", "txt", "md", "json"]} />
+          <FormatPicker value={format} onChange={pick} only={["docx", "maxqda", "nvivo", "csv", "txt", "md", "json"]} zip={{ checked: zip, onPick: () => setZip(true) }} />
+          {onZip ? (
+            <ZipPanel study />
+          ) : (
+          <>
           <FormatOptions
             format={format}
             timestamps={timestamps}
@@ -299,6 +304,8 @@ export function StudyExportDialog({
             <Callout tone="warn" icon={<ShieldAlert />}>
               {t("studyExport.originalsPrivacyWarning")}
             </Callout>
+          )}
+          </>
           )}
           {ready.length === 0 && <p className="text-[13px] text-muted">{t("studyExport.none")}</p>}
         </div>
