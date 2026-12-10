@@ -86,6 +86,19 @@ function chunk(tokens: Token[], prefix: string, speaker: string, firstOfTurn: bo
     }
     current.tokens.push(token);
   }
+  // A word or two left over at the end ("it?" for 0.4 s) is hard to read: the cue before gives up
+  // words from its end while both still fit and the cue before keeps more than one word.
+  const span = (ts: Token[]) => ts[ts.length - 1].end - ts[0].start;
+  for (let i = drafts.length - 1; i > 0; i--) {
+    const prev = drafts[i - 1];
+    const next = drafts[i];
+    while (span(next.tokens) < MIN_CUE_SECONDS * 1000 && prev.tokens.length > 1) {
+      const moved = [prev.tokens[prev.tokens.length - 1], ...next.tokens];
+      if (!fitsLines(joinText({ prefix: next.prefix, tokens: moved })) || span(moved) > MAX_CUE_SECONDS * 1000) break;
+      prev.tokens.pop();
+      next.tokens = moved;
+    }
+  }
   return drafts;
 }
 
@@ -145,9 +158,13 @@ function paragraphDrafts(p: Paragraph, transcript: Transcript, prefix: string): 
 function splitFast(d: Draft): [Draft, Draft] | null {
   const { tokens } = d;
   let best: { k: number; penalty: number } | null = null;
+  const span = (ts: Token[]) => ts[ts.length - 1].end - ts[0].start;
   for (let k = 1; k < tokens.length; k++) {
     const left = { prefix: d.prefix, tokens: tokens.slice(0, k) };
     const right = { prefix: "", tokens: tokens.slice(k) };
+    // Each half keeps at least a second of speech. The left half cannot stretch (the right one
+    // follows at once), so without this a fast cue was peeled into one-word cues of 0.2 s.
+    if (span(left.tokens) < MIN_CUE_SECONDS * 1000 || span(right.tokens) < MIN_CUE_SECONDS * 1000) continue;
     const speeds = [left, right].map((h) => length(joinText(h)) / Math.max(0.001, (h.tokens[h.tokens.length - 1].end - h.tokens[0].start) / 1000));
     if (Math.min(...speeds) > MAX_CHARS_PER_SECOND) continue;
     // Few characters read too fast, and a natural place to break, win.
