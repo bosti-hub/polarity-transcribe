@@ -26,7 +26,7 @@ Het ZIP-bestand bevat het transcript, verbeteringen, notaties, citaten, codering
 
 ::: expert Kopieën, samenvoegen en opnieuw transcriberen
 - **Bestaat het werk al op die computer?** Een hele studie of een los interview dat er al staat, komt er als kopie naast te staan met datum en tijd in de naam. Niets wordt overschreven.
-- **Eén interview uit een bestaande studie:** dat voegt zich bij die studie en vult ontbrekende deelnemers, pseudoniemregels, labels, termen, kenmerken en codes aan.
+- **Eén interview uit een bestaande studie:** dat voegt zich bij die studie en vult ontbrekende deelnemers, pseudoniemregels, labels, termen, kenmerken en codes aan. Staat een genummerd pseudoniem (bijvoorbeeld `[naam 3]`) in jouw studie al voor iemand anders, dan krijgt het het eerstvolgende vrije nummer, ook in de eigen regels van het interview, zodat twee mensen nooit hetzelfde pseudoniem delen; `[datum]` en andere pseudoniemen zonder nummer blijven gedeeld.
 - **Opnieuw transcriberen:** oorspronkelijke opnames en grote audiocaches gaan niet mee. De ontvanger ziet in de editor {ui:editor.retranscribeNoRecordings}.
 - Lokale mappaden worden verwijderd en stemafdrukken gaan nooit mee (stemherkenning staat na import uit). Wil je alleen codeerwerk uitwisselen? Gebruik dan een `.qdpx`-bestand (zie [[coding-two-coders]]).
 :::

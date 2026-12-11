@@ -21,7 +21,7 @@
 use crate::fsutil::now_ms;
 use crate::pipeline::{PLAYBACK_FILE, REPORT_FILE};
 use crate::project::{files, Project, Status, Store};
-use crate::study::{new_id, Study, StudyStore};
+use crate::study::{new_id, Pseudonym, Study, StudyStore};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -235,6 +235,8 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
     // A study that arrives as a copy gets participants of its own (old id -> new id), so deleting
     // a participant in one of the two studies never touches the other's interviews.
     let mut renamed_participants: HashMap<String, String> = HashMap::new();
+    // Interviews joining a study here: how their own pseudonym rules are made to fit it.
+    let mut fit: Option<Fit> = None;
     let (study_id, new_study) = match m.study.clone() {
         None => (None, false),
         Some(mut s) => {
@@ -242,8 +244,9 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
             let existing = studies.load(&s.id).ok();
             match (m.kind, existing) {
                 (Kind::Interviews, Some(mut here)) => {
-                    merge_study(&mut here, &s);
+                    let study = merge_study(&mut here, &s);
                     studies.save(&mut here)?;
+                    fit = Some(Fit { study, here: here.pseudonyms.clone() });
                     (Some(here.id), false)
                 }
                 (_, existing) => {
@@ -305,6 +308,9 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                         continue;
                     }
                     fs::write(&part, bytes)?;
+                } else if let (true, Some(fit)) = (*name == files::EXTRAS, fit.as_mut()) {
+                    let bytes = read_limited(entry, max)?;
+                    fs::write(&part, fit_extras(bytes, fit))?;
                 } else {
                     let mut out = BufWriter::new(File::create(&part)?);
                     let copied = std::io::copy(&mut entry.take(max + 1), &mut out)?;
@@ -335,18 +341,120 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
     Ok(Imported { study_id, new_study, interviews: made.len() })
 }
 
+/// A numbered placeholder as the app suggests them ("[naam 3]", "[name 12]"): its word and number.
+fn numbered(replace: &str) -> Option<(&str, u32)> {
+    let inner = replace.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let (word, n) = inner.trim_end().rsplit_once(' ')?;
+    let word = word.trim();
+    if word.is_empty() || word.contains(['[', ']']) || n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((word, n.parse().ok()?))
+}
+
+fn placeholder_key(replace: &str) -> String {
+    replace.trim().to_lowercase()
+}
+
+/// The same term, as the editor compares them (src/lib/anonymize.ts mergeRules).
+fn same_term(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// What the numbered placeholders of rules from elsewhere (`incoming`) become here, so that one
+/// placeholder never stands for two people: the placeholder `here` already gives one of their
+/// terms or, when `here` uses it for someone else, the next free number of its kind ("[naam 3]"
+/// becomes "[naam 4]"). Terms that share a placeholder (spelling variants) stay together.
+/// Placeholders without a number ("[datum]") are shared on purpose and stay as they are. Only
+/// placeholders that change are in the map, keyed by `placeholder_key`.
+fn renumbering(here: &[Pseudonym], incoming: &[Pseudonym]) -> HashMap<String, String> {
+    let mut last: HashMap<String, u32> = HashMap::new();
+    for r in here.iter().chain(incoming) {
+        if let Some((word, n)) = numbered(&r.replace) {
+            let top = last.entry(word.to_lowercase()).or_default();
+            *top = (*top).max(n);
+        }
+    }
+    let mut out = HashMap::new();
+    let mut done = std::collections::HashSet::new();
+    for r in incoming {
+        let Some((word, _)) = numbered(&r.replace) else { continue };
+        let key = placeholder_key(&r.replace);
+        if !done.insert(key.clone()) {
+            continue;
+        }
+        let terms: Vec<&str> = incoming
+            .iter()
+            .filter(|x| placeholder_key(&x.replace) == key && !x.find.trim().is_empty())
+            .map(|x| x.find.as_str())
+            .collect();
+        let known = here.iter().find(|h| terms.iter().any(|t| same_term(&h.find, t)));
+        let to = match known {
+            Some(h) => h.replace.clone(),
+            None if here.iter().any(|h| placeholder_key(&h.replace) == key) => {
+                let top = last.entry(word.to_lowercase()).or_default();
+                *top += 1;
+                format!("[{word} {top}]")
+            }
+            None => continue,
+        };
+        if placeholder_key(&to) != key {
+            out.insert(key, to);
+        }
+    }
+    out
+}
+
+/// How the own pseudonym rules of interviews that join a study here are made to fit it.
+struct Fit {
+    /// What the colleague's study placeholders became here (see `renumbering`).
+    study: HashMap<String, String>,
+    /// The rules here: the study's, and those of the interviews joined so far.
+    here: Vec<Pseudonym>,
+}
+
+/// An interview's extras.json with its own pseudonym rules fitted to the study here: a
+/// placeholder of the colleague's study takes what it became here, and one that stands for
+/// someone else here gets the next free number. The rest of the file is left as it is.
+fn fit_extras(bytes: Vec<u8>, fit: &mut Fit) -> Vec<u8> {
+    let Ok(mut extras) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return bytes };
+    let Some(list) = extras.get_mut("anonymize").and_then(|v| v.as_array_mut()) else { return bytes };
+    let rules: Vec<Pseudonym> = list.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect();
+    let own = renumbering(&fit.here, &rules);
+    let mut changed = false;
+    for r in list.iter_mut() {
+        let Some(replace) = r.get("replace").and_then(|v| v.as_str()) else { continue };
+        let key = placeholder_key(replace);
+        if let Some(to) = fit.study.get(&key).or_else(|| own.get(&key)) {
+            r["replace"] = to.clone().into();
+            changed = true;
+        }
+    }
+    fit.here.extend(list.iter().filter_map(|r| serde_json::from_value::<Pseudonym>(r.clone()).ok()));
+    if !changed {
+        return bytes;
+    }
+    serde_json::to_vec_pretty(&extras).unwrap_or(bytes)
+}
+
 /// Add to `here` what an interview from `theirs` (the same study elsewhere) needs: its
 /// participants, and pseudonym rules, tags, terms and attributes not known here yet. Nothing
-/// that is already here is changed.
-fn merge_study(here: &mut Study, theirs: &Study) {
+/// that is already here is changed; a numbered pseudonym that stands for someone else here is
+/// renumbered (see `renumbering`), and the map of what changed is returned.
+fn merge_study(here: &mut Study, theirs: &Study) -> HashMap<String, String> {
     for p in &theirs.participants {
         if !here.participants.iter().any(|x| x.id == p.id) {
             here.participants.push(p.clone());
         }
     }
+    let renumbered = renumbering(&here.pseudonyms, &theirs.pseudonyms);
     for r in &theirs.pseudonyms {
-        if !here.pseudonyms.iter().any(|x| x.find.eq_ignore_ascii_case(&r.find)) {
-            here.pseudonyms.push(r.clone());
+        if !here.pseudonyms.iter().any(|x| same_term(&x.find, &r.find)) {
+            let mut r = r.clone();
+            if let Some(to) = renumbered.get(&placeholder_key(&r.replace)) {
+                r.replace.clone_from(to);
+            }
+            here.pseudonyms.push(r);
         }
     }
     for t in &theirs.tags {
@@ -377,13 +485,13 @@ fn merge_study(here: &mut Study, theirs: &Study) {
             here.codes.push(copy);
         }
     }
+    renumbered
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::asr::Language;
-    use crate::study::Pseudonym;
     use std::path::PathBuf;
 
     static LOCK: Mutex<()> = Mutex::new(());
@@ -567,6 +675,50 @@ mod tests {
         assert_eq!(merged.participants[0].id, study.participants[1].id);
         assert_eq!(merged.pseudonyms.len(), 1, "rules already there are kept");
         assert_eq!(b.store.load(&p.id).unwrap().participant_ids, p.participant_ids);
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// Here Petra is "[naam 3]"; the colleague's copy of the study gave that to Jan. Merging only
+    /// by term made both "[naam 3]" in every export.
+    #[test]
+    fn a_pseudonym_taken_here_is_renumbered() {
+        let (a, b) = (place(), place());
+        let rule = |find: &str, replace: &str| Pseudonym { find: find.into(), replace: replace.into() };
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        study.pseudonyms = vec![rule("Ans", "[naam 1]"), rule("Jan", "[naam 3]"), rule("Jantje", "[naam 3]"), rule("2 mei", "[datum]")];
+        a.studies.save(&mut study).unwrap();
+        let mut here = study.clone();
+        here.pseudonyms = vec![rule("Ans", "[naam 1]"), rule("Lies", "[naam 2]"), rule("Petra", "[naam 3]"), rule("3 juni", "[datum]")];
+        b.studies.save(&mut here).unwrap();
+
+        let p = interview(&a, "R04", Some(&study));
+        // The interview's own rules: Jan as in the study, and Kees, numbered in the colleague's interview only.
+        let extras = serde_json::json!({ "anonymize": [{ "find": "Jan", "replace": "[naam 3]" }, { "find": "Kees", "replace": "[naam 2]" }], "customTags": ["x"] });
+        fs::write(a.store.dir(&p.id).unwrap().join(files::EXTRAS), serde_json::to_vec(&extras).unwrap()).unwrap();
+        let zip = a.root.join("R04.zip");
+        export(&a.store, Kind::Interviews, Some(&study), &[p.clone()], &zip).unwrap();
+        import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
+
+        let merged = b.studies.load(&study.id).unwrap();
+        let get = |find: &str| merged.pseudonyms.iter().find(|r| r.find == find).map(|r| r.replace.clone()).unwrap();
+        assert_eq!(get("Petra"), "[naam 3]", "rules already here are kept");
+        assert_eq!(get("Lies"), "[naam 2]");
+        assert_eq!(get("Jan"), "[naam 4]", "the next free number");
+        assert_eq!(get("Jantje"), "[naam 4]", "spelling variants stay one person");
+        assert_eq!(get("2 mei"), "[datum]", "unnumbered placeholders are shared on purpose");
+        assert_eq!(merged.pseudonyms.len(), 7);
+
+        let got: serde_json::Value = serde_json::from_slice(&fs::read(b.store.dir(&p.id).unwrap().join(files::EXTRAS)).unwrap()).unwrap();
+        assert_eq!(got["anonymize"][0], serde_json::json!({ "find": "Jan", "replace": "[naam 4]" }), "the interview's own rule follows the study's");
+        assert_eq!(got["anonymize"][1]["replace"], "[naam 5]", "Lies is [naam 2] here");
+        assert_eq!(got["customTags"], serde_json::json!(["x"]), "the rest of the extras is kept");
+
+        // The same interview again: nothing is added twice, and the numbers hold.
+        import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
+        assert_eq!(b.studies.load(&study.id).unwrap().pseudonyms, merged.pseudonyms);
 
         let _ = fs::remove_dir_all(&a.root);
         let _ = fs::remove_dir_all(&b.root);

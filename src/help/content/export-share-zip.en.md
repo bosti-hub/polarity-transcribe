@@ -26,7 +26,7 @@ The ZIP holds the transcript, edits, annotations, quotes, codings, interview det
 
 ::: expert Copies, merging and transcribing again
 - **Already on that computer?** A whole study or an interview that already exists there arrives as a copy next to it, with the import date and time added to its name. Nothing is overwritten.
-- **One interview from an existing study:** it joins that study and adds any missing participants, pseudonym rules, tags, terms, attributes and codes.
+- **One interview from an existing study:** it joins that study and adds any missing participants, pseudonym rules, tags, terms, attributes and codes. A numbered pseudonym that already stands for someone else in your study (say `[naam 3]`) gets the next free number, also in the interview's own rules, so two people never share one; `[datum]` and other pseudonyms without a number stay shared.
 - **Transcribing again:** original recordings and large audio caches stay behind. The recipient sees {ui:editor.retranscribeNoRecordings} in the editor.
 - Local folder paths are stripped and voice prints are never included (voice recognition is off on import). Only exchanging coding work? Use a `.qdpx` file instead (see [[coding-two-coders]]).
 :::
