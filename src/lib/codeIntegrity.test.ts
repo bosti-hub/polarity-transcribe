@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { anonymizeCodes } from "./anonymize";
-import { acceptProposals, appendLog, codeMatrix, decisionLog, matchCode, matrixCsv, moveCodes, nameTaken, withoutCode, withoutCodings, type CodedRow, mergeCodebook } from "./coding";
+import { addByName, acceptProposals, appendLog, codeMatrix, decisionLog, matchCode, matrixCsv, moveCodes, nameTaken, withoutCode, withoutCodings, type CodedRow, mergeCodebook } from "./coding";
 import type { Code, Coding, Proposal } from "./types";
 
 const book: Code[] = [
@@ -155,5 +155,45 @@ describe("merging codes with subcodes of one name", () => {
     expect(under).toEqual(["Rust", "Stress", "Stress (Thuis)"]);
     // The codings stay with their own code: only the name changed.
     expect(out.find((c) => c.id === "bx")?.parent).toBe("a");
+  });
+});
+
+describe("one label per code", () => {
+  const code = (id: string, name: string, parent?: string): Code => ({ id, name, description: "", color: 0, memo: "", ...(parent ? { parent } : {}) });
+
+  it("refuses a main code named like another code's label, and the other way round", () => {
+    const codes = [code("w", "Werk"), code("s", "Stress", "w")];
+    expect(nameTaken(codes, "Werk / Stress")).toBe(true);
+    expect(nameTaken(codes, "werk/stress")).toBe(true);
+    expect(nameTaken(codes, "Werk / Rust")).toBe(false);
+    const flat = [code("w", "Werk"), code("f", "Werk / Stress")];
+    expect(nameTaken(flat, "Stress", "w")).toBe(true);
+    expect(nameTaken(flat, "Rust", "w")).toBe(false);
+  });
+
+  it("adds Main / Sub typed by hand as a subcode, with its main code when there is none", () => {
+    const made = addByName([], "Werk / Stress");
+    expect(made && made.existing).toBe(false);
+    const main = made!.codes.find((c) => !c.parent);
+    expect(main?.name).toBe("Werk");
+    expect(made!.code).toMatchObject({ name: "Stress", parent: main?.id });
+    // Under a main code that exists.
+    const again = addByName(made!.codes, "Werk / Rust");
+    expect(again!.codes.filter((c) => c.name === "Werk")).toHaveLength(1);
+    expect(again!.code).toMatchObject({ name: "Rust", parent: main?.id });
+    // The same label again: the code that has it.
+    const same = addByName(again!.codes, "werk / stress");
+    expect(same).toMatchObject({ existing: true, code: { id: made!.code.id } });
+    // A slash without spaces, and no such main code: one name.
+    expect(addByName([], "Werk/privé")!.code).toMatchObject({ name: "Werk/privé" });
+    expect(addByName([], "  ")).toBeNull();
+  });
+
+  it("gives no match for a label two codes share, instead of the first of them", () => {
+    const codes = [code("f", "Werk / Stress"), code("w", "Werk"), code("s", "Stress", "w")];
+    expect(matchCode("Werk / Stress", codes)).toBeNull();
+    expect(matchCode("Werk / Stress (W1)", codes)).toBeNull();
+    expect(matchCode("Werk", codes)?.id).toBe("w");
+    expect(matchCode("Werk / Stress", codes.slice(1))?.id).toBe("s");
   });
 });

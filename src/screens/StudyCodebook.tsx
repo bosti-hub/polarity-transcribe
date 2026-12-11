@@ -9,7 +9,7 @@ import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, newCode, normalizeName, updateCode, withoutCode } from "@/lib/coding";
+import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, normalizeName, updateCode, withoutCode } from "@/lib/coding";
 import { MergeCodesDialog, mergeStudyCodes, removeInStudy, restoreInterviews, saveStudyCodes } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
@@ -135,16 +135,17 @@ export function StudyCodebook({
     }
   };
 
+  /** A new code by name ("Main / Sub" makes a subcode, and its main code when there is none). */
   const add = (name: string, parent?: string) => {
-    const clean = name.trim();
-    if (!clean) return false;
-    if (codes.some((c) => normalizeName(c.name) === normalizeName(clean) && (c.parent ?? "") === (parent ?? ""))) {
-      useApp.getState().toast(t("coding.exists", { name: clean }), "info");
+    if (!name.trim()) return false;
+    const got = addByName(codes, name, parent);
+    if (!got || got.existing) {
+      useApp.getState().toast(t("coding.exists", { name: got ? codeLabel(got.code, codes) : name.trim() }), "info");
+      if (got) setActive(got.code.id);
       return false;
     }
-    const code = newCode(clean, codes, parent);
-    void save([...codes, code]);
-    setActive(code.id);
+    void save(got.codes);
+    setActive(got.code.id);
     return true;
   };
 

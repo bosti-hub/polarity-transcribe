@@ -253,11 +253,54 @@ export function normalizeName(name: string): string {
 
 /**
  * Whether a code other than `self` has this name already under the same main code (`parent`;
- * none for a main code). Two codes with one name make a model's answer ambiguous (see matchCode).
+ * none for a main code), or would have the same label: a main code "Werk / Stress" next to the
+ * subcode Stress of Werk. Two codes with one name make a model's answer ambiguous (see matchCode).
  */
 export function nameTaken(codes: Code[], name: string, parent?: string, self?: string): boolean {
   const key = normalizeName(name);
-  return codes.some((c) => c.id !== self && (c.parent || undefined) === (parent || undefined) && normalizeName(c.name) === key);
+  const main = parent ? codes.find((c) => c.id === parent) : undefined;
+  const label = normalizeName(main ? `${main.name} / ${name}` : name);
+  return codes.some(
+    (c) => c.id !== self && (((c.parent || undefined) === (parent || undefined) && normalizeName(c.name) === key) || normalizeName(codeLabel(c, codes)) === label),
+  );
+}
+
+/**
+ * A code added by hand, by name, as a main code or under `parent`. "Main / Sub" makes a subcode,
+ * and its main code first when there is none yet (as accepting a model's proposal does), so a
+ * main code is never named like another code's label. When a code has this label already, that
+ * code is returned with `existing`; null for an empty name or one that is taken otherwise.
+ */
+export function addByName(codes: Code[], raw: string, parent?: string): { codes: Code[]; code: Code; existing: boolean } | null {
+  const clean = raw.trim();
+  if (!clean) return null;
+  const under = parent ? codes.find((c) => c.id === parent) : undefined;
+  const label = normalizeName(under ? `${under.name} / ${clean}` : clean);
+  const same = codes.find((c) => normalizeName(codeLabel(c, codes)) === label);
+  if (same) return { codes, code: same, existing: true };
+  let book = codes;
+  let parentId = under?.id;
+  let name = clean;
+  const parts = clean
+    .split(/\s*\/\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!under && parts.length === 2) {
+    const main = codes.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0]));
+    if (main) {
+      parentId = main.id;
+      name = parts[1];
+    } else if (/\s\/\s/.test(clean)) {
+      // "Werk / Stress" with spaces is the app's own way of writing a subcode; "Werk/privé" stays one name.
+      const made = newCode(parts[0], codes);
+      book = [...codes, made];
+      parentId = made.id;
+      name = parts[1];
+    }
+  }
+  if (nameTaken(book, name, parentId)) return null;
+  const code = newCode(name, book, parentId);
+  return { codes: [...book, code], code, existing: false };
 }
 
 /**
@@ -331,8 +374,11 @@ export function matchCode(name: string, codes: Code[]): Code | null {
   const key = normalizeName(name);
   if (!key) return null;
   const keys = codes.map((c) => ({ c, label: normalizeName(codeLabel(c, codes)), own: normalizeName(c.name) }));
-  const byLabel = keys.find((k) => k.label === key);
-  if (byLabel) return byLabel.c;
+  // Two codes with one label (made before names were checked, or read in from elsewhere): no
+  // guess at which one the model meant.
+  const byLabels = keys.filter((k) => k.label === key);
+  if (byLabels.length > 1) return null;
+  if (byLabels.length === 1) return byLabels[0].c;
   const byName = keys.filter((k) => k.own === key);
   if (byName.length === 1) return byName[0].c;
   if (explicitNew) return null;
@@ -341,7 +387,9 @@ export function matchCode(name: string, codes: Code[]): Code | null {
   // new code the researcher sees as such, not a code it might not mean.
   const plain = normalizeName(name.replace(/\s*[([][^)\]]*[)\]]\s*$/, ""));
   if (!plain || plain === key) return null;
-  const byPlain = keys.find((k) => k.label === plain) ?? (keys.filter((k) => k.own === plain).length === 1 ? keys.find((k) => k.own === plain) : undefined);
+  const plainLabels = keys.filter((k) => k.label === plain);
+  if (plainLabels.length > 1) return null;
+  const byPlain = plainLabels[0] ?? (keys.filter((k) => k.own === plain).length === 1 ? keys.find((k) => k.own === plain) : undefined);
   return byPlain?.c ?? null;
 }
 
@@ -1145,8 +1193,8 @@ export function acceptProposals(
     return made.id;
   };
   const resolveOrCreate = (raw: string): string => {
-    const exact = codes.find((c) => normalizeName(codeLabel(c, codes)) === normalizeName(raw));
-    if (exact) return exact.id;
+    const exact = codes.filter((c) => normalizeName(codeLabel(c, codes)) === normalizeName(raw));
+    if (exact.length === 1) return exact[0].id;
     const { main, sub } = splitName(raw);
     if (main) {
       // "Main / Sub": a subcode under the main code, which is made first if it does not exist.

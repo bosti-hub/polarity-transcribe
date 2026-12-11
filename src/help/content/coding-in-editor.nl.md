@@ -25,7 +25,7 @@ Je kunt hetzelfde stuk tekst zo vaak coderen als je wilt, met verschillende code
 :::
 
 ::: expert Subcodes, studies en meerdere codeurs
-- **Snel een subcode maken:** typ `Hoofdcode / Subcode` in het vakje voor een nieuwe code. Bestaat `Hoofdcode` al, dan wordt `Subcode` er meteen onder gehangen.
+- **Snel een subcode maken:** typ `Hoofdcode / Subcode` in het vakje voor een nieuwe code. `Subcode` komt meteen onder `Hoofdcode`, die er ook bij komt als ze nog niet bestaat. Zonder spaties rond de schuine streep (`Werk/thuis`) en zonder hoofdcode met die naam is het één codenaam.
 - **Binnen of buiten een studie:** in een studie deel je één codeboek over alle interviews. Buiten een studie gelden de codes alleen voor dat interview; voeg je het later toe aan een studie, dan verhuizen de codes automatisch mee naar het codeboek van de studie.
 - **Naam van de codeur:** je naam wordt opgeslagen bij elke codering en kun je later wijzigen bij {ui:common.settings} onder {ui:settings.coderName}.
 - **Meerdere codeurs in één interview:** zodra meer dan één codeur in dit interview heeft gecodeerd, verschijnt {ui:coding.showOf} waarmee je kunt filteren op één codeur of {ui:studyCoding.allCoders}.

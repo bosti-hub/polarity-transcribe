@@ -25,7 +25,7 @@ You can code the same piece of text as many times as you need, with different co
 :::
 
 ::: expert Subcodes, studies and several coders
-- **Quick subcode:** type `Main code / Subcode` in the new-code box. If `Main code` already exists, `Subcode` is placed straight under it.
+- **Quick subcode:** type `Main code / Subcode` in the new-code box. `Subcode` is placed straight under `Main code`, which is made too when it does not exist yet. Without spaces around the slash (`Work/home`) and no main code of that name, it is one code name.
 - **Inside or outside a study:** in a study, all interviews share one codebook. Outside a study, codes belong to that interview only; if you move it into a study later, its codes are automatically added to the study's codebook.
 - **Coder name:** your name is stored with every coding and can be changed later in {ui:common.settings} under {ui:settings.coderName}.
 - **Several coders in one interview:** once more than one coder has coded an interview, {ui:coding.showOf} appears so you can filter by one coder or show {ui:studyCoding.allCoders}.

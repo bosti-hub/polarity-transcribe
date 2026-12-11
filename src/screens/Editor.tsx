@@ -61,14 +61,15 @@ import { Codings, codingKey, passageFrom, spansAt, timeAt, wordIndex, type Coded
 import { CodePicker } from "@/editor/CodePicker";
 import {
   acceptProposals,
+  addByName,
   adoptCodes,
   appendLog,
   decisionLog,
   codeColor,
   codeLabel,
   keepRound,
+  nameTaken,
   modelLayers,
-  newCode,
   normalizeName,
   proposalColors,
   harmonizeColors,
@@ -1162,29 +1163,25 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   const addCode = useCallback(
     (raw: string) => {
-      // Typing "Main / Sub" where Main exists creates a subcode directly; duplicates are checked per parent.
-      const parts = raw
-        .split(/\s*\/\s*/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const parent = parts.length === 2 ? codebook.find((c) => !c.parent && normalizeName(c.name) === normalizeName(parts[0])) : undefined;
-      const name = parent ? parts[1] : raw.trim();
-      const parentId = parent?.id;
-      const existing = codebook.find((c) => (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(name));
-      if (existing) {
-        toast(t("coding.exists", { name }), "info");
-        return existing;
+      // Typing "Main / Sub" creates a subcode (and its main code when there is none); a code with
+      // that label already is the one used.
+      if (!raw.trim()) return undefined;
+      const got = addByName(codebook, raw);
+      if (!got || got.existing) {
+        toast(t("coding.exists", { name: got ? codeLabel(got.code, codebook) : raw.trim() }), "info");
+        return got?.code;
       }
-      const made = newCode(name, codebook, parentId);
-      commitCoding({ codes: [...codebook, made] });
-      return made;
+      commitCoding({ codes: got.codes });
+      return got.code;
     },
     [codebook, commitCoding, toast, t],
   );
   const changeCode = useCallback(
     (code: Code) => {
-      const parentId = code.parent || undefined;
-      if (codebook.some((c) => c.id !== code.id && (c.parent || undefined) === parentId && normalizeName(c.name) === normalizeName(code.name))) {
+      const prev = codebook.find((c) => c.id === code.id);
+      // Only a new name or place is checked: a description edit of an older pair of names still saves.
+      const elsewhere = !prev || normalizeName(prev.name) !== normalizeName(code.name) || (prev.parent || undefined) !== (code.parent || undefined);
+      if (elsewhere && nameTaken(codebook, code.name, code.parent || undefined, code.id)) {
         toast(t("coding.exists", { name: code.name }), "info");
         return false;
       }

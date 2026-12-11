@@ -75,7 +75,7 @@ A short description stops a code from drifting in meaning as you read through yo
 ::: expert Codebook rules and limits
 - **One level of subcodes.** A code is either a main code or a subcode under a main code. A main code that already has subcodes cannot be placed under another code.
 - **Deleting a main code.** If you delete a main code that has subcodes, its subcodes stay as main codes of their own. One whose name a main code has already gets the deleted code's name after it, such as `Work (Emotions)`. The codings of the deleted code itself are removed.
-- **One name per place.** Two main codes, or two subcodes of the same main code, cannot have the same name: a new name, a move or the new name of a merge that is taken is refused. The same name under two different main codes is fine (`Emotions / Work` next to `Work`).
+- **One name per place.** Two main codes, or two subcodes of the same main code, cannot have the same name: a new name, a move or the new name of a merge that is taken is refused. The same name under two different main codes is fine (`Emotions / Work` next to `Work`). A main code cannot be named like another code with its main code (`Work / Stress` next to the subcode `Stress` of `Work`): a language model could not tell them apart. Typing `Work / Stress` as a new code makes the subcode.
 - **Capacity and exchange.** A study can hold up to 500 codes. At the top of the tab you can also choose {ui:qdpxImport.button} or {ui:studyCoding.exportWork} ([[coding-qdpx]]).
 - **Deleting across the study.** Removing a code from the codebook removes it for the entire study, including all passages coded with it and the waiting proposals for it, in every interview. {ui:merge.undo} in the message puts them back.
 :::
