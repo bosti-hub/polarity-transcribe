@@ -284,7 +284,7 @@ fn after_panic(state: &AppState, id: &str) -> Option<JobProgress> {
     })
 }
 
-type Claimed =(Arc<AtomicBool>, Arc<Mutex<Option<JobProgress>>>);
+type Claimed = (Arc<AtomicBool>, Arc<Mutex<Option<JobProgress>>>);
 
 /// Take the running slot for `read` (the interview as `launch` read it) and mark it as being
 /// transcribed. `None` when this interview is running already.

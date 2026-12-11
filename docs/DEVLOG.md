@@ -74,6 +74,14 @@ the app):
   stood for someone else here kept that placeholder; it is now renumbered. A damaged ZIP gave
   "Invalid checksum"; it now says that no interview was added and asks whether the file is
   complete.
+- **Queue and batch.** Starting a job saved a copy of the interview read before the job slot was
+  taken, so notes saved in between were lost; the status is now set under the project lock on the
+  copy on disk. A job thread that panicked freed the slot but left the interview "processing" and
+  sent no final event, so the progress screen and a batch run waited for ever; it now ends as
+  failed. The progress screen took an interview waiting in the queue for done (and opened the
+  editor on the old text) or for interrupted; it now says it is waiting. "Run the rest again"
+  transcribed a file a second time when only writing its output had failed and it was kept as an
+  interview; it now writes the files from that interview.
 
 ## December 2026: getting ready for 1.0 (Store, signed Mac build)
 

@@ -138,7 +138,13 @@ has Apple notarise it; without them it builds as before (ad hoc).
   the job finishes (on build 139 it was not; script s31 in the QA notes), the check finding a
   speaker renamed to a real name, the quote beep over a name typed by hand, the watched folder
   with a file still being copied, and a shared ZIP with a colliding "[naam 1]". The installed app
-  was open, and a second instance hands over to it, so the test copy could not start.
+  was open, and a second instance hands over to it, so the test copy could not start. Also after
+  build 153 (unit and Rust tests only): re-transcribing an interview while a batch runs (the
+  progress screen should say it is waiting), "Run the rest again" after an output file could not
+  be written, and a model-built codebook with a code named like an existing one.
+- Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
+  ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
+  with "skip existing" takes both as done. Fixing it changes how output files are named.
 
 - In the built app on macOS: recording an online interview (permission prompts, both tracks),
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.

@@ -539,6 +539,9 @@ What a small study cannot do without, kept small:
 - Watched folder: a recording counts as seen once it is read in, a file still being copied is
   left, failed imports are retried, the seen list is never cut short. A shared interview's
   pseudonym taken here by someone else is renumbered.
+- Queue: a job start never overwrites a change saved at that moment, a crashed job ends as
+  failed, an interview waiting in the queue is shown as waiting, and "Run the rest again" does
+  not transcribe a kept file twice.
 
 ## Later or not at all
 
