@@ -730,9 +730,12 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     }
     case "load_manual":
       return manuals.get(id) ?? null;
-    case "save_manual":
-      manuals.set(id, args.manual as ManualText);
+    case "save_manual": {
+      // As the backend: once linked only the marker is kept, not the text.
+      const manual = args.manual as ManualText;
+      manuals.set(id, manual.pending ? manual : { pending: false });
       return;
+    }
     case "save_before_import":
       beforeImport.set(id, { transcript, manual: manuals.get(id) });
       return;

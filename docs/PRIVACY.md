@@ -179,7 +179,11 @@ A transcript made outside the application (Word or text) and a REFI-QDA project 
 from the location the user picks; the files themselves are not changed, copied or moved. What is
 imported is stored with the interview in the local data folder. When a typed transcript is linked
 to its recording, the typed text is kept in `manual.json` next to the transcript until it has been
-linked, so a transcription never overwrites it. When a corrected version is read back into an
+linked, so a transcription never overwrites it. Once linked, the text is removed from that file
+(for an interview linked by a version before 1.0: when it is next opened): only a note that the transcript is the researcher's own remains (so transcribing again links the
+current text again), and a passage deleted or a name replaced afterwards is not kept in an older
+copy. A shared interview takes `manual.json` along only while the text still waits to be linked,
+and an import never unpacks a linked one. When a corrected version is read back into an
 interview, the text it replaces is kept in `before-import.json` next to it so the import can be
 undone; it is not part of a shared project and is deleted with the interview. Nothing is sent
 anywhere.

@@ -21,7 +21,7 @@ With {ui:share.export} you pack a transcribed interview or a whole study into on
 2. Select the ZIP file; the study or interview appears in your library.
 
 ::: beginner What is inside the ZIP file?
-The ZIP holds the transcript, edits, annotations, quotes, codings, interview details, pseudonymisation rules and the compact playback audio so the recipient can listen along. A whole study also includes its settings, codebook and all participants; a single interview takes only its linked participant. Interviews not yet transcribed are left out.
+The ZIP holds the transcript, edits, annotations, quotes, codings, interview details, pseudonymisation rules and the compact playback audio so the recipient can listen along. A whole study also includes its settings, codebook and all participants; a single interview takes only its linked participant. Interviews not yet transcribed are left out. For a transcript you typed yourself and linked to its recording, only the transcript as it is now goes along, not the copy of your typed text the app kept until the link.
 :::
 
 ::: expert Copies, merging and transcribing again

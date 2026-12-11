@@ -43,6 +43,6 @@ Put the speaker and a colon at the start of each turn (`I: ...`, `R02: ...`). Ti
 :::
 
 ::: expert Syncing and .qdpx import limits
-- **Syncing:** the app transcribes the recording normally (taking the usual time) and then matches your words to the recording's timings. Unmatched words get times between their neighbours; long missing stretches (30 s and 40+ words) are reported but never inserted. Re-transcribing later re-aligns your current text.
+- **Syncing:** the app transcribes the recording normally (taking the usual time) and then matches your words to the recording's timings. Unmatched words get times between their neighbours; long missing stretches (30 s and 40+ words) are reported but never inserted. Re-transcribing later re-aligns your current text. Until it is linked, the app keeps your typed text apart so the transcription cannot overwrite it; after that it is only in the transcript, also when you share the interview. A passage you delete later or a name you replace is not left behind anywhere.
 - **REFI-QDA (`.qdpx`):** only text documents are imported (PDF, audio, video and images are skipped). Codes with the same name are merged; exported annotation codes like `[laughs]` are skipped. Importing `.qdpx` back has been tested with this app's own files, not yet by hand with NVivo, ATLAS.ti or MAXQDA (see [[coding-qdpx]]).
 :::

@@ -12,6 +12,7 @@
 //! interviews/1/transcript.json
 //! interviews/1/extras.json      (when present)
 //! interviews/1/report.json      (when present)
+//! interviews/1/manual.json      (only while a typed text waits to be linked to the recording)
 //! interviews/1/playback.m4a
 //! ```
 //! Import reads only these names, so nothing in an archive can be written outside the app's own
@@ -35,8 +36,10 @@ pub const MANIFEST: &str = "polarity-transcribe.json";
 /// Raised when the layout changes in a way older versions cannot read.
 pub const FORMAT: u32 = 1;
 
+/// The researcher's own text waiting to be linked to the recording (src-tauri/src/manual.rs).
+const MANUAL: &str = "manual.json";
 /// Files of an interview folder that go into the archive. The first two are required.
-const SHARED: [&str; 6] = [files::PROJECT, files::TRANSCRIPT, files::EXTRAS, REPORT_FILE, "manual.json", PLAYBACK_FILE];
+const SHARED: [&str; 6] = [files::PROJECT, files::TRANSCRIPT, files::EXTRAS, REPORT_FILE, MANUAL, PLAYBACK_FILE];
 /// Most a single file may unpack to: guards against damaged or hostile archives.
 const MAX_JSON: u64 = 256 << 20;
 const MAX_AUDIO: u64 = 8 << 30;
@@ -132,6 +135,11 @@ pub fn export(store: &Store, kind: Kind, study: Option<&Study>, projects: &[Proj
                 if !path.is_file() {
                     continue;
                 }
+                // Once linked, the researcher's text is in the transcript: an older copy of it
+                // (from before a passage was deleted or a name replaced) never goes along.
+                if *name == MANUAL && !fs::read(&path).is_ok_and(|b| waiting_text(&b)) {
+                    continue;
+                }
                 let size = fs::metadata(&path)?.len();
                 let options = if *name == PLAYBACK_FILE { stored } else { deflated };
                 zip.start_file(format!("{folder}/{name}"), options.large_file(size >= u32::MAX as u64))?;
@@ -171,6 +179,12 @@ fn manifest(zip: &mut ZipArchive<BufReader<File>>) -> Result<Manifest> {
         bail!("this export was made by a newer version of Polarity Transcribe ({}); update the app first", m.app_version);
     }
     Ok(m)
+}
+
+/// Whether a manual.json holds a text still waiting to be linked to the recording. Linked, it is
+/// only a marker (older versions kept the text in it as it was when linked).
+fn waiting_text(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|v| v["pending"] == true && v["transcript"].is_object())
 }
 
 fn read_limited(entry: impl Read, max: u64) -> Result<Vec<u8>> {
@@ -283,7 +297,15 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                 let Ok(entry) = zip.by_name(&format!("{folder}/{name}")) else { continue };
                 let max = if *name == PLAYBACK_FILE { MAX_AUDIO } else { MAX_JSON };
                 let part = dir.join(format!("{name}.part"));
-                {
+                if *name == MANUAL {
+                    // Only a text still waiting to be linked: an archive made by an older version
+                    // may hold the text as it was when it was linked.
+                    let bytes = read_limited(entry, max)?;
+                    if !waiting_text(&bytes) {
+                        continue;
+                    }
+                    fs::write(&part, bytes)?;
+                } else {
                     let mut out = BufWriter::new(File::create(&part)?);
                     let copied = std::io::copy(&mut entry.take(max + 1), &mut out)?;
                     if copied > max {
@@ -640,6 +662,48 @@ mod tests {
         let imported_p = b.store.load("new-project-id").unwrap();
         assert!(!imported_p.batch);
         assert_eq!(imported_p.sources[0].as_ref().unwrap().original_path, "");
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// After linking, manual.json used to keep the typed text as it was then. A passage deleted
+    /// or a name replaced afterwards still went along in a shared interview.
+    #[test]
+    fn a_linked_text_stays_home() {
+        let (a, b) = (place(), place());
+        let linked = interview(&a, "Linked", None);
+        let waiting = interview(&a, "Waiting", None);
+        let old = br#"{"transcript":{"words":["Petra","withdrawn"]},"pending":false}"#;
+        fs::write(a.store.dir(&linked.id).unwrap().join(MANUAL), old).unwrap();
+        fs::write(a.store.dir(&waiting.id).unwrap().join(MANUAL), br#"{"transcript":{"words":["typed"]},"pending":true}"#).unwrap();
+        let zip = a.root.join("two.zip");
+        export(&a.store, Kind::Interviews, None, &[linked.clone(), waiting.clone()], &zip).unwrap();
+        let mut archive = open(&zip).unwrap();
+        assert!(archive.by_name(&format!("interviews/1/{MANUAL}")).is_err(), "a linked text is not shared");
+        let bytes = read_limited(archive.by_name(&format!("interviews/2/{MANUAL}")).unwrap(), MAX_JSON).unwrap();
+        assert!(String::from_utf8(bytes).unwrap().contains("typed"));
+
+        // An archive from an older version that has one: it is not unpacked.
+        let older = a.root.join("older.zip");
+        {
+            let mut z = ZipWriter::new(File::create(&older).unwrap());
+            let opts = SimpleFileOptions::default();
+            let hm = Manifest { format: FORMAT, app_version: "0.9.0".into(), exported_at: 1, kind: Kind::Interviews, study: None, interviews: vec!["interviews/1".into()] };
+            z.start_file(MANIFEST, opts).unwrap();
+            z.write_all(&serde_json::to_vec(&hm).unwrap()).unwrap();
+            z.start_file("interviews/1/project.json", opts).unwrap();
+            z.write_all(&serde_json::to_vec(&linked).unwrap()).unwrap();
+            z.start_file("interviews/1/transcript.json", opts).unwrap();
+            z.write_all(br#"{"words":[]}"#).unwrap();
+            z.start_file(format!("interviews/1/{MANUAL}"), opts).unwrap();
+            z.write_all(old).unwrap();
+            z.finish().unwrap();
+        }
+        import(&b.store, &b.studies, &older, " (copy)", &LOCK).unwrap();
+        let dir = b.store.dir(&linked.id).unwrap();
+        assert!(dir.join(files::TRANSCRIPT).is_file());
+        assert!(!dir.join(MANUAL).exists());
 
         let _ = fs::remove_dir_all(&a.root);
         let _ = fs::remove_dir_all(&b.root);

@@ -2,7 +2,8 @@
 //! interview without audio, or linked to the recording ("sync"). Linking runs the normal
 //! transcription and then puts the researcher's own words on the recogniser's clock; that last
 //! step happens in the interface (src/lib/manual.ts). Until then the researcher's text waits in
-//! `manual.json` next to the transcript, so the transcription cannot overwrite it.
+//! `manual.json` next to the transcript, so the transcription cannot overwrite it. Once linked,
+//! the file is only a marker without the text (the text is in the transcript then).
 
 use crate::commands::{err, new_project, view, CmdResult, ProjectView};
 use crate::state::AppState;
@@ -19,25 +20,50 @@ pub const MANUAL: &str = "manual.json";
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Manual {
-    pub transcript: Transcript,
+    /// The text to link. Not kept once linked: a copy of it as it was then would keep a passage
+    /// deleted or a name replaced since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<Transcript>,
     /// True until the text has been linked to the transcription that followed it.
     pub pending: bool,
+}
+
+/// Write an interview's `manual.json`: the text only while it waits to be linked, else the marker.
+pub fn write_manual(dir: &Path, mut manual: Manual) -> Result<(), String> {
+    if !manual.pending {
+        manual.transcript = None;
+    } else if manual.transcript.is_none() {
+        return Err("there is no text to link".into());
+    }
+    pt_core::fsutil::write_json(&dir.join(MANUAL), &manual).map_err(err)
+}
+
+/// An interview's `manual.json`, if it has one. One that was linked but still holds its text
+/// (written by an older version) is made a marker on the way.
+pub fn read_manual(dir: &Path) -> Result<Option<Manual>, String> {
+    let path = dir.join(MANUAL);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let manual: Manual = pt_core::fsutil::read_json(&path).map_err(err)?;
+    if manual.pending || manual.transcript.is_none() {
+        return Ok(Some(manual));
+    }
+    let marker = Manual { transcript: None, pending: false };
+    pt_core::fsutil::write_json(&path, &marker).map_err(err)?;
+    Ok(Some(marker))
 }
 
 #[tauri::command]
 pub fn load_manual(state: State<'_, AppState>, id: String) -> CmdResult<Option<Manual>> {
     let dir = state.store.dir(&id).map_err(err)?;
-    let path = dir.join(MANUAL);
-    if !path.exists() {
-        return Ok(None);
-    }
-    pt_core::fsutil::read_json(&path).map(Some).map_err(err)
+    read_manual(&dir)
 }
 
 #[tauri::command]
 pub fn save_manual(state: State<'_, AppState>, id: String, manual: Manual) -> CmdResult<()> {
     let dir = state.store.dir(&id).map_err(err)?;
-    pt_core::fsutil::write_json(&dir.join(MANUAL), &manual).map_err(err)
+    write_manual(&dir, manual)
 }
 
 /// A new interview holding a transcript without audio, ready to read, edit and code.
@@ -71,17 +97,13 @@ pub fn read_file_bytes(path: String) -> CmdResult<tauri::ipc::Response> {
 /// Before a transcription: when the interview's text was already linked once (and edited since),
 /// that text becomes the text to link again, so transcribing anew never replaces it.
 pub fn before_transcribe(dir: &Path) {
-    let path = dir.join(MANUAL);
-    let Ok(mut manual) = pt_core::fsutil::read_json::<Manual>(&path) else { return };
+    let Ok(Some(manual)) = read_manual(dir) else { return };
     if manual.pending {
         // Not linked yet: the transcript file may be the recogniser's, not the researcher's.
         return;
     }
-    if let Ok(current) = pt_core::fsutil::read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) {
-        manual.transcript = current;
-    }
-    manual.pending = true;
-    let _ = pt_core::fsutil::write_json(&path, &manual);
+    let Ok(current) = pt_core::fsutil::read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) else { return };
+    let _ = write_manual(dir, Manual { transcript: Some(current), pending: true });
 }
 
 /// The text of an interview as it was before a corrected version was read in, so that can be undone.
@@ -98,7 +120,7 @@ struct BeforeImport {
 /// Keeps the current text (and the researcher's text waiting to be linked, if any) aside.
 pub fn keep_before_import(dir: &Path) -> Result<(), String> {
     let transcript: Transcript = pt_core::fsutil::read_json(&dir.join(files::TRANSCRIPT)).map_err(err)?;
-    let manual = pt_core::fsutil::read_json::<Manual>(&dir.join(MANUAL)).ok();
+    let manual = read_manual(dir).ok().flatten();
     pt_core::fsutil::write_json(&dir.join(BEFORE_IMPORT), &BeforeImport { transcript, manual }).map_err(err)
 }
 
@@ -111,7 +133,7 @@ pub fn restore_before_import(dir: &Path) -> Result<bool, String> {
     let kept: BeforeImport = pt_core::fsutil::read_json(&path).map_err(err)?;
     pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &kept.transcript).map_err(err)?;
     match kept.manual {
-        Some(m) => pt_core::fsutil::write_json(&dir.join(MANUAL), &m).map_err(err)?,
+        Some(m) => write_manual(dir, m)?,
         None => {
             let _ = std::fs::remove_file(dir.join(MANUAL));
         }
@@ -164,21 +186,51 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pt-manual-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // Linked before, then edited: the edited transcript becomes the text to link again.
-        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: transcript("typed"), pending: false }).unwrap();
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("typed")), pending: false }).unwrap();
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("edited")).unwrap();
         before_transcribe(&dir);
         let m: Manual = pt_core::fsutil::read_json(&dir.join(MANUAL)).unwrap();
         assert!(m.pending);
-        assert_eq!(word(&m.transcript), "edited");
+        assert_eq!(word(m.transcript.as_ref().unwrap()), "edited");
         // Not linked yet: the transcript file is the recogniser's, so the researcher's text stays.
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("recognised")).unwrap();
         before_transcribe(&dir);
         let m: Manual = pt_core::fsutil::read_json(&dir.join(MANUAL)).unwrap();
-        assert_eq!(word(&m.transcript), "edited");
+        assert_eq!(word(m.transcript.as_ref().unwrap()), "edited");
         // No text of the researcher's own: nothing happens.
         std::fs::remove_file(dir.join(MANUAL)).unwrap();
         before_transcribe(&dir);
         assert!(!dir.join(MANUAL).exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// After linking, manual.json used to keep the text as it was then: a passage the researcher
+    /// deleted later, or a name replaced since, stayed in it (and went along in a shared ZIP).
+    #[test]
+    fn a_linked_text_is_not_kept() {
+        let dir = std::env::temp_dir().join(format!("pt-manual-marker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let on_disk = || std::fs::read_to_string(dir.join(MANUAL)).unwrap();
+        // Waiting to be linked: the text is kept.
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true }).unwrap();
+        assert!(on_disk().contains("Petra"));
+        // Linked (the editor, a corrected version read in, a recording removed): only the marker.
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false }).unwrap();
+        assert!(!on_disk().contains("Petra"));
+        let m = read_manual(&dir).unwrap().unwrap();
+        assert!(!m.pending && m.transcript.is_none());
+        // A marker cannot wait for a link: there is no text to link.
+        assert!(write_manual(&dir, Manual { transcript: None, pending: true }).is_err());
+        // Written by an older version: the text goes when the file is read.
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &serde_json::json!({ "transcript": transcript("Petra"), "pending": false })).unwrap();
+        assert!(read_manual(&dir).unwrap().unwrap().transcript.is_none());
+        assert!(!on_disk().contains("Petra"));
+        // Transcribing again still links the transcript as it is now.
+        pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("edited")).unwrap();
+        before_transcribe(&dir);
+        let m = read_manual(&dir).unwrap().unwrap();
+        assert!(m.pending);
+        assert_eq!(word(m.transcript.as_ref().unwrap()), "edited");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -191,7 +243,7 @@ mod tests {
         keep_before_import(&dir).unwrap();
         // The corrected version replaces the text and becomes the researcher's own.
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("corrected")).unwrap();
-        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: transcript("corrected"), pending: false }).unwrap();
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("corrected")), pending: false }).unwrap();
         assert!(restore_before_import(&dir).unwrap());
         let t: Transcript = pt_core::fsutil::read_json(&dir.join(files::TRANSCRIPT)).unwrap();
         assert_eq!(word(&t), "recognised");

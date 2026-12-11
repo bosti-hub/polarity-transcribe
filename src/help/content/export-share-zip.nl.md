@@ -21,7 +21,7 @@ Met {ui:share.export} bundel je een getranscribeerd interview of een hele studie
 2. Selecteer het ZIP-bestand; de studie of het interview verschijnt in je bibliotheek.
 
 ::: beginner Wat zit er in het ZIP-bestand?
-Het ZIP-bestand bevat het transcript, verbeteringen, notaties, citaten, coderingen, interviewgegevens, pseudonimiseringsregels en de compacte afspeelaudio zodat de ontvanger kan meeluisteren. Bij een studie gaan ook de instellingen, het codeboek en alle deelnemers mee; bij één interview uit een studie alleen de bijbehorende deelnemer. Nog niet getranscribeerde interviews worden overgeslagen.
+Het ZIP-bestand bevat het transcript, verbeteringen, notaties, citaten, coderingen, interviewgegevens, pseudonimiseringsregels en de compacte afspeelaudio zodat de ontvanger kan meeluisteren. Bij een studie gaan ook de instellingen, het codeboek en alle deelnemers mee; bij één interview uit een studie alleen de bijbehorende deelnemer. Nog niet getranscribeerde interviews worden overgeslagen. Bij een transcript dat je zelf typte en aan de opname koppelde, gaat alleen het transcript mee zoals het nu is, niet de kopie van je getypte tekst die de app tot het koppelen bewaarde.
 :::
 
 ::: expert Kopieën, samenvoegen en opnieuw transcriberen

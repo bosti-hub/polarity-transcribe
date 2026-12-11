@@ -43,6 +43,6 @@ Zet de spreker met een dubbele punt vooraan elke beurt (`I: ...`, `R02: ...`). O
 :::
 
 ::: expert Synchronisatie en grenzen van .qdpx-import
-- **Synchroniseren:** de app transcribeert eerst de opname (dat duurt even lang als normaal) en koppelt daarna jouw woorden aan de woordtijden. Niet herkende woorden krijgen een tijd tussen hun buren; lange ontbrekende stukken (vanaf 30 s en 40 woorden) worden gemeld maar niet aangevuld. Opnieuw transcriberen koppelt opnieuw aan je huidige tekst.
+- **Synchroniseren:** de app transcribeert eerst de opname (dat duurt even lang als normaal) en koppelt daarna jouw woorden aan de woordtijden. Niet herkende woorden krijgen een tijd tussen hun buren; lange ontbrekende stukken (vanaf 30 s en 40 woorden) worden gemeld maar niet aangevuld. Opnieuw transcriberen koppelt opnieuw aan je huidige tekst. Tot het koppelen bewaart de app je getypte tekst apart, zodat de transcriptie hem niet overschrijft; daarna staat hij alleen nog in het transcript, ook als je het interview deelt. Een fragment dat je later schrapt of een naam die je vervangt, blijft dus nergens achter.
 - **REFI-QDA (`.qdpx`):** alleen tekstdocumenten worden ingelezen (pdf, audio, video en beeld niet). Codes met dezelfde naam worden samengevoegd; geëxporteerde annotatiecodes zoals `[lacht]` worden overgeslagen. Het teruglezen van `.qdpx` is getest met bestanden uit deze app, nog niet met de hand met NVivo, ATLAS.ti of MAXQDA (zie [[coding-qdpx]]).
 :::

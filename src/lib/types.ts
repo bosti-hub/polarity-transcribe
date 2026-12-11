@@ -419,11 +419,12 @@ export interface ProjectExtras {
   modelLog?: ModelLogEntry[];
 }
 
-/** A transcript of the researcher's own (typed or corrected outside the app), and whether it still has to be linked to the recording. */
-export interface ManualText {
-  transcript: Transcript;
-  pending: boolean;
-}
+/**
+ * A transcript of the researcher's own (typed or corrected outside the app), and whether it still
+ * has to be linked to the recording. Once linked only the marker is kept: the text given with
+ * `pending: false` is not stored (it is in the transcript then).
+ */
+export type ManualText = { transcript: Transcript; pending: true } | { transcript?: Transcript; pending: false };
 
 // ---------------------------------------------------------------- coding
 

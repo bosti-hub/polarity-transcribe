@@ -487,11 +487,10 @@ pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdR
     // restore Ready so they are not locked out of their existing transcript.
     if p.sources.iter().all(Option::is_none) && dir.join(files::TRANSCRIPT).is_file() {
         p.status = Status::Ready;
-        let manual_path = dir.join(crate::manual::MANUAL);
-        if let Ok(mut manual) = pt_core::fsutil::read_json::<crate::manual::Manual>(&manual_path) {
+        // The transcript is the researcher's text again: what manual.json kept becomes the marker.
+        if let Ok(Some(manual)) = crate::manual::read_manual(&dir) {
             if manual.pending {
-                manual.pending = false;
-                let _ = pt_core::fsutil::write_json(&manual_path, &manual);
+                let _ = crate::manual::write_manual(&dir, crate::manual::Manual { transcript: None, pending: false });
             }
         }
     }
