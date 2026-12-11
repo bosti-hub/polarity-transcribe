@@ -228,31 +228,54 @@ pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], proje
 }
 
 /// Delete a study. Its interviews are deleted too, or kept as interviews without a study.
-#[tauri::command]
+/// Off the main thread (`async`): deleting interviews can wait for their imports and jobs.
+#[tauri::command(async)]
 pub fn delete_study(app: AppHandle, state: State<'_, AppState>, id: String, delete_interviews: bool) -> CmdResult<()> {
-    // Capture codebook before deleting the study so kept interviews retain their codes, and
-    // delete biometric voice prints + study record first under study_lock.
-    let study_codes = {
-        let _guard = state.study_lock.lock().unwrap();
-        let codes = state.studies.load(&id).map(|s| s.codes).unwrap_or_default();
-        crate::voices::forget_study(&state, &id);
-        state.studies.delete(&id).map_err(err)?;
-        codes
-    };
-    for mut p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(id.as_str())) {
-        if delete_interviews {
-            crate::commands::delete_project_files(&state, &p.id)?;
-        } else {
-            preserve_study_codes(&state, &study_codes, &p.id);
-            p.study_id = None;
-            p.participant_ids.clear();
-            state.store.save(&mut p).map_err(err)?;
-        }
-    }
+    let result = remove_study(&state, &id, delete_interviews);
     if delete_interviews {
         crate::jobs::emit_queue(&app, &state);
     }
-    Ok(())
+    result
+}
+
+/// The interviews first, every one of them even when one fails; the study itself only when all
+/// went well, so no interview is left pointing to a study that is gone.
+fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResult<()> {
+    // Capture the codebook so kept interviews retain their codes, and delete the biometric
+    // voice prints straight away.
+    let study_codes = {
+        let _guard = state.study_lock.lock().unwrap();
+        let codes = state.studies.load(id).map(|s| s.codes).unwrap_or_default();
+        crate::voices::forget_study(state, id);
+        codes
+    };
+    let mut failed: Vec<String> = Vec::new();
+    for p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(id)) {
+        let done = if delete_interviews {
+            crate::commands::delete_project_files(state, &p.id)
+        } else {
+            preserve_study_codes(state, &study_codes, &p.id);
+            state
+                .store
+                .update(&p.id, |p| {
+                    p.study_id = None;
+                    p.participant_ids.clear();
+                })
+                .map(|_| ())
+                .map_err(err)
+        };
+        if let Err(e) = done {
+            eprintln!("deleting study {id}, interview {}: {e}", p.id);
+            failed.push(p.name);
+        }
+    }
+    if !failed.is_empty() {
+        return Err(format!("the study was kept, because these interviews could not be {}: {}", if delete_interviews { "deleted" } else { "taken out of it" }, failed.join(", ")));
+    }
+    let _guard = state.study_lock.lock().unwrap();
+    // Again under the lock: a print learned while the interviews were handled goes too.
+    crate::voices::forget_study(state, id);
+    state.studies.delete(id).map_err(err)
 }
 
 /// Add (empty id) or replace a participant. A new participant without a code gets the next one.
@@ -277,14 +300,19 @@ pub fn save_participant(state: State<'_, AppState>, study_id: String, participan
     Ok(study)
 }
 
-/// Remove a participant and unlink it from every interview.
-#[tauri::command]
+/// Remove a participant and unlink it from every interview of the study.
+/// Off the main thread (`async`): it reads every interview.
+#[tauri::command(async)]
 pub fn delete_participant(state: State<'_, AppState>, study_id: String, participant_id: String) -> CmdResult<Study> {
-    for mut p in state.store.list().into_iter().filter(|p| p.participant_ids.contains(&participant_id)) {
-        p.participant_ids.retain(|x| x != &participant_id);
-        state.store.save(&mut p).map_err(err)?;
+    remove_participant(&state, &study_id, &participant_id)
+}
+
+fn remove_participant(state: &AppState, study_id: &str, participant_id: &str) -> CmdResult<Study> {
+    // Only this study's interviews: another study (an imported copy) may use the same id.
+    for p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(study_id) && p.participant_ids.iter().any(|x| x == participant_id)) {
+        state.store.update(&p.id, |p| p.participant_ids.retain(|x| x != participant_id)).map_err(err)?;
     }
-    let (study, ()) = with_study(&state, &study_id, |s| s.participants.retain(|p| p.id != participant_id))?;
+    let (study, ()) = with_study(state, study_id, |s| s.participants.retain(|p| p.id != participant_id))?;
     Ok(study)
 }
 
@@ -316,6 +344,68 @@ mod tests {
         let saved: ProjectExtras = pt_core::fsutil::read_json(&dir.join(files::EXTRAS)).unwrap();
         let ids: Vec<&str> = saved.codes.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["main1", "sub1"]);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A study imported as a copy (before 1.0) kept its participants' ids: deleting a participant
+    /// in one study unlinked the interviews of the other.
+    #[test]
+    fn deleting_a_participant_leaves_other_studies_alone() {
+        let root = std::env::temp_dir().join(format!("pt-studies-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut one = state.studies.create("Werkdruk", Language::Nl).unwrap();
+        let participant = one.add_participant();
+        state.studies.save(&mut one).unwrap();
+        let mut copy = one.clone();
+        copy.id = pt_core::study::new_id();
+        state.studies.save(&mut copy).unwrap();
+        let mut here = state.store.create("R01", Language::Nl).unwrap();
+        let mut there = state.store.create("R01 (copy)", Language::Nl).unwrap();
+        for (p, s) in [(&mut here, &one), (&mut there, &copy)] {
+            p.study_id = Some(s.id.clone());
+            p.participant_ids = vec![participant.clone()];
+            state.store.save(p).unwrap();
+        }
+
+        let study = remove_participant(&state, &one.id, &participant).unwrap();
+        assert!(study.participants.is_empty());
+        assert!(state.store.load(&here.id).unwrap().participant_ids.is_empty());
+        assert_eq!(state.store.load(&there.id).unwrap().participant_ids, vec![participant]);
+        assert_eq!(state.studies.load(&copy.id).unwrap().participants.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The study file went first and the first failing interview stopped the rest: interviews
+    /// were left pointing to a study that was gone. Now every interview is handled, and the study
+    /// stays when one of them could not be.
+    #[test]
+    fn a_study_is_deleted_only_after_all_its_interviews() {
+        let root = std::env::temp_dir().join(format!("pt-studies-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let study = state.studies.create("Werkdruk", Language::Nl).unwrap();
+        let mut good = state.store.create("R01", Language::Nl).unwrap();
+        good.study_id = Some(study.id.clone());
+        state.store.save(&mut good).unwrap();
+        // A damaged interview that cannot be deleted (its file names an impossible id), listed
+        // first (changed last).
+        let mut bad = state.store.create("R02", Language::Nl).unwrap();
+        let bad_dir = state.store.dir(&bad.id).unwrap();
+        bad.id = "not a valid id".into();
+        bad.study_id = Some(study.id.clone());
+        bad.updated_at = good.updated_at + 1000;
+        pt_core::fsutil::write_json(&bad_dir.join(files::PROJECT), &bad).unwrap();
+
+        let e = remove_study(&state, &study.id, true).unwrap_err();
+        assert!(e.contains("R02"), "{e}");
+        assert!(state.store.load(&good.id).is_err(), "the other interview was still deleted");
+        assert!(state.studies.load(&study.id).is_ok(), "the study stays while an interview is in it");
+
+        // Once nothing fails, the study goes.
+        std::fs::remove_dir_all(&bad_dir).unwrap();
+        remove_study(&state, &study.id, true).unwrap();
+        assert!(state.studies.load(&study.id).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
     }
