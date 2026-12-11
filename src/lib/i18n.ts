@@ -1061,6 +1061,8 @@ const nl = {
     clipWarning: "Deze opname is op veel plekken overstuurd. Dat kan de nauwkeurigheid verlagen.",
     retranscribeTitle: "Opnieuw transcriberen?",
     retranscribeBody: "Het huidige transcript, inclusief je correcties, wordt vervangen.",
+    onlyCopyTitle: "Dit is de enige kopie van de opname",
+    onlyCopyBody: "Deze opname is in de app gemaakt en staat nergens anders. Vervang of verwijder je ze hier, dan kan de app ze niet meer afspelen, transcriberen of bij een studie-export meekopiëren.",
   },
   progress: {
     title: "Transcriberen",
@@ -2626,6 +2628,8 @@ const en: Dict = {
     clipWarning: "This recording is clipped in many places, which can reduce accuracy.",
     retranscribeTitle: "Transcribe again?",
     retranscribeBody: "The current transcript, including your corrections, will be replaced.",
+    onlyCopyTitle: "This is the only copy of the recording",
+    onlyCopyBody: "This recording was made in the app and is not stored anywhere else. If you replace or remove it here, the app can no longer play it, transcribe it or copy it in a study export.",
   },
   progress: {
     title: "Transcribing",

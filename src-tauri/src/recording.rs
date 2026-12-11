@@ -11,6 +11,9 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use tauri::{AppHandle, Manager, State};
 
+/// The recording in the interview's folder: its only copy (`original_path` stays empty).
+pub(crate) const RECORDING_FILE: &str = "recording.m4a";
+
 /// What a recording is for. Stored with it, so a recording cut short by a crash still becomes
 /// the interview it was meant to be.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -200,14 +203,15 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
     let mut p = new_project(state, &name, context.language, study, false)?;
     let project_dir = state.store.dir(&p.id).map_err(err)?;
     let made = (|| -> CmdResult<bool> {
-        let file = project_dir.join("recording.m4a");
+        let file = project_dir.join(RECORDING_FILE);
         let rendered = record::finish(dir, &file).map_err(err)?;
         if rendered.seconds < 1.0 {
             return Ok(false);
         }
         let mut source = import::import_source(&project_dir, 0, &file, &AtomicBool::new(false), |_| {}).map_err(err)?;
         // The date of the interview is the day it was recorded. Clear original_path so export
-        // dialogs do not default to saving files inside the internal project folder.
+        // dialogs do not default to saving files inside the internal project folder (copying the
+        // original still finds the file: `commands::original_file`).
         source.modified_ms = Some(meta.started_ms);
         source.original_path.clear();
         p.sources = vec![Some(source), None];

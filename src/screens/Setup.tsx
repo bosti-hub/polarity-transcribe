@@ -27,6 +27,12 @@ function selectedFromProject(p: Project): number {
   return p.sources.reduce((m, s) => (s ? Math.max(m, s.trimEnd - s.trimStart) : m), 0);
 }
 
+/** A recording made in the app (`recording.m4a`, no original elsewhere): the interview holds its
+ *  only copy, so replacing or removing it loses it for good. */
+function madeInApp(source: Project["sources"][number] | undefined): boolean {
+  return !!source && source.originalPath === "" && source.fileName === "recording.m4a";
+}
+
 // ------------------------------------------------------------------ debounced saves
 
 /** Named, debounced save jobs that can all be flushed at once (before starting, on unmount). */
@@ -70,6 +76,8 @@ export function Setup({ projectId }: { projectId: string }) {
   const [step, setStep] = useState<Step>("audio");
   const [selected, setSelected] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Replacing or removing a recording made in the app, waiting for a yes.
+  const [onlyCopy, setOnlyCopy] = useState<{ slot: number; action: "replace" | "remove" } | null>(null);
   const [starting, setStarting] = useState(false);
   // The researcher's own transcript: transcribing links it to the recording instead of replacing it.
   const [ownText, setOwnText] = useState(false);
@@ -172,13 +180,15 @@ export function Setup({ projectId }: { projectId: string }) {
     pickAudioFiles(true).then(addFiles, toastError);
   }, [addFiles]);
 
-  const replace = (slot: number) => {
+  const replace = (slot: number, sure = false) => {
+    if (!sure && madeInApp(projectRef.current?.sources[slot])) return setOnlyCopy({ slot, action: "replace" });
     pickAudioFiles(false).then((paths) => {
       if (paths[0]) startImport(slot, paths[0]);
     }, toastError);
   };
 
-  const remove = (slot: number) => {
+  const remove = (slot: number, sure = false) => {
+    if (!sure && madeInApp(projectRef.current?.sources[slot])) return setOnlyCopy({ slot, action: "remove" });
     api.removeAudio(projectId, slot).then((p) => {
       applyProject(p);
       setSelected(null);
@@ -391,6 +401,31 @@ export function Setup({ projectId }: { projectId: string }) {
             </Button>
             <Button variant="primary" onClick={() => void start()}>
               {t("setup.start")}
+            </Button>
+          </>
+        }
+      />
+
+      <Dialog
+        open={onlyCopy !== null}
+        onOpenChange={(open) => !open && setOnlyCopy(null)}
+        title={t("setup.onlyCopyTitle")}
+        description={t("setup.onlyCopyBody")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOnlyCopy(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (!onlyCopy) return;
+                setOnlyCopy(null);
+                if (onlyCopy.action === "replace") replace(onlyCopy.slot, true);
+                else remove(onlyCopy.slot, true);
+              }}
+            >
+              {onlyCopy?.action === "replace" ? t("setup.replace") : t("setup.removeFile")}
             </Button>
           </>
         }

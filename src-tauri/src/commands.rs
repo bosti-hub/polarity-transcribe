@@ -144,7 +144,8 @@ pub fn list_projects(state: State<'_, AppState>) -> CmdResult<Vec<ProjectView>> 
 
 /// Create an interview. In a study it takes the study's defaults and gets a new participant code.
 /// `batch`: a file of a batch run, hidden from the library and deleted after its export.
-#[tauri::command]
+/// Off the main thread (`async`): it waits for the study lock.
+#[tauri::command(async)]
 pub fn create_project(
     state: State<'_, AppState>,
     name: String,
@@ -232,6 +233,8 @@ pub struct ProjectPatch {
 
 #[tauri::command]
 pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, patch: ProjectPatch) -> CmdResult<ProjectView> {
+    let lock = state.store.lock(&id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut p = state.store.load(&id).map_err(err)?;
     let was_unchecked = p.review == Review::Todo;
     if let Some(name) = patch.name {
@@ -345,7 +348,8 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
     view(&state, p)
 }
 
-#[tauri::command]
+/// Off the main thread (`async`): it can wait seconds for an import or transcription to stop.
+#[tauri::command(async)]
 pub fn delete_project(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let project = state.store.load(&id).ok();
     delete_project_files(&state, &id)?;
@@ -443,14 +447,18 @@ pub async fn import_audio(
     }
     let source = result.map_err(err)?;
 
-    let mut p = state.store.load(&id).map_err(err)?;
-    if p.sources.len() < 2 {
-        p.sources.resize(2, None);
-    }
-    p.sources[slot] = Some(source);
-    p.split_stereo = None;
-    p.status = Status::Setup;
-    state.store.save(&mut p).map_err(err)?;
+    // Under the project's lock: two imports finishing together each keep their own slot.
+    let (p, ()) = state
+        .store
+        .update(&id, |p| {
+            if p.sources.len() < 2 {
+                p.sources.resize(2, None);
+            }
+            p.sources[slot] = Some(source);
+            p.split_stereo = None;
+            p.status = Status::Setup;
+        })
+        .map_err(err)?;
     if let Some(study) = &p.study_id {
         crate::voices::forget_project(&state, study, &p.id);
     }
@@ -466,6 +474,8 @@ pub fn cancel_import(state: State<'_, AppState>, id: String, slot: usize) {
 
 #[tauri::command]
 pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdResult<ProjectView> {
+    let lock = state.store.lock(&id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut p = state.store.load(&id).map_err(err)?;
     let dir = state.store.dir(&id).map_err(err)?;
     if let Some(s) = p.sources.get_mut(slot) {
@@ -716,16 +726,24 @@ pub fn write_file(path: String, bytes: Vec<u8>) -> CmdResult<()> {
     pt_core::fsutil::write_atomic(path, &bytes).map_err(err)
 }
 
+/// The original recording of an interview (the main one), if it is still there. An interview
+/// recorded in the app has no path to an original: its only copy is in the interview's folder.
+pub(crate) fn original_file(state: &AppState, project: &Project) -> Option<PathBuf> {
+    let source = project.sources.iter().flatten().next()?;
+    let from = if source.original_path.is_empty() {
+        state.store.dir(&project.id).ok()?.join(crate::recording::RECORDING_FILE)
+    } else {
+        PathBuf::from(&source.original_path)
+    };
+    from.is_file().then_some(from)
+}
+
 /// Copy the original recording of an interview (the main one) to `dest`, for analysis software
 /// that links the transcript to the recording. Returns false when the original is gone.
 #[tauri::command]
 pub async fn copy_original(state: State<'_, AppState>, id: String, dest: String) -> CmdResult<bool> {
     let project = state.store.load(&id).map_err(err)?;
-    let Some(source) = project.sources.iter().flatten().next() else { return Ok(false) };
-    let from = PathBuf::from(&source.original_path);
-    if !from.is_file() {
-        return Ok(false);
-    }
+    let Some(from) = original_file(&state, &project) else { return Ok(false) };
     let to = PathBuf::from(dest);
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<bool> {
         if let Some(parent) = to.parent() {
@@ -961,7 +979,56 @@ pub fn open_project_page(page: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{anonymise_filter, bleep_filter, ProjectExtras};
+    use super::{anonymise_filter, bleep_filter, original_file, ProjectExtras};
+
+    /// A recording made in the app has no original elsewhere: the study export's "copy the
+    /// original recordings" found nothing and skipped the only copy.
+    #[test]
+    fn the_original_of_an_interview_recorded_in_the_app_is_its_recording() {
+        use crate::state::AppState;
+        use pt_core::stereo::{StereoKind, StereoVerdict};
+        let root = std::env::temp_dir().join(format!("pt-original-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut p = state.store.create("Online interview", pt_core::asr::Language::Nl).unwrap();
+        let dir = state.store.dir(&p.id).unwrap();
+        let stereo = StereoVerdict {
+            kind: StereoKind::Mono,
+            confidence: 1.0,
+            correlation: 1.0,
+            level_diff_db: 0.0,
+            left_dominant: 0.0,
+            right_dominant: 0.0,
+            clipped_left: 0.0,
+            clipped_right: 0.0,
+            mono_channel: pt_core::ffmpeg::Channel::Mix,
+        };
+        p.sources = vec![
+            Some(pt_core::project::Source {
+                file_name: crate::recording::RECORDING_FILE.into(),
+                original_path: String::new(),
+                duration: 60.0,
+                channels: 2,
+                gain: 1.0,
+                preview_gain: 1.0,
+                stereo,
+                trim_start: 0.0,
+                trim_end: 60.0,
+                modified_ms: None,
+            }),
+            None,
+        ];
+        assert_eq!(original_file(&state, &p), None, "nothing to copy yet");
+        std::fs::write(dir.join(crate::recording::RECORDING_FILE), b"m4a").unwrap();
+        assert_eq!(original_file(&state, &p), Some(dir.join(crate::recording::RECORDING_FILE)));
+
+        // An imported recording is copied from where it was imported, never from the folder.
+        let elsewhere = root.join("interview.mp3");
+        p.sources[0].as_mut().unwrap().original_path = elsewhere.to_string_lossy().into_owned();
+        assert_eq!(original_file(&state, &p), None, "the imported file is gone");
+        std::fs::write(&elsewhere, b"mp3").unwrap();
+        assert_eq!(original_file(&state, &p), Some(elsewhere));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// Every field the interface writes into an interview's extras comes back from a save: a
     /// field left out here is dropped without a word (as the rounds' "open" fragments were, so a

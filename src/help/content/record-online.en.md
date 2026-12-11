@@ -28,7 +28,7 @@ Bluetooth earphones work. If you also use their microphone, most of them switch 
 :::
 
 ::: privacy Only copy and informed consent
-Unlike imported files, an online interview recording (`recording.m4a`) is the **only copy**. Deleting the interview deletes it permanently. If your institution requires archiving recordings, export the audio (using {ui:export.withAudio} or a study export). Always ask informed consent first.
+Unlike imported files, an online interview recording (`recording.m4a`) is the **only copy**. Deleting the interview deletes it permanently, and so does {ui:setup.replace} or {ui:setup.removeFile} in {ui:setup.title} (the app asks first). If your institution requires archiving recordings, export the audio (using {ui:export.withAudio}, or a study export with {ui:studyExport.originals}, which copies this recording as it is). Always ask informed consent first.
 :::
 
 ::: expert Operating systems, crash recovery and limits

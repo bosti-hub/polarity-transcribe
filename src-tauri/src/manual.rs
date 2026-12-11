@@ -41,7 +41,8 @@ pub fn save_manual(state: State<'_, AppState>, id: String, manual: Manual) -> Cm
 }
 
 /// A new interview holding a transcript without audio, ready to read, edit and code.
-#[tauri::command]
+/// Off the main thread (`async`): it waits for the study lock.
+#[tauri::command(async)]
 pub fn import_text_project(
     state: State<'_, AppState>,
     name: String,

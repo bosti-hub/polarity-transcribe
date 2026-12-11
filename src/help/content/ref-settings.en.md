@@ -38,7 +38,7 @@ Imported recordings are never moved or altered. Only for an online interview rec
 ## Deleting interviews, recordings and studies
 
 1. **Interview:** open {ui:home.more} next to the interview > {ui:common.delete} > {ui:home.deleteConfirm}. The transcript and derived audio copies are removed; original imported recordings and exports stay untouched (for an online interview recorded in the app, the recording is deleted with it).
-2. **Recording before transcribing:** on {ui:setup.title}, click {ui:setup.removeFile} (the original stays on disk).
+2. **Recording before transcribing:** on {ui:setup.title}, click {ui:setup.removeFile} (the original stays on disk; for an online interview recorded in the app the app asks first, because that recording is the only copy).
 3. **Study:** open {ui:home.more} next to the study (or {ui:library.studySettings}) > {ui:study.delete}. Choose {ui:library.deleteStudyOnly} (keeps interviews under {ui:library.all}, with their codes) or {ui:library.deleteStudyAll}. The app asks about the latter once more, with a way to save a ZIP first.
 
 ::: privacy Disk encryption

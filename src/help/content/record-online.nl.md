@@ -28,7 +28,7 @@ Bluetooth-oortjes werken. Gebruik je ook hun microfoon, dan schakelen de meeste 
 :::
 
 ::: privacy Enige kopie en toestemming
-Anders dan bij geïmporteerde bestanden is de opname van een online interview (`recording.m4a`) de **enige kopie**. Verwijder je het interview, dan is de opname weg. Moet je opnames bewaren voor je opleiding, exporteer de audio dan (met {ui:export.withAudio} of bij een studie-export). Vraag vooraf altijd toestemming.
+Anders dan bij geïmporteerde bestanden is de opname van een online interview (`recording.m4a`) de **enige kopie**. Verwijder je het interview, dan is de opname weg; dat geldt ook voor {ui:setup.replace} of {ui:setup.removeFile} in {ui:setup.title} (de app vraagt het eerst). Moet je opnames bewaren voor je opleiding, exporteer de audio dan (met {ui:export.withAudio}, of bij een studie-export met {ui:studyExport.originals}, dat deze opname ongewijzigd kopieert). Vraag vooraf altijd toestemming.
 :::
 
 ::: expert Besturingssystemen, herstel na crash en grenzen

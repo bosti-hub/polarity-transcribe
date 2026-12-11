@@ -695,7 +695,8 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       recording = null;
       await sleep(900);
       const p = (await mockInvoke("create_project", { name: ctx.name, language: ctx.language, studyId: ctx.studyId })) as Project;
-      p.sources[0] = source("recording.m4a", Math.max(60, seconds), "split_speakers");
+      // As in the app: a recording made in the app has no original elsewhere.
+      p.sources[0] = { ...source("recording.m4a", Math.max(60, seconds), "split_speakers"), originalPath: "" };
       p.splitStereo = true;
       p.layout = "split_stereo";
       return p;
