@@ -15,7 +15,8 @@ release builds of the application; the source code is public and can be inspecte
   package that the user copies or saves and gives to a chat service of their own choosing. The
   application never connects to that service.
 - The application contains no telemetry, analytics or crash reporting.
-- Original recordings are read but never modified, moved or copied.
+- Original recordings are read but never modified or moved. They are copied only when the user
+  asks for it in a study export, to a folder the user picks.
 
 ## What is stored, and where
 
@@ -63,9 +64,12 @@ permissions. See [Recommendations](#recommendations).
 
 ## Original recordings
 
-The application opens the original recording files read-only. It does not modify, move, rename or
-copy them. The derived audio described above is a separate, re-encoded representation stored in
-the project folder. The project stores the path of the original file, not a copy of it.
+The application opens the original recording files read-only. It does not modify, move or rename
+them. The derived audio described above is a separate, re-encoded representation stored in the
+project folder. The project stores the path of the original file, not a copy of it. The original
+files are copied only on request: the study export's option "Copy the original recordings" puts a
+copy of each exported interview's recording in the folder the user picks for the export (see
+[Exports](#exports)).
 
 ## Recording online interviews
 
@@ -84,9 +88,10 @@ that it is running. Nothing joins the call: there is no meeting bot, and nothing
   recording stops (or at the next start, after a crash), the tracks are combined into one file,
   `recording.m4a`, in a new project folder, and the tracks are deleted.
 - **Only copy:** unlike an imported recording, this file is the only copy of the recording.
-  Deleting the interview deletes it. Users who must keep the recording should export it (study
-  export with original recordings, or the interview's audio export) to the storage their
-  institution prescribes.
+  Deleting the interview deletes it, and replacing or removing the recording in the interview's
+  setup loses it too (the application asks first). Users who must keep the recording should export it
+  (study export with original recordings, which copies this file, or the interview's audio export)
+  to the storage their institution prescribes.
 - Recording people requires their informed consent; the application reminds the user of this but
   cannot check it.
 
@@ -255,8 +260,10 @@ and only through a service their institution allows.
 ## Exports
 
 Exports (DOCX, TXT, Markdown, JSON, SRT, XLSX for the code matrix, and the codebook as a
-document, pseudonymised by default) are written only to the location the user selects in a save dialog. Once exported, those files are outside the application's control and are not removed
-when a project is deleted.
+document, pseudonymised by default) are written only to the location the user selects in a save dialog. A study export can also copy the original recordings, only when the user switches
+that option on; those copies hold the real voices and spoken names and are not pseudonymised.
+Once exported, those files are outside the application's control and are not removed when a
+project is deleted.
 
 ## Deleting a project
 

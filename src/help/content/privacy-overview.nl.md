@@ -31,7 +31,7 @@ Projecten, werkkopieën, instellingen en modellen staan in de lokale opslagmap (
 - **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, niet gesynchroniseerd via roaming-profielen).
 - **macOS:** `~/Library/Application Support/nl.polarity.transcribe`.
 
-Geïmporteerde opnames blijven onaangeroerd (alleen-lezen). Alleen een in de app opgenomen online interview staat als enige kopie (`recording.m4a`) in de projectmap. Er gaan geen bestanden naar de tijdelijke systeemmap.
+Geïmporteerde opnames blijven onaangeroerd (alleen-lezen); ze worden alleen gekopieerd als je daarom vraagt ({ui:studyExport.originals} bij een studie-export). Alleen een in de app opgenomen online interview staat als enige kopie (`recording.m4a`) in de projectmap. Er gaan geen bestanden naar de tijdelijke systeemmap.
 
 ## Verwijderen en schijfversleuteling
 

@@ -31,7 +31,7 @@ Projects, playback audio copies, settings and models live in the local data fold
 - **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (local, not synced by roaming profiles).
 - **macOS:** `~/Library/Application Support/nl.polarity.transcribe`.
 
-Imported recordings are opened read-only and never modified or copied. Only an online interview recorded inside the app lives as the sole copy (`recording.m4a`) in its project folder. Nothing is written to the system temporary directory.
+Imported recordings are opened read-only and never modified; they are copied only when you ask for it ({ui:studyExport.originals} in a study export). Only an online interview recorded inside the app lives as the sole copy (`recording.m4a`) in its project folder. Nothing is written to the system temporary directory.
 
 ## Deleting data and disk encryption
 
