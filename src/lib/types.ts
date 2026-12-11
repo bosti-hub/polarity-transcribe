@@ -101,6 +101,8 @@ export interface ProjectPatch {
   tags?: string[];
   notes?: string;
   review?: Review;
+  /** `false` makes a batch run's file an ordinary interview (kept when its export failed). */
+  batch?: false;
 }
 
 // ---------------------------------------------------------------- studies

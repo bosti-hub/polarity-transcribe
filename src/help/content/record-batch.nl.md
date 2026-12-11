@@ -34,4 +34,6 @@ Tijdens een batch kun je klikken op {ui:batch.stopAfter} of {ui:batch.stopNow}. 
 - **Schijfruimte:** staat {ui:batch.keep} uit (de standaard bij elke nieuwe batch), dan verwijdert de app elk tijdelijk project direct nadat de uitvoer is weggeschreven. Er staat hooguit van twee bestanden tegelijk gedecodeerde audio op schijf. Met {ui:batch.keep} aan kost elke opname ongeveer 120 MB per uur.
 - **Gelijke bestandsnamen:** staan er in één run twee bestanden met dezelfde naam (zoals `les1.mp4` en `les1.mkv`), dan krijgt de tweede uitvoer automatisch ` (2)` achter de naam.
 - **Onvoltooide runs:** na een crash ruimt de app achtergebleven tijdelijke batchprojecten bij de volgende start vanzelf op.
+- **Als wegschrijven mislukt** (een volle schijf, een map die weg is of alleen-lezen): het transcript gaat niet verloren. De opname blijft als interview in de bibliotheek staan, waar je haar opnieuw exporteert.
+- **Pseudoniemen:** bewaar je de opnames in een studie ({ui:batch.keep} met {ui:batch.keepStudy}), dan krijgen de bestanden de [[privacy-pseudonyms|pseudoniemen]] van die studie, ook in de kop (titel, studie, interviewer). De bestandsnaam blijft die van de opname.
 :::

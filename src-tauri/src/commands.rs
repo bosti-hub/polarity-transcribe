@@ -226,6 +226,8 @@ pub struct ProjectPatch {
     tags: Option<Vec<String>>,
     notes: Option<String>,
     review: Option<Review>,
+    /// `false` makes a batch run's file an ordinary interview (kept when its export failed).
+    batch: Option<bool>,
 }
 
 #[tauri::command]
@@ -330,6 +332,9 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
     }
     if let Some(r) = patch.review {
         p.review = r;
+    }
+    if patch.batch == Some(false) {
+        p.batch = false;
     }
     state.store.save(&mut p).map_err(err)?;
     // Checked: the speakers' names are right now, so the interviewer's voice can be learned

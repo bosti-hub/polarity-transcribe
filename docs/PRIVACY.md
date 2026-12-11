@@ -162,7 +162,9 @@ pseudonym) is exported only on request, as a separate file; it should be stored 
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
 and the audio is not altered. A name of several words is also replaced when a filler, pause tag,
 note or listening sound stands between its words ("Jan [uhm] de Vries"), in transcripts as well
-as in quotes, coded passages and packages for a language model.
+as in quotes, coded passages and packages for a language model. A batch run (a folder of
+recordings written straight to files) whose recordings are kept in a study applies that study's
+rules to the files it writes, header included; the files are named after the recordings.
 
 ## Importing transcripts and REFI-QDA projects
 

@@ -1,11 +1,14 @@
 // Batch runs: many recordings transcribed one after another with one set of options, each
 // written straight to a file. Every recording becomes a hidden project (`batch: true`) that is
 // deleted again once its transcript is written, unless the researcher chose to keep them as
-// interviews. The backend queue puts interviews ahead of batch files, and removes batch files
-// left over after a crash at the next start; re-running the same folder skips what is done.
+// interviews, or the transcript could not be written: then it is kept as an interview, so hours
+// of transcription are not lost. The backend queue puts interviews ahead of batch files, and
+// removes batch files left over after a crash at the next start; re-running the same folder
+// skips what is done.
 
 import { create } from "zustand";
 import { exportTranscript } from "../export";
+import { mergeRules } from "./anonymize";
 import { api, errorMessage, events, type MediaFile } from "./api";
 import { BATCH_FORMATS, comparePaths, numbered, outputPath, stemOf, type BatchFormat } from "./batchPaths";
 import { translate } from "./i18n";
@@ -277,6 +280,9 @@ async function finish(item: BatchItem, projectId: string) {
     const { settings, studies } = useApp.getState();
     const study = studies.find((s) => s.id === project.studyId);
     const context = exportContext(project, study);
+    // In a study, its pseudonymisation rules apply as in any export (text, speakers, title, header).
+    const extras = await api.loadExtras(projectId);
+    const anonymize = mergeRules(extras.anonymize ?? [], study?.pseudonyms ?? []);
     const outputs: string[] = [];
     for (const format of config.formats) {
       const result = await exportTranscript(transcript, {
@@ -285,6 +291,7 @@ async function finish(item: BatchItem, projectId: string) {
         timestamps: config.timestamps,
         numbering: "none",
         uiLanguage: settings.uiLanguage,
+        anonymize,
       });
       const path = await serializedWrite(async () => {
         const dest = await target(outputPath(item, format, config), config.onExists);
@@ -299,9 +306,12 @@ async function finish(item: BatchItem, projectId: string) {
     if (config.keep) useApp.getState().bumpLibrary();
     update(item.path, { state: "done", outputs });
   } catch (e) {
-    await discard(projectId);
-    if (config.keep) useApp.getState().bumpLibrary();
-    update(item.path, { state: "failed", error: errorMessage(e) });
+    // Not written (a full disk, a folder that is gone or read-only): the transcription took
+    // long, so it stays, as an interview in the library, instead of being deleted.
+    const kept = config.keep || (await api.updateProject(projectId, { batch: false }).then(() => true, () => false));
+    if (kept) useApp.getState().bumpLibrary();
+    const note = kept ? ` ${translate(useApp.getState().settings.uiLanguage, "batch.keptAfterFail")}` : "";
+    update(item.path, { state: "failed", error: errorMessage(e) + note });
   }
 }
 

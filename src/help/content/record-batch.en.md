@@ -34,4 +34,6 @@ While a batch runs, you can click {ui:batch.stopAfter} or {ui:batch.stopNow}. Wi
 - **Disk space:** with {ui:batch.keep} off (the default at the start of every batch), each temporary project is deleted as soon as its output files are written, keeping at most two files' decoded audio on disk at once. Keeping interviews uses about 120 MB per hour of recording.
 - **Matching file names:** if one run contains two files with the same stem (such as `week1.mp4` and `week1.mkv`), the second output is automatically numbered ` (2)`.
 - **Crash cleanup:** leftover temporary batch projects from an unexpected exit are removed automatically on the next launch.
+- **When a file cannot be written** (a full disk, a folder that is gone or read-only): the transcription is not lost. The recording stays as an interview in the library, where you can export it again.
+- **Pseudonyms:** when you keep the recordings in a study ({ui:batch.keep} with {ui:batch.keepStudy}), the files get that study's [[privacy-pseudonyms|pseudonyms]], in the header too (title, study, interviewer). The file name stays that of the recording.
 :::
