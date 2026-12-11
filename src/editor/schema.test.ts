@@ -8,7 +8,7 @@ import { history, undo } from "@tiptap/pm/history";
 import { prepare } from "@/export/index";
 import { paragraphText } from "@/lib/transcript";
 import type { Item, Speaker, Transcript } from "@/lib/types";
-import { confirmOnEdit, tagInsertion } from "./plugins";
+import { confirmOnEdit, replyInsertion, tagInsertion } from "./plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc } from "./schema";
 
 // The editor's own schema: turns of text with timing marks, as in screens/Editor.tsx.
@@ -176,6 +176,35 @@ describe("inserting [inaudible]", () => {
     if (tr) state = state.apply(tr);
     expect(state.doc.childCount).toBe(2);
     expect(tr).toBeNull();
+  });
+});
+
+describe("giving words to another speaker (said by)", () => {
+  const speakers: Speaker[] = [...SPEAKERS, { id: "S3", name: "P02: Anna" }];
+  const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
+  const turn = () =>
+    open(
+      transcript(
+        [{ speaker: "S1", items: [w("Dus", 1), w("ja", 1.5), { k: "n", t: "[lacht]", s: 1.9 }, w("klopt", 2), { k: "p", s: 3, e: 5 }, { k: "b", sp: "S3", t: "mm", s: 5.2, e: 5.5 }, w("verder.", 6)] }],
+        speakers,
+      ),
+    );
+
+  it("keeps annotations, pauses and other replies in the selection, after the reply", () => {
+    let state = turn();
+    state = state.apply(replyInsertion(state, after(state.doc, "Dus "), after(state.doc, "[P02: Anna: mm]"), "S2", nameOf)!);
+    const saved = save(state.doc, speakers);
+    expect(texts(saved)).toEqual(["Dus [R01: ja klopt] [lacht] [stilte 2.0s] [P02: Anna: mm] verder."]);
+    expect(saved.paragraphs[0].items[1]).toEqual({ k: "b", sp: "S2", t: "ja klopt", s: 1.5, e: 2.4 });
+    expect(saved.paragraphs[0].items[4]).toEqual({ k: "b", sp: "S3", t: "mm", s: 5.2, e: 5.5 });
+  });
+
+  it("gives a reply to another speaker with its words, also from a name with a colon", () => {
+    let state = turn();
+    const at = after(state.doc, "[P02: Anna: mm]");
+    state = state.apply(replyInsertion(state, at - "[P02: Anna: mm]".length, at, "S2", nameOf)!);
+    expect(texts(save(state.doc, speakers))).toEqual(["Dus ja [lacht] klopt [stilte 2.0s] [R01: mm] verder."]);
+    expect(save(state.doc, speakers).paragraphs[0].items[5]).toEqual({ k: "b", sp: "S2", t: "mm", s: 5.2, e: 5.5 });
   });
 });
 

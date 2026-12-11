@@ -21,7 +21,7 @@ In the editor you can rename speakers and fix turns or short replies that ended 
 - **Split a turn.** Place the cursor where the next speaker begins and press {Enter}. The paragraph splits into two turns; click the new turn's speaker label to pick the right speaker.
 - **Merge turns.** Place the cursor at the very start of a turn and press {Backspace}. Its text merges into the turn above it.
 - **Reassign part of a turn with {ui:editor.saidBy}.** Select one or more words inside another speaker's turn. A {ui:editor.saidBy} button appears below your selection. Pick the right speaker:
-  - **One sentence** stays inline as a bracketed reply, for example `[Interviewer: yes, right]`.
+  - **One sentence** stays inline as a bracketed reply, for example `[Interviewer: yes, right]`. Annotations, pauses and other replies in the selection stay too, right after it; filler sounds such as `[um]` in it are left out.
   - **More than one sentence** is split out into a turn of its own.
   - **The whole paragraph** selected? That changes the speaker of the entire turn.
 

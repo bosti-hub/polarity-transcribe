@@ -92,6 +92,7 @@ import {
   pseudonymMatches,
   Pseudonyms,
   rangeAt,
+  replyInsertion,
   selectedPhrase,
   sentenceCount,
   selectionSpan,
@@ -833,32 +834,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         ed.view.focus();
         return;
       }
-      // An inline reply that was given to the wrong person keeps its words; other bracketed
-      // notes (fillers, tags) are left out of the reply.
-      const said = (/^\[[^:\]]+: ([^\]]*)\]$/.exec(picked)?.[1] ?? picked.replace(/\[[^\]]*\]/g, " ")).replace(/\s+/g, " ").trim();
-      if (!said) return;
-      // The reply's audio: from its first to its last recognised word; typed text takes the
-      // position of the word before it.
-      let s = Infinity;
-      let e = -Infinity;
-      let before = 0;
-      state.doc.nodesBetween(0, to, (node, pos) => {
-        if (!node.isText) return;
-        const mark = node.marks.find((m) => m.type.name === "timing");
-        if (!mark) return;
-        const a = mark.attrs as TimingAttrs;
-        if (pos + node.nodeSize <= from) {
-          if (a.k !== "n") before = Math.max(before, a.e);
-        } else if (a.k === "w" || a.k === "f" || a.k === "b") {
-          s = Math.min(s, a.s);
-          e = Math.max(e, a.e);
-        }
-      });
-      if (!Number.isFinite(s)) s = e = before;
-      const name = speakersRef.current.find((x) => x.id === id)?.name ?? id;
-      const type = state.schema.marks.timing;
-      const mark = type.create({ s, e, c: 1, k: "b", sp: id } satisfies TimingAttrs);
-      ed.view.dispatch(state.tr.replaceWith(from, to, state.schema.text(`[${name}: ${said}]`, [mark])));
+      const tr = replyInsertion(state, from, to, id, (x) => speakersRef.current.find((s) => s.id === x)?.name ?? x);
+      if (!tr) return;
+      ed.view.dispatch(tr);
       ed.view.focus();
     },
     [setTurnSpeaker],

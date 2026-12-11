@@ -7,7 +7,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { formatClock } from "@/lib/transcript";
-import type { TimingAttrs } from "./schema";
+import { backchannelSaid, type TimingAttrs } from "./schema";
 
 export interface Range {
   from: number;
@@ -292,6 +292,49 @@ export function tagInsertion(state: EditorState, tag: string, time: number, offs
   if (/^[\p{L}\p{N}[(]/u.test(after)) parts.push(state.schema.text(" "));
   // Continue typing as plain text, not inside the tag.
   return state.tr.replaceWith(from, to, parts).setStoredMarks([]).setMeta(SYSTEM, true).scrollIntoView();
+}
+
+/**
+ * The transaction that makes the text between `from` and `to` (whole words within one turn) an
+ * inline reply "[Name: …]" of speaker `sp`, or null when it holds no words. Annotations, pauses
+ * and other replies in the selection are not part of the reply: they stay, right after it.
+ * Fillers in it are left out.
+ */
+export function replyInsertion(state: EditorState, from: number, to: number, sp: string, nameOf: (id: string) => string): Transaction | null {
+  const picked = state.doc.textBetween(from, to, " ");
+  const inside: { node: PMNode; pos: number; t: TimingAttrs | null }[] = [];
+  let before = 0;
+  state.doc.nodesBetween(0, to, (node, pos) => {
+    if (!node.isText) return;
+    const t = timingOf(node);
+    if (pos + node.nodeSize > from) inside.push({ node, pos, t });
+    else if (t && t.k !== "n") before = Math.max(before, t.e);
+  });
+  // An inline reply that was given to the wrong person keeps its words (its speaker's name may
+  // hold a colon).
+  const reply = inside.find((x) => x.t?.k === "b")?.t;
+  const again = /^\[[^\]]*\]$/.test(picked) ? backchannelSaid(picked, reply?.sp ? nameOf(reply.sp) : "") : null;
+  const said = (again ?? picked.replace(/\[[^\]]*\]/g, " ")).replace(/\s+/g, " ").trim();
+  if (!said) return null;
+  // The reply's audio: from its first to its last recognised word; typed text takes the
+  // position of the word before it.
+  let s = Infinity;
+  let e = -Infinity;
+  const kept: PMNode[] = [];
+  for (const { node, pos, t } of inside) {
+    if (t && (t.k === "w" || t.k === "f" || (t.k === "b" && again !== null))) {
+      s = Math.min(s, t.s);
+      e = Math.max(e, t.e);
+    }
+    if (again !== null || t?.k === "f" || !node.text) continue;
+    const part = node.text.slice(Math.max(0, from - pos), to - pos);
+    for (const m of part.matchAll(/\[[^\]\n]*\]/g)) kept.push(state.schema.text(m[0], node.marks));
+  }
+  if (!Number.isFinite(s)) s = e = before;
+  const mark = state.schema.marks.timing.create({ s, e, c: 1, k: "b", sp } satisfies TimingAttrs);
+  const parts = [state.schema.text(`[${nameOf(sp)}: ${said}]`, [mark])];
+  for (const k of kept) parts.push(state.schema.text(" "), k);
+  return state.tr.replaceWith(from, to, parts);
 }
 
 /** Audio span covered by a selection: first to last timed text inside it. */
