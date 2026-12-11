@@ -19,7 +19,7 @@ Woorden waar de spraakherkenning niet zeker van was, krijgen een gele markering.
 ## Gevoeligheid en onverstaanbare stukken
 
 - **Gevoeligheid aanpassen.** Vind je dat er te veel of juist te weinig woorden geel worden, open dan {ui:common.settings} en schuif onder {ui:settings.transcription} de regelaar {ui:settings.doubtThreshold} richting {ui:settings.doubtLow} of {ui:settings.doubtHigh}. De verandering zie je meteen in de editor.
-- **Onverstaanbare stukken.** Kun je een stuk ook na langzaam en herhaald luisteren niet verstaan, selecteer dan de verkeerde woorden en voeg `[onverstaanbaar]` in (uit de werkbalk of het paneel {ui:editor.tags}). De app vervangt de selectie en zet automatisch de tijd in de opname erbij, zoals `[onverstaanbaar 12:31]`.
+- **Onverstaanbare stukken.** Kun je een stuk ook na langzaam en herhaald luisteren niet verstaan, selecteer dan de verkeerde woorden binnen één beurt en voeg `[onverstaanbaar]` in (uit de werkbalk of het paneel {ui:editor.tags}). De app vervangt de selectie en zet automatisch de tijd in de opname erbij, zoals `[onverstaanbaar 12:31]`.
 
 ::: beginner Zijn alle fouten geel gemarkeerd?
 Nee. De gele markering helpt je om de zwakste plekken snel te vinden, maar spraakherkenning kan ook zelfverzekerd een verkeerd woord kiezen, vooral bij namen of vakjargon. Kijk een interview voor onderzoek daarom altijd helemaal na tegen de opname.

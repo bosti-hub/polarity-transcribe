@@ -6,6 +6,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { formatClock } from "@/lib/transcript";
 import type { TimingAttrs } from "./schema";
 
 export interface Range {
@@ -261,6 +262,36 @@ export function timingAt(state: EditorState, pos: number): TimingAttrs | null {
   const $pos = state.doc.resolve(Math.max(0, Math.min(pos, size)));
   const node = $pos.nodeAfter?.isText ? $pos.nodeAfter : $pos.nodeBefore;
   return node ? timingOf(node) : null;
+}
+
+/**
+ * The transaction that inserts an annotation at the selection, or null when "[inaudible]" would
+ * replace text across a change of speaker (that would merge the turns). `time` is used when no
+ * recognised text is near; `offset` turns transcript time into time in the original recording.
+ */
+export function tagInsertion(state: EditorState, tag: string, time: number, offset: number): Transaction | null {
+  // "[onverstaanbaar]" replaces what is selected (the part nobody can make out) and gets
+  // the time in the original recording, so it can be looked up later.
+  const inaudible = /^\[(onverstaanbaar|inaudible)\]$/i.test(tag);
+  // Any other tag never replaces what is selected (the "next doubt" key selects a whole
+  // word): it goes right after it.
+  const to = state.selection.to;
+  const from = inaudible ? state.selection.from : to;
+  const $from = state.doc.resolve(from);
+  if (inaudible && !($from.sameParent(state.doc.resolve(to)) && $from.parent.inlineContent)) return null;
+  const before = from > 0 ? state.doc.textBetween(from - 1, from, "\n") : "\n";
+  const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1, "\n") : "\n";
+  const near = timingAt(state, inaudible && from < to ? from + 1 : from);
+  const at = near ? (near.k === "n" || inaudible ? near.s : near.e) : time;
+  const mark = state.schema.marks.timing.create({ s: at, e: at, c: 1, k: "n", sp: null });
+  const text = inaudible ? `${tag.slice(0, -1)} ${formatClock(at + offset)}]` : tag;
+  const parts = [];
+  if (before.trim() !== "") parts.push(state.schema.text(" "));
+  parts.push(state.schema.text(text, [mark]));
+  // A space only before a following word, not before punctuation ("[lacht].").
+  if (/^[\p{L}\p{N}[(]/u.test(after)) parts.push(state.schema.text(" "));
+  // Continue typing as plain text, not inside the tag.
+  return state.tr.replaceWith(from, to, parts).setStoredMarks([]).setMeta(SYSTEM, true).scrollIntoView();
 }
 
 /** Audio span covered by a selection: first to last timed text inside it. */

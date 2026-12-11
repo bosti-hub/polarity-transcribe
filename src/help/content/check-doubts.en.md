@@ -19,7 +19,7 @@ Words the speech recogniser was not sure about are highlighted in yellow. That s
 ## Sensitivity and inaudible passages
 
 - **Adjusting sensitivity.** If too many or too few words are marked yellow, open {ui:common.settings} and move the {ui:settings.doubtThreshold} slider under {ui:settings.transcription} towards {ui:settings.doubtLow} or {ui:settings.doubtHigh}. The editor updates immediately.
-- **Inaudible passages.** If a stretch remains impossible to make out even when slowed down or looped, select the wrong words and insert `[inaudible]` (from the toolbar or the {ui:editor.tags} panel). The app replaces your selection and adds the time in the recording automatically, for example `[inaudible 12:31]`.
+- **Inaudible passages.** If a stretch remains impossible to make out even when slowed down or looped, select the wrong words within one turn and insert `[inaudible]` (from the toolbar or the {ui:editor.tags} panel). The app replaces your selection and adds the time in the recording automatically, for example `[inaudible 12:31]`.
 
 ::: beginner Are all mistakes highlighted in yellow?
 No. Yellow highlights help you find the weakest spots quickly, but speech recognition can also be confident about a wrong word, especially names or jargon. For research, always proofread the whole interview against the recording.

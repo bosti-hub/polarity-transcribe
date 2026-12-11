@@ -29,7 +29,7 @@ In qualitative research, a sigh, laugh or long silence can change what an uttera
 :::
 
 ::: expert Special behaviour of [inaudible] and lectures
-- Ordinary annotations are inserted *after* any selected text so you never overwrite words by accident. Only `[inaudible]` (or `[onverstaanbaar]`) replaces the selected text and automatically records the time in the recording, for example `[inaudible 12:31]`.
+- Ordinary annotations are inserted *after* any selected text so you never overwrite words by accident. Only `[inaudible]` (or `[onverstaanbaar]`) replaces the selected text and automatically records the time in the recording, for example `[inaudible 12:31]`. It replaces text within one turn only: a selection across a change of speaker is refused, because it would merge the turns.
 - A word in brackets that was recognised or imported, or that replaced a word through find and replace (such as `[name 1]`), stays a word with its place in the audio. Only brackets you type yourself become an annotation.
 - For a lecture or a non-verbatim transcript, built-in annotations start hidden; click {ui:editor.restoreTags} if you want them back.
 - Custom annotations are saved per interview.

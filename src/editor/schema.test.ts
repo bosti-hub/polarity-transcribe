@@ -3,12 +3,12 @@ import { getSchema } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { EditorState } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { history, undo } from "@tiptap/pm/history";
 import { prepare } from "@/export/index";
 import { paragraphText } from "@/lib/transcript";
 import type { Item, Speaker, Transcript } from "@/lib/types";
-import { confirmOnEdit } from "./plugins";
+import { confirmOnEdit, tagInsertion } from "./plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc } from "./schema";
 
 // The editor's own schema: turns of text with timing marks, as in screens/Editor.tsx.
@@ -149,6 +149,33 @@ describe("saving the editor's text", () => {
     const saved = save(state.doc);
     expect(texts(saved)).toEqual(["Ik wacht. [stilte 2.5s] ja", "Mooi! [Interviewer: hm-hm] dus"]);
     expect(saved.paragraphs[0].items[2]).toEqual({ k: "p", s: 2, e: 4.5 });
+  });
+});
+
+describe("inserting [inaudible]", () => {
+  const two = () =>
+    open(
+      transcript([
+        { speaker: "S1", items: [w("Hoe", 1), w("was", 1.5), w("het?", 2)] },
+        { speaker: "S2", items: [w("Goed", 3), w("hoor.", 3.5)] },
+      ]),
+    );
+  const select = (state: EditorState, from: number, to: number) => state.apply(state.tr.setSelection(TextSelection.create(state.doc, from, to)));
+
+  it("replaces the selected text within a turn, with the time in the recording", () => {
+    let state = two();
+    state = select(state, after(state.doc, "Hoe "), after(state.doc, "was"));
+    state = state.apply(tagInsertion(state, "[inaudible]", 0, 60)!);
+    expect(texts(save(state.doc))).toEqual(["Hoe [inaudible 1:01] het?", "Goed hoor."]);
+  });
+
+  it("refuses a selection across a change of speaker, which would merge the turns", () => {
+    let state = two();
+    state = select(state, after(state.doc, "was "), after(state.doc, "Goed"));
+    const tr = tagInsertion(state, "[onverstaanbaar]", 0, 0);
+    if (tr) state = state.apply(tr);
+    expect(state.doc.childCount).toBe(2);
+    expect(tr).toBeNull();
   });
 });
 

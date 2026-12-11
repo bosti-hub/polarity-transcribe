@@ -96,6 +96,7 @@ import {
   sentenceCount,
   selectionSpan,
   SYSTEM,
+  tagInsertion,
   timedRanges,
   timingAt,
   turnEnd,
@@ -617,32 +618,15 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     (tag: string) => {
       const ed = editorRef.current;
       if (!ed) return;
-      const { state } = ed;
-      // "[onverstaanbaar]" replaces what is selected (the part nobody can make out) and gets
-      // the time in the original recording, so it can be looked up later.
-      const inaudible = /^\[(onverstaanbaar|inaudible)\]$/i.test(tag);
-      // Any other tag never replaces what is selected (the "next doubt" key selects a whole
-      // word): it goes right after it.
-      const to = state.selection.to;
-      const from = inaudible ? state.selection.from : to;
-      const before = from > 0 ? state.doc.textBetween(from - 1, from, "\n") : "\n";
-      const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1, "\n") : "\n";
-      const near = timingAt(state, inaudible && from < to ? from + 1 : from);
-      const at = near ? (near.k === "n" || inaudible ? near.s : near.e) : player.snapshot.time;
-      const mark = state.schema.marks.timing.create({ s: at, e: at, c: 1, k: "n", sp: null });
-      const text = inaudible ? `${tag.slice(0, -1)} ${formatClock(at + recordingOffset(detailsRef.current))}]` : tag;
-      const parts = [];
-      if (before.trim() !== "") parts.push(state.schema.text(" "));
-      parts.push(state.schema.text(text, [mark]));
-      // A space only before a following word, not before punctuation ("[lacht].").
-      if (/^[\p{L}\p{N}[(]/u.test(after)) parts.push(state.schema.text(" "));
-      let tr = state.tr.replaceWith(from, to, parts);
-      // Continue typing as plain text, not inside the tag.
-      tr = tr.setStoredMarks([]).setMeta(SYSTEM, true).scrollIntoView();
+      const tr = tagInsertion(ed.state, tag, player.snapshot.time, recordingOffset(detailsRef.current));
+      if (!tr) {
+        toast(t("editor.inaudibleOneTurn"), "info");
+        return;
+      }
       ed.view.dispatch(tr);
       ed.view.focus();
     },
-    [player],
+    [player, toast, t],
   );
 
   const detailsRef = useRef(details);
