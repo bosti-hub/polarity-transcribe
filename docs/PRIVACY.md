@@ -164,7 +164,9 @@ and the audio is not altered. A name of several words is also replaced when a fi
 note or listening sound stands between its words ("Jan [uhm] de Vries"), in transcripts as well
 as in quotes, coded passages and packages for a language model. A batch run (a folder of
 recordings written straight to files) whose recordings are kept in a study applies that study's
-rules to the files it writes, header included; the files are named after the recordings.
+rules to the files it writes, header included; the files are named after the recordings. The
+participants table saved from the Participants tab has the interview names and attribute values
+pseudonymised the same way as in the study export.
 
 ## Importing transcripts and REFI-QDA projects
 
@@ -237,7 +239,7 @@ text as it was shared. The log is part of the interview's coding data: it is del
 interview and goes along when the study or interview is shared as a ZIP file with a collaborator
 (such a ZIP already holds the full transcript and the audio). It is not part of the transcript,
 REFI-QDA or CSV exports; it only leaves the computer otherwise when the user saves it as a text
-file.
+file, which names the interview by its pseudonymised title.
 
 ## The manual for an AI assistant
 

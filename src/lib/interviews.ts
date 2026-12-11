@@ -1,8 +1,9 @@
 // Helpers shared by the library, the setup screen and the editor: where an interview stands,
 // its date and its participants.
 
+import { anonymizeText, mergeRules } from "./anonymize";
 import type { TKey } from "./i18n";
-import type { JobProgress, Project, Study } from "./types";
+import type { AnonymizeRule, JobProgress, Project, Study } from "./types";
 
 /** One step in an interview's life, from importing to done. */
 export type Stage = "importing" | "setup" | "failed" | "queued" | "processing" | "paused" | "todo" | "checked" | "anonymised" | "done";
@@ -68,6 +69,19 @@ export function participantCodes(p: Project, study: Study | undefined): string {
     .map((id) => study.participants.find((x) => x.id === id)?.code)
     .filter(Boolean)
     .join(", ");
+}
+
+/**
+ * The participants table as it leaves the app (the CSV on the Participants tab): each interview's
+ * name with its own rules (`own`, by interview id) and the study's, attribute values with all of
+ * them together, as the study export does.
+ */
+export function pseudonymisedTable(study: Study, projects: Project[], own: Map<string, AnonymizeRule[]>): { study: Study; projects: Project[] } {
+  const all = mergeRules([...own.values()].flat(), study.pseudonyms);
+  return {
+    study: { ...study, participants: study.participants.map((p) => ({ ...p, attributes: Object.fromEntries(Object.entries(p.attributes).map(([k, v]) => [k, anonymizeText(v, all)])) })) },
+    projects: projects.map((p) => ({ ...p, name: anonymizeText(p.name, mergeRules(own.get(p.id) ?? [], study.pseudonyms)) })),
+  };
 }
 
 /**

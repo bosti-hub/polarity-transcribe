@@ -33,5 +33,5 @@ Always use pseudonymous codes such as `P01`, `P02` in the participants table —
 ::: expert Table and CSV details
 - **No stray blank participants:** if you unlink an interview from a participant who only had a code (no attributes or notes) and is not linked to any other interview, the app removes that blank participant automatically. Participants with attributes stay.
 - **Limit:** a study can hold up to 30 participant attributes. Click the cross next to a column header to remove an attribute.
-- **CSV and analysis software:** the CSV includes the columns `Code`, all of your attributes and `Interviews`. When using {ui:studyExport.title}, participants and their attributes are also exported as case variables in the REFI-QDA project and optionally as {ui:studyExport.csv} ([[export-study]]).
+- **CSV and analysis software:** the CSV includes the columns `Code`, all of your attributes and `Interviews`. Interview names and attribute values are pseudonymised with the study's and each interview's rules. When using {ui:studyExport.title}, participants and their attributes are also exported as case variables in the REFI-QDA project and optionally as {ui:studyExport.csv} ([[export-study]]).
 :::

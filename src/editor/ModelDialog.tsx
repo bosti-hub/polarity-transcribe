@@ -364,7 +364,7 @@ export function ModelDialog({
     const sep = folder.includes("\\") ? "\\" : "/";
     const who = participantCodes(project, study).replace(/[^\p{L}\p{N}, -]/gu, "");
     const path = `${folder}${sep}${t("model.logFile")}${who ? ` ${who}` : ""}.txt`;
-    const lines: string[] = [`${t("model.logFile")} – ${project.name}`, ""];
+    const lines: string[] = [`${t("model.logFile")} – ${anonymizeText(project.name, rules)}`, ""];
     for (const e of log) {
       lines.push(`=== ${new Date(e.at).toLocaleString(locale)} · ${logLabel(t, e)}${e.round ? ` · ${t("model.logRound", { id: e.round.slice(0, 8) })}` : ""}${e.model ? ` · ${e.model}` : ""}`);
       if (e.detail) lines.push(e.detail);

@@ -33,5 +33,5 @@ Gebruik in de deelnemerstabel altijd pseudonieme codes zoals `R01`, `R02` — no
 ::: expert Details van de tabel en CSV
 - **Geen lege deelnemers:** koppel je een interview los van een deelnemer die alleen een code had (geen kenmerken of notities) en nergens anders gebruikt wordt, dan ruimt de app die lege deelnemer vanzelf op. Deelnemers met kenmerken blijven staan.
 - **Limiet:** een studie kan tot 30 deelnemerskenmerken bevatten. Klik op het kruisje naast een kolomkop om een kenmerk te verwijderen.
-- **CSV en analyseprogramma's:** de CSV gebruikt in het Nederlands puntkomma's (zodat Excel de kolommen meteen goed inleest) en bevat de kolommen `Code`, al je kenmerken en `Interviews`. Bij {ui:studyExport.title} gaan de deelnemers en hun kenmerken ook mee als case-variabelen in het REFI-QDA-project en optioneel als {ui:studyExport.csv} ([[export-study]]).
+- **CSV en analyseprogramma's:** de CSV gebruikt in het Nederlands puntkomma's (zodat Excel de kolommen meteen goed inleest) en bevat de kolommen `Code`, al je kenmerken en `Interviews`. Interviewnamen en kenmerken zijn gepseudonimiseerd met de regels van de studie en van elk interview. Bij {ui:studyExport.title} gaan de deelnemers en hun kenmerken ook mee als case-variabelen in het REFI-QDA-project en optioneel als {ui:studyExport.csv} ([[export-study]]).
 :::

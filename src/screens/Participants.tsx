@@ -5,8 +5,10 @@ import { Download, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Dialog, IconButton, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { anonymizeText } from "@/lib/anonymize";
 import { csvCell } from "@/lib/csv";
 import { useT } from "@/lib/i18n";
+import { pseudonymisedTable } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import type { Participant, Project, Study } from "@/lib/types";
@@ -76,10 +78,13 @@ export function ParticipantsTable({ study, projects }: { study: Study; projects:
 
   const exportCsv = async () => {
     try {
-      const path = await pickSavePath(`${study.name} - ${t("library.tabParticipants").toLowerCase()}.csv`, "csv");
+      const path = await pickSavePath(`${anonymizeText(study.name, study.pseudonyms)} - ${t("library.tabParticipants").toLowerCase()}.csv`, "csv");
       if (!path) return;
+      // Interview names (and attribute values) pseudonymised, with each interview's own rules too.
+      const own = new Map(await Promise.all(projects.map(async (p) => [p.id, (await api.loadExtras(p.id)).anonymize ?? []] as const)));
+      const safe = pseudonymisedTable(study, projects, own);
       // A byte-order mark makes Excel read the accents correctly.
-      const text = "﻿" + participantsCsv(study, projects, lang === "nl" ? ";" : ",");
+      const text = "﻿" + participantsCsv(safe.study, safe.projects, lang === "nl" ? ";" : ",");
       await api.writeFile(path, new TextEncoder().encode(text));
       useApp.getState().toast(path, "ok");
     } catch (e) {
