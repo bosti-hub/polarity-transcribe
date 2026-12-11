@@ -133,15 +133,20 @@ has Apple notarise it; without them it builds as before (ad hoc).
   (type next to a filler, a speaker name with a colon, Said by over a pause), Replace or Remove
   of a recording made in the app (it now asks first), the study export copying such a recording,
   and a damaged ZIP import leaving nothing behind.
-- Added later on 11 December 2026: the second round (DEVLOG, same section) is in build 153
-  (8157d0a) with unit and Rust tests, but not yet tried in the built app: typed text linked when
-  the job finishes (on build 139 it was not; script s31 in the QA notes), the check finding a
-  speaker renamed to a real name, the quote beep over a name typed by hand, the watched folder
-  with a file still being copied, and a shared ZIP with a colliding "[naam 1]". The installed app
-  was open, and a second instance hands over to it, so the test copy could not start. Also after
-  build 153 (unit and Rust tests only): re-transcribing an interview while a batch runs (the
-  progress screen should say it is waiting), "Run the rest again" after an output file could not
-  be written, and a model-built codebook with a code named like an existing one.
+- Added later on 11 December 2026: the second round (DEVLOG, same section) was tried in the local
+  release build of 11 December 15:13 (Windows, driven over WebView2's debug port), all five pass:
+  typed text linked when the job finishes, without opening the editor (the researcher's words,
+  aligned to the recording; manual.json keeps only `{"pending":false}`); the check lists a
+  speaker renamed to "Petra Jansen" first, as "Not in the text · also in: a speaker's name"; a
+  name typed over "Cedar Ward" (said 13.52-14.14 s) with no time of its own is beeped over
+  13.37-14.46 s in a WAV quote fragment (compared with the same export without beep); the watched
+  folder took nothing during a 43 s copy that set the final size first and kept the file open,
+  then took it once, whole (53.44 s), 27 s after it closed; a colleague's ZIP with Jan as
+  [naam 1] in the study and Kees as [naam 2] in the interview, imported into the study here
+  with Petra as [naam 1], gave Jan [naam 2] and Kees [naam 3]. Still unit and Rust tests only:
+  re-transcribing an interview while a batch runs (the progress screen should say it is
+  waiting), "Run the rest again" after an output file could not be written, and a model-built
+  codebook with a code named like an existing one.
 - Added in the evening of 11 December 2026: a warning when the call's sound goes to another
   device halfway through a recording (a headset connected after the start; `soundMovedTo` in
   `src/lib/recordingDevice.ts`, unit tests only). To try in the built app, on both systems:
