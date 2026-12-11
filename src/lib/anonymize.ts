@@ -285,7 +285,27 @@ export interface Detail {
   count: number;
   /** Paragraph and character offset of the first occurrence: the check goes through in order. */
   first: [number, number];
+  /** Where besides the text it is still shown, as named in `OutsideText.where` (a speaker's name, the title). */
+  outside?: string[];
 }
+
+/** Text that exports or packages show besides the transcript: a speaker's name, the title, notes, memos, codes. */
+export interface OutsideText {
+  text: string;
+  /** Where it is, as shown to the researcher ("speaker name", "title"). */
+  where: string;
+}
+
+/** Words for a role, not a name, in a speaker's name ("Interviewer", "Spreker 2", "Moeder"). */
+const ROLES = new Set([
+  "interviewer", "interviewster", "interviewee", "geïnterviewde", "respondent", "participant", "deelnemer", "deelneemster",
+  "spreker", "spreekster", "speaker", "moderator", "onderzoeker", "onderzoekster", "researcher", "student", "docent", "teacher",
+  "leerling", "ouder", "parent", "moeder", "vader", "mother", "father", "partner", "patiënt", "patient", "arts", "doctor",
+  "verpleegkundige", "nurse", "cliënt", "client", "persoon", "person", "man", "vrouw", "woman", "kind", "child", "onbekend",
+  "unknown", "groep", "group", "allen", "sprecher", "sprecherin", "teilnehmer", "teilnehmerin", "befragter", "befragte",
+  "interviewerin", "locuteur", "locutrice", "intervenant", "intervenante", "enquêteur", "enquêtrice", "hablante",
+  "entrevistador", "entrevistadora", "entrevistado", "entrevistada",
+]);
 
 const MONTHS = [
   "januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december",
@@ -366,14 +386,20 @@ const GERMAN_DETERMINERS = new Set(
 );
 
 /** Capitalised words that do not start a sentence, with particles ("Jan de Vries"). */
-function capitalisedNames(text: string, ordinary: (w: string) => boolean, determiners: Set<string> | null = null): { term: string; at: number }[] {
+function capitalisedNames(
+  text: string,
+  ordinary: (w: string) => boolean,
+  determiners: Set<string> | null = null,
+  /** A name as a whole (a speaker's): its first word counts too. */
+  whole = false,
+): { term: string; at: number }[] {
   const out: { term: string; at: number }[] = [];
   const words = [...text.matchAll(/\S+/g)];
   const lowerAt = (k: number) => (k >= 0 ? bare(words[k][0]).toLowerCase() : "");
   const afterDeterminer = (i: number) =>
     !!determiners && (determiners.has(lowerAt(i - 1)) || (determiners.has(lowerAt(i - 2)) && /^\p{Ll}/u.test(bare(words[i - 1][0]))));
   for (let i = 0; i < words.length; i++) {
-    const sentenceStart = i === 0 || /[.?!:"]$/.test(words[i - 1][0]);
+    const sentenceStart = whole ? false : i === 0 || /[.?!:"]$/.test(words[i - 1][0]);
     const w = bare(words[i][0]);
     if (!w || sentenceStart || !isCapitalised(w) || ordinary(w) || afterDeterminer(i)) continue;
     const parts = [w];
@@ -404,10 +430,26 @@ function capitalisedNames(text: string, ordinary: (w: string) => boolean, determ
  * Dutch interview it found no real name that this rule missed, so it was left out.
  */
 export function findDetails(
-  t: Pick<Transcript, "paragraphs"> & Partial<Pick<Transcript, "language">>,
-  opts: { glossary: string[]; rules: AnonymizeRule[]; keep: string[] },
+  t: Pick<Transcript, "paragraphs"> & Partial<Pick<Transcript, "language" | "speakers">>,
+  opts: {
+    glossary: string[];
+    rules: AnonymizeRule[];
+    keep: string[];
+    /** What exports also show besides the text: the title, notes, memos, codes. */
+    outside?: OutsideText[];
+    /** The speakers' names are read too (each a name as a whole), shown as being in this place. */
+    speakerWhere?: string;
+  },
 ): Detail[] {
   const texts = detailTexts(t);
+  // The speakers who speak are named in every export's labels, so a name there counts even when
+  // it is never said; and the title, notes, memos and codes go out with the rules applied as well.
+  const outside: (OutsideText & { whole?: boolean })[] = [
+    ...(opts.speakerWhere && t.speakers
+      ? t.speakers.filter((s) => t.paragraphs.some((p) => p.speaker === s.id)).map((s) => ({ text: s.name, where: opts.speakerWhere!, whole: true }))
+      : []),
+    ...(opts.outside ?? []),
+  ].filter((o) => o.text.trim());
   // Also inspect inline backchannels and researcher notes separately so they never break multi-word
   // names in the main text.
   const extras: { text: string; para: number }[] = [];
@@ -462,6 +504,13 @@ export function findDetails(
     for (const n of capitalisedNames(ex.text, ordinary, determiners)) add(n.term, "name", 1, ex.para, Number.MAX_SAFE_INTEGER);
     for (const p of patternDetails(ex.text)) add(p.term, p.kind, 1, ex.para, Number.MAX_SAFE_INTEGER);
   }
+  // Outside the text first: the check starts with what every export shows.
+  const role = (w: string) => ordinary(w) || ROLES.has(w.toLowerCase());
+  outside.forEach((o, k) => {
+    const names = o.whole ? capitalisedNames(o.text, role, null, true) : capitalisedNames(o.text, ordinary, determiners);
+    for (const n of names) add(n.term, "name", 1, -1, k);
+    for (const p of patternDetails(o.text)) add(p.term, p.kind, 1, -1, k);
+  });
   for (const term of opts.glossary) {
     const re = wholeWord(term);
     if (!re) continue;
@@ -473,11 +522,15 @@ export function findDetails(
       const m = new RegExp(re.source, re.flags).exec(ex.text);
       if (m) add(term.trim(), "term", 0.5, ex.para, Number.MAX_SAFE_INTEGER);
     }
+    outside.forEach((o, k) => {
+      if (new RegExp(re.source, re.flags).test(o.text)) add(term.trim(), "term", 0.5, -1, k);
+    });
   }
 
   // Count what the export would still leave visible: the text with the current rules applied.
   const rules = mergeRules(opts.rules, []);
   const remaining = allTexts.map((text) => anonymizeText(text, rules));
+  const remainingOutside = outside.map((o) => ({ where: o.where, text: anonymizeText(o.text, rules) }));
   const keep = new Set(opts.keep.map((k) => k.trim().toLowerCase().replace(/\s+/g, " ")));
   const out: Detail[] = [];
   for (const [key, d] of items) {
@@ -485,10 +538,11 @@ export function findDetails(
     const re = wholeWord(d.term);
     if (!re) continue;
     const count = remaining.reduce((n, text) => n + (text.match(re)?.length ?? 0), 0);
-    if (count === 0) continue;
+    const where = [...new Set(remainingOutside.filter((o) => o.text.match(re)).map((o) => o.where))];
+    if (count === 0 && where.length === 0) continue;
     // The kind with the most evidence.
     const kind = [...d.weight.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    out.push({ term: d.term, kind, count, first: d.first });
+    out.push({ term: d.term, kind, count, first: d.first, ...(where.length ? { outside: where } : {}) });
   }
   return out.sort((a, b) => a.first[0] - b.first[0] || a.first[1] - b.first[1]);
 }

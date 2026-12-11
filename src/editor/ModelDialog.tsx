@@ -7,7 +7,7 @@
 import { Check, CheckCircle2, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
-import { anonymizeText, anonymizeTranscript, findDetails } from "@/lib/anonymize";
+import { anonymizeText, anonymizeTranscript, findDetails, type OutsideText } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
 import {
   answeredParts,
@@ -63,6 +63,7 @@ export function ModelDialog({
   codes,
   getTranscript,
   rules,
+  outside,
   codeRules,
   keep,
   glossary,
@@ -87,6 +88,8 @@ export function ModelDialog({
   getTranscript: () => Transcript;
   /** All pseudonymisation rules of the interview and its study. */
   rules: AnonymizeRule[];
+  /** What the pseudonymisation check reads besides the text (title, notes, memos, codes). */
+  outside: OutsideText[];
   /**
    * For what belongs to the study (the codebook, the research context): every interview's rules
    * and the study's, as the study's exports use; null while they load (nothing can be copied yet).
@@ -123,7 +126,7 @@ export function ModelDialog({
       realSpeakers: real.speakers,
       anon,
       fragments: buildFragments(anon),
-      details: findDetails(real, { glossary, rules, keep }).length,
+      details: findDetails(real, { glossary, rules, keep, outside, speakerWhere: t("check.inSpeakerName") }).length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -171,7 +174,17 @@ export function ModelDialog({
   // The confirmation that the text is pseudonymised holds for exactly that text: once a package
   // was shared, it stays on until the pseudonymised text (or a rule) changes.
   const pseudoKey = `pt.coding.pseudoOk:${project.id}`;
-  const fingerprint = useMemo(() => (snapshot ? textHash(snapshot.fragments.map((f) => f.text).join("\n")) : ""), [snapshot]);
+  // The speakers' labels and the codebook go into the package too: a speaker renamed to a real
+  // name, or a code renamed, asks for the confirmation again.
+  const fingerprint = useMemo(
+    () =>
+      snapshot
+        ? textHash(
+            [...snapshot.fragments.map((f) => f.text), ...snapshot.anon.speakers.map((s) => s.name), ...codes.map((c) => `${c.name}\t${c.description ?? ""}`)].join("\n"),
+          )
+        : "",
+    [snapshot, codes],
+  );
   const [confirmedBefore, setConfirmedBefore] = useState<"same" | "changed" | null>(null);
   useEffect(() => {
     if (!open || !snapshot) return;

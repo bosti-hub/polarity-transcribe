@@ -21,6 +21,8 @@ In het zijpaneel {ui:editor.anonymize} maak je vervangingsregels voor namen en a
 
 Klik op {ui:check.start} bij {ui:check.title}. De app loopt mogelijke herkenbare gegevens één voor één langs: hoofdletters midden in een zin, termen uit je namenlijst, datums, jaartallen, lange nummers, postcodes, e-mailadressen en telefoonnummers. Per vondst kun je {ui:check.listen} en kiezen voor {ui:check.replace} (met voorstel zoals `[naam 1]`), {ui:check.keep} (wordt niet opnieuw gevraagd) of {ui:check.later}. In een studie bepaalt {ui:check.studyWide} of je keuze voor alle interviews geldt.
 
+De zoektocht kijkt ook buiten de tekst, naar wat een export of een pakket voor een taalmodel laat zien: de namen van de sprekers, de titel, de interviewer, notities en tags, notities bij citaten, memo's bij codes en de namen en omschrijvingen in het codeboek. Zo'n vondst begint de rij, met erbij waar hij staat ("ook in: titel"). Heet een spreker "Petra de Vries", dan zie je die naam dus ook als hij nooit wordt uitgesproken. Een regel geldt voor al die plekken; een spreker met een rol als naam ("Interviewer", "Spreker 2") wordt niet gemeld.
+
 ## Pseudoniemensleutel bewaren
 
 In een studie kies je via {ui:home.more} naast de studie in de zijbalk voor {ui:studyExport.keyTitle}. Je krijgt een CSV met origineel, vervanging, interview en aantal.

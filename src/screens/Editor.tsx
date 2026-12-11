@@ -107,7 +107,7 @@ import {
   type TimedRange,
 } from "@/editor/plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc, turnViews, type TimingAttrs } from "@/editor/schema";
-import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
+import { anonymizeText, mergeRules, pseudonymSpans, wholeWord, type OutsideText } from "@/lib/anonymize";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { participantCodes, recordingOffset } from "@/lib/interviews";
 import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
@@ -1075,6 +1075,23 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // ---------------------------------------------------------------- coding
   // The codebook is the study's when the interview is in one, else the interview's own.
   const codebook = useMemo(() => (study ? (study.codes ?? []) : (extras.codes ?? [])), [study, extras.codes]);
+  // What exports and packages show besides the text, for the pseudonymisation check (the speakers'
+  // names come with the transcript).
+  const checkOutside = useMemo<OutsideText[]>(
+    () => [
+      { text: details.name, where: t("check.inTitle") },
+      { text: details.interviewer ?? "", where: t("check.inInterviewer") },
+      { text: details.notes ?? "", where: t("check.inNotes") },
+      ...(details.tags ?? []).map((tag) => ({ text: tag, where: t("check.inTags") })),
+      ...(extras.quotes ?? []).map((q) => ({ text: q.note ?? "", where: t("check.inQuotes") })),
+      ...(extras.codings ?? []).map((c) => ({ text: c.memo ?? "", where: t("check.inMemos") })),
+      ...codebook.flatMap((c) => [
+        { text: c.name, where: t("check.inCodebook") },
+        { text: c.description ?? "", where: t("check.inCodebook") },
+      ]),
+    ],
+    [details, extras.quotes, extras.codings, codebook, t],
+  );
   const codebookRef = useRef(codebook);
   codebookRef.current = codebook;
   const extrasRef = useRef(extras);
@@ -1981,6 +1998,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                     glossary={[...(study?.glossary ?? []), ...(details.glossary ?? [])]}
                     rules={previewRules}
                     keep={keepTerms}
+                    outside={checkOutside}
                     onReplace={addRule}
                     onKeep={keepTerm}
                     onShow={jumpToTerm}
@@ -2158,6 +2176,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         codes={codebook}
         getTranscript={getTranscript}
         rules={previewRules}
+        outside={checkOutside}
         codeRules={otherRules && mergeRules([...(extras.anonymize ?? []), ...otherRules], studyRules)}
         keep={keepTerms}
         glossary={[...(study?.glossary ?? []), ...(details.glossary ?? [])]}

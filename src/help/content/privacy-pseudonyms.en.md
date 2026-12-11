@@ -21,6 +21,8 @@ In the {ui:editor.anonymize} side panel you create replacement rules for names a
 
 Click {ui:check.start} under {ui:check.title}. The app steps through possible identifying details one by one: capitalised words mid-sentence, terms from your names list, dates, years, long numbers, postcodes, email addresses and phone numbers. For each item you can {ui:check.listen} and choose {ui:check.replace} (with a suggestion such as `[name 1]`), {ui:check.keep} (not asked again) or {ui:check.later}. In a study, {ui:check.studyWide} sets whether your choice applies to all interviews.
 
+The search also looks beyond the text, at what an export or a language model package shows: the speakers' names, the title, the interviewer, notes and tags, quote notes, code memos, and the names and descriptions in the codebook. Such a find comes first, with where it is ("also in: title"). A speaker named "Petra de Vries" is therefore found even when the name is never said. A rule applies in all those places; a speaker named by a role ("Interviewer", "Speaker 2") is not reported.
+
 ## Saving the pseudonym key
 
 Inside a study, open the {ui:home.more} menu next to the study in the sidebar and choose {ui:studyExport.keyTitle}. This saves a CSV with original, replacement, scope and count.

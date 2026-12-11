@@ -6,7 +6,7 @@
 import { Check, ChevronLeft, ChevronRight, Play, ScanSearch, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Callout, IconButton, Progress, Switch, TextInput } from "@/components/ui";
-import { findDetails, placeholderFor, type Detail, type DetailKind } from "@/lib/anonymize";
+import { findDetails, placeholderFor, type Detail, type DetailKind, type OutsideText } from "@/lib/anonymize";
 import { useT, type TKey } from "@/lib/i18n";
 import type { AnonymizeRule, Transcript } from "@/lib/types";
 
@@ -43,11 +43,14 @@ export function DetailCheck({
   glossary,
   rules,
   keep,
+  outside,
   onReplace,
   onKeep,
   onShow,
   onListen,
 }: {
+  /** What exports show besides the text (title, notes, memos, codes); the speakers' names come with the transcript. */
+  outside: OutsideText[];
   session: CheckSession | null;
   onSession: (s: CheckSession | null) => void;
   /** Interview language, for the suggested pseudonyms. */
@@ -73,9 +76,9 @@ export function DetailCheck({
   const remaining = useMemo(() => {
     if (!session) return [];
     const seen = new Set(session.seen);
-    return findDetails(getTranscript(), { glossary, rules, keep }).filter((d) => !seen.has(keyOf(d.term)));
+    return findDetails(getTranscript(), { glossary, rules, keep, outside, speakerWhere: t("check.inSpeakerName") }).filter((d) => !seen.has(keyOf(d.term)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, glossary, rules, keep]);
+  }, [session, glossary, rules, keep, outside]);
   const current = remaining[0] ?? null;
 
   if (!session) {
@@ -196,19 +199,24 @@ function CurrentDetail({
             <span className="truncate text-[15px] font-semibold">{detail.term}</span>
             <Badge tone="accent">{t(KIND_LABEL[detail.kind])}</Badge>
           </div>
-          <p className="mt-0.5 text-xs text-muted">{t("check.count", { n: detail.count })}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            {detail.count > 0 ? t("check.count", { n: detail.count }) : t("check.notInText")}
+            {detail.outside && ` · ${t("check.alsoIn", { where: detail.outside.join(", ") })}`}
+          </p>
         </div>
-        <div className="flex shrink-0 items-center">
-          <IconButton label={t("editor.prevMatch")} size="sm" onClick={() => onShow(find, -1)}>
-            <ChevronLeft className="size-3.5" />
-          </IconButton>
-          <IconButton label={t("editor.nextMatch")} size="sm" onClick={() => onShow(find, 1)}>
-            <ChevronRight className="size-3.5" />
-          </IconButton>
-          <IconButton label={t("check.listen")} size="sm" onClick={onListen}>
-            <Play className="size-3.5" />
-          </IconButton>
-        </div>
+        {detail.count > 0 && (
+          <div className="flex shrink-0 items-center">
+            <IconButton label={t("editor.prevMatch")} size="sm" onClick={() => onShow(find, -1)}>
+              <ChevronLeft className="size-3.5" />
+            </IconButton>
+            <IconButton label={t("editor.nextMatch")} size="sm" onClick={() => onShow(find, 1)}>
+              <ChevronRight className="size-3.5" />
+            </IconButton>
+            <IconButton label={t("check.listen")} size="sm" onClick={onListen}>
+              <Play className="size-3.5" />
+            </IconButton>
+          </div>
+        )}
       </div>
 
       <form

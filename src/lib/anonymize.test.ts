@@ -123,6 +123,30 @@ describe("pseudonymisation check", () => {
     expect(terms["3000"]).toBeUndefined();
   });
 
+  it("reads the speakers' names and what exports show besides the text", () => {
+    const t = transcript("Hoe gaat het?", "Goed, dank je.");
+    t.speakers = [
+      { id: "S1", name: "Spreker 1" },
+      { id: "S2", name: "Petra de Vries" },
+      { id: "S3", name: "Kees" },
+    ];
+    const outside = [
+      { text: "Interview Petra de Vries 12 maart 2024", where: "title" },
+      { text: "Ruzie met Bakker", where: "codebook" },
+    ];
+    const found = findDetails(t, { ...none, outside, speakerWhere: "speaker" });
+    // Never said, but in every export's labels and the title; "Kees" never speaks, "Spreker 1" is a role.
+    expect(found.map((d) => [d.term, d.count, d.outside])).toEqual([
+      ["Petra de Vries", 0, ["speaker", "title"]],
+      ["12 maart 2024", 0, ["title"]],
+      ["Bakker", 0, ["codebook"]],
+    ]);
+    // A rule takes it out of the labels and the title too; without speakerWhere the labels are not read.
+    const rules = [{ find: "Petra de Vries", replace: "[naam 1]" }];
+    expect(findDetails(t, { ...none, rules, outside, speakerWhere: "speaker" }).map((d) => d.term)).toEqual(["12 maart 2024", "Bakker"]);
+    expect(findDetails(t, none)).toEqual([]);
+  });
+
   it("in German, leaves out nouns after an article but finds names", () => {
     const t = { ...transcript("Dann hat meine Kollegin Anna Schmidt mit dem neuen Team in Köln gesprochen."), language: "de" };
     expect(findDetails(t, none).map((d) => d.term)).toEqual(["Anna Schmidt", "Köln"]);
