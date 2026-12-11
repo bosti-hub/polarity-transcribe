@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { soundMovedTo } from "./recordingDevice";
 import type { AudioDevice, RecordingTrackStatus } from "./types";
 
-const speakers: AudioDevice = { id: "spk", name: "MacBook Pro Speakers", isDefault: false };
-const airpods: AudioDevice = { id: "air", name: "AirPods", isDefault: false };
-const monitor: AudioDevice = { id: "mon", name: "Monitor", isDefault: false };
+const speakers: AudioDevice = { id: "spk", name: "MacBook Pro Speakers", isDefault: false, transport: "built_in" };
+const airpods: AudioDevice = { id: "air", name: "AirPods", isDefault: false, transport: "bluetooth" };
+const monitor: AudioDevice = { id: "mon", name: "Monitor", isDefault: false, transport: "other" };
 const def = (d: AudioDevice) => ({ ...d, isDefault: true });
 const track = (deviceId: string, defaultAtStart: string | null): RecordingTrackStatus => ({
   track: "system",
@@ -14,6 +14,9 @@ const track = (deviceId: string, defaultAtStart: string | null): RecordingTrackS
   deviceId,
   device: deviceId,
   defaultAtStart,
+  transport: "built_in",
+  rate: 48000,
+  lastSwitch: null,
 });
 
 describe("sound moved to another device while recording", () => {

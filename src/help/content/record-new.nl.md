@@ -17,7 +17,7 @@ Klik op {ui:home.new} (of {ui:library.newInterview} wanneer je een studie open h
    - {ui:library.kindLecture}: voor één spreker aan het woord. De app zet het aantal sprekers op 1 en schakelt {ui:setup.verbatim} uit, zodat je direct een leesbare tekst krijgt zonder stopwoorden en stiltes.
 3. **Sleep of kies je opname(s)** in het grote vak. De app onthoudt de volgende keer welk soort opname je koos.
 4. **Of kies een andere route onderaan het venster:**
-   - {ui:record.entry} (zichtbaar bij {ui:library.kindConversation}): neem een Teams-, Zoom- of Meet-gesprek lokaal op ([[record-online]]).
+   - {ui:record.entry} (zichtbaar bij {ui:library.kindConversation}): neem een online gesprek (Teams, Zoom, Meet) of een interview in dezelfde ruimte lokaal op ([[record-online]]).
    - {ui:batch.entry}: zet een hele map met opnames direct om naar tekst- of ondertitelbestanden ([[record-batch]]).
    - Onder {ui:library.bringIn}: importeer een zelf getypt transcript via {ui:transcriptImport.entry} ([[export-import-transcript]]), een codeerproject via {ui:qdpxImport.entryShort} ([[coding-qdpx]]) of een gedeeld archief via {ui:share.import} ([[export-share-zip]]).
 

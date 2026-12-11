@@ -74,7 +74,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           kicker: "Opnemen & transcriberen",
           title: "Van opname naar tekst, volledig offline",
           points: [
-            "Sleep audio- of videobestanden in de app, neem een online interview op (microfoon en computergeluid apart) of verwerk een hele map tegelijk met Batch.",
+            "Sleep audio- of videobestanden in de app, neem direct een (online) interview op (microfoon en computergeluid apart, of in dezelfde ruimte) of verwerk een hele map tegelijk met Batch.",
             "De app herkent 30 talen en onderscheidt tot 8 sprekers — ook bij een focusgroep of met twee microfoons.",
             "Laat de app een map in de gaten houden voor nieuwe opnames. Alles blijft op je eigen computer.",
           ],
@@ -133,7 +133,7 @@ export function tutorialContent(lang: Language): TutorialContent {
         transcribe: {
           offline: "Alles blijft op deze computer",
           cards: [
-            { title: "Online opnemen", detail: "2 sporen + opnametest" },
+            { title: "(Online) opnemen", detail: "1 of 2 sporen + test" },
             { title: "30 talen", detail: "Tot 8 sprekers" },
             { title: "Batch", detail: "Hele map in één keer" },
             { title: "Map volgen", detail: "Nieuwe opnames vanzelf" },
@@ -189,7 +189,7 @@ export function tutorialContent(lang: Language): TutorialContent {
         kicker: "Recording & transcribing",
         title: "From recording to text, completely offline",
         points: [
-          "Drop audio or video files into the app, record an online interview (microphone and computer sound on separate tracks) or transcribe a whole folder at once in Batch.",
+          "Drop audio or video files into the app, record an (online) interview directly (microphone and computer sound apart, or in the same room) or transcribe a whole folder at once in Batch.",
           "The app recognises 30 languages and tells up to 8 speakers apart — including focus groups and two-microphone setups.",
           "Watch a folder so new recordings appear automatically. Everything stays on your own computer.",
         ],
@@ -248,7 +248,7 @@ export function tutorialContent(lang: Language): TutorialContent {
       transcribe: {
         offline: "Everything stays on this computer",
         cards: [
-          { title: "Online recording", detail: "2 tracks + sound test" },
+          { title: "(Online) recording", detail: "1 or 2 tracks + test" },
           { title: "30 languages", detail: "Up to 8 speakers" },
           { title: "Batch", detail: "Whole folder at once" },
           { title: "Watch folder", detail: "New files automatically" },

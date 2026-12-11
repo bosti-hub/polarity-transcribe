@@ -156,12 +156,14 @@ export const api = {
   addDemo: () => invoke<string>("add_demo"),
   hasDemo: () => invoke<boolean>("has_demo"),
 
-  /** Microphones and outputs for recording an online interview. */
+  /** Microphones, outputs and free disk space for recording an interview. */
   recordingDevices: () => invoke<RecordingDevices>("recording_devices"),
-  /** Start recording the microphone (and the computer's sound when `system`); null = the default device. */
-  startRecording: (opts: { microphone: string | null; system: boolean; output: string | null; context: RecordingContext }) =>
+  /** Start recording the microphone (and the computer's sound when `system`); null = follow default. */
+  startRecording: (opts: { microphone: string | null; system: boolean; output: string | null; includeSelf?: boolean; context: RecordingContext }) =>
     invoke<void>("start_recording", opts),
-  /** Levels and length of the running recording; null when none runs. */
+  /** Switch the microphone while a recording is running (null = follow the system default). */
+  switchRecordingMicrophone: (microphone: string | null) => invoke<void>("switch_recording_microphone", { microphone }),
+  /** Levels, active devices and length of the running recording; null when none runs. */
   recordingStatus: () => invoke<RecordingStatus | null>("recording_status"),
   /** The recording test's chime on an output (null = the default); resolves when it has played. */
   playTestTone: (output: string | null, seconds: number) => invoke<void>("play_test_tone", { output, seconds }),

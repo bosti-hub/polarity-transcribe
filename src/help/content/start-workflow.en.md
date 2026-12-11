@@ -12,7 +12,7 @@ Polarity Transcribe follows the usual stages of qualitative interview research. 
 ## From recording to analysis
 
 1. **Set up a study (optional).** Group the interviews of one project in a study with shared language, terms, participant codes and tags. See [[studies-setup]] and [[studies-interview-details]]. A single recording also works without a study.
-2. **Record or import.** Add an audio or video file ([[record-new]], [[record-import]]), combine two microphones ([[record-two-mics]]) or record an online call ([[record-online]]). For many files at once, use [[record-batch]] or [[record-watch-folder]].
+2. **Record or import.** Add an audio or video file ([[record-new]], [[record-import]]), combine two microphones ([[record-two-mics]]) or record an (online) interview directly ([[record-online]]). For many files at once, use [[record-batch]] or [[record-watch-folder]].
 3. **Prepare and transcribe.** Trim start and end, choose the number of speakers and add names and terms ([[transcribe-options]], [[transcribe-terms]]). Queue several interviews if needed ([[transcribe-queue]]).
 4. **Check and correct.** Listen along in the editor ([[check-editor]], [[check-playback]]), jump through uncertain words ([[check-doubts]]), label speakers ([[check-speakers]]) and add annotations ([[check-annotations]]). Track your progress with [[check-progress]].
 5. **Pseudonymise and save quotes.** Replace identifying names and details for export ([[privacy-pseudonyms]]) and save key passages with {Mod+U} ([[quotes-make-export]]).

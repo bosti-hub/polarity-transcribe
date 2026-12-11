@@ -624,36 +624,55 @@ export interface ImportedArchive {
   interviews: number;
 }
 
+export type DeviceTransport = "built_in" | "bluetooth" | "usb" | "virtual" | "other";
+
 /** A microphone or a sound output (pt_core::record::Device). */
 export interface AudioDevice {
   id: string;
   name: string;
   isDefault: boolean;
+  transport: DeviceTransport;
 }
+
+export type SystemAudioMode = "global" | "per_device" | "unavailable";
 
 export interface RecordingDevices {
   microphones: AudioDevice[];
   outputs: AudioDevice[];
   /** Whether the computer's sound can be recorded here (macOS 14.6 and newer, Windows). */
   systemAudio: "available" | "needs_newer_macos" | "unavailable";
+  /** Global (device-independent) on macOS 14.6+ and Windows 11; per-device fallback on Windows 10. */
+  systemAudioMode: SystemAudioMode;
+  /** Free space in bytes on the volume holding recordings, if known. */
+  freeBytes: number | null;
 }
 
 export type RecordingTrack = "microphone" | "system";
+
+export type SwitchReason = "default_changed" | "fallback" | "reconnected" | "manual";
+
+export interface TrackSwitch {
+  seq: number;
+  reason: SwitchReason;
+  device: string;
+}
 
 export interface RecordingTrackStatus {
   track: RecordingTrack;
   level: number;
   seconds: number;
-  problem: string | null;
-  /** Id and name of the device this track records. */
   deviceId: string;
   device: string;
-  /** Id of the system's default device of this kind when the recording started. */
   defaultAtStart: string | null;
+  transport: DeviceTransport;
+  rate: number;
+  lastSwitch: TrackSwitch | null;
+  problem: string | null;
 }
 
 export interface RecordingStatus {
   seconds: number;
+  freeBytes: number | null;
   tracks: RecordingTrackStatus[];
 }
 

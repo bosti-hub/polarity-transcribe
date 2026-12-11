@@ -12,7 +12,7 @@ Polarity Transcribe volgt de gangbare stappen van kwalitatief interviewonderzoek
 ## Van opname tot analyse
 
 1. **Een studie opzetten (optioneel).** Bundel de interviews van één onderzoek in een studie met gedeelde taal, vaktermen, deelnemercodes en labels. Zie [[studies-setup]] en [[studies-interview-details]]. Een losse opname kan ook zonder studie.
-2. **Opnemen of importeren.** Voeg een audio- of videobestand toe ([[record-new]], [[record-import]]), combineer twee microfoons ([[record-two-mics]]) of neem een online gesprek op ([[record-online]]). Voor grote aantallen zijn er [[record-batch]] en [[record-watch-folder]].
+2. **Opnemen of importeren.** Voeg een audio- of videobestand toe ([[record-new]], [[record-import]]), combineer twee microfoons ([[record-two-mics]]) of neem direct een (online) gesprek op ([[record-online]]). Voor grote aantallen zijn er [[record-batch]] en [[record-watch-folder]].
 3. **Voorbereiden en transcriberen.** Knip begin en einde bij, kies het aantal sprekers en vul namen en vaktermen in ([[transcribe-options]], [[transcribe-terms]]). Zet eventueel meerdere interviews tegelijk in de wachtrij ([[transcribe-queue]]).
 4. **Nakijken en corrigeren.** Luister mee met de opname in de editor ([[check-editor]], [[check-playback]]), spring langs twijfelwoorden ([[check-doubts]]), benoem sprekers ([[check-speakers]]) en voeg notaties toe ([[check-annotations]]). Houd je voortgang bij met [[check-progress]].
 5. **Pseudonimiseren en citaten bewaren.** Vervang herkenbare namen en gegevens op een vaste lijst voor je export ([[privacy-pseudonyms]]) en bewaar sterke fragmenten met {Mod+U} ([[quotes-make-export]]).

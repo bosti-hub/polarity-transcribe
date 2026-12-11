@@ -163,29 +163,33 @@ about 99 languages; the app now offers 30 of them.
 - Still open: right-to-left languages (Arabic is asked for most), testing on real interview audio
   in each language, and spell check dictionaries beyond what the operating system has.
 
-## 10. Recording online interviews (done, December 2026)
+## 10. Recording (online) interviews (done, December 2026)
 
 From the same comparison: Amberscript sells a meeting recorder (Amber Notes) with a bot that joins
-the call. Here the call is recorded on the researcher's own computer instead, and better suited to
-transcription: the microphone and the computer's sound go on two separate tracks, so the
-interviewer and the participant are told apart by track, as with a microphone per speaker, instead
-of by voice.
+the call. Here the interview is recorded on the researcher's own computer instead — either an
+online call on two separate tracks (microphone and computer sound, so interviewer and participant
+are told apart by track instead of by voice) or an in-person interview in the same room
+(microphone only, separated by voice).
 
-- "Record an online interview" in the New transcription dialog: name, language, microphone, and
-  which output to record (default: the system's). Level meters while recording, warnings when the
-  microphone stays silent (no permission) or no computer sound arrives.
-- The computer's sound is recorded with a Core Audio tap (macOS 14.6 and newer) or WASAPI loopback
-  (Windows), through cpal 0.18. On older macOS only the microphone is offered; Core Audio is
-  linked weakly so the app still starts on macOS 13.
-- Each track is written to disk as it comes (16-bit, the device's own rate) with the arrival time
-  of every buffer. At the end the tracks are lined up by those times into one stereo file
-  (microphone left, computer right, AAC 192 kbit/s), which corrects clock drift between the two
-  devices and puts back the silences in which Windows delivers no computer sound. A recording cut
-  short by a crash becomes an interview at the next start.
-- The new interview opens in its setup with one speaker per channel, ready to trim and transcribe.
-- Still open: testing on Windows (written against cpal's WASAPI loopback, not run), several people
-  on one side of the call (the track with several voices is not split by voice yet), and a
-  pause button.
+- "Record an (online) interview" in the New transcription dialog: mode switcher (Online call vs.
+  In the same room), name, language, microphone (default: Automatic, following OS default changes),
+  Bluetooth call-quality warning with one-click switch to the built-in mic, free disk-space
+  warning, and a recording test with live bouncing meters.
+- Global system-audio capture without an output picker on macOS 14.6+ (direct Core Audio Global
+  Process Tap, avoiding cpal's duplex-device bug) and Windows 11 (WASAPI Process Loopback across
+  all apps and `eConsole`/`eCommunications` endpoints), with automatic fallback to endpoint
+  loopback on Windows 10. Core Audio is linked weakly so the app still starts on macOS 13.
+- Segment-based recording with automatic hot-swap and failover: each track writes numbered 16-bit
+  PCM segments and arrival times to disk, opens a new segment automatically on default-device
+  changes, disconnects (falling back to the default device), sample-rate changes (Bluetooth
+  A2DP ↔ HFP), microphone stalls, or live manual mic switching, and updates `recording.json`
+  atomically. Sleep is blocked while recording (`keepawake`).
+- At stop (or crash recovery at next launch), `render` lines up every segment onto one 48 kHz AAC
+  file, correcting clock drift and gaps. If the computer-sound track stayed silent, the interview
+  automatically falls back to single-channel speaker diarisation instead of splitting an empty
+  channel.
+- Still open: macOS Global Process Tap hand testing on real Mac hardware, several people on one
+  side of an online call (not yet split by voice), and a pause button.
 
 ## 11. Focus groups (done, December 2026)
 

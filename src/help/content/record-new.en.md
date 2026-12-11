@@ -17,7 +17,7 @@ Click {ui:home.new} (or {ui:library.newInterview} when a study is open) to bring
    - {ui:library.kindLecture}: for a single speaker. The app sets speakers to 1 and turns {ui:setup.verbatim} off, producing a clean reading text without fillers or silence tags.
 3. **Drop or browse for your recording(s)** in the main box. The app remembers your last choice between the two kinds.
 4. **Or pick another route below:**
-   - {ui:record.entry} (shown for {ui:library.kindConversation}): record a Teams, Zoom or Meet call locally ([[record-online]]).
+   - {ui:record.entry} (shown for {ui:library.kindConversation}): record an online call (Teams, Zoom, Meet) or an in-person interview locally ([[record-online]]).
    - {ui:batch.entry}: convert a whole folder of recordings straight to text or subtitle files ([[record-batch]]).
    - Under {ui:library.bringIn}: import a typed transcript via {ui:transcriptImport.entry} ([[export-import-transcript]]), a coding project via {ui:qdpxImport.entryShort} ([[coding-qdpx]]) or a shared archive via {ui:share.import} ([[export-share-zip]]).
 

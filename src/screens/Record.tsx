@@ -1,25 +1,48 @@
-// Recording an online interview (Teams, Zoom, Meet): the microphone and the computer's sound on
-// two tracks, so the app knows who said what from the track instead of guessing from voices.
-// The recording itself runs in the backend (pt_core::record); this screen starts it, shows the
-// levels and, when it stops, opens the new interview's setup.
+// Recording an interview in the app: either online (Teams, Zoom, Meet — microphone and computer
+// sound on two separate tracks) or in the same room (microphone only).
+// The recording runs in the backend (pt_core::record) with segment-based automatic failover and
+// device-change handling; this screen sets it up, shows live levels and lets the researcher
+// switch microphones without stopping.
 
-import { Circle, Headphones, Mic, Monitor, Square, Trash2 } from "lucide-react";
+import { AlertTriangle, Bluetooth, Circle, HardDrive, Headphones, Mic, Monitor, Square, Trash2, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Frame, OfflineBadge } from "@/components/Frame";
-import { HelpButton } from "@/help/HelpLink";
 import { InterviewLanguagePicker, lastInterviewLanguage, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
-import { Button, Callout, cx, Dialog, Field, Select, Spinner, Switch, TextInput } from "@/components/ui";
+import { Button, Callout, cx, Dialog, Field, Segmented, Select, Spinner, TextInput } from "@/components/ui";
+import { HelpButton } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { useApp } from "@/lib/store";
 import { soundMovedTo } from "@/lib/recordingDevice";
+import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AudioDevice, InterviewLanguage, RecordingDevices, RecordingStatus, RecordingTrack } from "@/lib/types";
+import type {
+  DeviceTransport,
+  InterviewLanguage,
+  RecordingDevices,
+  RecordingStatus,
+  RecordingTrack,
+  RecordingTrackStatus,
+  TrackSwitch,
+} from "@/lib/types";
 
 type Phase = "setup" | "starting" | "recording" | "stopping";
+type Mode = "online" | "room";
 
 /** Below this the track is digitally silent: no device, or no permission to use it. */
 const SILENT = 0.0005;
+const LOW_DISK_BYTES = 2 * 1024 ** 3;
+const CRITICAL_DISK_BYTES = 500 * 1024 ** 2;
+
+function notifyBackground(title: string, body: string) {
+  if (!document.hidden || typeof Notification === "undefined") return;
+  try {
+    if (Notification.permission === "granted") {
+      new Notification(title, { body, silent: true });
+    }
+  } catch {
+    // WebView may not expose desktop notifications; the in-app banner still shows.
+  }
+}
 
 export function RecordScreen({ studyId }: { studyId: string | null }) {
   const t = useT();
@@ -28,24 +51,38 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const os = useApp((s) => s.info?.os);
   const study = useApp((s) => s.studies.find((x) => x.id === studyId) ?? null);
 
+  const dateLabel = new Intl.DateTimeFormat(ui === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
+  const defaultTitle = (m: Mode) => t(m === "online" ? "record.defaultName" : "record.defaultNameRoom", { date: dateLabel });
+
   const [devices, setDevices] = useState<RecordingDevices | null>(null);
-  const [name, setName] = useState(() => {
-    const date = new Intl.DateTimeFormat(ui === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
-    return t("record.defaultName", { date });
-  });
+  const [mode, setMode] = useState<Mode>("online");
+  const [name, setName] = useState(() => defaultTitle("online"));
+  const [nameTouched, setNameTouched] = useState(false);
   const [language, setLanguage] = useState<InterviewLanguage>(() => lastInterviewLanguage() ?? ui);
   const [mic, setMic] = useState<string>("");
-  const [system, setSystem] = useState(true);
   const [output, setOutput] = useState<string>("");
   const [phase, setPhase] = useState<Phase>("setup");
   const [status, setStatus] = useState<RecordingStatus | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [switchingMic, setSwitchingMic] = useState(false);
+  const [switchBanner, setSwitchBanner] = useState<{ text: string; tone: "accent" | "warn" } | null>(null);
+
   // When each track last had sound (seconds into the recording).
   const heard = useRef<Record<RecordingTrack, number>>({ microphone: 0, system: 0 });
-  // The computer's sound went to another device than the one recorded, since `since` seconds.
-  const [moved, setMoved] = useState<{ to: AudioDevice; since: number } | null>(null);
-  const statusRef = useRef<RecordingStatus | null>(null);
-  statusRef.current = status;
+  // Last seen switch sequence per track so we react once per switch.
+  const seenSwitch = useRef<Record<RecordingTrack, number>>({ microphone: 0, system: 0 });
+  // Background notifications already sent during this recording.
+  const notified = useRef<Set<string>>(new Set());
+
+  const systemAvailable = devices?.systemAudio === "available";
+  const system = mode === "online" && systemAvailable;
+  const globalSystem = devices?.systemAudioMode === "global";
+
+  const changeMode = (next: Mode) => {
+    if (next === "online" && !systemAvailable) return;
+    setMode(next);
+    if (!nameTouched) setName(defaultTitle(next));
+  };
 
   useEffect(() => {
     let live = true;
@@ -53,7 +90,10 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
       (d) => {
         if (!live) return;
         setDevices(d);
-        setSystem(d.systemAudio === "available");
+        if (d.systemAudio !== "available") {
+          setMode("room");
+          if (!nameTouched) setName(defaultTitle("room"));
+        }
       },
       (e) => useApp.getState().toast(errorMessage(e), "error"),
     );
@@ -61,6 +101,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     void api.recordingStatus().then((s) => {
       if (live && s) {
         heard.current = { microphone: s.seconds, system: s.seconds };
+        seenSwitch.current = {
+          microphone: s.tracks.find((x) => x.track === "microphone")?.lastSwitch?.seq ?? 0,
+          system: s.tracks.find((x) => x.track === "system")?.lastSwitch?.seq ?? 0,
+        };
+        setMode(s.tracks.some((x) => x.track === "system") ? "online" : "room");
         setStatus(s);
         setPhase("recording");
       }
@@ -68,25 +113,26 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     return () => {
       live = false;
     };
+    // Only on initial mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A headset plugged in (or taken out) while this screen is open shows up in the lists. The
-  // system says so to the web view on some platforms (devicechange); asking again every few
-  // seconds covers the rest. Lists that did not change leave the screen alone.
-  const setup = phase === "setup";
+  // Keep the device lists fresh both while setting up and while recording (so plugging in or
+  // unplugging a headset shows up in the live mic switcher too).
+  const watchDevices = phase === "setup" || phase === "recording";
   useEffect(() => {
-    if (!setup) return;
+    if (!watchDevices) return;
     let live = true;
     let last = "";
     const refresh = () => {
       if (document.hidden) return;
       void api.recordingDevices().then(
         (d) => {
-          const key = JSON.stringify([d.microphones, d.outputs]);
+          const key = JSON.stringify([d.microphones, d.outputs, d.freeBytes]);
           if (!live || key === last) return;
           last = key;
-          setDevices((prev) => (prev ? { ...prev, microphones: d.microphones, outputs: d.outputs } : d));
-          // A chosen device that is gone (or is now the default) falls back to the default.
+          setDevices(d);
+          // A chosen device that is gone (or is now the default) falls back to automatic default.
           setMic((m) => (m && !d.microphones.some((x) => x.id === m && !x.isDefault) ? "" : m));
           setOutput((o) => (o && !d.outputs.some((x) => x.id === o && !x.isDefault) ? "" : o));
         },
@@ -94,7 +140,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
       );
     };
     refresh();
-    const timer = window.setInterval(refresh, 3000);
+    const timer = window.setInterval(refresh, phase === "setup" ? 3000 : 4000);
     const media = navigator.mediaDevices;
     media?.addEventListener?.("devicechange", refresh);
     window.addEventListener("focus", refresh);
@@ -104,62 +150,83 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
       media?.removeEventListener?.("devicechange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [setup]);
+  }, [watchDevices, phase]);
+
+  const formatSwitch = (track: RecordingTrack, sw: TrackSwitch) => {
+    const trackLabel = t(track === "microphone" ? (system ? "record.you" : "record.micRoom") : "record.them");
+    switch (sw.reason) {
+      case "default_changed":
+        return t("record.switchedDefault", { track: trackLabel, device: sw.device });
+      case "fallback":
+        return t("record.switchedFallback", { track: trackLabel, device: sw.device });
+      case "reconnected":
+        return t("record.switchedReconnected", { device: sw.device });
+      case "manual":
+        return t("record.switchedManual", { device: sw.device });
+    }
+  };
 
   useEffect(() => {
     if (phase !== "recording") return;
     const timer = window.setInterval(() => {
       void api.recordingStatus().then((s) => {
         if (!s) return;
-        for (const tr of s.tracks) if (tr.level > SILENT) heard.current[tr.track] = s.seconds;
+        for (const tr of s.tracks) {
+          if (tr.level > SILENT) heard.current[tr.track] = s.seconds;
+          if (tr.lastSwitch && tr.lastSwitch.seq > seenSwitch.current[tr.track]) {
+            seenSwitch.current[tr.track] = tr.lastSwitch.seq;
+            const text = formatSwitch(tr.track, tr.lastSwitch);
+            const warn = tr.lastSwitch.reason === "fallback" || tr.lastSwitch.reason === "reconnected";
+            setSwitchBanner({ text, tone: warn ? "warn" : "accent" });
+            if (warn) notifyBackground(t("record.notifyTitle"), text);
+          }
+          if (tr.problem) {
+            const key = `problem:${tr.track}:${tr.problem}`;
+            if (!notified.current.has(key)) {
+              notified.current.add(key);
+              const trackLabel = t(tr.track === "microphone" ? (system ? "record.you" : "record.micRoom") : "record.them");
+              notifyBackground(t("record.notifyTitle"), t("record.problem", { track: trackLabel, msg: tr.problem }));
+            }
+          }
+        }
+        if (s.seconds > 15 && s.seconds - heard.current.microphone > 15 && !notified.current.has("mic-silent")) {
+          notified.current.add("mic-silent");
+          notifyBackground(t("record.notifyTitle"), t(os === "macos" ? "record.silentMicMac" : "record.silentMicWindows"));
+        }
+        if (
+          s.tracks.some((x) => x.track === "system") &&
+          s.seconds > 30 &&
+          heard.current.microphone > 5 &&
+          s.seconds - heard.current.system > 30 &&
+          !notified.current.has("sys-silent")
+        ) {
+          notified.current.add("sys-silent");
+          notifyBackground(t("record.notifyTitle"), t(os === "macos" ? "record.quietSystemMac" : "record.quietSystem"));
+        }
+        if (s.freeBytes !== null && s.freeBytes < CRITICAL_DISK_BYTES && !notified.current.has("disk-critical")) {
+          notified.current.add("disk-critical");
+          notifyBackground(t("record.notifyTitle"), t("record.lowDiskCritical", { mb: Math.max(1, Math.round(s.freeBytes / 1024 ** 2)) }));
+        }
         setStatus(s);
       });
     }, 200);
     return () => window.clearInterval(timer);
-  }, [phase]);
-
-  // While recording, the device lists are read again too: a headset connected halfway through
-  // becomes the system's default, Teams and Zoom usually follow, and the device the app records
-  // falls silent. The app cannot switch along, so it says so (see soundMovedTo).
-  const recordingNow = phase === "recording";
-  useEffect(() => {
-    if (!recordingNow) return;
-    let live = true;
-    const refresh = () => {
-      void api.recordingDevices().then(
-        (d) => {
-          const now = statusRef.current;
-          const track = now?.tracks.find((x) => x.track === "system");
-          if (!live || !now || !track) return;
-          const to = soundMovedTo(track, d.outputs);
-          setMoved((prev) => (!to ? null : prev?.to.id === to.id ? prev : { to, since: now.seconds }));
-        },
-        () => undefined,
-      );
-    };
-    const timer = window.setInterval(refresh, 3000);
-    const media = navigator.mediaDevices;
-    media?.addEventListener?.("devicechange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-      media?.removeEventListener?.("devicechange", refresh);
-      window.removeEventListener("focus", refresh);
-      setMoved(null);
-    };
-  }, [recordingNow]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, os, system]);
 
   const start = async () => {
     setPhase("starting");
     heard.current = { microphone: 0, system: 0 };
+    seenSwitch.current = { microphone: 0, system: 0 };
+    notified.current.clear();
+    setSwitchBanner(null);
     try {
       if (!studyId) rememberInterviewLanguage(language);
       await api.startRecording({
         microphone: mic || null,
-        system: system && devices?.systemAudio === "available",
-        output: output || null,
-        context: { name: name.trim() || t("record.title"), language, studyId },
+        system,
+        output: globalSystem ? null : output || null,
+        context: { name: name.trim() || defaultTitle(mode), language, studyId },
       });
       setPhase("recording");
     } catch (e) {
@@ -168,11 +235,28 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     }
   };
 
+  const switchMicLive = async (nextMic: string) => {
+    setMic(nextMic);
+    setSwitchingMic(true);
+    try {
+      await api.switchRecordingMicrophone(nextMic || null);
+      heard.current.microphone = status?.seconds ?? 0;
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    } finally {
+      setSwitchingMic(false);
+    }
+  };
+
   const stop = async () => {
+    const hadSystem = !!level("system");
     setPhase("stopping");
     try {
       const project = await api.stopRecording();
       if (studyId) void useApp.getState().refreshStudies();
+      if (hadSystem && project.splitStereo === false) {
+        useApp.getState().toast(t("record.finishedSystemSilent"), "info");
+      }
       go({ name: "setup", id: project.id });
     } catch (e) {
       // Recorder may already have stopped (e.g. recording < 1 s or render error): do not trap the user.
@@ -202,11 +286,26 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const recording = phase === "recording" || phase === "stopping";
   const level = (track: RecordingTrack) => status?.tracks.find((x) => x.track === track);
   const seconds = status?.seconds ?? 0;
+  const systemTrack = level("system");
+  // In Windows 10 PerDevice mode with an explicitly pinned output, warn if the OS default moved away.
+  const movedTo = recording && !globalSystem && output !== "" && systemTrack && devices ? soundMovedTo(systemTrack, devices.outputs) : null;
   const micSilent = recording && seconds > 5 && seconds - heard.current.microphone > 5;
-  // Sound still arriving on the recorded device after the switch means the call stayed there.
-  const soundGone = recording && moved !== null && heard.current.system <= moved.since + 1 ? moved.to : null;
-  const systemQuiet = !soundGone && recording && !!level("system") && seconds > 20 && seconds - heard.current.system > 20;
+  const systemQuiet = recording && !!systemTrack && !movedTo && seconds > 20 && seconds - heard.current.system > 20;
   const problems = (status?.tracks ?? []).filter((x) => x.problem);
+
+  const selectedMic = devices
+    ? (mic ? devices.microphones.find((d) => d.id === mic) : devices.microphones.find((d) => d.isDefault) ?? devices.microphones[0]) ?? null
+    : null;
+  const builtInMic = devices?.microphones.find((d) => d.transport === "built_in") ?? null;
+  const lowDiskSetup = !recording && devices?.freeBytes != null && devices.freeBytes < LOW_DISK_BYTES;
+  const criticalDiskRecording = recording && status?.freeBytes != null && status.freeBytes < CRITICAL_DISK_BYTES;
+
+  const trackSub = (tr: RecordingTrackStatus | undefined) => {
+    if (!tr) return undefined;
+    const khz = tr.rate > 0 ? `${Math.round(tr.rate / 100) / 10} kHz` : "";
+    const bt = tr.transport === "bluetooth" && tr.rate > 0 && tr.rate <= 16000 ? ` · ${t("record.bluetoothCallQuality")}` : "";
+    return [tr.device, khz].filter(Boolean).join(" · ") + bt;
+  };
 
   return (
     <Frame
@@ -224,7 +323,14 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
         {!recording ? (
           <>
             <Field label={t("record.name")}>
-              <TextInput value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
+              <TextInput
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNameTouched(true);
+                }}
+                disabled={busy}
+              />
             </Field>
             {!studyId && (
               <div className="flex flex-col gap-1.5">
@@ -234,53 +340,104 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
             )}
 
             <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
-              <TrackRow icon={<Mic />} title={t("record.you")}>
-                <Select value={mic} onChange={(e) => setMic(e.target.value)} disabled={busy || !devices} aria-label={t("record.microphone")}>
-                  {(devices?.microphones ?? []).map((d) => (
-                    <option key={d.id} value={d.isDefault ? "" : d.id}>
-                      {d.isDefault ? t("record.defaultDevice", { name: d.name }) : d.name}
-                    </option>
-                  ))}
-                </Select>
+              <TrackRow icon={mode === "online" ? <Monitor /> : <Users />} title={t("record.modeLabel")}>
+                <div className="flex flex-col gap-2">
+                  <Segmented<Mode>
+                    value={mode}
+                    onChange={changeMode}
+                    options={[
+                      { value: "online", label: t("record.modeOnline") },
+                      { value: "room", label: t("record.modeRoom") },
+                    ]}
+                  />
+                  {devices !== null && !systemAvailable ? (
+                    <span className="text-xs leading-relaxed text-muted">
+                      {t(devices.systemAudio === "needs_newer_macos" ? "record.needsMacos" : "record.unavailable")}
+                    </span>
+                  ) : mode === "room" ? (
+                    <span className="text-xs leading-relaxed text-muted">{t("record.roomHint")}</span>
+                  ) : null}
+                </div>
               </TrackRow>
+
               <div className="h-px bg-line" />
-              <TrackRow icon={<Monitor />} title={t("record.them")}>
-                {devices?.systemAudio === "available" ? (
-                  <div className="flex flex-col gap-2">
-                    <label className="flex items-center gap-2 text-[13px]">
-                      <Switch checked={system} onChange={setSystem} label={t("record.system")} disabled={busy} />
-                      {t("record.system")}
-                    </label>
-                    {system && (
-                      <Select value={output} onChange={(e) => setOutput(e.target.value)} disabled={busy} aria-label={t("record.output")}>
-                        {devices.outputs.map((d) => (
-                          <option key={d.id} value={d.isDefault ? "" : d.id}>
-                            {d.isDefault ? t("record.defaultDevice", { name: d.name }) : d.name}
-                          </option>
-                        ))}
-                      </Select>
-                    )}
-                    {system ? (
-                      <span className="text-xs leading-relaxed text-muted">{t("record.systemHint")}</span>
-                    ) : (
-                      <Callout tone="warn">{t("record.micOnlyHint")}</Callout>
-                    )}
-                  </div>
-                ) : (
-                  <span className="text-xs leading-relaxed text-muted">
-                    {devices === null ? <Spinner /> : t(devices.systemAudio === "needs_newer_macos" ? "record.needsMacos" : "record.unavailable")}
-                  </span>
-                )}
+
+              <TrackRow icon={<Mic />} title={mode === "online" ? t("record.you") : t("record.micRoom")}>
+                <div className="flex flex-col gap-2">
+                  <Select value={mic} onChange={(e) => setMic(e.target.value)} disabled={busy || !devices} aria-label={t("record.microphone")}>
+                    {(devices?.microphones ?? []).map((d) => (
+                      <option key={d.id} value={d.isDefault ? "" : d.id}>
+                        {d.isDefault ? t("record.defaultDeviceAuto", { name: d.name }) : d.name}
+                      </option>
+                    ))}
+                  </Select>
+                  {selectedMic?.transport === "bluetooth" && (
+                    <Callout tone="warn" icon={<Bluetooth />}>
+                      <div className="flex flex-col gap-2">
+                        <span>{t("record.bluetoothWarn")}</span>
+                        {builtInMic && (
+                          <div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setMic(builtInMic.isDefault ? "" : builtInMic.id)}
+                              disabled={busy}
+                            >
+                              {t("record.useBuiltIn", { name: builtInMic.name })}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </Callout>
+                  )}
+                </div>
               </TrackRow>
+
+              {mode === "online" && (
+                <>
+                  <div className="h-px bg-line" />
+                  <TrackRow icon={<Monitor />} title={t("record.them")}>
+                    {devices === null ? (
+                      <Spinner />
+                    ) : systemAvailable ? (
+                      <div className="flex flex-col gap-2">
+                        {!globalSystem && (
+                          <Select value={output} onChange={(e) => setOutput(e.target.value)} disabled={busy} aria-label={t("record.output")}>
+                            {devices.outputs.map((d) => (
+                              <option key={d.id} value={d.isDefault ? "" : d.id}>
+                                {d.isDefault ? t("record.defaultDeviceAuto", { name: d.name }) : d.name}
+                              </option>
+                            ))}
+                          </Select>
+                        )}
+                        <span className="text-xs leading-relaxed text-muted">
+                          {globalSystem ? t("record.globalSystemHint") : t("record.systemHint")}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs leading-relaxed text-muted">
+                        {t(devices.systemAudio === "needs_newer_macos" ? "record.needsMacos" : "record.unavailable")}
+                      </span>
+                    )}
+                  </TrackRow>
+                </>
+              )}
             </section>
+
+            {lowDiskSetup && devices?.freeBytes != null && (
+              <Callout tone="warn" icon={<HardDrive />}>
+                {t("record.lowDisk", { gb: (devices.freeBytes / 1024 ** 3).toLocaleString(ui === "nl" ? "nl-NL" : "en-GB", { maximumFractionDigits: 1 }) })}
+              </Callout>
+            )}
 
             <RecordingTest
               disabled={busy || !devices || devices.microphones.length === 0}
-              options={{ microphone: mic || null, system: system && devices?.systemAudio === "available", output: output || null }}
+              globalSystem={globalSystem}
+              options={{ microphone: mic || null, system, output: globalSystem ? null : output || null }}
             />
 
-            <Callout tone="accent" icon={<Headphones />}>
-              {t("record.headphones")} {t("record.consent")}
+            <Callout tone="accent" icon={system ? <Headphones /> : <Users />}>
+              {system ? `${t("record.headphones")} ${t("record.consent")}` : t("record.consent")}
             </Callout>
 
             <div className="flex justify-end">
@@ -307,18 +464,53 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
             </section>
 
             <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card">
-              <Meter icon={<Mic />} label={t("record.you")} level={level("microphone")?.level ?? 0} tick={seconds} />
-              {level("system") && <Meter icon={<Monitor />} label={t("record.them")} level={level("system")?.level ?? 0} tick={seconds} />}
+              <Meter
+                icon={<Mic />}
+                label={level("system") ? t("record.you") : t("record.micRoom")}
+                sub={trackSub(level("microphone"))}
+                level={level("microphone")?.level ?? 0}
+                tick={seconds}
+              />
+              {level("system") && (
+                <Meter icon={<Monitor />} label={t("record.them")} sub={trackSub(level("system"))} level={level("system")?.level ?? 0} tick={seconds} />
+              )}
+              {devices && devices.microphones.length > 1 && (
+                <>
+                  <div className="h-px bg-line" />
+                  <div className="flex items-center gap-3">
+                    <span className="w-[180px] shrink-0 text-xs font-medium text-muted">{t("record.switchMic")}</span>
+                    <Select
+                      value={mic}
+                      onChange={(e) => void switchMicLive(e.target.value)}
+                      disabled={busy || switchingMic}
+                      aria-label={t("record.switchMic")}
+                      className="min-w-0 flex-1"
+                    >
+                      {devices.microphones.map((d) => (
+                        <option key={d.id} value={d.isDefault ? "" : d.id}>
+                          {d.isDefault ? t("record.defaultDeviceAuto", { name: d.name }) : d.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </>
+              )}
             </section>
 
-            {micSilent && <Callout tone="warn">{t(os === "macos" ? "record.silentMicMac" : "record.silentMicWindows")}</Callout>}
-            {soundGone && (
-              <Callout tone="warn">{t("record.soundMoved", { now: soundGone.name, recorded: level("system")?.device ?? "" })}</Callout>
+            {switchBanner && <Callout tone={switchBanner.tone}>{switchBanner.text}</Callout>}
+            {criticalDiskRecording && status?.freeBytes != null && (
+              <Callout tone="danger" icon={<AlertTriangle />}>
+                {t("record.lowDiskCritical", { mb: Math.max(1, Math.round(status.freeBytes / 1024 ** 2)) })}
+              </Callout>
             )}
+            {movedTo && systemTrack && (
+              <Callout tone="warn">{t("record.soundMoved", { now: movedTo.name, recorded: systemTrack.device })}</Callout>
+            )}
+            {micSilent && <Callout tone="warn">{t(os === "macos" ? "record.silentMicMac" : "record.silentMicWindows")}</Callout>}
             {systemQuiet && <Callout tone="accent">{t(os === "macos" ? "record.quietSystemMac" : "record.quietSystem")}</Callout>}
             {problems.map((p) => (
               <Callout key={p.track} tone="danger">
-                {t("record.problem", { track: t(p.track === "microphone" ? "record.you" : "record.them"), msg: p.problem ?? "" })}
+                {t("record.problem", { track: t(p.track === "microphone" ? (level("system") ? "record.you" : "record.micRoom") : "record.them"), msg: p.problem ?? "" })}
               </Callout>
             ))}
 
@@ -335,7 +527,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                 {phase === "stopping" ? t("record.stopping") : t("record.stop")}
               </Button>
             </div>
-            <p className="text-xs leading-relaxed text-muted">{t("record.afterStop")}</p>
+            <p className="text-xs leading-relaxed text-muted">{t(level("system") ? "record.afterStop" : "record.afterStopRoom")}</p>
           </>
         )}
       </div>
@@ -365,8 +557,8 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
 type Verdict = "ok" | "quiet" | "silent";
 type Test =
   | { phase: "idle" }
-  | { phase: "mic" | "system"; left: number; mic: number; sys: number }
-  | { phase: "done"; mic: Verdict; system: Verdict | null; error?: string };
+  | { phase: "mic" | "system"; left: number; liveMic: number; liveSys: number; tick: number }
+  | { phase: "done"; mic: Verdict; micBluetoothLowRate: number | null; system: Verdict | null; error?: string };
 
 /** A voice reaches this level easily; a muted or wrong microphone stays below it. */
 const HEARD = 0.01;
@@ -375,46 +567,68 @@ const TONE_SECONDS = 3;
 
 /**
  * Records a few seconds without keeping anything: the microphone while the researcher speaks,
- * then the computer's sound while the app plays a chime on the output being recorded (from the
- * backend, so it reaches the chosen device and not just the default one). Says plainly what does
- * not work. The recording is always thrown away, also when something goes wrong halfway.
+ * then (in online mode) the computer's sound while the app plays a chime on the output being
+ * recorded. Shows live bouncing levels during the test and discards everything afterwards.
  */
-function RecordingTest({ disabled, options }: { disabled: boolean; options: { microphone: string | null; system: boolean; output: string | null } }) {
+function RecordingTest({
+  disabled,
+  globalSystem,
+  options,
+}: {
+  disabled: boolean;
+  globalSystem: boolean;
+  options: { microphone: string | null; system: boolean; output: string | null };
+}) {
   const t = useT();
   const [test, setTest] = useState<Test>({ phase: "idle" });
   const running = test.phase === "mic" || test.phase === "system";
 
   const run = async () => {
-    let mic = 0;
-    let sys = 0;
+    let peakMic = 0;
+    let peakSys = 0;
+    let micTransport: DeviceTransport = "other";
+    let micRate = 0;
+    let tick = 0;
     const watch = async (phase: "mic" | "system", seconds: number) => {
       const end = Date.now() + seconds * 1000;
       while (Date.now() < end) {
         const s = await api.recordingStatus().catch(() => null);
         if (!s) throw new Error(t("record.testStopped"));
+        let liveMic = 0;
+        let liveSys = 0;
         for (const tr of s.tracks) {
-          if (tr.track === "microphone") mic = Math.max(mic, tr.level);
-          if (tr.track === "system" && phase === "system") sys = Math.max(sys, tr.level);
+          if (tr.track === "microphone") {
+            liveMic = tr.level;
+            peakMic = Math.max(peakMic, tr.level);
+            micTransport = tr.transport;
+            if (tr.rate > 0) micRate = tr.rate;
+          }
+          if (tr.track === "system" && phase === "system") {
+            liveSys = tr.level;
+            peakSys = Math.max(peakSys, tr.level);
+          }
         }
-        setTest({ phase, left: Math.ceil((end - Date.now()) / 1000), mic, sys });
+        tick += 1;
+        setTest({ phase, left: Math.ceil((end - Date.now()) / 1000), liveMic, liveSys, tick });
         await new Promise((r) => window.setTimeout(r, 150));
       }
     };
     const verdict = (peak: number): Verdict => (peak >= HEARD ? "ok" : peak > SILENT ? "quiet" : "silent");
+    const btLow = () => (micTransport === "bluetooth" && micRate > 0 && micRate <= 16000 ? micRate : null);
     try {
-      setTest({ phase: "mic", left: MIC_SECONDS, mic: 0, sys: 0 });
-      await api.startRecording({ ...options, context: { name: "test", language: "nl", studyId: null } });
+      setTest({ phase: "mic", left: MIC_SECONDS, liveMic: 0, liveSys: 0, tick: 0 });
+      // `includeSelf: true` lets global system-audio capture hear our own test chime.
+      await api.startRecording({ ...options, includeSelf: true, context: { name: "test", language: "nl", studyId: null } });
       await watch("mic", MIC_SECONDS);
       if (options.system) {
-        // Watched to the end also when the chime fails; its error is reported after that.
         const chime = api.playTestTone(options.output, TONE_SECONDS);
         chime.catch(() => undefined);
         await watch("system", TONE_SECONDS);
         await chime;
       }
-      setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null });
+      setTest({ phase: "done", mic: verdict(peakMic), micBluetoothLowRate: btLow(), system: options.system ? verdict(peakSys) : null });
     } catch (e) {
-      setTest({ phase: "done", mic: verdict(mic), system: options.system ? verdict(sys) : null, error: errorMessage(e) });
+      setTest({ phase: "done", mic: verdict(peakMic), micBluetoothLowRate: btLow(), system: options.system ? verdict(peakSys) : null, error: errorMessage(e) });
     } finally {
       // Nothing of the test is kept.
       await api.discardRecording().catch(() => undefined);
@@ -426,7 +640,7 @@ function RecordingTest({ disabled, options }: { disabled: boolean; options: { mi
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold">{t("record.testTitle")}</p>
-          <p className="text-xs leading-relaxed text-fg-2">{t("record.testHint")}</p>
+          <p className="text-xs leading-relaxed text-fg-2">{t(options.system ? "record.testHint" : "record.testHintRoom")}</p>
         </div>
         <Button variant="secondary" onClick={() => void run()} disabled={disabled || running} icon={running ? <Spinner /> : <Mic className="size-4" />}>
           {running ? t("record.testRunning") : t("record.testRun")}
@@ -435,19 +649,25 @@ function RecordingTest({ disabled, options }: { disabled: boolean; options: { mi
       {running && (
         <div className="flex flex-col gap-2">
           <p className="text-[13px] font-medium">{test.phase === "mic" ? t("record.testSpeak", { n: test.left }) : t("record.testTone", { n: test.left })}</p>
-          <Meter icon={<Mic />} label={t("record.you")} level={test.mic} tick={test.left} />
-          {options.system && <Meter icon={<Monitor />} label={t("record.them")} level={test.sys} tick={test.left} />}
+          <Meter icon={<Mic />} label={options.system ? t("record.you") : t("record.micRoom")} level={test.liveMic} tick={test.tick} />
+          {options.system && <Meter icon={<Monitor />} label={t("record.them")} level={test.liveSys} tick={test.tick} />}
         </div>
       )}
       {test.phase === "done" && (
         <div className="flex flex-col gap-2">
           {test.error && <Callout tone="danger">{t("record.testError", { msg: test.error })}</Callout>}
-          <Callout tone={test.mic === "ok" ? "ok" : "danger"}>
-            {test.mic === "ok" ? t("record.testMicOk") : test.mic === "quiet" ? t("record.testMicQuiet") : t("record.testMicSilent")}
+          <Callout tone={test.mic === "ok" ? (test.micBluetoothLowRate ? "warn" : "ok") : "danger"}>
+            {test.mic === "ok"
+              ? test.micBluetoothLowRate
+                ? t("record.testMicBluetooth", { khz: Math.round(test.micBluetoothLowRate / 1000) })
+                : t("record.testMicOk")
+              : test.mic === "quiet"
+                ? t("record.testMicQuiet")
+                : t("record.testMicSilent")}
           </Callout>
           {test.system !== null && (
             <Callout tone={test.system === "ok" ? "ok" : "danger"}>
-              {test.system === "ok" ? t("record.testSystemOk") : t("record.testSystemSilent")}
+              {test.system === "ok" ? t("record.testSystemOk") : t(globalSystem ? "record.testSystemSilentGlobal" : "record.testSystemSilent")}
             </Callout>
           )}
         </div>
@@ -469,7 +689,7 @@ function TrackRow({ icon, title, children }: { icon: React.ReactNode; title: str
 }
 
 /** A level meter: -60 dB to 0 dB, with a slow fall so short sounds stay visible. */
-function Meter({ icon, label, level, tick }: { icon: React.ReactNode; label: string; level: number; tick: number }) {
+function Meter({ icon, label, sub, level, tick }: { icon: React.ReactNode; label: string; sub?: string; level: number; tick: number }) {
   const [shown, setShown] = useState(0);
   const target = level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(level) + 60) / 60)) : 0;
   useEffect(() => {
@@ -479,17 +699,27 @@ function Meter({ icon, label, level, tick }: { icon: React.ReactNode; label: str
     });
   }, [target, level, tick]);
   return (
-    <div className="flex items-center gap-3">
-      <span className="flex w-[180px] shrink-0 items-center gap-2 text-[13px] font-medium [&>svg]:size-4 [&>svg]:text-muted">
-        {icon}
-        {label}
-      </span>
-      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown * 100)}>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-3">
+        <span className="flex w-[180px] shrink-0 items-center gap-2 text-[13px] font-medium [&>svg]:size-4 [&>svg]:text-muted">
+          {icon}
+          {label}
+        </span>
         <div
-          className={cx("h-full rounded-full transition-[width] duration-150", shown > 0.92 ? "bg-danger" : "bg-ok")}
-          style={{ width: `${Math.round(shown * 100)}%` }}
-        />
+          className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3"
+          role="meter"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(shown * 100)}
+        >
+          <div
+            className={cx("h-full rounded-full transition-[width] duration-150", shown > 0.92 ? "bg-danger" : "bg-ok")}
+            style={{ width: `${Math.round(shown * 100)}%` }}
+          />
+        </div>
       </div>
+      {sub && <span className="pl-[192px] text-[11px] text-muted">{sub}</span>}
     </div>
   );
 }

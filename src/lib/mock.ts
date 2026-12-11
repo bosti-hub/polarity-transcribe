@@ -215,8 +215,17 @@ const projects: Project[] = [
   project("p-failed", "Testopname", "failed", [source("test.ogg", 60), null], 9),
 ];
 let queue: string[] = [];
-/** The online interview being recorded (see the record_* commands). */
-let recording: { started: number; context: { name: string; language: string; studyId: string | null } } | null = null;
+/** The interview being recorded (see the record_* commands). */
+let recording: {
+  started: number;
+  system: boolean;
+  mic: string;
+  micTransport: "built_in" | "bluetooth" | "usb";
+  micRate: number;
+  switchSeq: number;
+  lastSwitch: { seq: number; reason: "manual"; device: string } | null;
+  context: { name: string; language: string; studyId: string | null };
+} | null = null;
 
 function findStudy(id: string): Study {
   const s = studies.find((s) => s.id === id);
@@ -663,44 +672,107 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "recording_devices":
       return {
         microphones: [
-          { id: "mic-1", name: "Built-in microphone", isDefault: true },
-          { id: "mic-2", name: "USB headset", isDefault: false },
-          ...(mockPlugged ? [{ id: "mic-3", name: "Bluetooth earbuds", isDefault: false }] : []),
+          { id: "mic-1", name: "Built-in microphone", isDefault: true, transport: "built_in" },
+          { id: "mic-2", name: "USB headset", isDefault: false, transport: "usb" },
+          ...(mockPlugged ? [{ id: "mic-3", name: "Bluetooth earbuds", isDefault: false, transport: "bluetooth" }] : []),
         ],
         outputs: [
-          { id: "out-1", name: "Speakers", isDefault: true },
-          { id: "out-2", name: "USB headset", isDefault: false },
-          ...(mockPlugged ? [{ id: "out-3", name: "Bluetooth earbuds", isDefault: false }] : []),
+          { id: "out-1", name: "Speakers", isDefault: true, transport: "built_in" },
+          { id: "out-2", name: "USB headset", isDefault: false, transport: "usb" },
+          ...(mockPlugged ? [{ id: "out-3", name: "Bluetooth earbuds", isDefault: false, transport: "bluetooth" }] : []),
         ],
         systemAudio: "available",
+        systemAudioMode: "global",
+        freeBytes: 42 * 1024 ** 3,
       };
-    case "start_recording":
+    case "start_recording": {
       await sleep(400);
-      recording = { started: Date.now(), context: args.context as { name: string; language: string; studyId: string | null } };
+      const micId = args.microphone as string | null;
+      const mic =
+        micId === "mic-3"
+          ? { name: "Bluetooth earbuds", transport: "bluetooth" as const, rate: 16000 }
+          : micId === "mic-2"
+            ? { name: "USB headset", transport: "usb" as const, rate: 48000 }
+            : { name: "Built-in microphone", transport: "built_in" as const, rate: 48000 };
+      recording = {
+        started: Date.now(),
+        system: Boolean(args.system),
+        mic: mic.name,
+        micTransport: mic.transport,
+        micRate: mic.rate,
+        switchSeq: 0,
+        lastSwitch: null,
+        context: args.context as { name: string; language: string; studyId: string | null },
+      };
       return;
+    }
+    case "switch_recording_microphone": {
+      if (!recording) throw "no recording is running";
+      const micId = args.microphone as string | null;
+      const mic =
+        micId === "mic-3"
+          ? { name: "Bluetooth earbuds", transport: "bluetooth" as const, rate: 16000 }
+          : micId === "mic-2"
+            ? { name: "USB headset", transport: "usb" as const, rate: 48000 }
+            : { name: "Built-in microphone", transport: "built_in" as const, rate: 48000 };
+      recording.mic = mic.name;
+      recording.micTransport = mic.transport;
+      recording.micRate = mic.rate;
+      recording.switchSeq += 1;
+      recording.lastSwitch = { seq: recording.switchSeq, reason: "manual", device: mic.name };
+      return;
+    }
     case "recording_status": {
       if (!recording) return null;
       const seconds = (Date.now() - recording.started) / 1000;
       const speech = (k: number) => (Math.sin(seconds * k) > 0.2 ? 0.05 + 0.3 * Math.random() : 0.002 * Math.random());
       return {
         seconds,
+        freeBytes: 42 * 1024 ** 3,
         tracks: [
-          { track: "microphone", level: speech(1.3), seconds, problem: null },
-          { track: "system", level: speech(0.9 + Math.PI / 3), seconds, problem: null },
+          {
+            track: "microphone",
+            level: speech(1.3),
+            seconds,
+            deviceId: "mic-1",
+            device: recording.mic,
+            defaultAtStart: "mic-1",
+            transport: recording.micTransport,
+            rate: recording.micRate,
+            lastSwitch: recording.lastSwitch,
+            problem: null,
+          },
+          ...(recording.system
+            ? [
+                {
+                  track: "system" as const,
+                  level: speech(0.9 + Math.PI / 3),
+                  seconds,
+                  deviceId: "out-1",
+                  device: "Speakers",
+                  defaultAtStart: "out-1",
+                  transport: "built_in" as const,
+                  rate: 48000,
+                  lastSwitch: null,
+                  problem: null,
+                },
+              ]
+            : []),
         ],
       };
     }
     case "stop_recording": {
       if (!recording) throw "no recording is running";
       const ctx = recording.context;
+      const wasSystem = recording.system;
       const seconds = (Date.now() - recording.started) / 1000;
       recording = null;
       await sleep(900);
       const p = (await mockInvoke("create_project", { name: ctx.name, language: ctx.language, studyId: ctx.studyId })) as Project;
       // As in the app: a recording made in the app has no original elsewhere.
-      p.sources[0] = { ...source("recording.m4a", Math.max(60, seconds), "split_speakers"), originalPath: "" };
-      p.splitStereo = true;
-      p.layout = "split_stereo";
+      p.sources[0] = { ...source("recording.m4a", Math.max(60, seconds), wasSystem ? "split_speakers" : "mono"), originalPath: "" };
+      p.splitStereo = wasSystem;
+      p.layout = wasSystem ? "split_stereo" : "single";
       return p;
     }
     case "play_test_tone":

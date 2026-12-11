@@ -18,10 +18,12 @@ release is made, so installed apps are not offered anything.
 
 **Build numbers.** The version stays 1.0.0 between releases; a build is told apart by its build
 number, the number of commits (`git rev-list --count HEAD`), with the short commit hash and the
-build time. Settings shows it ("build 98 (abc1234) · 9 Dec 20:21"; a `*` after the hash means it
-was built with uncommitted changes). Local Windows test builds: `scripts/build-win-local.ps1`
-copies the installer to `target/testbuild-local` as "Polarity Transcribe 1.0.0 build N.exe"
-("build N-dev" with uncommitted changes). Name the build number when handing over a build.
+build time. Settings, the macOS About panel and System information all show it ("build 98
+(abc1234)"; a `*` after the hash means it was built with uncommitted changes), and the release
+workflow checks out full git history (`fetch-depth: 0`) so CI builds carry the true number. Local
+Windows test builds: `scripts/build-win-local.ps1` copies the installer to `target/testbuild-local`
+as "Polarity Transcribe 1.0.0 build N.exe" ("build N-dev" with uncommitted changes). Name the build
+number when handing over a build.
 
 ## Launch of 1.0 (to do, in this order)
 
@@ -96,9 +98,9 @@ has Apple notarise it; without them it builds as before (ad hoc).
 
 ## Built since 0.1.3 (ROADMAP sections 8 to 15)
 
-- Batch transcription, 30 interview languages, recording online interviews (two tracks), focus
-  groups up to 8 speakers, subtitles to broadcast rules, Print / PDF, a personal word list, a
-  watched folder.
+- Batch transcription, 30 interview languages, recording (online or in-person) interviews with
+  segment-based automatic failover, global system audio and live mic switching, focus groups up to
+  8 speakers, subtitles to broadcast rules, Print / PDF, a personal word list, a watched folder.
 - Coding: a codebook per study with subcodes, coding in the editor, the study's Codes
   (codebook), Analysis (passages, matrix per interview or attribute, codes together, queries,
   overview) and Coders tabs, CSV and
@@ -147,26 +149,25 @@ has Apple notarise it; without them it builds as before (ad hoc).
   re-transcribing an interview while a batch runs (the progress screen should say it is
   waiting), "Run the rest again" after an output file could not be written, and a model-built
   codebook with a code named like an existing one.
-- Added in the evening of 11 December 2026: a warning when the call's sound goes to another
-  device halfway through a recording (a headset connected after the start; `soundMovedTo` in
-  `src/lib/recordingDevice.ts`, unit tests only). To try in the built app, on both systems:
-  start a recording with the speakers, connect Bluetooth earphones after a minute and play
-  sound; the warning should appear within a few seconds, and go once the sound is back on the
-  speakers. Also: earbuds chosen on purpose next to the speakers as default must give no
-  warning, and earbuds that switch off during the recording must give one.
-- Same evening: a recording track whose stream stops (a Bluetooth headset switching to or from
-  its hands-free profile, a device that comes back) is opened again and converted to the track's
-  rate (DEVLOG, "a headset connected halfway through"). Probed on the Mac without sound
-  permission; to try in the built app with Bluetooth earphones: (1) the recording test with the
-  earphones as microphone and output, (2) a recording with the laptop's microphone and the
-  earphones as output, joining a Teams or Zoom call that uses the earphones' microphone after the
-  start: the other person must be on the computer's-sound track from start to end.
+- Added 11 December 2026 (late evening): resilient (online) recording overhaul and macOS About
+  build number (see DEVLOG, superseding the earlier evening warn-only/resample step). Verified on
+  Windows 11 build 26300 with unit tests + live hardware tests
+  (`the_chime_is_heard_on_the_computers_sound_track` over WASAPI Process Loopback and
+  `switching_microphone_writes_a_second_segment`). Still to try by hand:
+  - on macOS: (1) the recording test with Bluetooth earphones as mic + output, (2) recording with
+    the laptop mic and earphones while joining a Teams/Zoom call that opens the earphones' mic
+    (Global Process Tap rebuilds on A2DP ↔ HFP rate change), (3) connecting/disconnecting
+    Bluetooth mid-call (automatic segment switch & failover), (4) USB duplex headset and eqMac
+    virtual output, (5) in-room mode, and (6) the build number in About Polarity Transcribe;
+  - on Windows: live mid-call Bluetooth headset connect/disconnect in the built app and Windows
+    10 endpoint-loopback fallback.
 - Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
   ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
   with "skip existing" takes both as done. Fixing it changes how output files are named.
 
-- In the built app on macOS: recording an online interview (permission prompts, both tracks),
-  importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
+- In the built app on macOS: recording an (online) interview (see above), the build number in the
+  About panel, importing `participant 2.docx` with its recording (sync), Print / PDF, copying to
+  the clipboard.
 - A .qdpx from NVivo, ATLAS.ti or MAXQDA imported back (only round trips with this app tested).
 - This app's .qdpx opened in ATLAS.ti (start screen, Import Project) and its .qdc read into an open
   ATLAS.ti project (Import & Export, Import Codebook). The .qdpx opened fine in ATLAS.ti on 9

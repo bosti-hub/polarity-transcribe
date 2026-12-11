@@ -3,6 +3,53 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 11 December 2026 (late evening): resilient (online) recording and About build number
+
+Following the Bluetooth probe below (Nothing Ear (3a) on macOS), we built the two longer-term
+ideas straight away and turned the recorder into an online + in-room recorder ("(Online) interview
+opnemen" / "Record an (online) interview"). A passive third "backup track" on built-in laptop
+speakers and microphone was considered and set aside: while headphones are worn, built-in speakers
+carry silence and the laptop mic misses the remote voice, and identifying built-in hardware
+reliably on Windows desktops/docks is brittle. Instead, tracks 1 and 2 themselves are now
+self-healing:
+
+- **Segment-based tracks with auto-reconnect and failover (`crates/core/src/record/`).** Each
+  track writes numbered segments (`microphone_001.pcm`, `microphone_002.pcm`, …) with their own
+  sample rate onto one shared monotonic clock and updates `recording.json` atomically after each
+  switch (legacy single-file `recording.json` folders still render and recover). A dedicated
+  watchdog watches OS topology events (macOS `kAudioHardwarePropertyDefaultInputDevice` /
+  `DefaultOutputDevice` + per-device `NominalSampleRate`/`DeviceIsAlive`; Windows
+  `IMMNotificationClient` across both `eConsole` and `eCommunications`), follows default changes,
+  falls back automatically to the system default if a pinned device disappears, reopens stalled
+  microphones (> 3.5 s without callbacks), and supports live manual microphone switching
+  (`switch_recording_microphone`).
+- **Global system-audio capture.**
+  - **macOS 14.6+ (`record/macos.rs`):** replaced cpal's device-pinned tap with a direct Core
+    Audio Global Process Tap (`CATapDescription::initStereoGlobalTapButExcludeProcesses:`), which
+    captures all other applications regardless of output device (including eqMac/virtual outputs),
+    avoids cpal 0.18's duplex-device bug (where USB headsets / audio interfaces with input
+    channels opened their mic instead of a tap), and rebuilds cleanly when the default output
+    changes or switches sample rate (Bluetooth A2DP ↔ HFP).
+  - **Windows 11 (`record/windows.rs`):** added WASAPI Process Loopback
+    (`VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`), capturing all other processes across `eConsole`,
+    `eCommunications` (Bluetooth Hands-Free AG Audio) and app-specific outputs without needing an
+    output picker. Verified live on Windows 11 build 26300: `the_chime_is_heard_on_the_computers_sound_track`
+    measured 0.1500 peak (matching the 0.15 chime) and `switching_microphone_writes_a_second_segment`
+    stitched two live segments into a single rendered timeline. Windows 10 (< build 20348) falls
+    back automatically to endpoint loopback with `eCommunications`-aware default switching.
+- **Safety nets & UX (`Record.tsx`, `src-tauri/src/recording.rs`).** Keep-awake sleep lock while
+  recording (`keepawake`); free disk-space checks (< 2 GB warn before start, < 500 MB critical
+  during recording); Bluetooth microphone detection (`kAudioDevicePropertyTransportType` on macOS,
+  `DEVPKEY_Device_EnumeratorName` catching `BTHHFENUM` and `INTELAUDIO` on Windows) with a
+  one-click switch to the built-in mic; online vs. in-room mode switcher; live bouncing test
+  meters; live device/rate readout and live mic switcher while recording; silent background OS
+  notifications when the window is hidden behind Teams/Zoom; and automatic fallback to
+  single-channel diarisation when the computer-sound track stayed digitally silent.
+- **Build number in macOS About & System information.** `src-tauri/build.rs` now exports git build
+  number, short commit and dirty flag to Rust (`PT_BUILD_*`), shown via `AboutMetadataBuilder::short_version`
+  in `src-tauri/src/menu.rs` (`1.0.0 (build N · commit)`) and in System information
+  (`src-tauri/src/diagnostics.rs`).
+
 ## 11 December 2026: a headset connected halfway through a recording
 
 A recording keeps the devices chosen at the start for its whole length: the computer's sound is
