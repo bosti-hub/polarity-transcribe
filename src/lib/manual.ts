@@ -14,9 +14,9 @@ import { unescapeXml } from "./xml";
 
 /**
  * The paragraphs of a Word document as lines of text. Text that was deleted with track changes
- * is left out and inserted text is kept (as Word shows it with all changes accepted); a table
- * row becomes one line with its cells separated by tabs. With `skipStyles`, paragraphs in those
- * paragraph styles (Word's style ids, lower case) are left out.
+ * is left out and inserted text is kept (as Word shows it with all changes accepted), and moved
+ * text only at its new place; a table row becomes one line with its cells separated by tabs. With
+ * `skipStyles`, paragraphs in those paragraph styles (Word's style ids, lower case) are left out.
  */
 export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): string[] {
   const files = unzipSync(bytes, { filter: (f) => f.name === "word/document.xml" });
@@ -28,7 +28,7 @@ export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): str
   let cells: string[] | null = null;
   let cell = "";
   let style = "";
-  const tokens = /<(\/?)w:(pStyle|p|tr|tc|t|tab|br|cr|delText|del)\b([^>]*?)(\/?)>|([^<]+)/g;
+  const tokens = /<(\/?)w:(pStyle|p|tr|tc|t|tab|br|cr|delText|del|moveFrom)\b([^>]*?)(\/?)>|([^<]+)/g;
   let inText = false;
   let deleted = 0;
   for (const m of doc.matchAll(tokens)) {
@@ -48,7 +48,9 @@ export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): str
       case "delText":
         inText = false;
         break;
+      // Deleted text, and the old place of moved text (its new place, w:moveTo, is kept like inserted text).
       case "del":
+      case "moveFrom":
         if (!selfClose) deleted += close ? -1 : 1;
         break;
       case "tab":

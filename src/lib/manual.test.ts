@@ -23,6 +23,14 @@ describe("reading Word documents", () => {
     expect(docxParagraphs(bytes)).toEqual(["Interview 2:", "I: So do you remember", "R02: First time, really yes & no.", "", "Line one", "line two"]);
   });
 
+  it("keeps text moved with track changes once, at its new place", () => {
+    const bytes = docx(
+      p(r("Anna: Ik ging naar huis. "), `<w:moveFrom w:id="1" w:author="x"><w:r><w:t>Daarna sliep ik.</w:t></w:r></w:moveFrom>`) +
+        p(r("Interviewer: En toen? "), `<w:moveTo w:id="2" w:author="x"><w:r><w:t>Daarna sliep ik.</w:t></w:r></w:moveTo>`),
+    );
+    expect(docxParagraphs(bytes)).toEqual(["Anna: Ik ging naar huis.", "Interviewer: En toen? Daarna sliep ik."]);
+  });
+
   it("reads a table row as one line with its cells separated by tabs", () => {
     const cell = (t: string) => `<w:tc><w:tcPr/>${p(r(t))}</w:tc>`;
     const bytes = docx(`<w:tbl><w:tblGrid/><w:tr>${cell("00:01:23")}${cell("I")}${cell("How are you?")}</w:tr><w:tr>${cell("00:01:26")}${cell("R")}${cell("Fine.")}</w:tr></w:tbl>`);

@@ -39,7 +39,7 @@ De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of lat
 3. Controleer per tekstdocument de koppeling aan een bestaand interview, of kies {ui:qdpxImport.asNew} of {ui:qdpxImport.skip}. Geef bij andere codeurs aan of je ze apart wilt bewaren (zie [[coding-two-coders]]) en klik op {ui:qdpxImport.run}.
 
 ::: beginner Hoe moet mijn transcript eruitzien?
-Zet de spreker met een dubbele punt vooraan elke beurt (`I: ...`, `R02: ...`). Ook tijdcodes (`Interviewer [00:01:23]: ...`), f4/MAXQDA-tijden (`#00:01:23-4#`), vetgedrukte Markdown-labels en Word-tabellen met tijd, spreker en tekst worden herkend. Regels boven de eerste beurt gaan naar {ui:interview.notes}. Bij wijzigingen bijhouden in Word wordt verwijderde tekst overgeslagen.
+Zet de spreker met een dubbele punt vooraan elke beurt (`I: ...`, `R02: ...`). Ook tijdcodes (`Interviewer [00:01:23]: ...`), f4/MAXQDA-tijden (`#00:01:23-4#`), vetgedrukte Markdown-labels en Word-tabellen met tijd, spreker en tekst worden herkend. Regels boven de eerste beurt gaan naar {ui:interview.notes}. Bij wijzigingen bijhouden in Word wordt verwijderde tekst overgeslagen en telt verplaatste tekst één keer, op de nieuwe plek.
 :::
 
 ::: expert Synchronisatie en grenzen van .qdpx-import

@@ -39,7 +39,7 @@ The previous text is kept. Click {ui:corrected.undo} in the message, or later {u
 3. Check how each text document matches an existing interview, or choose {ui:qdpxImport.asNew} or {ui:qdpxImport.skip}. If other coders are present, choose whether to keep them separate (see [[coding-two-coders]]) and click {ui:qdpxImport.run}.
 
 ::: beginner How should my transcript be formatted?
-Put the speaker and a colon at the start of each turn (`I: ...`, `R02: ...`). Timestamps (`Interviewer [00:01:23]: ...`), f4/MAXQDA times (`#00:01:23-4#`), bold Markdown labels and Word tables with time, speaker and text are also recognised. Lines before the first turn go to {ui:interview.notes}. In Word files with tracked changes, deleted text is ignored.
+Put the speaker and a colon at the start of each turn (`I: ...`, `R02: ...`). Timestamps (`Interviewer [00:01:23]: ...`), f4/MAXQDA times (`#00:01:23-4#`), bold Markdown labels and Word tables with time, speaker and text are also recognised. Lines before the first turn go to {ui:interview.notes}. In Word files with tracked changes, deleted text is ignored and moved text counts once, at its new place.
 :::
 
 ::: expert Syncing and .qdpx import limits
