@@ -338,6 +338,7 @@ const nl = {
     olderRound: "Dit antwoord hoort bij een ouder pakket, van {date}.",
     foreignTag:
       "Dit antwoord hoort niet bij dit interview: het kenmerk {tag} staat op geen pakket dat hier gemaakt is. Plak het bij het interview waarvoor je het pakket maakte. Er wordt niets ingelezen.",
+    mixedRounds: "Dit antwoord hoort bij meer dan één pakket ({tags}). De nummers F01… betekenen in elk pakket iets anders, dus de app leest niets in. Plak de antwoorden één voor één.",
     untagged: "Dit antwoord noemt geen kenmerk (PT-…), dus de app kan niet zien bij welk pakket het hoort. De nummers F012… betekenen in elk interview iets anders: controleer dat dit het antwoord op het pakket van {name} is.",
     untaggedOk: "Dit is het antwoord op het pakket van dit interview",
     addProposals: "{n} {n:voorstel|voorstellen} toevoegen",
@@ -1895,6 +1896,7 @@ const en: Dict = {
     olderRound: "This answer belongs to an older package, of {date}.",
     foreignTag:
       "This answer does not belong to this interview: the reference {tag} is on no package made here. Paste it in the interview you made the package for. Nothing is read in.",
+    mixedRounds: "This answer belongs to more than one package ({tags}). The numbers F01… mean something different in each package, so nothing is read in. Paste the answers one at a time.",
     untagged: "This answer names no reference (PT-…), so the app cannot tell which package it belongs to. The numbers F012… mean something else in every interview: check that this is the answer to the package of {name}.",
     untaggedOk: "This is the answer to the package of this interview",
     addProposals: "Add {n} {n:proposal|proposals}",

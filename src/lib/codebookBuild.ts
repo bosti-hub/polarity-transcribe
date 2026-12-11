@@ -187,6 +187,17 @@ function existingKey(code: Code, codes: Code[]): string {
 // - when the answer has code blocks, only what is in them; headers, separator rows, headings and
 //   bold are skipped; "EINDE" ends.
 
+/** The example lines in the prompt ("C01 | main code / subcode"), in each language, as compared. */
+const PROMPT_EXAMPLES = new Set(
+  (["nl", "en"] as const).flatMap((lang) =>
+    B[lang]
+      .r(1, "C01", "C02")
+      .flatMap((rule) => rule.split("\n").slice(1))
+      .filter((l) => l.includes("|"))
+      .map((l) => l.trim().replace(/\s+/g, " ").toLowerCase()),
+  ),
+);
+
 /** A word of a table's header row. */
 const HEADER_WORD =
   /^(?:code|codes|id|nr|no|nummer|number|naam|name|hoofdcode|hoofdcodes|main code|main codes|subcode|subcodes|sub code|thema|theme|beschrijving|description|omschrijving|definitie|definition|toewijzing|assignment|bestaande code|existing code|nieuwe code|new code|oude code|old code|nieuw|new|oud|old|naar|to|van|from|categorie|category|label|reden|reason)$/i;
@@ -340,8 +351,9 @@ export function readCodebookAnswer(text: string, codes: Code[], numbering: strin
     return old ? { old, to: pair[1].trim() } : null;
   };
 
-  // Only what is in the code blocks, when there are any.
-  let lines = text.split(/\r?\n/);
+  // Only what is in the code blocks, when there are any. The prompt's own example lines, pasted back
+  // with the answer when a whole chat is copied, are not part of it.
+  let lines = text.split(/\r?\n/).filter((l) => !PROMPT_EXAMPLES.has(l.trim().replace(/\s+/g, " ").toLowerCase()));
   if (lines.some((l) => /^\s*`{3,}/.test(l))) {
     let inside = false;
     lines = lines.filter((l) => {

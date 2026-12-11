@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCodebookPlan, buildCodebookPackage, buildLimit, codeNumber, describedExisting, planCodebook, readCodebookAnswer } from "./codebookBuild";
+import { applyCodebookPlan, buildCodebookPackage, buildLimit, codebookNumbering, codeNumber, describedExisting, planCodebook, readCodebookAnswer } from "./codebookBuild";
 import { codeTree } from "./coding";
 import type { Code } from "./types";
 
@@ -71,6 +71,14 @@ describe("building one codebook for a study", () => {
     expect(p.split("\n").find((l) => l.startsWith("C08 "))).toBe("C08 Sociaal / Partner open – (geen beschrijving) – P01: 1, P02: 2 – voorbeelden: Bespreken het open; Bespreekt twijfels");
     expect(p).toContain("C05 Gevolgen / Vertekend beeld van seks – Porno geeft een verkeerd beeld. – P01: 1, P02: 0");
     expect(p).not.toContain("Anna");
+  });
+
+  it("skips the prompt's example lines pasted back with the answer", () => {
+    const pasted = ["NIEUW | hoofdcode | beschrijving", "NIEUW | hoofdcode / subcode | beschrijving", "C01 | hoofdcode / subcode", "CODE | Partner | Alles over de partner.", "C01 | Partner", "EINDE"].join("\n");
+    const r = readCodebookAnswer(pasted, codes);
+    expect(r.codes.map((c) => c.main)).toEqual(["Partner"]);
+    expect(r.mapping.get(codebookNumbering(codes)[0])).toBe(r.codes[0].key);
+    expect(r.problems).toEqual([]);
   });
 
   it("reads the new codebook and where each code goes, whatever the order of the lines", () => {

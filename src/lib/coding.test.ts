@@ -212,6 +212,21 @@ describe("prompt", () => {
 });
 
 describe("reading the answer", () => {
+  it("does not read the package's own example line when a whole chat is pasted back", () => {
+    const prompt = buildPrompt({ lang: "nl", codes, coded: ["P03"], others: ["Interviewer"], context: "", parts: 1 });
+    expect(prompt).toContain("F012 | ");
+    const r = parseAnswer(`${prompt}\n\n\`\`\`\nF02 | Emotionele last | boos\nEINDE\n\`\`\``);
+    expect(r.lines.map((l) => [l.n, l.code])).toEqual([[2, "Emotionele last"]]);
+    const en = buildPrompt({ lang: "en", codes, coded: ["P03"], others: [], context: "", parts: 1 });
+    expect(parseAnswer(en).lines).toEqual([]);
+  });
+
+  it("reads no line with a range that runs backwards or is too long, rather than its first fragment only", () => {
+    const r = parseAnswer("F010-F050 | Werkdruk | lang\nF020-F015 | Werkdruk | omgekeerd\nF02-F04 | Werkdruk | goed");
+    expect(r.lines.map((l) => l.n)).toEqual([2, 3, 4]);
+    expect(r.unread).toEqual(["F010-F050 | Werkdruk | lang", "F020-F015 | Werkdruk | omgekeerd"]);
+  });
+
   it("reads the format asked for, inside a code block", () => {
     const r = parseAnswer("```\nF02 | Emotionele last | boos en machteloos\nF04 | Taken afgeschoven | collega's schuiven werk af\nEINDE\n```");
     expect(r.lines.map((l) => [l.n, l.code, l.reason])).toEqual([

@@ -383,8 +383,11 @@ export function ModelDialog({
   const tags = useMemo(() => answerTags(answer), [answer]);
   // References that point at no package of this interview: the answer belongs somewhere else.
   const foreign = tags.filter((tag) => !rounds.some((r) => roundHasTag(r, tag)));
+  // Answers to two packages pasted together: each package numbers its fragments in its own way, so
+  // reading them all against one would put codes on the wrong text. One at a time.
+  const mixed = new Set(tags.map((tag) => tag.round)).size > 1;
   const read = useMemo((): { result: ReadAnswer; round: Round } | null => {
-    if (!answer.trim() || rounds.length === 0) return null;
+    if (!answer.trim() || rounds.length === 0 || mixed) return null;
     const myCodings = codings.filter((c) => coderOf(c, meName) === meName);
     const tagged = rounds.filter((r) => tags.some((tag) => roundHasTag(r, tag)));
     if (tags.length > 0 && tagged.length === 0) return null;
@@ -400,7 +403,7 @@ export function ModelDialog({
       if (!best || score > best.result.proposals.length + best.result.known) best = { result, round };
     }
     return best;
-  }, [answer, tags, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
+  }, [answer, tags, mixed, rounds, safeCodes, codings, proposals, effectiveAs, modelName, meName]);
 
   const untagged = answer.trim() !== "" && tags.length === 0;
   const addableCount =
@@ -805,6 +808,7 @@ export function ModelDialog({
                 placeholder="F012 | … | …"
                 className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
+              {mixed && foreign.length === 0 && <Callout tone="danger">{t("model.mixedRounds", { tags: [...new Set(tags.map((x) => `PT-${x.round.toUpperCase()}`))].join(", ") })}</Callout>}
               {foreign.length > 0 && (
                 <Callout tone="danger">{t("model.foreignTag", { tag: foreign.map((x) => `PT-${x.round.toUpperCase()}-${x.part + 1}`).join(", ") })}</Callout>
               )}

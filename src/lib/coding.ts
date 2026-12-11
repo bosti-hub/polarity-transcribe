@@ -840,18 +840,37 @@ function ignorable(s: string): boolean {
   return false;
 }
 
-/** Every "F12", "F12, F13" and "F12–F14" in a field. */
-function fragmentNumbers(field: string): number[] {
+/** The longest range read from one line; a longer one is more likely a slip than a passage. */
+const MAX_RANGE = 30;
+
+/**
+ * Every "F12", "F12, F13" and "F12–F14" in a field; null when a range runs backwards or is longer
+ * than MAX_RANGE: which fragments it means is unclear, so the line is not read rather than cut short.
+ */
+function fragmentNumbers(field: string): number[] | null {
   const out: number[] = [];
   const re = /F\s*0*(\d{1,4})(?:\s*(?:-|–|—|t\/m|to|tot)\s*F?\s*0*(\d{1,4}))?/gi;
   for (const m of field.matchAll(re)) {
     const a = Number(m[1]);
     const b = m[2] ? Number(m[2]) : a;
-    if (b >= a && b - a <= 30) for (let n = a; n <= b; n++) out.push(n);
-    else out.push(a);
+    if (b < a || b - a > MAX_RANGE) return null;
+    for (let n = a; n <= b; n++) out.push(n);
   }
   return out;
 }
+
+/** The reason in the package's own example line ("F012 | code | reason in at most 12 words"), in each language. */
+const EXAMPLE_REASONS = new Set(
+  (["nl", "en"] as const).map((lang) =>
+    normalizeName(
+      P[lang]
+        .example("x")
+        .split("|")
+        .slice(2)
+        .join("|"),
+    ),
+  ),
+);
 
 /**
  * The model's answer as lines of fragment, code and reason. Lenient: a markdown table, bullets,
@@ -877,10 +896,12 @@ export function parseAnswer(text: string): { lines: AnswerLine[]; unread: string
     else if (s.includes("\t")) fields = s.split("\t");
     else fields = s.split(/\s+[–—-]\s+|:\s+/);
     fields = fields.map((f) => f.trim());
+    // The package's example line, pasted back with the answer (a whole chat copied): not an answer.
+    if (fields.length >= 3 && EXAMPLE_REASONS.has(normalizeName(fields.slice(2).join("|")))) continue;
     const numbers = fields.length >= 2 ? fragmentNumbers(fields[0]) : [];
     // The fragment field holds nothing but numbers (a header such as "Fragment | Code" does not).
     const onlyNumbers = fields.length >= 2 && fields[0].replace(/F\s*\d+|[\s,;&+\-–—]|t\/m|to|tot|en|and/gi, "") === "";
-    if (numbers.length === 0 || !onlyNumbers || !fields[1]) {
+    if (!numbers || numbers.length === 0 || !onlyNumbers || !fields[1]) {
       unread.push(rawLine.trim());
       continue;
     }
