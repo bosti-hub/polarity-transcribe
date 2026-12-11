@@ -36,7 +36,7 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 
 ::: beginner What carries over?
 - **Export:** transcribed interviews as plain text, the codebook (names, descriptions, colours, subcodes, code memos), coded passages with memos and coder names, participants with attributes, interview details (participant, date, interviewer) and tags. Annotations such as `[laughs]` are in the text, but do not become codes.
-- **Import:** the codebook (matching names are merged) and coded passages on text documents with their memo and coder name. Annotation codes such as `[laughs]` from an export by an older version of this app are skipped.
+- **Import:** the codebook and coded passages on text documents with their memo and coder name. A code this app exported is recognised by its own id, also when its name was pseudonymised or changed since; other codes by name (matching names are merged). A new code keeps the id from the file, so the next exchange recognises it too. Annotation codes such as `[laughs]` from an export by an older version of this app are skipped.
 :::
 
 ::: expert Subcodes, audio and limits

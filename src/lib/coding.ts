@@ -251,6 +251,59 @@ export function normalizeName(name: string): string {
     .trim();
 }
 
+/**
+ * Whether a code other than `self` has this name already under the same main code (`parent`;
+ * none for a main code). Two codes with one name make a model's answer ambiguous (see matchCode).
+ */
+export function nameTaken(codes: Code[], name: string, parent?: string, self?: string): boolean {
+  const key = normalizeName(name);
+  return codes.some((c) => c.id !== self && (c.parent || undefined) === (parent || undefined) && normalizeName(c.name) === key);
+}
+
+/**
+ * Codes moved under another main code (`to`), or made main codes (`to` empty), in the order given.
+ * A main code with subcodes stays (one level of subcodes), and so does a code whose name the new
+ * place has already. Returns the codebook, how many moved and the names that were taken.
+ */
+export function moveCodes(codes: Code[], ids: string[], to: string): { codes: Code[]; moved: number; taken: string[] } {
+  let next = codes;
+  let moved = 0;
+  const taken: string[] = [];
+  for (const id of ids) {
+    const code = next.find((c) => c.id === id);
+    if (!code || id === to || (to && next.some((c) => c.parent === id)) || (code.parent ?? "") === to) continue;
+    if (nameTaken(next, code.name, to || undefined, id)) {
+      taken.push(code.name);
+      continue;
+    }
+    next = updateCode(next, { ...code, parent: to || undefined });
+    moved++;
+  }
+  return { codes: next, moved, taken };
+}
+
+/**
+ * The codebook without a code; its subcodes become main codes (in a colour of their own). One
+ * whose name a main code has already gets the deleted code's name after it: "Werk (Emoties)".
+ */
+export function withoutCode(codes: Code[], id: string): Code[] {
+  const gone = codes.find((c) => c.id === id)?.name ?? "";
+  let out = codes.filter((c) => c.id !== id);
+  for (const sub of out.filter((c) => c.parent === id)) {
+    let name = sub.name;
+    for (let n = 1; nameTaken(out, name, undefined, sub.id); n++) name = n === 1 ? `${sub.name} (${gone})` : `${sub.name} (${gone} ${n})`;
+    out = out.map((c) => (c.id === sub.id ? { ...c, name, parent: undefined } : c));
+  }
+  return harmonizeColors(out) ?? out;
+}
+
+/** An interview's codings and waiting proposals without those of deleted codes (deleting a code is study-wide). */
+export function withoutCodings(state: { codings: Coding[]; proposals: Proposal[] }, ids: Set<string>): { codings: Coding[]; proposals: Proposal[]; removed: number } {
+  const codings = state.codings.filter((c) => !ids.has(c.code));
+  const proposals = state.proposals.filter((p) => !ids.has(p.code));
+  return { codings, proposals, removed: state.codings.length - codings.length };
+}
+
 /** A code's name as shown with its main code in front ("Emoties / Boosheid") for a subcode. */
 export function codeLabel(code: Code, codes: Code[]): string {
   const parent = code.parent ? codes.find((c) => c.id === code.parent) : undefined;
@@ -1107,8 +1160,10 @@ export function acceptProposals(
     if (!codes.some((c) => c.id === codeId)) continue;
     // Scope overlap deduplication to the accepting coder so a colleague's coding does not block
     // acceptance, and to this round's layer and the coder's own codings (see readAnswer).
-    if (codings.some((c) => c.code === codeId && (c.coder || undefined) === selfCoder && (!c.round || c.round === p.round) && overlaps(c, p))) continue;
-    codings.push({
+    const touching = codings.filter((c) => c.code === codeId && (c.coder || undefined) === selfCoder && (!c.round || c.round === p.round) && overlaps(c, p));
+    // Coded already over the whole proposal: nothing to add.
+    if (touching.some((c) => c.s <= p.s + 0.05 && c.e >= p.e - 0.05)) continue;
+    const accepted: Coding = {
       id: crypto.randomUUID(),
       code: codeId,
       s: p.s,
@@ -1120,7 +1175,25 @@ export function acceptProposals(
       // In the language model's layer until the researcher changes or keeps it.
       round: p.round,
       ...(selfCoder ? { coder: selfCoder } : {}),
-    });
+    };
+    if (touching.length === 0) {
+      codings.push(accepted);
+      continue;
+    }
+    // Coded already over part of it: one passage over both, so the whole proposal is coded. It
+    // stays in the model's layer only when all its parts were in that layer (as in mergeCodings).
+    const parts = [...touching, accepted];
+    const joined: Coding = {
+      ...touching[0],
+      s: Math.min(...parts.map((c) => c.s)),
+      e: Math.max(...parts.map((c) => c.e)),
+      memo: [...new Set(parts.map((c) => c.memo.trim()).filter(Boolean))].join("; "),
+      createdAt: Math.min(...parts.map((c) => c.createdAt)),
+    };
+    if (parts.some((c) => c.round !== joined.round)) delete joined.round;
+    if (parts.some((c) => c.origin !== joined.origin)) delete joined.origin;
+    for (const c of touching) codings.splice(codings.indexOf(c), 1);
+    codings.push(joined);
   }
   codings.sort((a, b) => a.s - b.s);
   // Proposals for a new code that now exists point at that code from here on.
@@ -1397,6 +1470,14 @@ export function appendLog(log: ModelLogEntry[], entry: Omit<ModelLogEntry, "id" 
   return [...log, { ...entry, id: crypto.randomUUID(), at: now }].slice(-KEEP_LOG);
 }
 
+/** Proposals accepted or rejected together as log entries: one per round, with how many of it. */
+export function decisionLog(kind: "accepted" | "rejected", proposals: Pick<Proposal, "id" | "round">[], ids: Iterable<string>): Omit<ModelLogEntry, "id" | "at">[] {
+  const chosen = new Set(ids);
+  const perRound = new Map<string, number>();
+  for (const p of proposals) if (chosen.has(p.id)) perRound.set(p.round, (perRound.get(p.round) ?? 0) + 1);
+  return [...perRound].map(([round, n]) => ({ kind, round, n }));
+}
+
 // ------------------------------------------------------------------ merging codes
 
 /**
@@ -1558,7 +1639,11 @@ export function codedRowsCsv(rows: CodedRow[], codes: Code[], lang: Language): s
   return formatCsv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, r.time, r.speaker, r.text, r.memo])], lang);
 }
 
-/** How often each code (row) is used in each column (the interviews in it: one, or a group), and in all. */
+/**
+ * How often each code (row) is used in each column (the interviews in it: one, or a group), and in
+ * all. An interview can be in more than one column (a focus group under each of its participants'
+ * values); the total counts each passage once.
+ */
 export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[][]): { counts: number[][]; totals: number[] } {
   const codeIdx = new Map(codes.map((c, i) => [c.id, i]));
   const colsByProject = new Map<string, number[]>();
@@ -1573,14 +1658,16 @@ export function codeMatrix(rows: CodedRow[], codes: Code[], columns: string[][])
     }
   });
   const counts = codes.map(() => new Array<number>(columns.length).fill(0));
+  const totals = codes.map(() => 0);
   for (const r of rows) {
     const i = codeIdx.get(r.code);
     if (i === undefined) continue;
     const cols = colsByProject.get(r.projectId);
     if (!cols) continue;
     for (const j of cols) counts[i][j]++;
+    totals[i]++;
   }
-  return { counts, totals: counts.map((r) => r.reduce((a, b) => a + b, 0)) };
+  return { counts, totals };
 }
 
 export function matrixCsv(codes: Code[], labels: string[], matrix: { counts: number[][]; totals: number[] }, total: string, lang: Language): string {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { codersIn, compare, cooccurrence, covers, measures, mergeCoders, parseOpinions, settle, together } from "./agreement";
+import { undoRound } from "./coding";
 import type { Code, Coding, Item, Paragraph, Transcript } from "./types";
 
 const words = (text: string, start: number): Item[] => text.split(" ").map((t, i) => ({ k: "w" as const, t, s: start + i, e: start + i + 0.8, c: 1 }));
@@ -172,5 +173,45 @@ describe("comparing two coders", () => {
     const r = parseOpinions("```\nKenmerk: TO-7F3A2C\nF01 | X | JA | past\nEINDE\n```", 1);
     expect(r.skipped).toBe(0);
     expect(r.opinions.get(1)).toEqual({ fits: true, reason: "past" });
+  });
+});
+
+describe("a model's round and the other coder's work", () => {
+  it("does not carry a model round onto a passage merged with the other coder's", () => {
+    const model = { ...coding("x", 0, 4), origin: "model" as const, round: "r" };
+    const merged = mergeCoders([model, coding("x", 2, 6, "Bram")], "Anna", "Bram", "Anna + Bram", "Anna");
+    expect(merged.map((c) => [c.s, c.e, c.round, c.origin])).toEqual([[0, 6, undefined, undefined]]);
+    // Undoing the round leaves it, so Bram's coding is not lost.
+    expect(undoRound("r", { codes, codings: merged, proposals: [] }, [], null).codings).toHaveLength(1);
+    // A passage that was only the model's stays in its layer.
+    expect(mergeCoders([model, coding("y", 20, 24, "Bram")], "Anna", "Bram", "Anna + Bram", "Anna").find((c) => c.code === "x")?.round).toBe("r");
+  });
+
+  it("gives the other coder a copy of their own when a difference is kept, outside the model's layer", () => {
+    const model = { ...coding("y", 10, 14), origin: "model" as const, round: "r" };
+    const c = compare([{ projectId: "p", transcript, codings: [model, coding("x", 0, 4), coding("x", 0, 4, "Bram")] }], codes, "Anna", "Bram", "Anna");
+    const kept = settle([model], c.differences[0], true, "Bram", "Anna");
+    const copy = kept.find((k) => k.coder === "Bram")!;
+    expect([copy.code, copy.round, copy.origin]).toEqual(["y", undefined, undefined]);
+    expect(kept.find((k) => k.id === model.id)?.round).toBe("r");
+    expect(undoRound("r", { codes, codings: kept, proposals: [] }, [], null).codings).toEqual([copy]);
+  });
+});
+
+describe("which fragments the agreement counts", () => {
+  // The interviewer asks (S1), the participant answers (S2); nobody codes the questions.
+  const asked: Transcript = {
+    ...transcript,
+    paragraphs: [turn("a", "S1", "een twee drie vier", 0), turn("b", "S2", "vijf zes zeven acht", 10), turn("c", "S1", "negen tien elf twaalf", 20), turn("d", "S2", "dertien veertien vijftien zestien", 30)],
+  };
+
+  it("counts only the fragments of speakers either coder coded in that interview", () => {
+    const c = compare([{ projectId: "p", transcript: asked, codings: [coding("x", 10, 14), coding("x", 10, 14, "Bram"), coding("y", 30, 34, "Bram")] }], codes, "Anna", "Bram", "Anna");
+    expect(c.fragments).toBe(2);
+    expect([c.total.both, c.total.onlyA, c.total.onlyB, c.total.neither]).toEqual([1, 0, 1, 2]);
+    expect(c.total.agreement).toBeCloseTo(0.75);
+    // A coder who codes a question brings the interviewer's fragments in.
+    const withQuestion = compare([{ projectId: "p", transcript: asked, codings: [coding("x", 10, 14), coding("x", 10, 14, "Bram"), { ...coding("y", 0, 4, "Bram"), speaker: "S1" }] }], codes, "Anna", "Bram", "Anna");
+    expect(withQuestion.fragments).toBe(4);
   });
 });

@@ -7,8 +7,8 @@
 //   document variables (participant, date, interviewer);
 // - every participant as a case with the participant attributes as case variables;
 // - every interview tag as a set (document group) of the interviews that carry it;
-// - the study's codebook (codes with their description and memo) and the passages coded with
-//   them, each from its first to its last word.
+// - the study's codebook (codes with their description and memo, each code's id as its GUID) and
+//   the passages coded with them, each from its first to its last word.
 //
 // Annotations such as [lacht] stay in the text but are not codes: ATLAS.ti showed them as codes
 // next to the researcher's own ("laughs", "short pause"), which cluttered the codebook. Duration
@@ -58,6 +58,25 @@ function esc(s: string): string {
 
 function guid(): string {
   return crypto.randomUUID();
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Each code's GUID in the file: its own id, which the app makes as a UUID, so a fellow coder's
+ * copy (whose codes came from such a file) recognises the code even when its name was
+ * pseudonymised or changed. A fresh one for an id that is not a UUID or is in the file already.
+ */
+export function codeGuids(book: Code[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  for (const c of book) {
+    let g = UUID.test(c.id) ? c.id.toLowerCase() : guid();
+    if (used.has(g)) g = guid();
+    used.add(g);
+    out.set(c.id, g);
+  }
+  return out;
 }
 
 /** Length in characters as QDA programs count them (code points). */
@@ -127,11 +146,7 @@ function codeElements(book: Code[], guids: Map<string, string>, out: string[]) {
  */
 export function buildQdc(book: Code[], version: string): Uint8Array {
   const out = ['<?xml version="1.0" encoding="utf-8"?>', `<CodeBook xmlns="urn:QDA-XML:codebook:1.0" origin="Polarity Transcribe ${esc(version)}">`, "<Codes>"];
-  codeElements(
-    book,
-    new Map(book.map((c) => [c.id, guid()])),
-    out,
-  );
+  codeElements(book, codeGuids(book), out);
   out.push("</Codes>", "</CodeBook>");
   return strToU8(out.join("\n") + "\n");
 }
@@ -153,7 +168,7 @@ export function buildQdpx(
 
   // ---- the codebook and the texts
   const book: Code[] = study?.codes ?? [];
-  const bookGuids = new Map(book.map((c) => [c.id, guid()]));
+  const bookGuids = codeGuids(book);
   const prepared = interviews.map((iv) => {
     const { text, words } = transcriptText(iv.transcript);
     const coded = (iv.codings ?? [])

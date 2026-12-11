@@ -14,7 +14,7 @@ In het tabblad {ui:library.tabAnalysis} brengt de app al het codeerwerk van je s
 Open je studie in de zijbalk en klik op {ui:library.tabAnalysis}. Bovenaan kies je een weergave:
 
 1. **{ui:coding.viewPassages}.** Alle gecodeerde fragmenten uit de studie, gegroepeerd per code. Filter op één code of {ui:coding.allCodes}; bij een hoofdcode kun je {ui:studyCoding.includeSubcodes} aanvinken. Klik op een fragment om dat interview op dat moment te openen.
-2. **{ui:coding.viewMatrix}.** Hoe vaak elke code voorkomt, standaard {ui:studyCoding.perInterview} of gegroepeerd op een deelnemerskenmerk uit {ui:library.tabParticipants} ([[studies-interview-details]]). Klik op een getal om direct die fragmenten te lezen.
+2. **{ui:coding.viewMatrix}.** Hoe vaak elke code voorkomt, standaard {ui:studyCoding.perInterview} of gegroepeerd op een deelnemerskenmerk uit {ui:library.tabParticipants} ([[studies-interview-details]]). Klik op een getal om direct die fragmenten te lezen. Gegroepeerd op een kenmerk staat een groepsinterview in de kolom van elk van zijn deelnemers (een focusgroep met een vrouw en een man onder allebei), dus de kolommen kunnen samen meer zijn dan {ui:coding.total}, dat elk fragment één keer telt.
 3. **{ui:studyCoding.together}.** Code tegenover code: hoe vaak overlappen twee codes op dezelfde passages? De diagonaal toont het totaal van de code zelf. Klik op een getal om die overlappende fragmenten te openen.
 4. **{ui:studyCoding.query}.** Combineer voorwaarden: een code bij {ui:studyCoding.passagesWith} (eventueel {ui:studyCoding.includeSubcodes}), bij {ui:studyCoding.andCode} {ui:studyCoding.with} of {ui:studyCoding.without} een tweede code, filteren op {ui:studyCoding.participants} of een woord bij {ui:studyCoding.containing} (zoekt in fragment en memo).
 5. **{ui:studyCoding.overview}.** Balkjes met het aantal fragmenten en in hoeveel interviews elke code voorkomt, optioneel opgesplitst met {ui:studyCoding.splitBy}. Klik op een balk voor de fragmenten.
@@ -28,8 +28,8 @@ Lees eerst in {ui:coding.viewPassages} alle fragmenten van één code onder elka
 :::
 
 ::: expert Exporteren, pseudoniemen en meerdere codeurs
-- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) bewaart de matrix als {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} of {ui:coding.matrixCsv}. In Excel en Word krijgen de cellen dezelfde kleur als in de app; CSV en Markdown kunnen geen kleuren bevatten.
+- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) bewaart de matrix als {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} of {ui:coding.matrixCsv}, met dezelfde totalen als op het scherm. In Excel en Word krijgen de cellen dezelfde kleur als in de app; CSV en Markdown kunnen geen kleuren bevatten.
 - **CSV:** de fragmenten exporteer je via {ui:coding.exportRows} (in {ui:coding.viewPassages} en {ui:studyCoding.query}). In het Nederlands gebruikt CSV puntkomma's voor Excel.
-- **Pseudonimiseren:** {ui:export.anonymize} staat bovenaan standaard aan zodra er regels zijn, ook voor de export.
+- **Pseudonimiseren:** {ui:export.anonymize} staat bovenaan standaard aan zodra er regels zijn, ook voor de export. In de bestanden van de matrix zijn ook de codenamen en de groepen gepseudonimiseerd, met de regels van de studie en die van elk interview.
 - **Meerdere codeurs:** kies bovenaan {ui:studyCoding.allCoders} of één codeur. Overlappende fragmenten van twee codeurs voor dezelfde code tellen samen maar één keer mee.
 :::

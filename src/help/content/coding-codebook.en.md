@@ -17,10 +17,10 @@ On the left is the codebook as a tree: each main code with its subcodes below it
 2. Type a name below the tree and click {ui:coding.add} for a new main code. A subcode you make on the right, at the bottom of a main code.
 3. Click a code and fill in its **description** on the right (when do you use this code, and when not?) and optionally a **memo** with your thoughts as you analyse. Changes are saved when you leave a field.
 4. Pick a colour for a main code; its subcodes get a shade of it.
-5. Under {ui:coding.under}, choose a main code to make a code a subcode, or {ui:coding.mainCode} to make it a main code.
+5. Under {ui:coding.under}, choose a main code to make a code a subcode, or {ui:coding.mainCode} to make it a main code. A name is there only once in each place: renaming or moving a code to where a code of that name is already is refused, so a language model's answer always means one code.
 6. **Several codes at once.** Tick codes in the tree. On the right you can then {ui:codebook.move} them to another main code together, or merge them with {ui:merge.open}. Choose which code stays (by default the most used) and optionally give it a new name. Merging works in the editor too: open a code in the {ui:coding.title} panel and choose {ui:merge.with}. See below for what happens exactly.
 7. A long list? Search by name at the top of the tree, or show only the codes {ui:codebook.undescribed} or {ui:codebook.unused}.
-8. Click the bin icon ({ui:coding.remove}) and confirm to delete a code.
+8. Click the bin icon ({ui:coding.remove}) and confirm to delete a code. It goes from the whole study: its coded passages and the language model's waiting proposals for it go from every interview. A mistake? Click {ui:merge.undo} in the message that follows.
 9. Under {ui:codebook.more} are exporting, importing and {ui:studyCoding.clear}. The last starts the coding of the whole study again, for example before importing someone else's coding work. You confirm twice, and can export the work first with {ui:studyCoding.clearExport}. The codebook, all codings and the language model's waiting proposals go; transcripts, quotes and the logs stay.
 
 10. When you write up your results, choose {ui:codebookExport.button} under {ui:codebook.more}. You get a Word or Markdown file with first an overview of all main codes with their subcodes, then per code its description, memo and how often it is used. Under {ui:codebookExport.passages}, choose {ui:codebookExport.none}, a few examples (from as many different participants as possible) or {ui:codebookExport.all} coded passages. The file is pseudonymised by default. With {ui:codebookExport.qdc} you get the codebook without passages for ATLAS.ti, MAXQDA or NVivo ([[coding-qdpx]]).
@@ -74,7 +74,8 @@ A short description stops a code from drifting in meaning as you read through yo
 
 ::: expert Codebook rules and limits
 - **One level of subcodes.** A code is either a main code or a subcode under a main code. A main code that already has subcodes cannot be placed under another code.
-- **Deleting a main code.** If you delete a main code that has subcodes, its subcodes stay as main codes of their own. The codings of the deleted code itself are removed.
+- **Deleting a main code.** If you delete a main code that has subcodes, its subcodes stay as main codes of their own. One whose name a main code has already gets the deleted code's name after it, such as `Work (Emotions)`. The codings of the deleted code itself are removed.
+- **One name per place.** Two main codes, or two subcodes of the same main code, cannot have the same name: a new name, a move or the new name of a merge that is taken is refused. The same name under two different main codes is fine (`Emotions / Work` next to `Work`).
 - **Capacity and exchange.** A study can hold up to 500 codes. At the top of the tab you can also choose {ui:qdpxImport.button} or {ui:studyCoding.exportWork} ([[coding-qdpx]]).
-- **Deleting across the study.** Removing a code from the codebook removes it for the entire study, including all passages coded with it.
+- **Deleting across the study.** Removing a code from the codebook removes it for the entire study, including all passages coded with it and the waiting proposals for it, in every interview. {ui:merge.undo} in the message puts them back.
 :::

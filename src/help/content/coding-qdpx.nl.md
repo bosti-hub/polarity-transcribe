@@ -36,7 +36,7 @@ REFI-QDA (`.qdpx`) is een open uitwisselingsformaat voor kwalitatief onderzoek. 
 
 ::: beginner Wat gaat er mee?
 - **Export:** getranscribeerde interviews als platte tekst, het codeboek (namen, beschrijvingen, kleuren, subcodes, codememo's), gecodeerde fragmenten met memo's en codeurnamen, deelnemers met kenmerken, interviewgegevens (deelnemer, datum, interviewer) en labels. Notaties zoals `[lacht]` staan in de tekst, maar worden geen codes.
-- **Import:** het codeboek (gelijke namen worden samengevoegd) en gecodeerde fragmenten op tekstdocumenten met memo en codeurnaam. Notatiecodes zoals `[lacht]` uit een export van een oudere versie van deze app worden overgeslagen.
+- **Import:** het codeboek en gecodeerde fragmenten op tekstdocumenten met memo en codeurnaam. Een code die deze app exporteerde, herkent ze aan zijn eigen id, ook als de naam gepseudonimiseerd of sindsdien veranderd is; andere codes aan hun naam (gelijke namen worden samengevoegd). Een nieuwe code houdt de id uit het bestand, zodat de volgende uitwisseling hem ook herkent. Notatiecodes zoals `[lacht]` uit een export van een oudere versie van deze app worden overgeslagen.
 :::
 
 ::: expert Subcodes, audio en grenzen

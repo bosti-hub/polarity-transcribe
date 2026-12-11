@@ -174,6 +174,12 @@ export function anonymizeTranscript(t: Transcript, rules: AnonymizeRule[]): Anon
   return { transcript: { ...t, speakers, paragraphs }, counts };
 }
 
+/** A codebook with the rules applied to each code's name, description and memo (for an export). */
+export function anonymizeCodes<C extends { name: string; description: string; memo: string }>(codes: C[], rules: AnonymizeRule[]): C[] {
+  if (rules.length === 0) return codes;
+  return codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules), description: anonymizeText(c.description, rules), memo: anonymizeText(c.memo, rules) }));
+}
+
 /**
  * When the pseudonymised words are spoken between `from` and `to` (seconds on the transcript
  * timeline): one span per match, from the first matched word's start to the last one's end,

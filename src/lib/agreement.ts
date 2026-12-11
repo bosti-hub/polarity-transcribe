@@ -85,6 +85,8 @@ export interface Comparison {
 /**
  * Coder `a` against coder `b` over the interviews both have codings in: per code and per
  * fragment, coded by both, by one of them, or by neither; and the fragments where they differ.
+ * Only fragments of speakers that either coder coded somewhere in that interview count: the
+ * interviewer's questions nobody codes would otherwise all count as agreeing on "neither".
  */
 export function compare(interviews: Coded[], codes: Code[], a: string, b: string, me: string): Comparison {
   const perCode = new Map(codes.map((c) => [c.id, { both: 0, onlyA: 0, onlyB: 0, neither: 0 }]));
@@ -96,7 +98,9 @@ export function compare(interviews: Coded[], codes: Code[], a: string, b: string
     const ofB = iv.codings.filter((c) => coderOf(c, me) === b && perCode.has(c.code));
     if (ofA.length === 0 || ofB.length === 0) continue;
     used.push(iv.projectId);
-    const frags = buildFragments(iv.transcript);
+    const all = buildFragments(iv.transcript);
+    const coded = new Set(all.filter((f) => [...ofA, ...ofB].some((c) => covers(c, f))).map((f) => f.speaker));
+    const frags = all.filter((f) => coded.has(f.speaker));
     fragments += frags.length;
     for (const f of frags) {
       for (const code of codes) {
@@ -106,10 +110,10 @@ export function compare(interviews: Coded[], codes: Code[], a: string, b: string
         if (hitA.length && hitB.length) counts.both++;
         else if (hitA.length) {
           counts.onlyA++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA, fragments: frags });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA, fragments: all });
         } else if (hitB.length) {
           counts.onlyB++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB, fragments: frags });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB, fragments: all });
         } else counts.neither++;
       }
     }
@@ -147,8 +151,9 @@ function as(c: Coding, coder: string, me: string): Coding {
 export function settle(codings: Coding[], d: Difference, keep: boolean, other: string, me: string): Coding[] {
   const { s: fs, e: fe } = d.fragment;
   if (keep) {
+    // The copy is the other coder's own: not in a model's layer (undoing that round leaves it).
     const copies = d.codings
-      .map((c) => {
+      .map(({ round: _round, origin: _origin, ...c }) => {
         const s = Math.max(c.s, fs);
         const e = Math.min(c.e, fe);
         return e > s ? as({ ...c, id: crypto.randomUUID(), s, e, createdAt: Date.now() }, other, me) : null;
@@ -189,6 +194,9 @@ export function mergeCoders(codings: Coding[], a: string, b: string, into: strin
     if (last && last.code === c.code && c.s < last.e) {
       last.e = Math.max(last.e, c.e);
       if (c.memo && !last.memo.includes(c.memo)) last.memo = last.memo ? `${last.memo}\n${c.memo}` : c.memo;
+      // In a model's layer only when all its parts were (undoing the round must not take the other coder's work).
+      if (last.round !== c.round) delete last.round;
+      if (last.origin !== c.origin) delete last.origin;
       continue;
     }
     merged.push(as({ ...c }, into, me));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { buildQdpx } from "../export/qdpx";
-import { anonymizeTranscript } from "./anonymize";
+import { buildQdpx, codeGuids } from "../export/qdpx";
+import { anonymizeCodes, anonymizeTranscript } from "./anonymize";
 import { codingsFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
 import { unescapeXml } from "./xml";
 import type { Code, Item, Project, Study, Transcript } from "./types";
@@ -229,5 +229,70 @@ describe("reading a REFI-QDA project back", () => {
     const existing = [{ id: "e1", code: id, s: 1.0, e: 1.02, speaker: "S1", memo: "", createdAt: 0, coder: "Anna" }];
     const { codings } = codingsFrom(qda.sources[0].selections, [{ s: 1.0, e: 1.02, speaker: "S1" }], merged.idFor, existing, () => undefined, "Anna");
     expect(codings).toEqual([]);
+  });
+});
+
+describe("exchanging coding work with a fellow coder", () => {
+  const A = "6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f";
+  const B = "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d";
+  const rules = [{ find: "Erasmus MC", replace: "[ziekenhuis]" }];
+  const book: Code[] = [
+    { id: A, name: "Contact met Erasmus MC", description: "Over het ziekenhuis Erasmus MC", color: 0, memo: "" },
+    { id: B, name: "Werkdruk", description: "", color: 1, memo: "" },
+  ];
+  // Coder A's export, pseudonymised (as by default): the code names too.
+  const exported = () =>
+    readQdpx(
+      buildQdpx({ ...study, pseudonyms: rules, codes: anonymizeCodes(book, rules) }, [{ project, transcript, date: "2026-12-01", codings: [{ code: A, s: 5, e: 6.4 }, { code: B, s: 7, e: 8.9 }] }], {
+        uiLanguage: "nl",
+        projectName: "Werkdruk",
+        version: "1.0.0",
+      }),
+    );
+
+  it("writes each code's own id as its GUID, unique in the file", () => {
+    const qda = exported();
+    expect(qda.codes.map((c) => [c.guid, c.name])).toEqual([
+      [A, "Contact met [ziekenhuis]"],
+      [B, "Werkdruk"],
+    ]);
+    // An id that is not a UUID, or one twice, gets a GUID of its own.
+    const guids = codeGuids([...book, { ...book[0], id: "c1" }, { ...book[0], id: A.toUpperCase() }]);
+    const all = [...guids.values()];
+    expect(new Set(all).size).toBe(4);
+    expect(guids.get(A)).toBe(A);
+    expect(guids.get("c1")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it("finds a pseudonymised code by its GUID: no second code, the codings on the right one", () => {
+    const qda = exported();
+    const merged = mergeCodebook(book, qda.codes);
+    expect(merged.added).toBe(0);
+    expect(merged.codes).toEqual(book);
+    expect(qda.codes.map((c) => merged.idFor.get(c.guid))).toEqual([A, B]);
+  });
+
+  it("still finds codes by name in a study whose codes have other ids, and keeps a new code's GUID as its id", () => {
+    const other: Code[] = [{ id: "c9", name: "Werkdruk", description: "", color: 3, memo: "" }];
+    const merged = mergeCodebook(other, exported().codes);
+    expect(merged.idFor.get(B)).toBe("c9");
+    expect(merged.added).toBe(1);
+    const made = merged.codes.find((c) => c.name === "Contact met [ziekenhuis]")!;
+    expect(made.id).toBe(A);
+    // The next exchange finds it by its GUID, also after the sender renamed it.
+    const again = mergeCodebook(merged.codes, [{ guid: A, name: "Contact met het ziekenhuis", description: "" }]);
+    expect([again.added, again.idFor.get(A)]).toEqual([0, A]);
+  });
+
+  it("does not take a code found by its GUID for another code with its name", () => {
+    // The sender renamed A and made a new code with A's old name: two codes, not one.
+    const C = "11111111-2222-4333-8444-555555555555";
+    const merged = mergeCodebook(book, [
+      { guid: A, name: "Contact met een ziekenhuis", description: "" },
+      { guid: C, name: "Contact met Erasmus MC", description: "" },
+    ]);
+    expect(merged.idFor.get(A)).toBe(A);
+    expect(merged.idFor.get(C)).toBe(C);
+    expect(merged.codes.find((c) => c.id === C)?.name).toBe("Contact met Erasmus MC (2)");
   });
 });

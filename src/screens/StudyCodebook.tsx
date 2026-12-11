@@ -9,8 +9,8 @@ import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, newCode, normalizeName, updateCode } from "@/lib/coding";
-import { MergeCodesDialog, mergeStudyCodes } from "@/components/MergeCodes";
+import { CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, newCode, normalizeName, updateCode, withoutCode } from "@/lib/coding";
+import { MergeCodesDialog, mergeStudyCodes, removeInStudy, restoreInterviews, saveStudyCodes } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, CodebookEvent, Study } from "@/lib/types";
@@ -80,22 +80,59 @@ export function StudyCodebook({
     }
   };
 
-  /** Ticked codes under another main code (or made main codes); a main code with subcodes stays. */
+  /** Ticked codes under another main code (or made main codes); a main code with subcodes stays, and so does a name taken there. */
   const move = (to: string) => {
     const before = codes;
-    let next = codes;
-    let moved = 0;
-    for (const id of tree.map((x) => x.code.id).filter((id) => selected.includes(id))) {
-      const code = next.find((c) => c.id === id);
-      if (!code || id === to || (to && next.some((c) => c.parent === id)) || (code.parent ?? "") === to) continue;
-      next = updateCode(next, { ...code, parent: to || undefined });
-      moved++;
-    }
+    const { codes: next, moved, taken } = moveCodes(
+      codes,
+      tree.map((x) => x.code.id).filter((id) => selected.includes(id)),
+      to,
+    );
+    if (taken.length) useApp.getState().toast(t("codebook.taken", { list: taken.join(", ") }), "info");
     if (moved === 0) return;
     void save(next);
     setSelected([]);
     const where = to ? (codes.find((c) => c.id === to)?.name ?? "") : t("codebook.mainCodes");
     useApp.getState().toast(t(moved === 1 ? "codebook.moved1" : "codebook.moved", { n: moved, to: where }), "ok", { label: t("merge.undo"), run: () => void save(before) });
+  };
+
+  /** A code changed on the right; a new name or place is refused when a code there has that name already. */
+  const change = (code: Code) => {
+    const prev = codes.find((c) => c.id === code.id);
+    const elsewhere = !prev || normalizeName(prev.name) !== normalizeName(code.name) || (prev.parent || undefined) !== (code.parent || undefined);
+    if (elsewhere && nameTaken(codes, code.name, code.parent, code.id)) {
+      useApp.getState().toast(t("coding.exists", { name: code.name }), "info");
+      return false;
+    }
+    void save(updateCode(codes, code));
+    return true;
+  };
+
+  /**
+   * Delete a code from the codebook and its codings and waiting proposals from every interview of
+   * the study (its subcodes become main codes and keep theirs); the toast can undo it.
+   */
+  const remove = async (code: Code) => {
+    const { toast, bumpLibrary } = useApp.getState();
+    const before = codes;
+    try {
+      await saveStudyCodes(study, withoutCode(codes, code.id));
+      const { before: interviews, removed } = await removeInStudy(study.id, [code.id]);
+      bumpLibrary();
+      toast(t("codebook.deleted", { name: code.name, n: removed }), "ok", {
+        label: t("merge.undo"),
+        run: () =>
+          void (async () => {
+            await saveStudyCodes(study, before, { kind: "undone", from: "removed" });
+            await restoreInterviews(interviews);
+            useApp.getState().bumpLibrary();
+          })()
+            .then(() => useApp.getState().toast(t("codebook.deleteUndone"), "info"))
+            .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
+      });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
   };
 
   const add = (name: string, parent?: string) => {
@@ -236,9 +273,9 @@ export function StudyCodebook({
             code={current}
             codes={codes}
             count={counts.get(current.id)}
-            onChange={(c) => void save(updateCode(codes, c))}
+            onChange={change}
             onAddSub={(name) => add(name, current.id)}
-            onDelete={() => void save(codes.filter((x) => x.id !== current.id).map((x) => (x.parent === current.id ? { ...x, parent: undefined } : x)))}
+            onDelete={() => void remove(current)}
           />
         ) : (
           <p className="rounded-2xl border border-dashed border-line-strong px-6 py-10 text-center text-[13px] text-fg-2">{t("studyCoding.codebookHint")}</p>
@@ -317,7 +354,8 @@ function CodeDetail({
   code: Code;
   codes: Code[];
   count?: { passages: number; interviews: number };
-  onChange: (code: Code) => void;
+  /** False when the change is refused (a code there has that name already). */
+  onChange: (code: Code) => boolean;
   onAddSub: (name: string) => boolean;
   onDelete: () => void;
 }) {
@@ -343,7 +381,7 @@ function CodeDetail({
         <TextInput
           value={name}
           onChange={(e) => setName(e.target.value)}
-          onBlur={() => (name.trim() && name.trim() !== code.name ? save({ name: name.trim() }) : setName(code.name))}
+          onBlur={() => (name.trim() && name.trim() !== code.name && save({ name: name.trim() })) || setName(code.name)}
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           aria-label={t("coding.name")}
           className="h-9 text-[15px] font-semibold"

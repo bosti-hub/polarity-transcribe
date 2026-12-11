@@ -26,8 +26,9 @@ When two researchers code the same interviews independently, you can check wheth
 :::
 
 ::: expert Fragments, language model and merging
-- **Per fragment:** the app compares per turn (or ~60-word pieces for long turns), so small differences in selection edges do not count as disagreement. Only interviews coded by both count.
+- **Per fragment:** the app compares per turn (or ~60-word pieces for long turns), so small differences in selection edges do not count as disagreement. Only interviews coded by both count, and in them only the fragments of speakers that one of you coded somewhere in that interview: the interviewer's questions nobody codes would otherwise all count as agreement, and make agreement and kappa look better than they are.
 - **Third opinion:** click {ui:studyCoding.askModel} to send up to 150 differences as a pseudonymised package to a language model. It returns a YES/NO verdict with a short reason beside each difference; you still decide. The package has a reference; if the differences change before you paste the answer, the app reads it with the package's order, and skips a verdict about another code than the difference with that number.
 - **Language model as second coder:** in {ui:coding.withModel}, read its reply as a coder ([[coding-llm]]) to compare it here.
 - **Merging:** overlapping passages of the same code become one passage (memos combined). The app compares two coders at a time.
+- **A language model's round:** a passage merged with the other coder's leaves the model's layer, and the copy {ui:studyCoding.keep} gives the other coder is never in a layer. Undoing that round later never takes the other coder's work ([[coding-llm]]).
 :::

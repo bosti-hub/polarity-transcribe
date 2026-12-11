@@ -7,7 +7,7 @@
 
 import { strFromU8, unzipSync } from "fflate";
 import { alignWords, wordKey } from "./align";
-import { CODE_COLORS, newCode, normalizeName } from "./coding";
+import { CODE_COLORS, nameTaken, newCode, normalizeName } from "./coding";
 import type { Code, Coding, Transcript } from "./types";
 import { child, children, parseXml, type XmlElement } from "./xml";
 
@@ -320,25 +320,57 @@ export function nearestColor(hex: string | undefined, fallback: number): number 
   return best;
 }
 
+/** A GUID as compared: lowercase, without braces. */
+const guidKey = (g: string) => g.trim().replace(/^\{|\}$/g, "").toLowerCase();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /**
- * The project's codes taken into a codebook: a code with the same name (under the same main
- * code) is the same code. Main codes first, so subcodes can find theirs.
+ * The project's codes taken into a codebook. A code whose GUID is the id of a code is that code:
+ * this app writes its code ids as GUIDs, so a fellow coder's codes are found even when their names
+ * were pseudonymised or renamed. Otherwise a code with the same name (under the same main code) is
+ * the same code. A new code keeps its GUID as id, so the next exchange finds it by GUID. Main
+ * codes first, so subcodes can find theirs.
  */
 export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: Code[]; idFor: Map<string, string>; added: number } {
   const codes = [...existing];
   const idFor = new Map<string, string>();
   let added = 0;
+  // By GUID first, so a code found by its GUID is not taken as well by another code's name.
+  const claimed = new Set<string>();
+  for (const q of incoming) {
+    const same = existing.find((c) => guidKey(c.id) === guidKey(q.guid));
+    if (same && !claimed.has(same.id)) {
+      idFor.set(q.guid, same.id);
+      claimed.add(same.id);
+    }
+  }
+  const describe = (id: string, description: string) => {
+    const i = codes.findIndex((c) => c.id === id);
+    if (i >= 0 && !codes[i].description && description) codes[i] = { ...codes[i], description };
+  };
   const ordered = [...incoming.filter((q) => !q.parent), ...incoming.filter((q) => q.parent)];
   for (const q of ordered) {
-    const parent = q.parent ? idFor.get(q.parent) : undefined;
-    const same = codes.find((c) => normalizeName(c.name) === normalizeName(q.name) && (c.parent || undefined) === parent);
+    const known = idFor.get(q.guid);
+    if (known) {
+      describe(known, q.description);
+      continue;
+    }
+    // Under its main code, when that is a main code here too (one level of subcodes).
+    const mapped = q.parent ? idFor.get(q.parent) : undefined;
+    const parent = mapped && codes.some((c) => c.id === mapped && !c.parent) ? mapped : undefined;
+    const same = codes.find((c) => !claimed.has(c.id) && normalizeName(c.name) === normalizeName(q.name) && (c.parent || undefined) === parent);
     if (same) {
       idFor.set(q.guid, same.id);
-      if (!same.description && q.description) codes[codes.indexOf(same)] = { ...same, description: q.description };
+      describe(same.id, q.description);
       continue;
     }
     // A subcode takes a shade of its main code's colour; a main code the nearest of the palette.
-    const made = newCode(q.name, codes, parent);
+    // A name a code found by its GUID has here already gets a number: it is another code.
+    let name = q.name;
+    for (let n = 2; nameTaken(codes, name, parent); n++) name = `${q.name} (${n})`;
+    const made = newCode(name, codes, parent);
+    const own = guidKey(q.guid);
+    if (UUID.test(own) && !codes.some((c) => guidKey(c.id) === own)) made.id = own;
     made.description = q.description;
     if (!parent) made.color = nearestColor(q.color, made.color);
     codes.push(made);

@@ -7,7 +7,7 @@ import { GitMerge, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog, Field, Select, TextInput } from "@/components/ui";
 import { api } from "@/lib/api";
-import { codeColor, codeLabel, codeTree, mergeCodebook, mergeCodings, mergeProposals } from "@/lib/coding";
+import { codeColor, codeLabel, codeTree, mergeCodebook, mergeCodings, mergeProposals, nameTaken, withoutCodings } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, CodebookEvent, Coding, Language, Proposal, Study } from "@/lib/types";
@@ -55,6 +55,29 @@ export async function remapInStudy(studyId: string, merges: { sources: string[];
     await api.saveExtras(p.id, { ...ex, codings: nextCodings, proposals: nextProposals });
   }
   return { before, moved };
+}
+
+/**
+ * Deleted codes out of every interview of a study but `skip`: their codings and waiting proposals
+ * go. Returns what each changed interview held before (to undo), and how many passages went.
+ */
+export async function removeInStudy(studyId: string, ids: string[], skip?: string): Promise<{ before: MergeBefore[]; removed: number }> {
+  const list = (await api.listProjects()).filter((p) => p.studyId === studyId && p.id !== skip);
+  const gone = new Set(ids);
+  const before: MergeBefore[] = [];
+  let removed = 0;
+  for (const p of list) {
+    const ex = await api.loadExtras(p.id).catch(() => null);
+    if (!ex) continue;
+    const codings = ex.codings ?? [];
+    const proposals = ex.proposals ?? [];
+    const next = withoutCodings({ codings, proposals }, gone);
+    if (next.removed === 0 && next.proposals.length === proposals.length) continue;
+    removed += next.removed;
+    before.push({ id: p.id, codings, proposals });
+    await api.saveExtras(p.id, { ...ex, codings: next.codings, proposals: next.proposals });
+  }
+  return { before, removed };
 }
 
 /** Put interviews back as they were before a merge. */
@@ -112,6 +135,12 @@ export function MergeCodesDialog({
 
   const merge = async () => {
     if (!kept || merged.length === 0) return;
+    // A new name a code outside the merge has already (in the same place) would make two codes of one name.
+    const parent = kept.parent && !picked.includes(kept.parent) ? kept.parent : undefined;
+    if (name.trim() && codes.some((c) => !picked.includes(c.id) && nameTaken([c], name, parent))) {
+      useApp.getState().toast(t("coding.exists", { name: name.trim() }), "info");
+      return;
+    }
     setBusy(true);
     try {
       await onMerge(picked, target, name.trim());

@@ -63,6 +63,7 @@ import {
   acceptProposals,
   adoptCodes,
   appendLog,
+  decisionLog,
   codeColor,
   codeLabel,
   keepRound,
@@ -75,6 +76,7 @@ import {
   undoRound,
   updateCode,
   withoutRound,
+  withoutCode,
   mergeCodebook,
   mergeCodings,
   mergeProposals,
@@ -1158,12 +1160,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       proposals?: Proposal[];
       rounds?: Round[];
       modelLog?: ModelLogEntry[];
-      log?: Omit<ModelLogEntry, "id" | "at">;
+      log?: Omit<ModelLogEntry, "id" | "at"> | Omit<ModelLogEntry, "id" | "at">[];
     }) => {
       const { codes, log, ...rest } = change;
       if (codes && study) saveStudyCodes(codes);
       setExtras((current) => {
-        const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}), ...(log ? { modelLog: appendLog(current.modelLog ?? [], log) } : {}) };
+        const entries = log ? [log].flat() : [];
+        const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}), ...(entries.length ? { modelLog: entries.reduce((l, e) => appendLog(l, e), current.modelLog ?? []) } : {}) };
         api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
         return next;
       });
@@ -1229,7 +1232,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     (id: string) => {
       commitCoding({
         // Its subcodes become main codes.
-        codes: codebook.filter((c) => c.id !== id).map((c) => (c.parent === id ? { ...c, parent: undefined } : c)),
+        codes: withoutCode(codebook, id),
         codings: (extrasRef.current.codings ?? []).filter((c) => c.code !== id),
         proposals: (extrasRef.current.proposals ?? []).filter((p) => p.code !== id),
       });
@@ -1319,9 +1322,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const current = extrasRef.current;
       const proposals = current.proposals ?? [];
       const chosen = new Set(ids);
-      const round = proposals.find((p) => chosen.has(p.id))?.round;
+      // One log entry per round (Accept all can decide proposals of more than one round).
+      const log = decisionLog(accept ? "accepted" : "rejected", proposals, chosen);
       if (!accept) {
-        commitCoding({ proposals: proposals.filter((p) => !chosen.has(p.id)), log: { kind: "rejected", round, n: ids.length } });
+        commitCoding({ proposals: proposals.filter((p) => !chosen.has(p.id)), log });
         if (ids.length > 1) toast(t("coding.rejected", { n: ids.length }), "ok");
         return;
       }
@@ -1339,7 +1343,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         codings: next.codings,
         proposals: next.proposals,
         ...(rounds ? { rounds } : {}),
-        log: { kind: "accepted", round, n: ids.length },
+        log,
       });
       if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
     },

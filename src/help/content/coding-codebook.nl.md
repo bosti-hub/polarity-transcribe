@@ -17,10 +17,10 @@ Links staat het codeboek als boom: elke hoofdcode met zijn subcodes eronder, é�
 2. Typ onder de boom een naam in en klik op {ui:coding.add} voor een nieuwe hoofdcode. Een subcode maak je rechts, onderaan bij een hoofdcode.
 3. Klik een code aan en vul rechts de **beschrijving** in (wanneer gebruik je deze code, en wanneer niet?) en desgewenst een **memo** met je gedachten tijdens het analyseren. Wijzigingen worden bewaard zodra je het veld verlaat.
 4. Kies bij een hoofdcode een kleur; subcodes krijgen een tint van die kleur.
-5. Kies bij {ui:coding.under} een hoofdcode om van een code een subcode te maken, of {ui:coding.mainCode} om er een hoofdcode van te maken.
+5. Kies bij {ui:coding.under} een hoofdcode om van een code een subcode te maken, of {ui:coding.mainCode} om er een hoofdcode van te maken. Een naam staat op elke plek maar één keer: een code hernoemen of verplaatsen naar waar al een code met die naam staat, weigert de app, zodat het antwoord van een taalmodel altijd één code betekent.
 6. **Meer codes tegelijk.** Vink codes aan in de boom. Rechts kun je ze dan samen {ui:codebook.move} naar een andere hoofdcode, of samenvoegen met {ui:merge.open}. Kies welke code blijft (standaard de meest gebruikte) en geef haar eventueel een nieuwe naam. Samenvoegen kan ook in de editor: open een code in het paneel {ui:coding.title} en kies {ui:merge.with}. Zie hieronder wat er precies gebeurt.
 7. Lange lijst? Zoek bovenaan de boom op naam, of toon alleen de codes {ui:codebook.undescribed} of {ui:codebook.unused}.
-8. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen.
+8. Klik op het prullenbakje ({ui:coding.remove}) en bevestig om een code te verwijderen. Hij verdwijnt uit de hele studie: zijn gecodeerde fragmenten en de wachtende voorstellen van het taalmodel ervoor verdwijnen uit elk interview. Vergist? Klik op {ui:merge.undo} in de melding die volgt.
 9. Onder {ui:codebook.more} staan exporteren, importeren en {ui:studyCoding.clear}. Met dat laatste begin je het coderen van de hele studie opnieuw, bijvoorbeeld voordat je codeerwerk van iemand anders importeert. Je bevestigt twee keer, en kunt eerst het werk exporteren met {ui:studyCoding.clearExport}. Het codeboek, alle coderingen en de wachtende voorstellen van een taalmodel verdwijnen; transcripten, citaten en de logboeken blijven.
 
 10. Schrijf je je resultaten, kies dan onder {ui:codebook.more} {ui:codebookExport.button}. Je krijgt een Word- of Markdown-bestand met eerst een overzicht van alle hoofdcodes met hun subcodes, en daarna per code de beschrijving, de memo en hoe vaak de code gebruikt is. Kies bij {ui:codebookExport.passages} of er {ui:codebookExport.none}, een paar voorbeelden (uit zoveel mogelijk verschillende deelnemers) of {ui:codebookExport.all} gecodeerde fragmenten bij komen. Het bestand is standaard gepseudonimiseerd. Met {ui:codebookExport.qdc} krijg je het codeboek zonder fragmenten voor ATLAS.ti, MAXQDA of NVivo ([[coding-qdpx]]).
@@ -74,7 +74,8 @@ Eerst open coderen op een deel van de interviews, dan een codeboek samenstellen 
 
 ::: expert Regels en grenzen van het codeboek
 - **Eén laag subcodes.** Een code kan een hoofdcode zijn of een subcode onder een hoofdcode. Een hoofdcode die zelf al subcodes heeft, kun je daarom niet onder een andere code hangen.
-- **Een hoofdcode verwijderen.** Verwijder je een hoofdcode met subcodes, dan blijven de subcodes bestaan als zelfstandige hoofdcodes. De coderingen van de verwijderde code zelf verdwijnen.
+- **Een hoofdcode verwijderen.** Verwijder je een hoofdcode met subcodes, dan blijven de subcodes bestaan als zelfstandige hoofdcodes. Een subcode met de naam van een bestaande hoofdcode krijgt de naam van de verwijderde code erachter, zoals `Werk (Emoties)`. De coderingen van de verwijderde code zelf verdwijnen.
+- **Eén naam per plek.** Twee hoofdcodes, of twee subcodes van dezelfde hoofdcode, kunnen niet dezelfde naam hebben: een nieuwe naam, een verplaatsing of de nieuwe naam bij samenvoegen die al bestaat, weigert de app. Dezelfde naam onder twee verschillende hoofdcodes mag wel (`Emoties / Werk` naast `Werk`).
 - **Ruimte genoeg.** Een studie kan tot 500 codes bevatten. In het codeboek kun je bovenaan ook direct {ui:qdpxImport.button} of {ui:studyCoding.exportWork} kiezen ([[coding-qdpx]]).
-- **Verwijderen in een studie.** Verwijder je een code uit het codeboek, dan verdwijnt die code voor de hele studie, ook bij alle al gecodeerde fragmenten.
+- **Verwijderen in een studie.** Verwijder je een code uit het codeboek, dan verdwijnt die code voor de hele studie, ook bij alle al gecodeerde fragmenten en de wachtende voorstellen ervoor, in elk interview. {ui:merge.undo} in de melding zet ze terug.
 :::

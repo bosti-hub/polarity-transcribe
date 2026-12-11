@@ -6,7 +6,7 @@
 import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, History, ListChecks, Merge, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, MenuSeparator, Segmented, Select, Switch, TextInput } from "@/components/ui";
-import { anonymizeText, mergeRules } from "@/lib/anonymize";
+import { anonymizeCodes, anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
@@ -48,8 +48,8 @@ const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 const rulesOf = (study: Study, extras: ProjectExtras) => mergeRules(extras.anonymize ?? [], study.pseudonyms);
 
 /** All distinct values of a participant attribute across the interview's participants (focus-group aware). */
-function attributesOf(study: Study, project: Project, attribute: string, pseudo: boolean): string[] {
-  const rules = pseudo ? study.pseudonyms : [];
+function attributesOf(study: Study, project: Project, attribute: string, pseudo: boolean, merged?: Study["pseudonyms"]): string[] {
+  const rules = pseudo ? (merged ?? study.pseudonyms) : [];
   const out: string[] = [];
   for (const id of project.participantIds) {
     const raw = study.participants.find((p) => p.id === id)?.attributes[attribute]?.trim();
@@ -612,6 +612,8 @@ function MatrixView({
 }) {
   const t = useT();
   const [by, setBy] = useState("");
+  // The study's rules and every interview's together, as in the .qdpx: for the groups and the files.
+  const allRules = useMemo(() => (pseudo ? mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) : []), [items, study.pseudonyms, pseudo]);
   const columns = useMemo(() => {
     const usedIds = new Set(rows.map((r) => r.projectId));
     const used = items.filter((i) => usedIds.has(i.project.id));
@@ -628,7 +630,7 @@ function MatrixView({
     }
     const groups = new Map<string, string[]>();
     for (const i of items) {
-      const vals = attributesOf(study, i.project, by, pseudo);
+      const vals = attributesOf(study, i.project, by, pseudo, allRules);
       const list = vals.length > 0 ? vals : [t("studyCoding.unknown")];
       for (const v of list) {
         const arr = groups.get(v) ?? [];
@@ -637,7 +639,9 @@ function MatrixView({
       }
     }
     return [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([label, ids]) => ({ key: `attr:${label}`, label: `${label} (${ids.length})`, ids }));
-  }, [items, rows, by, study, pseudo, t]);
+  }, [items, rows, by, study, pseudo, allRules, t]);
+  // An interview in more than one column (a group interview with participants of different values).
+  const shared = new Set(columns.flatMap((c) => c.ids)).size < columns.reduce((n, c) => n + c.ids.length, 0);
   const matrix = useMemo(
     () =>
       codeMatrix(
@@ -648,10 +652,12 @@ function MatrixView({
     [rows, codes, columns],
   );
   const max = Math.max(1, ...matrix.counts.flat());
+  // The codes' names pseudonymised in the files too (as in the codebook export).
+  const fileCodes = anonymizeCodes(codes, allRules);
   /** The matrix as shown, for a file. */
   const table = (): MatrixTable => ({
-    title: `${t("coding.matrixTitle")}: ${pseudo ? anonymizeText(study.name, study.pseudonyms) : study.name}`,
-    codes,
+    title: `${t("coding.matrixTitle")}: ${pseudo ? anonymizeText(study.name, allRules) : study.name}`,
+    codes: fileCodes,
     labels: columns.map((c) => c.label),
     counts: matrix.counts,
     totals: matrix.totals,
@@ -682,7 +688,7 @@ function MatrixView({
           <MenuItem onSelect={() => onSaveFile(matrixXlsx(table()), t("coding.fileMatrix"), "xlsx")}>{t("coding.matrixXlsx")}</MenuItem>
           <MenuItem onSelect={() => void matrixDocx(table()).then((b) => onSaveFile(b, t("coding.fileMatrix"), "docx"))}>{t("coding.matrixDocx")}</MenuItem>
           <MenuItem onSelect={() => onSaveFile(new TextEncoder().encode(matrixMarkdown(table())), t("coding.fileMatrix"), "md")}>{t("coding.matrixMd")}</MenuItem>
-          <MenuItem onSelect={() => onSave(matrixCsv(codes, columns.map((c) => c.label), matrix, t("coding.total"), lang), t("coding.fileMatrix"))}>
+          <MenuItem onSelect={() => onSave(matrixCsv(fileCodes, columns.map((c) => c.label), matrix, t("coding.total"), lang), t("coding.fileMatrix"))}>
             {t("coding.matrixCsv")}
           </MenuItem>
         </Menu>
@@ -730,6 +736,7 @@ function MatrixView({
           </tbody>
         </table>
       </div>
+      {shared && <p className="text-xs text-muted">{t("studyCoding.groupNote")}</p>}
     </div>
   );
 }
@@ -1091,6 +1098,13 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
   const a = coders.includes(pickA) ? pickA : (coders[0] ?? "");
   const b = coders.includes(pickB) && pickB !== a ? pickB : (coders.find((c) => c !== a) ?? "");
   const [busy, setBusy] = useState(false);
+  // After a change the buttons wait for the reload, so the next decision starts from what is saved.
+  useEffect(() => setBusy(false), [items]);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setBusy(false), 10000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
   const [shown, setShown] = useState(40);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -1113,23 +1127,25 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
   const byProject = useMemo(() => new Map(items.map((i) => [i.project.id, i])), [items]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
 
-  /** Write one interview's codings and reload. */
-  const write = async (projectId: string, codings: Coding[]) => {
-    const item = byProject.get(projectId);
-    if (!item) return;
-    await api.saveExtras(projectId, { ...item.extras, codings });
+  /**
+   * Change one interview's codings as saved now, not as loaded before the last change (whose
+   * reload may not be done yet); `change` returns null to leave the interview as it is.
+   */
+  const write = async (projectId: string, change: (codings: Coding[]) => Coding[] | null) => {
+    const extras = await api.loadExtras(projectId);
+    const codings = change(extras.codings ?? []);
+    if (codings) await api.saveExtras(projectId, { ...extras, codings });
   };
 
   const decide = async (d: Difference, keep: boolean) => {
     setBusy(true);
     try {
-      const item = byProject.get(d.projectId)!;
       const other = d.coder === a ? b : a;
-      await write(d.projectId, settle(item.extras.codings ?? [], d, keep, other, me));
+      await write(d.projectId, (list) => settle(list, d, keep, other, me));
+      // Busy until the reload is done (see above).
       useApp.getState().bumpLibrary();
     } catch (e) {
       fail(e);
-    } finally {
       setBusy(false);
     }
   };
@@ -1140,16 +1156,13 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
       // Merge across every interview where either coder has codings (not only double-coded ones),
       // so the study is not left split between the merged name and the old individual coder names.
       for (const item of items) {
-        const list = item.extras.codings ?? [];
-        if (!list.some((c) => coderOf(c, me) === a || coderOf(c, me) === b)) continue;
-        await write(item.project.id, mergeCoders(list, a, b, into, me));
+        await write(item.project.id, (list) => (list.some((c) => coderOf(c, me) === a || coderOf(c, me) === b) ? mergeCoders(list, a, b, into, me) : null));
       }
       useApp.getState().bumpLibrary();
       useApp.getState().toast(t("studyCoding.merged", { name: into }), "ok");
       setMergeOpen(false);
     } catch (e) {
       fail(e);
-    } finally {
       setBusy(false);
     }
   };

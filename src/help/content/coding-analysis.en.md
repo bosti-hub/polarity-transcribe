@@ -14,7 +14,7 @@ The {ui:library.tabAnalysis} tab brings all coding work in your study together. 
 Open your study in the sidebar and click {ui:library.tabAnalysis}. Switch between five views at the top:
 
 1. **{ui:coding.viewPassages}.** Every coded passage in the study, grouped by code. Filter by one code or {ui:coding.allCodes}; for a main code you can tick {ui:studyCoding.includeSubcodes}. Click any passage to open that interview at that moment.
-2. **{ui:coding.viewMatrix}.** How often each code occurs, {ui:studyCoding.perInterview} or grouped by any participant attribute from {ui:library.tabParticipants} ([[studies-interview-details]]). Click any number to jump straight to those passages.
+2. **{ui:coding.viewMatrix}.** How often each code occurs, {ui:studyCoding.perInterview} or grouped by any participant attribute from {ui:library.tabParticipants} ([[studies-interview-details]]). Click any number to jump straight to those passages. Grouped by an attribute, a group interview is in the column of each of its participants (a focus group with a woman and a man under both), so the columns can add up to more than {ui:coding.total}, which counts each passage once.
 3. **{ui:studyCoding.together}.** Code by code: how often do two codes overlap on the same passages? The diagonal shows each code's own count. Click a number to view those overlapping passages.
 4. **{ui:studyCoding.query}.** Combine conditions: a code under {ui:studyCoding.passagesWith} (optionally {ui:studyCoding.includeSubcodes}), under {ui:studyCoding.andCode} {ui:studyCoding.with} or {ui:studyCoding.without} a second code, filtering by {ui:studyCoding.participants} or a word under {ui:studyCoding.containing} (searches passage and memo).
 5. **{ui:studyCoding.overview}.** Bars showing how many passages each code has and how many interviews it appears in, optionally split with {ui:studyCoding.splitBy}. Click a bar for its passages.
@@ -28,8 +28,8 @@ Start in {ui:coding.viewPassages} by reading every passage for one code together
 :::
 
 ::: expert Exporting, pseudonyms and several coders
-- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) saves the matrix as {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} or {ui:coding.matrixCsv}. In Excel and Word the cells get the same colour as in the app; CSV and Markdown cannot hold colours.
+- **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) saves the matrix as {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} or {ui:coding.matrixCsv}, with the same totals as on screen. In Excel and Word the cells get the same colour as in the app; CSV and Markdown cannot hold colours.
 - **CSV:** export the passages via {ui:coding.exportRows} (in {ui:coding.viewPassages} and {ui:studyCoding.query}).
-- **Pseudonymisation:** {ui:export.anonymize} is on by default at the top whenever rules exist, including for exports.
+- **Pseudonymisation:** {ui:export.anonymize} is on by default at the top whenever rules exist, including for exports. In the matrix files the code names and the groups are pseudonymised too, with the study's rules and those of every interview.
 - **Several coders:** pick {ui:studyCoding.allCoders} or a single coder at the top. Overlapping passages of the same code by two coders count once, not twice.
 :::

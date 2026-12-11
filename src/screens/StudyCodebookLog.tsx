@@ -56,7 +56,9 @@ export function eventText(e: CodebookEvent, t: TFn): string {
                 ? "codebookLog.what.descriptions"
                 : e.from === "checked" || e.from === "left"
                   ? "codebookLog.what.later"
-                  : "codebookLog.what.other",
+                  : e.from === "removed"
+                    ? "codebookLog.what.removed"
+                    : "codebookLog.what.other",
         ),
       });
     default:
