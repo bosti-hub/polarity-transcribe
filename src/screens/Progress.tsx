@@ -77,9 +77,6 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
 
   const resume = () => {
     setResuming(true);
-    // How the run before ended is not this one's.
-    useApp.getState().forgetJob(projectId);
-    setFetched(null);
     api.startJob(projectId).catch((e) => {
       setResuming(false);
       toastError(e);
