@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toDocx } from "../export/docx";
 import { toMarkdown, toTxt } from "../export/text";
+import { anonymizeTranscript, mergeRules } from "./anonymize";
 import type { Coding, Item, Paragraph, Transcript } from "./types";
 import { docxParagraphs, dropExportHeader, EXPORT_HEADER_STYLES, resyncTranscript, restorePseudonyms } from "./manual";
 
@@ -209,12 +210,75 @@ describe("reading a corrected version back in", () => {
     expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(t.paragraphs.map((p) => p.speaker));
   });
 
-  it("puts the names back for placeholders of a pseudonymised export", () => {
+  it("puts the names back for placeholders that stand for one name only", () => {
     const rules = [
       { find: "Anna", replace: "[naam 1]" },
       { find: "Ann", replace: "[naam 1]" },
+      { find: "Bram", replace: "[naam 2]" },
+      { find: "bram", replace: "[naam 2]" },
       { find: "Antwerpen", replace: "Stad" },
     ];
-    expect(restorePseudonyms(["[naam 1]: ik ben [Naam 1] uit Stad"], rules)).toEqual(["Anna: ik ben Anna uit Stad"]);
+    // "[naam 1]" stands for Anna and for Ann: which one is not in the line.
+    expect(restorePseudonyms(["[naam 1]: ik ben [Naam 1] uit Stad, met [naam 2]"], rules)).toEqual(["[naam 1]: ik ben [Naam 1] uit Stad, met Bram"]);
+  });
+
+  describe("a pseudonymised export", () => {
+    const t = build(
+      [
+        ["S1", "Wanneer begon je, Anna?"],
+        ["S2", "Op 12 maart ben ik begonnen en op 1 april 2023 gestopt. Anna de Vries, mijn collega, ook."],
+        ["S1", "En Bram?"],
+        ["S2", "Bram bleef tot 12 maart."],
+      ],
+      [
+        { id: "S1", name: "Interviewer" },
+        { id: "S2", name: "Anna" },
+      ],
+    );
+    // Placeholders shared on purpose: every date is "[datum]", and Anna and Anna de Vries are both "[naam 1]".
+    const rules = mergeRules(
+      [
+        { find: "12 maart", replace: "[datum]" },
+        { find: "1 april 2023", replace: "[datum]" },
+        { find: "Anna", replace: "[naam 1]" },
+        { find: "Anna de Vries", replace: "[naam 1]" },
+        { find: "Bram", replace: "[naam 2]" },
+      ],
+      [],
+    );
+    const names = t.speakers.map((s) => s.name);
+
+    it("gets each shared placeholder's own text back from the current text", async () => {
+      const exported = anonymizeTranscript(t, rules).transcript;
+      expect(exported.speakers[1].name).toBe("[naam 1]");
+      for (const numbering of ["paragraph", "none"] as const) {
+        const o = { ...options, numbering };
+        const exports = {
+          txt: toTxt(exported, o).split("\n"),
+          md: toMarkdown(exported, o).split("\n"),
+          docx: docxParagraphs(await toDocx(exported, o), EXPORT_HEADER_STYLES),
+        };
+        for (const [kind, lines] of Object.entries(exports)) {
+          const what = `${kind}, numbering ${numbering}`;
+          expect([what, lines.join("\n")]).not.toEqual([what, expect.stringContaining("maart")]);
+          const back = resyncTranscript(dropExportHeader(lines, names), t, [], rules);
+          expect([what, text(back.transcript)]).toEqual([what, text(t)]);
+          expect([what, back.transcript.paragraphs.map((p) => p.speaker)]).toEqual([what, ["S1", "S2", "S1", "S2"]]);
+          expect([what, back.placeholders, back.newSpeakers]).toEqual([what, [], []]);
+          // The words put back have the times of the current text.
+          const anna = back.transcript.paragraphs[1].items.find((it) => it.k === "w" && it.t === "Vries,");
+          expect(anna).toMatchObject({ s: (t.paragraphs[1].items.find((it) => it.k === "w" && it.t === "Vries,") as { s: number }).s });
+        }
+      }
+    });
+
+    it("leaves a shared placeholder in the text when the current text does not say which", () => {
+      const lines = ["Interviewer: Wanneer begon je, [naam 1]?", "[naam 1]: Op [datum] gestopt. [naam 1], mijn collega, ook.", "Interviewer: En [naam 2]?", "[naam 1]: [naam 2] bleef tot [datum]."];
+      const back = resyncTranscript(lines, t, [], rules);
+      // Between "Op" and "gestopt." the current text has two dates: either one could be meant.
+      expect(text(back.transcript)).toBe("Wanneer begon je, Anna? | Op [datum] gestopt. Anna de Vries, mijn collega, ook. | En Bram? | Bram bleef tot 12 maart.");
+      expect(back.placeholders).toEqual([{ placeholder: "[datum]", n: 1 }]);
+      expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(["S1", "S2", "S1", "S2"]);
+    });
   });
 });

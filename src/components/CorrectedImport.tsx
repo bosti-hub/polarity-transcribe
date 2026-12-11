@@ -12,7 +12,6 @@ import {
   docxParagraphs,
   EXPORT_HEADER_STYLES,
   resyncTranscript,
-  restorePseudonyms,
   textParagraphs,
   TRANSCRIPT_EXTENSIONS,
   type Resync,
@@ -75,14 +74,11 @@ export function CorrectedImportDialog({
     try {
       const bytes = await api.readFileBytes(picked);
       const raw = picked.toLowerCase().endsWith(".docx") ? docxParagraphs(bytes, EXPORT_HEADER_STYLES) : textParagraphs(bytes);
-      const lines = restorePseudonyms(
-        dropExportHeader(
-          raw,
-          current.speakers.map((s) => s.name),
-        ),
-        rules,
+      const lines = dropExportHeader(
+        raw,
+        current.speakers.map((s) => s.name),
       );
-      setResult(resyncTranscript(lines, current, codings));
+      setResult(resyncTranscript(lines, current, codings, rules));
     } catch (e) {
       setResult(null);
       setError(errorMessage(e) === "no text" ? t("transcriptImport.empty") : errorMessage(e));
@@ -147,6 +143,14 @@ export function CorrectedImportDialog({
               {result.newSpeakers.length > 0 && <li>{t("corrected.newSpeakers", { names: result.newSpeakers.join(", ") })}</li>}
               {result.orphaned > 0 && <li className="text-warn">{t("corrected.orphaned", { n: result.orphaned })}</li>}
               {result.notRead.length > 0 && <li className="text-warn">{t("corrected.notRead", { n: result.notRead.length, lines: quoteLines(result.notRead) })}</li>}
+              {result.placeholders.length > 0 && (
+                <li className="text-warn">
+                  {t("corrected.placeholders", {
+                    n: result.placeholders.reduce((sum, p) => sum + p.n, 0),
+                    list: result.placeholders.map((p) => (p.n > 1 ? `${p.placeholder} (${p.n}×)` : p.placeholder)).join(", "),
+                  })}
+                </li>
+              )}
               <li>{t("corrected.kept")}</li>
             </ul>
           </>

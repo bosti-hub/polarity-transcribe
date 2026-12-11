@@ -6,6 +6,7 @@
 
 import { unzipSync, strFromU8 } from "fflate";
 import { alignWords, clockMap, timesFor, type Span } from "./align";
+import { anonymizeText } from "./anonymize";
 import { PAUSE_RE } from "./transcript";
 import type { AnonymizeRule, Coding, Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
 import { unescapeXml } from "./xml";
@@ -512,14 +513,24 @@ function leftOut(match: Int32Array, theirs: Span[]): Span[] {
   return out;
 }
 
+interface WordRef {
+  p: number;
+  i: number;
+  text: string;
+  s: number;
+  e: number;
+  first: boolean;
+  filler: boolean;
+}
+
 /** Word and filler items in document order, with where they are. */
-function wordItems(t: Transcript): { p: number; i: number; text: string; s: number; e: number; first: boolean }[] {
-  const out: { p: number; i: number; text: string; s: number; e: number; first: boolean }[] = [];
+function wordItems(t: Pick<Transcript, "paragraphs">): WordRef[] {
+  const out: WordRef[] = [];
   t.paragraphs.forEach((para, p) => {
     let first = true;
     para.items.forEach((it, i) => {
       if (it.k !== "w") return;
-      out.push({ p, i, text: it.t, s: it.s, e: it.e, first });
+      out.push({ p, i, text: it.t, s: it.s, e: it.e, first, filler: !!it.f });
       first = false;
     });
   });
@@ -532,6 +543,11 @@ function wordItems(t: Transcript): { p: number; i: number; text: string; s: numb
  * annotations, pauses and listening sounds follow the words next to them.
  */
 export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
+  return syncWords(manual, asr);
+}
+
+/** `syncTranscript`, with the match of each typed word among the recogniser's words in time order (or -1). */
+function syncWords(manual: Transcript, asr: Transcript): Synced & { match: Int32Array; theirs: WordRef[] } {
   const mine = wordItems(manual);
   const theirs = wordItems(asr).sort((a, b) => a.s - b.s);
   const match = alignWords(
@@ -594,6 +610,8 @@ export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
       match,
       theirs.map((w) => ({ s: w.s, e: w.e })),
     ),
+    match,
+    theirs,
   };
 }
 
@@ -692,20 +710,114 @@ export function dropExportHeader(lines: string[], speakers: string[] = []): stri
   return always ? lines.slice(last + 1) : lines;
 }
 
+/** The bracketed placeholders of the rules ("[naam 1]", by lower case) and the terms each stands for. */
+function placeholderTerms(rules: AnonymizeRule[]): Map<string, { placeholder: string; terms: string[] }> {
+  const out = new Map<string, { placeholder: string; terms: string[] }>();
+  for (const r of rules) {
+    const placeholder = r.replace.trim();
+    const term = r.find.trim().replace(/\s+/g, " ");
+    if (!/^\[.+\]$/.test(placeholder) || !term) continue;
+    const entry = out.get(placeholder.toLowerCase()) ?? { placeholder, terms: [] };
+    if (!entry.terms.some((t) => t.toLowerCase() === term.toLowerCase())) entry.terms.push(term);
+    out.set(placeholder.toLowerCase(), entry);
+  }
+  return out;
+}
+
 /**
- * Pseudonyms of an export put back: a placeholder like "[naam 1]" becomes the name it stands for,
- * so the interview keeps the real text and exports keep pseudonymising it.
+ * Pseudonyms of an export put back: a placeholder like "[naam 2]" becomes the name it stands for,
+ * so the interview keeps the real text and exports keep pseudonymising it. Only placeholders that
+ * stand for one term: one shared on purpose ("[datum]" for every date, "[naam 1]" for Anna and
+ * Anna de Vries) does not say which, so it stays (`resyncTranscript` looks it up in the current text).
  */
 export function restorePseudonyms(lines: string[], rules: AnonymizeRule[]): string[] {
   const back = new Map<string, string>();
-  for (const r of rules) {
-    const placeholder = r.replace.trim();
-    if (/^\[.+\]$/.test(placeholder) && r.find.trim() && !back.has(placeholder.toLowerCase())) back.set(placeholder.toLowerCase(), r.find.trim());
-  }
+  for (const [key, { terms }] of placeholderTerms(rules)) if (terms.length === 1) back.set(key, terms[0]);
   if (back.size === 0) return lines;
-  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp([...back.keys()].sort((a, b) => b.length - a.length).map(escape).join("|"), "gi");
+  const re = new RegExp([...back.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join("|"), "gi");
   return lines.map((l) => l.replace(re, (m) => back.get(m.toLowerCase()) ?? m));
+}
+
+/**
+ * Shared placeholders put back from the current text, where it is sure: between the found words
+ * around the placeholder, the current text holds exactly one term that the rules turn into that
+ * placeholder (as pseudonymising finds them: the longest term first), the placeholder is there only
+ * once, and that stretch is about as long as the typed one. The term's words get their times.
+ * Otherwise the placeholder stays: a wrong name or date in the transcript is worse than a
+ * placeholder the researcher is told about.
+ */
+function restoreShared(paragraphs: Paragraph[], rules: AnonymizeRule[], shared: Set<string>, match: Int32Array, theirs: WordRef[]): void {
+  if (shared.size === 0) return;
+  const inToken = new RegExp([...shared].sort((a, b) => b.length - a.length).map(escapeRe).join("|"), "gi");
+  const placeholderOf = new Map<string, string>();
+  for (const r of rules) {
+    const term = r.find.trim().replace(/\s+/g, " ").toLowerCase();
+    if (term && !placeholderOf.has(term)) placeholderOf.set(term, r.replace.trim().toLowerCase());
+  }
+  const alternatives = [...placeholderOf.keys()].sort((a, b) => b.length - a.length).map((t) => t.split(" ").map(escapeRe).join(String.raw`\s+`));
+  const termRe = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${alternatives.join("|")})(?![\p{L}\p{N}])`, "giu");
+  const mine = wordItems({ paragraphs });
+  const swaps = new Map<string, Item[]>();
+  mine.forEach((w, k) => {
+    const found = [...w.text.matchAll(inToken)];
+    if (found.length !== 1) return;
+    const key = found[0][0].toLowerCase();
+    const at = found[0].index ?? 0;
+    // The found words around it, and the placeholder only once between them.
+    let a = k - 1;
+    while (a >= 0 && match[a] < 0) a--;
+    let b = k + 1;
+    while (b < mine.length && match[b] < 0) b++;
+    if (mine.slice(a + 1, b).some((x) => x !== w && x.text.toLowerCase().includes(key))) return;
+    const from = a >= 0 ? match[a] + 1 : 0;
+    const to = b < mine.length ? match[b] : theirs.length;
+    if (to - from > b - a - 1 + 10) return;
+    // The current words there (fillers left out, as when pseudonymising) and the terms in them.
+    const words = theirs.slice(from, to).filter((x) => !x.filler);
+    const starts: number[] = [];
+    let text = "";
+    for (const x of words) {
+      if (text) text += " ";
+      starts.push(text.length);
+      text += x.text;
+    }
+    const hits = [...text.matchAll(termRe)].filter((m) => placeholderOf.get(m[0].toLowerCase().replace(/\s+/g, " ")) === key);
+    if (hits.length !== 1) return;
+    const hitAt = hits[0].index ?? 0;
+    let first = 0;
+    let last = 0;
+    starts.forEach((s, j) => {
+      if (s <= hitAt) first = j;
+      if (s < hitAt + hits[0][0].length) last = j;
+    });
+    const span = words.slice(first, last + 1);
+    // The real words in place of the placeholder; punctuation around it stays.
+    const real = (w.text.slice(0, at) + hits[0][0] + w.text.slice(at + key.length)).split(/\s+/).filter(Boolean);
+    const s0 = span[0].s;
+    const e0 = span[span.length - 1].e;
+    swaps.set(
+      `${w.p}:${w.i}`,
+      real.map((t, j) => {
+        const time = real.length === span.length ? span[j] : { s: s0 + ((e0 - s0) * j) / real.length, e: s0 + ((e0 - s0) * (j + 1)) / real.length };
+        return { k: "w", t, s: round(time.s), e: round(time.e), c: 1 };
+      }),
+    );
+  });
+  paragraphs.forEach((para, p) => {
+    const put = para.items.flatMap((_, i) => swaps.get(`${p}:${i}`) ?? []);
+    if (put.length === 0) return;
+    para.items = para.items.flatMap((it, i) => swaps.get(`${p}:${i}`) ?? [it]);
+    para.start = Math.min(para.start, ...put.map((it) => (it.k === "w" ? it.s : para.start)));
+    para.end = Math.max(para.end, ...put.map((it) => (it.k === "w" ? it.e : para.end)));
+  });
+}
+
+/** How often each shared placeholder is still in the text. */
+function placeholdersLeft(paragraphs: Paragraph[], shared: Map<string, { placeholder: string }>): { placeholder: string; n: number }[] {
+  const text = paragraphs.map((p) => p.items.map((it) => ("t" in it ? it.t : "")).join(" ")).join("\n").toLowerCase();
+  return [...shared]
+    .map(([key, { placeholder }]) => ({ placeholder, n: text.split(key).length - 1 }))
+    .filter((x) => x.n > 0);
 }
 
 export interface Resync {
@@ -723,6 +835,8 @@ export interface Resync {
   turns: number;
   /** Lines before the first turn, not read in: a title or a note, or a turn the reader could not tell for one. */
   notRead: string[];
+  /** Shared placeholders ("[datum]") that could not be put back with certainty and stay in the text, with how often. */
+  placeholders: { placeholder: string; n: number }[];
 }
 
 /** The speaker of the turn at a time (the nearest turn when the time falls between two). */
@@ -753,16 +867,35 @@ function majority(votes: Map<string, number>, taken?: Set<string>): string | nul
  * the two, and its speakers are the interview's own: by name, else whoever said those words.
  * A line that starts with the name of one of the interview's speakers and a colon is that
  * speaker's turn. Codings, quotes and the rest stay on their times, so they stay on the same passages.
+ * Placeholders of a pseudonymised export become the real text again (with the pseudonym `rules`):
+ * see `restorePseudonyms` and `restoreShared`.
  */
-export function resyncTranscript(lines: string[], current: Transcript, codings: Coding[] = []): Resync {
-  const doc = parseTurns(
-    lines,
-    current.speakers.map((s) => s.name),
-  );
+export function resyncTranscript(lines: string[], current: Transcript, codings: Coding[] = [], rules: AnonymizeRule[] = []): Resync {
+  const shared = new Map([...placeholderTerms(rules)].filter(([, x]) => x.terms.length > 1));
+  const names = current.speakers.map((s) => s.name);
+  // A speaker whose name the export shows as a shared placeholder ("[naam 1]" for Anna): that
+  // label is theirs, when no other speaker's name looks the same in the export.
+  const aliases = new Map<string, string>();
+  if (shared.size > 0) {
+    const shown = names.map((n) => restorePseudonyms([anonymizeText(n, rules)], rules)[0]);
+    shown.forEach((label, k) => {
+      const key = labelKey(label);
+      if (names.some((n) => labelKey(n) === key) || shown.filter((x) => labelKey(x) === key).length > 1) return;
+      aliases.set(key, names[k]);
+    });
+  }
+  const parsed = parseTurns(restorePseudonyms(lines, rules), [...names, ...aliases.keys()]);
+  const rename = (label: string) => aliases.get(labelKey(label)) ?? label;
+  const doc: ManualDoc = {
+    header: parsed.header,
+    turns: parsed.turns.map((t) => ({ ...t, label: rename(t.label) })),
+    labels: [...new Map(parsed.labels.map((l) => [labelKey(rename(l)), rename(l)])).values()],
+  };
   if (doc.turns.length === 0) throw new Error("no text");
   const manual = manualTranscript(doc, current.language, current.tagLanguage);
-  const synced = syncTranscript(manual, current);
+  const synced = syncWords(manual, current);
   const paragraphs = synced.transcript.paragraphs;
+  restoreShared(paragraphs, rules, new Set(shared.keys()), synced.match, synced.theirs);
 
   // Who said the words of each of the document's speakers, by the current text.
   const votes = new Map<string, Map<string, number>>();
@@ -828,5 +961,6 @@ export function resyncTranscript(lines: string[], current: Transcript, codings: 
     orphaned,
     turns: next.length,
     notRead: doc.header,
+    placeholders: placeholdersLeft(next, shared),
   };
 }
