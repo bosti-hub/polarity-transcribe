@@ -655,24 +655,39 @@ export const EXPORT_HEADER_STYLES = new Set(["title", "titel", "metadata"]);
 const HEADER_LABEL = /^(?:studie|deelnemer|datum|interviewer|duur|sprekers|taal|study|participant|date|duration|speakers|language)\s*:/i;
 /** Details every export header has: the date and the duration. */
 const HEADER_ALWAYS = /^(?:datum|date|duur|duration)\s*:/i;
+/** The last detail of an export header: the language. */
+const HEADER_LAST = /^(?:taal|language)\s*:/i;
 
 /**
  * The lines without the header of the app's own export (a title, then "Datum: …", "Duur: …" and
  * the other details; in Markdown "- **Datum:** …"), so "Interviewer: Anna" there is not taken for
  * a turn. Only a header with a date or duration is dropped: a text that starts with a turn stays whole.
+ * A line that starts with the name of one of the interview's `speakers` ("Interviewer: Goedemorgen")
+ * is only header between other details, never at its end, and nothing after the language is header.
  */
-export function dropExportHeader(lines: string[]): string[] {
+export function dropExportHeader(lines: string[], speakers: string[] = []): string[] {
+  const pats = patterns(speakers);
+  const isTurn = (line: string) => {
+    const c = candidate(line, pats);
+    return !!c && pats.known.has(labelKey(c.label));
+  };
   let last = -1;
+  let started = false;
   let always = false;
   let seen = 0;
   for (let i = 0; i < lines.length && seen < 12; i++) {
     const line = lines[i].replace(/^#+\s*|^[-*]\s+/, "").replace(/\*\*/g, "");
     if (!line) continue;
     seen++;
-    if (HEADER_LABEL.test(line)) {
-      last = i;
-      if (HEADER_ALWAYS.test(line)) always = true;
-    } else if (last >= 0) break;
+    if (!HEADER_LABEL.test(line)) {
+      if (started) break;
+      continue;
+    }
+    started = true;
+    if (isTurn(line)) continue;
+    last = i;
+    if (HEADER_ALWAYS.test(line)) always = true;
+    if (HEADER_LAST.test(line)) break;
   }
   return always ? lines.slice(last + 1) : lines;
 }

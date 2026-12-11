@@ -75,7 +75,13 @@ export function CorrectedImportDialog({
     try {
       const bytes = await api.readFileBytes(picked);
       const raw = picked.toLowerCase().endsWith(".docx") ? docxParagraphs(bytes, EXPORT_HEADER_STYLES) : textParagraphs(bytes);
-      const lines = restorePseudonyms(dropExportHeader(raw), rules);
+      const lines = restorePseudonyms(
+        dropExportHeader(
+          raw,
+          current.speakers.map((s) => s.name),
+        ),
+        rules,
+      );
       setResult(resyncTranscript(lines, current, codings));
     } catch (e) {
       setResult(null);

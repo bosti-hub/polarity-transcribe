@@ -73,6 +73,35 @@ describe("reading a corrected version back in", () => {
     expect(resyncTranscript(lines, t).turns).toBe(8);
   });
 
+  it("never takes a first turn of a speaker named like a header detail for the header", async () => {
+    const t = interview();
+    const names = t.speakers.map((s) => s.name);
+    for (const timestamps of [true, false]) {
+      const o = { ...options, timestamps, numbering: "none" as const };
+      const exports = {
+        txt: toTxt(t, o).split("\n"),
+        md: toMarkdown(t, o).split("\n"),
+        // Word's styles gone: the header is only recognised by its details.
+        docx: docxParagraphs(await toDocx(t, o)),
+      };
+      for (const [kind, lines] of Object.entries(exports)) {
+        const what = `${kind}, timestamps ${timestamps}`;
+        const kept = dropExportHeader(lines, names);
+        // "Interviewer: Floris" in the header is still header, the interviewer's first turn is not.
+        expect([what, kept.some((l) => l.includes("Floris"))]).toEqual([what, false]);
+        const back = resyncTranscript(kept, t);
+        expect([what, back.turns, text(back.transcript)]).toEqual([what, 8, text(t)]);
+        // Also without the names: the language is the last detail of the header.
+        expect([what, dropExportHeader(lines)]).toEqual([what, kept]);
+      }
+    }
+    // The language deleted from the header: the names still keep the first turn.
+    const txt = toTxt(t, { ...options, timestamps: false, numbering: "none" })
+      .split("\n")
+      .filter((l) => !l.startsWith("Taal:"));
+    expect(dropExportHeader(txt, names).find((l) => l.trim())).toMatch(/^Interviewer: Goedemorgen/);
+  });
+
   it("drops the Markdown header, and keeps a text that starts with a turn whole", () => {
     const t = interview();
     const md = toMarkdown(t, options).split("\n");
