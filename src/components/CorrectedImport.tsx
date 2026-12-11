@@ -23,6 +23,13 @@ import type { AnonymizeRule, Coding, Transcript } from "@/lib/types";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+/** The first lines, quoted and cut short, and how many more there are. */
+const quoteLines = (lines: string[]) =>
+  lines
+    .slice(0, 2)
+    .map((l) => `“${l.length > 60 ? `${l.slice(0, 59)}…` : l}”`)
+    .join(", ") + (lines.length > 2 ? ` (+${lines.length - 2})` : "");
+
 /** Below this share of words found in the current text, the file is probably another interview. */
 const LOW_MATCH = 0.5;
 
@@ -133,6 +140,7 @@ export function CorrectedImportDialog({
               {spans && <li>{t("corrected.leftOut", { spans })}</li>}
               {result.newSpeakers.length > 0 && <li>{t("corrected.newSpeakers", { names: result.newSpeakers.join(", ") })}</li>}
               {result.orphaned > 0 && <li className="text-warn">{t("corrected.orphaned", { n: result.orphaned })}</li>}
+              {result.notRead.length > 0 && <li className="text-warn">{t("corrected.notRead", { n: result.notRead.length, lines: quoteLines(result.notRead) })}</li>}
               <li>{t("corrected.kept")}</li>
             </ul>
           </>

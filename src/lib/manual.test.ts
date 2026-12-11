@@ -79,6 +79,22 @@ describe("turns", () => {
     expect(doc.labels).toEqual(["I", "R", "Speaker 1"]);
   });
 
+  it("reads a time right after the colon, and takes known speakers even when they speak once", () => {
+    const lines = ["Interviewer: [0:02] Hoe gaat het?", "Anna: (0:05) Goed.", "Interviewer: Mooi.", "Anna: Ja.", "Partner: Ze doet het goed hoor."];
+    const unknown = parseTurns(lines);
+    expect(unknown.turns.map((t) => [t.label, t.text, t.time])).toEqual([
+      ["Interviewer", "Hoe gaat het?", 2],
+      ["Anna", "Goed.", 5],
+      ["Interviewer", "Mooi.", undefined],
+      ["Anna", "Ja.", undefined],
+      // Once, without a time and not like a speaker code: part of the text.
+      ["Anna", "Partner: Ze doet het goed hoor.", undefined],
+    ]);
+    const known = parseTurns(lines, ["Interviewer", "Anna", "Partner"]);
+    expect(known.labels).toEqual(["Interviewer", "Anna", "Partner"]);
+    expect(known.turns[4]).toEqual({ label: "Partner", text: "Ze doet het goed hoor." });
+  });
+
   it("reads tab-separated rows with a time, a speaker and the text", () => {
     const doc = parseTurns(["00:01:23\tI\tHow are you?", "00:01:26\tR\tFine.", "00:01:30\tI\tGood."]);
     expect(doc.turns.map((t) => [t.label, t.text, t.time])).toEqual([

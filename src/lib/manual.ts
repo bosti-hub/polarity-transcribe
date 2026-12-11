@@ -137,10 +137,41 @@ const TIME = String.raw`\d{1,2}:\d{2}(?::\d{2})?(?:[.,-]\d{1,3})?`;
 const LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{N} ._'’()-]{0,30}?`;
 const BRACKET_TIME = String.raw`(?:[\[(#]\s*(${TIME})\s*[\])#]|(${TIME}))`;
 
-/** "R02: text", "[00:01:23] I: text", "Speaker 1 [0:22]: text", "I: text #00:01:23-4#". */
-const LABELLED = new RegExp(String.raw`^(?:${BRACKET_TIME}\s+)?(${LABEL})\s*(?:${BRACKET_TIME}\s*)?:\s*(.*)$`, "u");
-/** Markdown export format: "**Anna** *(0:03)*: text" or "**Anna**: text". */
-const MD_LABELLED = new RegExp(String.raw`^\*\*([^*]{1,40})\*\*\s*(?:[*_(]*\(?(${TIME})\)?[*_)]*\s*)?:\s*(.*)$`, "u");
+/** A time right after the colon, as in the app's Word export: "Anna: [0:03] text". */
+const AFTER_COLON_TIME = String.raw`(?:[\[(]\s*(${TIME})\s*[\])]\s*)?`;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A speaker's name in a pattern, also with the backslashes of a Markdown export ("Jan\_Willem"). */
+const namePattern = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((word) => [...word].map((ch) => (/[\\`*_<>]/.test(ch) ? "\\\\?" : "") + escapeRe(ch)).join(""))
+    .join(String.raw`\s+`);
+/** A label as compared: lower case, single spaces, without a Markdown export's backslashes. */
+const labelKey = (label: string) => label.replace(/\\([\\`*_<>])/g, "$1").trim().replace(/\s+/g, " ").toLowerCase();
+
+interface Patterns {
+  /** "R02: text", "[00:01:23] I: text", "Speaker 1 [0:22]: text", "I: [0:22] text", "I: text #00:01:23-4#". */
+  labelled: RegExp;
+  /** Markdown export format: "**Anna** *(0:03)*: text" or "**Anna**: text". */
+  md: RegExp;
+  /** Names of the speakers known beforehand (`labelKey`): a label even when long or written once. */
+  known: Set<string>;
+}
+
+/** The patterns of speaker labels; `names` (the speakers of an interview) are labels whatever they look like. */
+function patterns(names: string[] = []): Patterns {
+  const known = names.map((n) => n.trim()).filter(Boolean);
+  const alternatives = [...known].sort((a, b) => b.length - a.length).map(namePattern);
+  const label = alternatives.length ? `(?:${alternatives.join("|")}|${LABEL})` : LABEL;
+  const mdLabel = alternatives.length ? `(?:${alternatives.join("|")}|[^*]{1,40})` : "[^*]{1,40}";
+  return {
+    labelled: new RegExp(String.raw`^(?:${BRACKET_TIME}\s+)?(${label})\s*(?:${BRACKET_TIME}\s*)?:\s*${AFTER_COLON_TIME}(.*)$`, "iu"),
+    md: new RegExp(String.raw`^\*\*(${mdLabel})\*\*\s*(?:[*_(]*\(?(${TIME})\)?[*_)]*\s*)?:\s*${AFTER_COLON_TIME}(.*)$`, "iu"),
+    known: new Set(known.map(labelKey)),
+  };
+}
 /** A time on its own at the end of a turn (f4, MAXQDA). */
 const TRAILING_TIME = new RegExp(String.raw`\s*#\s*(${TIME})\s*#\s*$`);
 /** A timespan cell like "00:00:03 - 00:00:12" (NVivo docx export). */
@@ -163,25 +194,27 @@ function parseCellTime(cell: string): number | null {
   return parseTime(cell.replace(/^[\[(#]|[\])#]$/g, ""));
 }
 
-function candidate(line: string): Candidate | null {
+function candidate(line: string, pats: Patterns): Candidate | null {
   // A table row or tab-separated line: [turn#,] [time/timespan,] speaker, text.
   if (line.includes("\t")) {
     let cells = line.split("\t").map((c) => c.trim());
     if (cells.length >= 3 && /^\d+\.?$/.test(cells[0])) cells = cells.slice(1);
     const time = cells.length >= 3 ? parseCellTime(cells[0]) : null;
     const rest = time !== null ? cells.slice(1) : cells;
-    if (rest.length >= 2 && rest[0] && rest[0].length <= 32 && !/[.?!]$/.test(rest[0])) {
+    if (rest.length >= 2 && rest[0] && (rest[0].length <= 32 || pats.known.has(labelKey(rest[0].replace(/:$/, "")))) && !/[.?!]$/.test(rest[0])) {
       return { label: rest[0].replace(/:$/, ""), text: rest.slice(1).join(" ").trim(), ...(time !== null ? { time } : {}) };
     }
   }
+  // A label of a few words, or the name of a known speaker.
+  const fits = (label: string) => label.split(/\s+/).length <= 4 || pats.known.has(labelKey(label));
   // Optional turn number prefix ("1. Anna [0:03]: …" or "1. **Anna** *(0:03)*: …").
   const stripped = line.replace(/^\d+\.\s+/, "");
-  const md = stripped.match(MD_LABELLED);
+  const md = stripped.match(pats.md);
   if (md) {
-    const label = md[1].trim();
-    if (label.split(/\s+/).length <= 4) {
-      let text = md[3];
-      let time = md[2] ? parseTime(md[2]) : null;
+    const label = md[1].replace(/\\([\\`*_<>])/g, "$1").trim();
+    if (fits(label)) {
+      let text = md[4];
+      let time = md[2] || md[3] ? parseTime(md[2] ?? md[3]) : null;
       let trailingTime = false;
       const trailing = text.match(TRAILING_TIME);
       if (trailing) {
@@ -194,12 +227,12 @@ function candidate(line: string): Candidate | null {
       return { label, text: text.trim(), ...(time !== null ? { time } : {}), ...(trailingTime ? { trailingTime: true } : {}) };
     }
   }
-  const m = stripped.match(LABELLED);
+  const m = stripped.match(pats.labelled);
   if (!m) return null;
   const label = m[3].trim();
-  if (label.split(/\s+/).length > 4) return null;
-  const at = m[1] ?? m[2] ?? m[4] ?? m[5];
-  let text = m[6];
+  if (!fits(label)) return null;
+  const at = m[1] ?? m[2] ?? m[4] ?? m[5] ?? m[6];
+  let text = m[7];
   let time = at ? parseTime(at) : null;
   let trailingTime = false;
   const trailing = text.match(TRAILING_TIME);
@@ -256,30 +289,35 @@ const CODE_LIKE = /^(?:[A-Z]{1,3}\s?\d{0,3}|(?:interviewer|interviewster|respond
  * The turns of a transcript. A speaker label is a short name before a colon at the start of a
  * line that occurs at least twice, so "Interviewer: Tristan" in a heading or "Ik zei: …" in the
  * text is not taken for one; after the first turn, a label that looks like a speaker code
- * ("R02") counts even once. Lines without a label belong to the speaker before them; lines
- * before the first turn are the header.
+ * ("R02") or has a time counts even once. The names of an interview's `speakers` (reading a
+ * corrected version back in) are labels wherever they stand before a colon, however long or
+ * rare. Lines without a label belong to the speaker before them; lines before the first turn are
+ * the header.
  */
-export function parseTurns(input: string[]): ManualDoc {
+export function parseTurns(input: string[], speakers: string[] = []): ManualDoc {
   // A turn number and a tab before the text (the app's Word export, numbered by paragraph).
   const lines = input.map((l) => l.replace(/^\d+\.?\t(?=[^\t]*$)/, ""));
-  const found = lines.map((l) => (l ? candidate(l) : null));
+  const pats = patterns(speakers);
+  const found = lines.map((l) => (l ? candidate(l, pats) : null));
   const counts = new Map<string, number>();
-  for (const c of found) if (c) counts.set(c.label.toLowerCase(), (counts.get(c.label.toLowerCase()) ?? 0) + 1);
+  for (const c of found) if (c) counts.set(labelKey(c.label), (counts.get(labelKey(c.label)) ?? 0) + 1);
   const accepted = new Set([...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([l]) => l));
   // A short text where each speaker speaks once: labels that look like speaker codes.
   if (accepted.size === 0 && found.filter((c) => c && CODE_LIKE.test(c.label)).length >= 2) {
-    for (const c of found) if (c && CODE_LIKE.test(c.label)) accepted.add(c.label.toLowerCase());
+    for (const c of found) if (c && CODE_LIKE.test(c.label)) accepted.add(labelKey(c.label));
   }
-  const first = found.findIndex((c) => c && accepted.has(c.label.toLowerCase()));
+  // The interview's own speakers, even when they speak once.
+  for (const c of found) if (c && pats.known.has(labelKey(c.label))) accepted.add(labelKey(c.label));
+  const first = found.findIndex((c) => c && accepted.has(labelKey(c.label)));
   if (first >= 0) {
     found.forEach((c, i) => {
       if (i > first && c && (CODE_LIKE.test(c.label) || c.time !== undefined) && accepted.size < 12) {
-        accepted.add(c.label.toLowerCase());
+        accepted.add(labelKey(c.label));
       }
     });
   }
 
-  const labelled = (i: number) => !!found[i] && accepted.has(found[i]!.label.toLowerCase());
+  const labelled = (i: number) => !!found[i] && accepted.has(labelKey(found[i]!.label));
   const start = lines.findIndex((_, i) => labelled(i));
   // Lines that are text without a label (not the header): numbered by turn, as in a single speaker's export?
   const numbered = numberedByTurn(lines.filter((l, i) => l && !labelled(i) && (accepted.size === 0 || i > start)));
@@ -291,7 +329,7 @@ export function parseTurns(input: string[]): ManualDoc {
   lines.forEach((line, i) => {
     const c = found[i];
     if (c && labelled(i)) {
-      const key = c.label.toLowerCase();
+      const key = labelKey(c.label);
       if (!names.has(key)) {
         names.set(key, c.label);
         labels.push(c.label);
@@ -668,6 +706,8 @@ export interface Resync {
   /** Codings that no longer fall on any text. */
   orphaned: number;
   turns: number;
+  /** Lines before the first turn, not read in: a title or a note, or a turn the reader could not tell for one. */
+  notRead: string[];
 }
 
 /** The speaker of the turn at a time (the nearest turn when the time falls between two). */
@@ -696,10 +736,14 @@ function majority(votes: Map<string, number>, taken?: Set<string>): string | nul
  * A corrected version of an interview (exported, corrected in Word, read back in) in place of its
  * current text: the corrected text leads, its words get the times of the current text by aligning
  * the two, and its speakers are the interview's own: by name, else whoever said those words.
- * Codings, quotes and the rest stay on their times, so they stay on the same passages.
+ * A line that starts with the name of one of the interview's speakers and a colon is that
+ * speaker's turn. Codings, quotes and the rest stay on their times, so they stay on the same passages.
  */
 export function resyncTranscript(lines: string[], current: Transcript, codings: Coding[] = []): Resync {
-  const doc = parseTurns(lines);
+  const doc = parseTurns(
+    lines,
+    current.speakers.map((s) => s.name),
+  );
   if (doc.turns.length === 0) throw new Error("no text");
   const manual = manualTranscript(doc, current.language, current.tagLanguage);
   const synced = syncTranscript(manual, current);
@@ -768,5 +812,6 @@ export function resyncTranscript(lines: string[], current: Transcript, codings: 
     newSpeakers,
     orphaned,
     turns: next.length,
+    notRead: doc.header,
   };
 }

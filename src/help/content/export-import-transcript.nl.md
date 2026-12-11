@@ -28,7 +28,7 @@ Heb je een interview uit de app naar Word geëxporteerd en daar verbeterd? Dan l
 2. Kies het verbeterde bestand (`.docx`, `.txt` of `.md`). De app toont hoeveel beurten hij las en hoeveel van de woorden hij in de huidige tekst terugvond.
 3. Klik op {ui:corrected.run}.
 
-De verbeterde tekst is daarna leidend: de woorden krijgen de tijden van de opname, dus meeluisteren blijft werken. De kop van de export (titel, datum, sprekers) wordt overgeslagen, net als beurtnummers en tijdcodes, ook in een export zonder sprekersnamen. Heb je het begin of eind weggeknipt, dan verdwijnt dat deel uit de tekst; de opname blijft heel. Sprekers worden herkend op naam, en anders op wie die woorden zei. Exporteerde je met pseudoniemen, dan worden plaatshouders als `[naam 1]` weer de echte namen in je eigen versie.
+De verbeterde tekst is daarna leidend: de woorden krijgen de tijden van de opname, dus meeluisteren blijft werken. De kop van de export (titel, datum, sprekers) wordt overgeslagen, net als beurtnummers en tijdcodes, ook in een export zonder sprekersnamen. Heb je het begin of eind weggeknipt, dan verdwijnt dat deel uit de tekst; de opname blijft heel. Sprekers worden herkend op naam, en anders op wie die woorden zei. Een regel die begint met de naam van een van de sprekers van het interview en een dubbele punt, is een beurt van die spreker, ook als die maar één keer iets zegt of een lange naam heeft. Regels vóór de eerste beurt worden niet ingelezen; de app laat zien welke. Exporteerde je met pseudoniemen, dan worden plaatshouders als `[naam 1]` weer de echte namen in je eigen versie.
 
 De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of later in hetzelfde menu op {ui:corrected.undoMenu}. Coderingen en citaten blijven op hun tijd staan; coderingen op een stuk dat je wegknipte, worden gemeld.
 
@@ -39,7 +39,7 @@ De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of lat
 3. Controleer per tekstdocument de koppeling aan een bestaand interview, of kies {ui:qdpxImport.asNew} of {ui:qdpxImport.skip}. Geef bij andere codeurs aan of je ze apart wilt bewaren (zie [[coding-two-coders]]) en klik op {ui:qdpxImport.run}.
 
 ::: beginner Hoe moet mijn transcript eruitzien?
-Zet de spreker met een dubbele punt vooraan elke beurt (`I: ...`, `R02: ...`). Ook tijdcodes (`Interviewer [00:01:23]: ...`), f4/MAXQDA-tijden (`#00:01:23-4#`), vetgedrukte Markdown-labels en Word-tabellen met tijd, spreker en tekst worden herkend. Regels boven de eerste beurt gaan naar {ui:interview.notes}. Bij wijzigingen bijhouden in Word wordt verwijderde tekst overgeslagen en telt verplaatste tekst één keer, op de nieuwe plek.
+Zet de spreker met een dubbele punt vooraan elke beurt (`I: ...`, `R02: ...`). Ook tijdcodes (`Interviewer [00:01:23]: ...` of `Interviewer: [00:01:23] ...`), f4/MAXQDA-tijden (`#00:01:23-4#`), vetgedrukte Markdown-labels en Word-tabellen met tijd, spreker en tekst worden herkend. Regels boven de eerste beurt gaan naar {ui:interview.notes}. Bij wijzigingen bijhouden in Word wordt verwijderde tekst overgeslagen en telt verplaatste tekst één keer, op de nieuwe plek.
 :::
 
 ::: expert Synchronisatie en grenzen van .qdpx-import

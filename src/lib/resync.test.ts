@@ -110,6 +110,50 @@ describe("reading a corrected version back in", () => {
     expect(back.newSpeakers).toEqual([]);
   });
 
+  it("takes the interview's speakers as speakers, also one who speaks once or has a long name", async () => {
+    const t = build(
+      [
+        ["S1", "Hoe gaat het thuis met de zorg voor je moeder?"],
+        ["S2", "Het gaat wel, maar het is zwaar soms."],
+        ["S3", "Ze doet het echt heel goed hoor."],
+        ["S2", "Dank je, en hoe is dat voor jou?"],
+        ["S1", "Moeilijk, maar ik red me wel."],
+        ["S4", "Wij helpen ook mee."],
+      ],
+      [
+        { id: "S1", name: "Jan Willem van den Berg" },
+        { id: "S2", name: "Interviewer" },
+        { id: "S3", name: "Partner" },
+        { id: "S4", name: "Anna & Bram" },
+      ],
+    );
+    for (const timestamps of [true, false]) {
+      for (const numbering of ["paragraph", "none"] as const) {
+        const o = { ...options, timestamps, numbering };
+        const exports = {
+          txt: toTxt(t, o).split("\n"),
+          md: toMarkdown(t, o).split("\n"),
+          docx: docxParagraphs(await toDocx(t, o), EXPORT_HEADER_STYLES),
+        };
+        for (const [kind, lines] of Object.entries(exports)) {
+          const back = resyncTranscript(dropExportHeader(lines), t);
+          const what = `${kind}, numbering ${numbering}, timestamps ${timestamps}`;
+          expect([what, back.transcript.paragraphs.map((p) => p.speaker)]).toEqual([what, ["S1", "S2", "S3", "S2", "S1", "S4"]]);
+          expect([what, text(back.transcript)]).toEqual([what, text(t)]);
+          expect([what, back.newSpeakers, back.notRead]).toEqual([what, [], []]);
+        }
+      }
+    }
+  });
+
+  it("says which lines before the first turn it did not read", () => {
+    const t = interview();
+    const lines = ["Gecorrigeerd door Floris", "", ...said.map(([sp, s]) => `${sp === "S1" ? "Interviewer" : "Anna"}: ${s}`)];
+    const back = resyncTranscript(lines, t);
+    expect(back.notRead).toEqual(["Gecorrigeerd door Floris"]);
+    expect(back.turns).toBe(8);
+  });
+
   it("leaves turn numbers and times out of the text of a single speaker's export", async () => {
     const t = build(
       said.map(([, s]) => ["S1", s] as const),
