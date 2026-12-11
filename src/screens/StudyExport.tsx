@@ -13,6 +13,7 @@ import { anonymizeText, anonymizeTranscript, mergeRules } from "@/lib/anonymize"
 import { formatCsv } from "@/lib/csv";
 import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
+import { loadLinkedTranscript, waitForLink } from "@/lib/link";
 import { translate, useT } from "@/lib/i18n";
 import { exportContext, isoDay, interviewDate, participantCodes } from "@/lib/interviews";
 import { hasAudio } from "@/lib/manual";
@@ -113,7 +114,7 @@ export function StudyExportDialog({
       setProgress({ done: 0, total: selected.length });
 
       for (const [i, project] of selected.entries()) {
-        const transcript = await api.loadTranscript(project.id);
+        const transcript = await loadLinkedTranscript(project.id);
         const extras = await api.loadExtras(project.id);
         const rules = anonymize ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
         if (anonymize) allRules.push(...(extras.anonymize ?? []));
@@ -323,6 +324,7 @@ export async function exportPseudonymKey(study: Study, projects: Project[], uiLa
     if (!studyIndexByKey.has(key)) studyIndexByKey.set(key, i);
   });
   for (const p of projects.filter((x) => x.status === "ready")) {
+    await waitForLink(p.id);
     const [transcript, extras] = await Promise.all([api.loadTranscript(p.id), api.loadExtras(p.id)]);
     const own = (extras.anonymize ?? []).filter((r) => r.find.trim());
     const ownIndexByKey = new Map<string, number>();

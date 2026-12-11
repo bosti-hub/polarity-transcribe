@@ -150,6 +150,19 @@ export const useApp = create<AppState>((set, get) => ({
     });
     void events.jobProgress((p) => {
       set((s) => ({ jobs: { ...s.jobs, [p.projectId]: p } }));
+      // The researcher's own text waiting for this transcription is linked now, so the study's
+      // export, search and analysis read it too, not only the editor (see link.ts).
+      if (p.state === "done")
+        void import("./link")
+          .then(({ linkPending, linkedMessage }) =>
+            linkPending(p.projectId).then((linked) => {
+              if (!linked || linked.announced) return;
+              linked.announced = true;
+              get().toast(linkedMessage(get().settings.uiLanguage, linked), "ok");
+              get().bumpLibrary();
+            }),
+          )
+          .catch((e) => get().toast(errorMessage(e), "error"));
     });
     void events.queueChanged((queue) => set({ queue }));
     void events.importProgress((p) => {

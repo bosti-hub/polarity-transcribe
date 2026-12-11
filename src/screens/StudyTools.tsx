@@ -7,6 +7,7 @@ import { Button, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import { copyText } from "@/lib/clipboard";
+import { waitForLink } from "@/lib/link";
 import { metaLine } from "@/lib/coding";
 import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
@@ -39,11 +40,15 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
       setData(null);
     }
     Promise.all(
-      ready.map(async (project) => ({
-        project,
-        transcript: need.transcripts ? await api.loadTranscript(project.id) : undefined,
-        extras: need.extras ? await api.loadExtras(project.id) : undefined,
-      })),
+      ready.map(async (project) => {
+        // The researcher's own text linked first, so its codings are read after they moved.
+        await waitForLink(project.id);
+        return {
+          project,
+          transcript: need.transcripts ? await api.loadTranscript(project.id) : undefined,
+          extras: need.extras ? await api.loadExtras(project.id) : undefined,
+        };
+      }),
     ).then((d) => alive && setData(d), fail);
     return () => {
       alive = false;

@@ -5,6 +5,7 @@ import { FileInput } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, Dialog, Select, Spinner } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { loadLinkedTranscript } from "@/lib/link";
 import { useT } from "@/lib/i18n";
 import { lastInterviewLanguage } from "@/lib/languages";
 import { manualTranscript, parseTurns } from "@/lib/manual";
@@ -60,7 +61,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
       if (project.sources.length === 0) throw new Error(t("qdpxImport.noText"));
       setQda(project);
       setApart(project.coders.some((c) => !looksLikeDefaultSelf(c)));
-      const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await api.loadTranscript(p.id) }))) : [];
+      const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await loadLinkedTranscript(p.id) }))) : [];
       setCandidates(loaded);
       const next: Record<string, string> = {};
       const share: Record<string, number> = {};

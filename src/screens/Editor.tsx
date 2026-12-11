@@ -114,7 +114,8 @@ import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
-import { hasAudio, remapExtras, syncTranscript, type Resync } from "@/lib/manual";
+import { hasAudio, type Resync } from "@/lib/manual";
+import { linkedMessage, linkPending } from "@/lib/link";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
@@ -137,27 +138,18 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.getProject(projectId), api.loadTranscript(projectId), api.loadExtras(projectId), api.loadReport(projectId), api.loadManual(projectId)])
-      .then(async ([project, recognised, loadedExtras, report, manual]) => {
-        let transcript = recognised;
-        let extras = loadedExtras;
-        // The researcher's own transcript, transcribed only to link it: give its words the recording's times.
-        if (manual?.pending && project.status === "ready" && hasAudio(project)) {
-          const synced = syncTranscript(manual.transcript, recognised);
-          transcript = synced.transcript;
-          extras = remapExtras(loadedExtras, synced.remap);
-          await api.saveTranscript(projectId, transcript);
-          await api.saveExtras(projectId, extras);
-          await api.saveManual(projectId, { transcript, pending: false });
+    // The researcher's own transcript, transcribed only to link it: linked first (or waited for,
+    // when the job's end is linking it right now), then read, so the old text is never shown.
+    linkPending(projectId)
+      .then((linked) => {
+        if (linked && !linked.announced) {
+          linked.announced = true;
           const { toast, settings } = useApp.getState();
-          const lang = settings.uiLanguage;
-          let message = translate(lang, "transcriptImport.synced", { pct: Math.round((100 * synced.matched) / Math.max(1, synced.words)) });
-          if (synced.missing.length) {
-            const spans = synced.missing.map((m) => `${formatClock(m.s + recordingOffset(project))}–${formatClock(m.e + recordingOffset(project))}`).join(", ");
-            message += ` ${translate(lang, "transcriptImport.missing", { spans })}`;
-          }
-          toast(message, "ok");
+          toast(linkedMessage(settings.uiLanguage, linked), "ok");
         }
+        return Promise.all([api.getProject(projectId), api.loadTranscript(projectId), api.loadExtras(projectId), api.loadReport(projectId)]);
+      })
+      .then(([project, transcript, extras, report]) => {
         if (alive)
           setData({
             project,
