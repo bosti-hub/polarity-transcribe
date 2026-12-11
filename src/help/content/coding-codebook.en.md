@@ -61,7 +61,7 @@ After open or broad coding you often have more codes than you need: different na
 
 - Every passage of the merged codes gets the code that stays, in every interview of the study; so do a language model's waiting proposals. When two passages of the same coder overlap afterwards, they become one, so the counts in the matrix stay right.
 - Nothing is lost: the descriptions and memos of the merged codes go under those of the code that stays, with their name in front. The memo gets a line saying what was merged and when, for your methods section. Memos on passages stay.
-- Subcodes of a merged main code go under the code that stays (or under its main code, when that code is a subcode itself).
+- Subcodes of a merged main code go under the code that stays (or under its main code, when that code is a subcode itself). One whose name a subcode there has already gets its old main code's name after it, such as `Stress (Home)`; merge the two afterwards if they mean the same.
 - A mistake? Click {ui:merge.undo} in the message that follows. It stays for ten seconds.
 
 ::: expert Where this way of working comes from

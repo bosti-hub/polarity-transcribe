@@ -31,7 +31,7 @@ Na open of ruim coderen heb je vaak meer codes dan je nodig hebt: verschillende 
 
 - Alle fragmenten van de samengevoegde codes krijgen de code die blijft, in alle interviews van de studie; wachtende voorstellen van een taalmodel ook. Overlappen twee fragmenten van dezelfde codeur daarna, dan worden ze één fragment, zodat de tellingen in de matrix kloppen.
 - Er gaat niets verloren: de beschrijvingen en memo's van de samengevoegde codes komen onder die van de code die blijft, met hun naam ervoor. In de memo komt een regel met wat er samengevoegd is en wanneer, voor je methodeverantwoording. Memo's bij fragmenten blijven.
-- Subcodes van een samengevoegde hoofdcode komen onder de code die blijft (of onder haar hoofdcode, als die code zelf een subcode is).
+- Subcodes van een samengevoegde hoofdcode komen onder de code die blijft (of onder haar hoofdcode, als die code zelf een subcode is). Heeft een subcode daar al dezelfde naam, dan krijgt de verhuisde de naam van haar oude hoofdcode erachter, zoals `Stress (Thuis)`; voeg ze daarna samen als ze hetzelfde betekenen.
 - Vergist? Klik in de melding die volgt op {ui:merge.undo}. Die melding blijft tien seconden staan.
 
 ## Eén codeboek voor de hele studie

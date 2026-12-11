@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { anonymizeCodes } from "./anonymize";
-import { acceptProposals, appendLog, codeMatrix, decisionLog, matchCode, matrixCsv, moveCodes, nameTaken, withoutCode, withoutCodings, type CodedRow } from "./coding";
+import { acceptProposals, appendLog, codeMatrix, decisionLog, matchCode, matrixCsv, moveCodes, nameTaken, withoutCode, withoutCodings, type CodedRow, mergeCodebook } from "./coding";
 import type { Code, Coding, Proposal } from "./types";
 
 const book: Code[] = [
@@ -143,5 +143,17 @@ describe("the code matrix", () => {
     expect(csv).toContain("Contact met [ziekenhuis]");
     expect(csv).not.toContain("Erasmus");
     expect(anonymizeCodes(codes, [])).toBe(codes);
+  });
+});
+
+describe("merging codes with subcodes of one name", () => {
+  const code = (id: string, name: string, parent?: string): Code => ({ id, name, description: "", color: 0, memo: "", ...(parent ? { parent } : {}) });
+  it("gives a moved subcode its old main code's name when the kept code has one of that name", () => {
+    const codes = [code("a", "Werk"), code("ax", "Stress", "a"), code("b", "Thuis"), code("bx", "Stress", "b"), code("by", "Rust", "b")];
+    const out = mergeCodebook(codes, ["a", "b"], "a", { note: "" });
+    const under = out.filter((c) => c.parent === "a").map((c) => c.name).sort();
+    expect(under).toEqual(["Rust", "Stress", "Stress (Thuis)"]);
+    // The codings stay with their own code: only the name changed.
+    expect(out.find((c) => c.id === "bx")?.parent).toBe("a");
   });
 });

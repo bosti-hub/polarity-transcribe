@@ -1492,7 +1492,8 @@ export function decisionLog(kind: "accepted" | "rejected", proposals: Pick<Propo
  * The codebook after merging `sources` into `target`: the sources go, their descriptions and memos
  * are added under the target's (with the source's name in front), the memo gets `note` (who was
  * merged, and when), and the target can get a new name. Subcodes of a source move under the
- * target, or under the target's main code when the target is a subcode (two levels at most).
+ * target, or under the target's main code when the target is a subcode (two levels at most); one
+ * whose name a code there has already gets its old main code's name after it: "Werk (Emoties)".
  * When the target was a subcode of a source, it becomes a main code.
  */
 export function mergeCodebook(codes: Code[], sources: string[], target: string, o: { name?: string; note: string }): Code[] {
@@ -1520,6 +1521,13 @@ export function mergeCodebook(codes: Code[], sources: string[], target: string, 
       if (c.parent && gone.has(c.parent)) return { ...c, parent: home };
       return c;
     });
+  // Two codes of one name under the same main code would make a model's answer ambiguous.
+  for (const sub of codes.filter((c) => c.parent && gone.has(c.parent) && !gone.has(c.id) && c.id !== target)) {
+    const from = codes.find((c) => c.id === sub.parent)?.name ?? "";
+    let name = sub.name;
+    for (let n = 1; nameTaken(out, name, home, sub.id); n++) name = n === 1 ? `${sub.name} (${from})` : `${sub.name} (${from} ${n})`;
+    if (name !== sub.name) out = out.map((c) => (c.id === sub.id ? { ...c, name } : c));
+  }
   // The target was a subcode and is now a main code: its own colour family.
   if (t.parent && !next.parent) out = out.map((c) => (c.id === target ? { ...c, color: nextColor(out.filter((x) => x.id !== target)) } : c));
   return harmonizeColors(out) ?? out;
