@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 10 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 11 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -127,6 +127,13 @@ has Apple notarise it; without them it builds as before (ad hoc).
 
 ## Not yet tested by hand (do before tagging v1.0.0)
 
+- Added 11 December 2026: the fixes of the review round (DEVLOG, "review and test round before
+  1.0") have unit or Rust tests, and in the built app (build 120) deleting a code with its
+  passages, Undo, and a refused name were tried. Not yet in the built app: the editor fixes
+  (type next to a filler, a speaker name with a colon, Said by over a pause), Replace or Remove
+  of a recording made in the app (it now asks first), the study export copying such a recording,
+  and a damaged ZIP import leaving nothing behind.
+
 - In the built app on macOS: recording an online interview (permission prompts, both tracks),
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
 - A .qdpx from NVivo, ATLAS.ti or MAXQDA imported back (only round trips with this app tested).
@@ -215,8 +222,8 @@ generated interview"). The archive is `src-tauri/resources/demo/polarity-demo.zi
 normal study export in share format 1), bundled through `bundle.resources` in
 `src-tauri/tauri.conf.json` and copied into the MSIX by `scripts/pack-msix.mjs`. The tour's last
 slide offers it with a ticked box while the study `polarity-demo-study` is not on the computer;
-`add_demo` (`src-tauri/src/share.rs`) imports it with the study lock held, or just returns the
-id when it is already there. The test `the_bundled_example_study_imports` (pt-core) imports the
+`add_demo` (`src-tauri/src/share.rs`) imports it under its own lock (the study lock is only
+taken around the study's save), or just returns the id when it is already there. The test `the_bundled_example_study_imports` (pt-core) imports the
 bundled file. The sources are in `demo/` (script, Python scripts, the import check);
 `demo/.env` (the ElevenLabs key) and `demo/out/` (audio chunks, tests) stay out of git.
 

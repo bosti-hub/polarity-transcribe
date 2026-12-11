@@ -3,6 +3,44 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 11 December 2026: review and test round before 1.0
+
+Build 114 was driven end to end over WebView2's debug port (playwright-core): tour, settings,
+help, import, transcription, the editor, hand and model coding, all ten interview export formats,
+every study tab, the matrix in four formats, the study export (ZIP, Word and MAXQDA folders) and
+its ZIP read back in as a copy, the example study, a batch run and the record screen. No console
+errors. At the same time four review agents read the code by area (coding, exports and privacy,
+the editor, Rust storage) and found 38 bugs; each was fixed with a test that failed first, in its
+own worktree, and taken onto main. What was worth knowing:
+
+- **Privacy.** A pseudonymisation rule matched "Jan de Vries" only as three words in a row, so in
+  any text taken from the transcript as a string (quotes, coded passages, model packages, the
+  third-opinion package) "Jan [uhm] de Vries" stayed. Bracketed tokens may now stand between the
+  words of a rule; they are kept after the pseudonym. The editor saved a word typed right after
+  a filler as part of the filler (fillers were never pseudonymised); it now saves only the
+  bracketed token as filler, and filler text is pseudonymised as a safety net. Code names were
+  not pseudonymised in the passage, query and matrix files, the participants CSV and the model
+  log held real interview names, and a batch run in a study ignored the study's rules.
+- **Coding labels.** Answers to two packages pasted at once, the package's own example line
+  pasted back, and ranges running backwards or over 30 fragments could put codes on the wrong
+  text; they are now refused or left unread. Two codes of one name in one place (rename, move,
+  merge, a deleted main code's subcodes) are refused or get the old main code's name after
+  them. Deleting a code on the Codes tab left its codings in the interviews.
+- **Two coders.** Settling two differences quickly lost the first (both read the same stale
+  codings); Keep and merge carried the model's round onto the colleague's coding, so undoing that
+  round deleted it; kappa counted the interviewer's uncoded fragments as agreement.
+- **Storage.** A recording made in the app has no original path, so the study export could not
+  copy it although the manual says it does. Deleting a participant also detached interviews in
+  another study (a copied study kept the participant ids); a failed ZIP import left half an
+  import; project.json had no lock, so two quick saves could lose one. Each has a Rust test.
+- **Editor.** A speaker name with a colon broke the listening sounds on save; text glued to a
+  listening sound was lost; a bracketed word such as "[naam 1]" became a note without time;
+  [inaudible] over a change of speaker merged the turns; Ctrl+1 to 9 did nothing on AZERTY.
+- **Texts.** "1 proposals", "1 of 3 interviews have codes": i18n strings can now hold
+  `{n:singular|plural}`.
+- **Subtitles.** A cue of one word and 0.3 s at the end of a turn; and with Clean, cues no longer
+  ended at silences (the pauses were dropped before cutting).
+
 ## December 2026: getting ready for 1.0 (Store, signed Mac build)
 
 The next public release is the first final one, so the version went from 0.1.4 to **1.0.0** on 9

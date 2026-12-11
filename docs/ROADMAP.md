@@ -509,6 +509,24 @@ What a small study cannot do without, kept small:
   second participant as a text-only interview (no audio, no cost) so the Analysis tab has something
   to compare.
 
+## 18. Review before 1.0 (11 December 2026)
+
+- Pseudonymisation also across a filler, pause, note or listening sound inside a name, and for
+  code names in every file, the participants CSV, the model log and batch runs in a study.
+- One name per place in the codebook everywhere (rename, move, merge, delete); deleting a code
+  removes its codings in the whole study, with Undo. QDPX/QDC carry each code's id as its GUID,
+  so a pseudonymised or renamed code is found again in the next exchange.
+- Model answers: mixed packages, pasted-back example lines and long or backward ranges never
+  give codes on the wrong text.
+- Two coders: settling and merging read fresh data, never move a colleague's coding into a model
+  layer, and agreement counts only coded speakers.
+- The study export copies the original of a recording made in the app; ZIP import is all or
+  nothing; a lock per interview; deleting a participant or study touches only that study.
+- Editor: colon names, glued text, bracketed words, [inaudible] within one turn, punctuation after
+  a pause, Undo of a correction, AZERTY and Mac keys, Said by keeps what was in the selection.
+- CSV times as h:mm:ss; plural forms in the interface texts; subtitle cues of a fraction of a
+  second gone.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December
