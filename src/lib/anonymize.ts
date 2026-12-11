@@ -4,12 +4,30 @@
 // app stays complete (it can still be checked against the audio) while everything that leaves
 // the app is pseudonymised. A study has one list for all its interviews; an interview can add
 // its own rules. Matching is whole-word and case-insensitive, also across words ("Jan de
-// Vries"), and the longest term wins.
+// Vries", also with a filler or pause between them), and the longest term wins.
 
 import type { AnonymizeRule, Item, Paragraph, Transcript } from "./types";
 
+/**
+ * What may stand between two words of a term: spaces, and between them any bracketed tokens: a
+ * filler ("[uhm]"), a pause tag, a note or a listening sound ("[Interviewer: ja]"). Text taken
+ * from the transcript as a string (quotes, coded passages, fragments for a language model)
+ * holds them, so "Jan [uhm] de Vries" must match "Jan de Vries" there as it does in the export.
+ */
+const TOKENS = "(?:\\[[^\\[\\]]*\\]\\s+)*";
+const GAP = `\\s+${TOKENS}`;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function escapeTerm(term: string): string {
-  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return escapeRe(term).replace(/\s+/g, GAP);
+}
+
+/** The bracketed tokens a match skipped between the words of its term; they stay, after the pseudonym. */
+function skipped(matched: string, core: string): string[] {
+  const re = new RegExp(`^${core.split(/\s+/).map(escapeRe).join(`\\s+(${TOKENS})`)}$`, "iu");
+  const gaps = re.exec(matched)?.slice(1) ?? [];
+  return gaps.flatMap((gap) => gap.match(/\[[^[\]]*\]/g) ?? []);
 }
 
 /** Regex that finds a term as a whole word, case-insensitively; null for an empty term. */
@@ -21,7 +39,7 @@ export function wholeWord(term: string): RegExp | null {
 
 interface CompiledRules {
   re: RegExp;
-  lookup: (matched: string) => { index: number; replace: string } | undefined;
+  lookup: (matched: string) => { index: number; core: string; replace: string } | undefined;
 }
 
 /**
@@ -33,12 +51,12 @@ function compileRules(rules: AnonymizeRule[]): CompiledRules | null {
     .map((rule, index) => ({ index, core: rule.find.trim(), replace: rule.replace }))
     .filter((e) => e.core.length > 0);
   if (entries.length === 0) return null;
-  const byKey = new Map<string, { index: number; replace: string }>();
+  const byKey = new Map<string, { index: number; core: string; replace: string }>();
   const unique: { index: number; core: string; replace: string }[] = [];
   for (const e of entries) {
     const key = e.core.toLowerCase().replace(/\s+/g, " ");
     if (byKey.has(key)) continue;
-    byKey.set(key, { index: e.index, replace: e.replace });
+    byKey.set(key, e);
     unique.push(e);
   }
   unique.sort((a, b) => b.core.length - a.core.length);
@@ -66,16 +84,30 @@ export function mergeRules(interview: AnonymizeRule[], study: AnonymizeRule[]): 
   return out.sort((a, b) => b.find.length - a.find.length);
 }
 
-/** Replace in a plain string in one pass; adds the number of replacements per rule to `counts`. */
-export function anonymizeText(text: string, rules: AnonymizeRule[], counts?: number[]): string {
-  const compiled = compileRules(rules);
-  if (!compiled) return text;
+/** The pseudonym, then whatever bracketed tokens the match skipped (pseudonymised in turn). */
+function replacement(compiled: CompiledRules, matched: string, hit: { core: string; replace: string }, counts?: number[]): string {
+  const kept = skipped(matched, hit.core).map((token) => replaceIn(compiled, token, counts));
+  return [hit.replace, ...kept].filter(Boolean).join(" ");
+}
+
+function replaceIn(compiled: CompiledRules, text: string, counts?: number[]): string {
   return text.replace(compiled.re, (matched) => {
     const hit = compiled.lookup(matched);
     if (!hit) return matched;
     if (counts) counts[hit.index] = (counts[hit.index] ?? 0) + 1;
-    return hit.replace;
+    return replacement(compiled, matched, hit, counts);
   });
+}
+
+/**
+ * Replace in a plain string in one pass; adds the number of replacements per rule to `counts`.
+ * A filler, pause, note or listening sound inside a name stays, after its pseudonym:
+ * "Jan [uhm] de Vries" becomes "[naam 1] [uhm]".
+ */
+export function anonymizeText(text: string, rules: AnonymizeRule[], counts?: number[]): string {
+  const compiled = compileRules(rules);
+  if (!compiled) return text;
+  return replaceIn(compiled, text, counts);
 }
 
 /** Replace in the words of a paragraph in one pass; a match across several words becomes one word. */
@@ -113,12 +145,14 @@ function anonymizeWords(items: Item[], rules: AnonymizeRule[], counts: number[])
       if (s < b) last = k;
     });
     counts[hit.index] = (counts[hit.index] ?? 0) + 1;
+    // A bracketed word the match skipped ("Jan [onverstaanbaar] de Vries") stays, after the pseudonym.
+    const replace = replacement(compiled, m[0], hit, counts);
     const prev = groups[groups.length - 1];
     if (prev && first <= prev.last) {
       prev.last = Math.max(prev.last, last);
-      prev.matches.push({ a, b, replace: hit.replace });
+      prev.matches.push({ a, b, replace });
     } else {
-      groups.push({ first, last, matches: [{ a, b, replace: hit.replace }] });
+      groups.push({ first, last, matches: [{ a, b, replace }] });
     }
   }
   if (groups.length === 0) return items;

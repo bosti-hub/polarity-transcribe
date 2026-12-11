@@ -30,7 +30,7 @@ While listening back, you still hear the real names. Keeping the original intact
 :::
 
 ::: expert How matching works
-- Matching is case-insensitive and whole-word (including multi-word names). The longest rule wins and replacements are never matched again.
+- Matching is case-insensitive and whole-word (including multi-word names, also with a filler, pause or note between the words: "Jan [uhm] de Vries"). The longest rule wins and replacements are never matched again.
 - Spelling variants (such as "Jan" and "Jan's") need separate rules.
 - {ui:check.title} uses text rules and cannot catch everything: always read through the transcript yourself.
 :::

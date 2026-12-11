@@ -160,7 +160,9 @@ interview titles and notes. The transcripts inside the application are not chang
 researcher chooses "Apply permanently". The pseudonym key (which real name became which
 pseudonym) is exported only on request, as a separate file; it should be stored apart from the
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
-and the audio is not altered.
+and the audio is not altered. A name of several words is also replaced when a filler, pause tag,
+note or listening sound stands between its words ("Jan [uhm] de Vries"), in transcripts as well
+as in quotes, coded passages and packages for a language model.
 
 ## Importing transcripts and REFI-QDA projects
 

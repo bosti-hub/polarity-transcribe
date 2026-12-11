@@ -30,7 +30,7 @@ Tijdens het naluisteren hoor je de echte namen. Omdat het origineel blijft staan
 :::
 
 ::: expert Hoe de regels werken
-- Vergelijken is niet hoofdlettergevoelig en geldt voor hele woorden (ook meerwoordige namen). De langste regel wint; vervangingen worden niet nogmaals vervangen.
+- Vergelijken is niet hoofdlettergevoelig en geldt voor hele woorden (ook meerwoordige namen, ook met een stopwoord, stilte of notitie ertussen: "Jan [uhm] de Vries"). De langste regel wint; vervangingen worden niet nogmaals vervangen.
 - Schrijfvarianten (zoals "Jan" en "Jans") vereisen aparte regels.
 - {ui:check.title} werkt met tekstregels en vindt niet alles: lees het transcript altijd zelf na.
 :::

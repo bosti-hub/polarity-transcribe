@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { anonymizeText, anonymizeTranscript, findDetails, mergeRules, placeholderFor, pseudonymSpans } from "./anonymize";
+import { buildFragments, passageText } from "./coding";
 import type { Item, Transcript } from "./types";
 
 const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 0.9 });
@@ -217,5 +218,71 @@ describe("pseudonymSpans", () => {
     const words = anon.paragraphs[0].items.filter((it) => it.k === "w");
     expect(words.map((w) => w.t)).toEqual(["[naam 1]", "[uhm]", "jan@example.com."]);
     expect(pseudonymSpans(withFiller, [{ find: "Jan de Vries", replace: "[naam 1]" }], 0, 5)).toEqual([[0, 1.4]]);
+  });
+});
+
+describe("names with a filler, pause, note or listening sound inside", () => {
+  const rules = mergeRules([], [
+    { find: "Jan de Vries", replace: "[naam 1]" },
+    { find: "Petra Jansen", replace: "[naam 2]" },
+  ]);
+  const t: Transcript = {
+    version: 1,
+    language: "nl",
+    duration: 10,
+    speakers: [
+      { id: "S1", name: "Interviewer" },
+      { id: "S2", name: "Petra Jansen" },
+    ],
+    paragraphs: [
+      {
+        id: "p1",
+        speaker: "S1",
+        start: 0,
+        end: 6,
+        items: [
+          { k: "w", t: "Ik", s: 0, e: 0.3, c: 1 },
+          { k: "w", t: "sprak", s: 0.3, e: 0.7, c: 1 },
+          { k: "w", t: "Jan", s: 0.8, e: 1.1, c: 1 },
+          { k: "w", t: "[uhm]", s: 1.2, e: 1.5, c: 1, f: true },
+          { k: "w", t: "de", s: 1.6, e: 1.7, c: 1 },
+          { k: "p", s: 1.7, e: 3.7 },
+          { k: "w", t: "Vries.", s: 3.7, e: 4.1, c: 1 },
+          { k: "b", sp: "S2", t: "ja", s: 4.2, e: 4.4 },
+        ],
+      },
+    ],
+  };
+
+  it("are pseudonymised in plain text as in the transcript export (quotes)", () => {
+    // A quote is the editor's text of the selection, fillers and tags included.
+    expect(anonymizeText("Ik sprak Jan [uhm] de Vries.", rules)).toBe("Ik sprak [naam 1] [uhm].");
+    expect(anonymizeText("Jan [stilte 2.0s] de [lacht] Vries", rules)).toBe("[naam 1] [stilte 2.0s] [lacht]");
+    // A listening sound inside the name is kept, and a name in it is replaced too.
+    const counts = rules.map(() => 0);
+    expect(anonymizeText("jan [Petra Jansen: ja] de vries", rules, counts)).toBe("[naam 1] [[naam 2]: ja]");
+    expect(counts).toEqual([1, 1]);
+    // Only bracketed tokens are skipped: other words between still keep the name apart.
+    expect(anonymizeText("Jan en de Vries", rules)).toBe("Jan en de Vries");
+    // An empty replacement leaves the kept tokens without a leading space.
+    expect(anonymizeText("Jan [uhm] de Vries", [{ find: "Jan de Vries", replace: "" }])).toBe("[uhm]");
+  });
+
+  it("are pseudonymised in coded passages and in fragments for a language model", () => {
+    const passage = passageText(t, 0, 5);
+    expect(passage).toContain("Jan [uhm] de Vries.");
+    expect(anonymizeText(passage, rules)).toBe("Ik sprak [naam 1] [uhm]. [[naam 2]: ja]");
+    const [fragment] = buildFragments(t);
+    expect(anonymizeText(fragment.text, rules)).toBe("Ik sprak [naam 1] [uhm] [stilte 2.0s]. [[naam 2]: ja]");
+    // The same words as the transcript export gives.
+    const exported = anonymizeTranscript(t, rules).transcript;
+    expect(passageText(exported, 0, 5)).not.toMatch(/Jan|Vries|Petra/);
+  });
+
+  it("also skips a bracketed word in the transcript's own words", () => {
+    const words = transcript("Toen zei Jan [onverstaanbaar] de Vries dat").paragraphs[0].items;
+    const out = anonymizeTranscript({ ...t, paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules).transcript;
+    expect(out.paragraphs[0].items.map((i) => (i.k === "w" ? i.t : "")).join(" ")).toBe("Toen zei [naam 1] [onverstaanbaar] dat");
+    expect(pseudonymSpans({ paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules, 0, 10)).toEqual([[1, 2.9]]);
   });
 });
