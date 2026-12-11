@@ -1,0 +1,626 @@
+//! macOS audio helpers: Core Audio Global Process Tap (`CATapDescription` on macOS 14.2+,
+//! avoiding cpal's duplex-device bug and capturing all apps regardless of output device),
+//! default-device and sample-rate property listeners, and device transport detection.
+
+use super::{Chunk, DeviceTransport, Shared};
+use crate::fsutil::f32_to_i16;
+use anyhow::{bail, Result};
+use cpal::traits::DeviceTrait;
+use objc2::AnyThread;
+use objc2_core_audio::{
+    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceNameKey,
+    kAudioAggregateDeviceTapAutoStartKey, kAudioAggregateDeviceTapListKey,
+    kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyDeviceUID,
+    kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyTransportType,
+    kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeBluetooth,
+    kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeBuiltIn,
+    kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeVirtual, kAudioHardwareNoError,
+    kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+    kAudioHardwarePropertyDevices, kAudioHardwarePropertyTranslatePIDToProcessObject,
+    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
+    AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceID, AudioDeviceIOProcID,
+    AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
+    AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
+    AudioHardwareDestroyProcessTap, AudioObjectAddPropertyListener, AudioObjectGetPropertyData,
+    AudioObjectGetPropertyDataSize, AudioObjectID, AudioObjectPropertyAddress,
+    AudioObjectRemovePropertyListener, CATapDescription, CATapMuteBehavior,
+};
+use objc2_core_audio_types::{
+    kAudioFormatFlagIsFloat, AudioBuffer, AudioBufferList, AudioStreamBasicDescription,
+    AudioTimeStamp,
+};
+use objc2_core_foundation::{
+    kCFAllocatorDefault, kCFTypeArrayCallBacks, kCFTypeDictionaryKeyCallBacks,
+    kCFTypeDictionaryValueCallBacks, CFArray, CFDictionary, CFMutableDictionary, CFRetained,
+    CFString,
+};
+use objc2_foundation::{NSArray, NSNumber, NSString};
+use std::ffi::{c_void, CStr};
+use std::mem::{self, MaybeUninit};
+use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, OnceLock};
+use std::time::Instant;
+
+static TAP_COUNTER: AtomicU32 = AtomicU32::new(0);
+
+fn os_err(status: i32, ctx: &str) -> anyhow::Error {
+    anyhow::anyhow!("{ctx} (Core Audio error {status})")
+}
+
+/// Lists all Core Audio device IDs currently known to the HAL.
+fn all_device_ids() -> Vec<AudioDeviceID> {
+    let addr = AudioObjectPropertyAddress {
+        mSelector: kAudioHardwarePropertyDevices,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut size = 0u32;
+    let status = unsafe {
+        AudioObjectGetPropertyDataSize(
+            kAudioObjectSystemObject as AudioObjectID,
+            NonNull::from(&addr),
+            0,
+            ptr::null(),
+            NonNull::from(&mut size),
+        )
+    };
+    if status != kAudioHardwareNoError as i32 || size == 0 {
+        return Vec::new();
+    }
+    let count = size as usize / mem::size_of::<AudioDeviceID>();
+    if count == 0 {
+        return Vec::new();
+    }
+    let mut ids = vec![0 as AudioDeviceID; count];
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            kAudioObjectSystemObject as AudioObjectID,
+            NonNull::from(&addr),
+            0,
+            ptr::null(),
+            NonNull::from(&mut size),
+            NonNull::new(ids.as_mut_ptr()).unwrap().cast(),
+        )
+    };
+    if status != kAudioHardwareNoError as i32 {
+        return Vec::new();
+    }
+    ids.truncate(size as usize / mem::size_of::<AudioDeviceID>());
+    ids
+}
+
+fn device_uid(id: AudioDeviceID) -> Option<String> {
+    let addr = AudioObjectPropertyAddress {
+        mSelector: kAudioDevicePropertyDeviceUID,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut uid: *mut CFString = ptr::null_mut();
+    let mut size = mem::size_of::<*mut CFString>() as u32;
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            id,
+            NonNull::from(&addr),
+            0,
+            ptr::null(),
+            NonNull::from(&mut size),
+            NonNull::from(&mut uid).cast(),
+        )
+    };
+    if status != kAudioHardwareNoError as i32 || uid.is_null() {
+        return None;
+    }
+    let retained = unsafe { CFRetained::from_raw(NonNull::new(uid).unwrap()) };
+    Some(retained.to_string())
+}
+
+fn find_device_by_uid(target_uid: &str) -> Option<AudioDeviceID> {
+    all_device_ids().into_iter().find(|&id| device_uid(id).as_deref() == Some(target_uid))
+}
+
+/// Classifies a Core Audio device by `kAudioDevicePropertyTransportType`.
+pub(super) fn device_transport(device: &cpal::Device) -> DeviceTransport {
+    let Ok(id) = device.id() else {
+        return DeviceTransport::Other;
+    };
+    let Some(dev_id) = find_device_by_uid(id.id()) else {
+        return DeviceTransport::Other;
+    };
+    let addr = AudioObjectPropertyAddress {
+        mSelector: kAudioDevicePropertyTransportType,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut transport = 0u32;
+    let mut size = mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            dev_id,
+            NonNull::from(&addr),
+            0,
+            ptr::null(),
+            NonNull::from(&mut size),
+            NonNull::from(&mut transport).cast(),
+        )
+    };
+    if status != kAudioHardwareNoError as i32 {
+        return DeviceTransport::Other;
+    }
+    match transport {
+        kAudioDeviceTransportTypeBuiltIn => DeviceTransport::BuiltIn,
+        kAudioDeviceTransportTypeBluetooth | kAudioDeviceTransportTypeBluetoothLE => DeviceTransport::Bluetooth,
+        kAudioDeviceTransportTypeUSB => DeviceTransport::Usb,
+        kAudioDeviceTransportTypeVirtual | kAudioDeviceTransportTypeAggregate => DeviceTransport::Virtual,
+        _ => DeviceTransport::Other,
+    }
+}
+
+/// Looks up our own Core Audio process object ID so a live tap can exclude Polarity Transcribe.
+fn own_process_object() -> Option<AudioObjectID> {
+    let addr = AudioObjectPropertyAddress {
+        mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let pid = std::process::id() as i32;
+    let mut proc_obj: AudioObjectID = 0;
+    let mut size = mem::size_of::<AudioObjectID>() as u32;
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            kAudioObjectSystemObject as AudioObjectID,
+            NonNull::from(&addr),
+            mem::size_of::<i32>() as u32,
+            (&pid as *const i32).cast::<c_void>(),
+            NonNull::from(&mut size),
+            NonNull::from(&mut proc_obj).cast(),
+        )
+    };
+    if status == kAudioHardwareNoError as i32 && proc_obj != 0 {
+        Some(proc_obj)
+    } else {
+        None
+    }
+}
+
+fn to_cfstring(cstr: &'static CStr) -> CFRetained<CFString> {
+    unsafe { CFString::with_c_string(kCFAllocatorDefault, cstr.as_ptr(), 0x0800_0100 /* UTF8 */) }.unwrap()
+}
+
+fn make_aggregate_properties(tap_uid: &NSString, agg_uid: &str, agg_name: &str) -> CFRetained<CFDictionary> {
+    unsafe {
+        let tap_dict = CFMutableDictionary::new(
+            kCFAllocatorDefault,
+            2,
+            &kCFTypeDictionaryKeyCallBacks,
+            &kCFTypeDictionaryValueCallBacks,
+        )
+        .unwrap();
+        let k_uid = to_cfstring(kAudioSubTapUIDKey);
+        let k_drift = to_cfstring(kAudioSubTapDriftCompensationKey);
+        let yes = NSNumber::initWithBool(NSNumber::alloc(), true);
+        CFMutableDictionary::set_value(
+            Some(tap_dict.as_ref()),
+            (&*k_uid as *const CFString).cast::<c_void>(),
+            (tap_uid as *const NSString).cast::<c_void>(),
+        );
+        CFMutableDictionary::set_value(
+            Some(tap_dict.as_ref()),
+            (&*k_drift as *const CFString).cast::<c_void>(),
+            (&*yes as *const NSNumber).cast::<c_void>(),
+        );
+
+        let tap_ptr: *const c_void = (&*tap_dict as *const CFMutableDictionary).cast::<c_void>();
+        let taps_ptrs = [tap_ptr];
+        let taps = CFArray::new(
+            kCFAllocatorDefault,
+            taps_ptrs.as_ptr() as *mut *const c_void,
+            1,
+            &kCFTypeArrayCallBacks,
+        )
+        .unwrap();
+
+        let agg = CFMutableDictionary::new(
+            kCFAllocatorDefault,
+            5,
+            &kCFTypeDictionaryKeyCallBacks,
+            &kCFTypeDictionaryValueCallBacks,
+        )
+        .unwrap();
+        let k_name = to_cfstring(kAudioAggregateDeviceNameKey);
+        let v_name = CFString::from_str(agg_name);
+        let k_agg_uid = to_cfstring(kAudioAggregateDeviceUIDKey);
+        let v_agg_uid = CFString::from_str(agg_uid);
+        let k_tap_list = to_cfstring(kAudioAggregateDeviceTapListKey);
+        let k_auto_start = to_cfstring(kAudioAggregateDeviceTapAutoStartKey);
+        let k_private = to_cfstring(kAudioAggregateDeviceIsPrivateKey);
+
+        CFMutableDictionary::set_value(
+            Some(agg.as_ref()),
+            (&*k_name as *const CFString).cast::<c_void>(),
+            (&*v_name as *const CFString).cast::<c_void>(),
+        );
+        CFMutableDictionary::set_value(
+            Some(agg.as_ref()),
+            (&*k_agg_uid as *const CFString).cast::<c_void>(),
+            (&*v_agg_uid as *const CFString).cast::<c_void>(),
+        );
+        CFMutableDictionary::set_value(
+            Some(agg.as_ref()),
+            (&*k_tap_list as *const CFString).cast::<c_void>(),
+            (&*taps as *const CFArray).cast::<c_void>(),
+        );
+        CFMutableDictionary::set_value(
+            Some(agg.as_ref()),
+            (&*k_auto_start as *const CFString).cast::<c_void>(),
+            (&*yes as *const NSNumber).cast::<c_void>(),
+        );
+        CFMutableDictionary::set_value(
+            Some(agg.as_ref()),
+            (&*k_private as *const CFString).cast::<c_void>(),
+            (&*yes as *const NSNumber).cast::<c_void>(),
+        );
+        CFRetained::cast_unchecked::<CFDictionary>(agg)
+    }
+}
+
+struct TapCallbackCtx {
+    tx: mpsc::Sender<Chunk>,
+    shared: Arc<Shared>,
+    started: Arc<OnceLock<Instant>>,
+    last_audio_ms: Arc<AtomicU64>,
+    running: AtomicBool,
+    is_float: bool,
+    bits_per_channel: u32,
+}
+
+unsafe extern "C-unwind" fn tap_io_proc(
+    _device: AudioObjectID,
+    _now: NonNull<AudioTimeStamp>,
+    in_input_data: NonNull<AudioBufferList>,
+    _in_input_time: NonNull<AudioTimeStamp>,
+    _out_output_data: NonNull<AudioBufferList>,
+    _in_output_time: NonNull<AudioTimeStamp>,
+    in_client_data: *mut c_void,
+) -> i32 {
+    if in_client_data.is_null() {
+        return 0;
+    }
+    let ctx = &*(in_client_data as *const TapCallbackCtx);
+    if !ctx.running.load(Ordering::Relaxed) {
+        return 0;
+    }
+    let wall = ctx.started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+    let abl = in_input_data.as_ptr();
+    let n_buffers = ptr::read_unaligned(ptr::addr_of!((*abl).mNumberBuffers)) as usize;
+    if n_buffers == 0 {
+        return 0;
+    }
+    let first_buf = ptr::addr_of!((*abl).mBuffers) as *const AudioBuffer;
+
+    let mut samples = Vec::new();
+    let mut peak = 0f32;
+
+    if ctx.is_float && ctx.bits_per_channel == 32 {
+        if n_buffers == 1 {
+            let buf = ptr::read_unaligned(first_buf);
+            if !buf.mData.is_null() && buf.mDataByteSize > 0 {
+                let ch = buf.mNumberChannels.max(1) as usize;
+                let total = buf.mDataByteSize as usize / mem::size_of::<f32>();
+                let data = std::slice::from_raw_parts(buf.mData as *const f32, total);
+                let scale = 1.0 / ch as f32;
+                samples.reserve(total / ch);
+                for frame in data.chunks_exact(ch) {
+                    let v = frame.iter().copied().sum::<f32>() * scale;
+                    peak = peak.max(v.abs());
+                    samples.push(f32_to_i16(v));
+                }
+            }
+        } else {
+            // Non-interleaved: one f32 buffer per channel.
+            let b0 = ptr::read_unaligned(first_buf);
+            let frames = if !b0.mData.is_null() { b0.mDataByteSize as usize / mem::size_of::<f32>() } else { 0 };
+            if frames > 0 {
+                samples.reserve(frames);
+                let scale = 1.0 / n_buffers as f32;
+                for i in 0..frames {
+                    let mut sum = 0f32;
+                    for b in 0..n_buffers {
+                        let buf = ptr::read_unaligned(first_buf.add(b));
+                        let len = buf.mDataByteSize as usize / mem::size_of::<f32>();
+                        if !buf.mData.is_null() && i < len {
+                            sum += *(buf.mData as *const f32).add(i);
+                        }
+                    }
+                    let v = sum * scale;
+                    peak = peak.max(v.abs());
+                    samples.push(f32_to_i16(v));
+                }
+            }
+        }
+    } else if !ctx.is_float && ctx.bits_per_channel == 16 {
+        let buf = ptr::read_unaligned(first_buf);
+        if !buf.mData.is_null() && buf.mDataByteSize > 0 {
+            let ch = buf.mNumberChannels.max(1) as usize;
+            let total = buf.mDataByteSize as usize / mem::size_of::<i16>();
+            let data = std::slice::from_raw_parts(buf.mData as *const i16, total);
+            samples.reserve(total / ch);
+            for frame in data.chunks_exact(ch) {
+                let sum: i32 = frame.iter().map(|&x| x as i32).sum();
+                let avg = (sum / ch as i32) as i16;
+                peak = peak.max((avg as f32 / 32768.0).abs());
+                samples.push(avg);
+            }
+        }
+    }
+
+    if !samples.is_empty() {
+        ctx.shared.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+        ctx.shared.frames.fetch_add(samples.len() as u64, Ordering::Relaxed);
+        ctx.last_audio_ms.store((wall * 1000.0) as u64, Ordering::Relaxed);
+        let _ = ctx.tx.send(Chunk { wall, samples });
+    }
+    0
+}
+
+/// A Core Audio global process tap on macOS 14.2+. Captures all audio output across apps
+/// without binding to a specific output device UID (and avoids cpal's duplex-device bug).
+pub(super) struct GlobalTap {
+    tap_id: AudioObjectID,
+    aggregate_id: AudioObjectID,
+    proc_id: AudioDeviceIOProcID,
+    ctx_ptr: *mut TapCallbackCtx,
+    rate: u32,
+}
+
+impl GlobalTap {
+    pub(super) fn open(
+        include_self: bool,
+        tx: mpsc::Sender<Chunk>,
+        shared: Arc<Shared>,
+        started: Arc<OnceLock<Instant>>,
+        last_audio_ms: Arc<AtomicU64>,
+    ) -> Result<Self> {
+        let pid = std::process::id();
+        let instance = TAP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+        let excluded: objc2::rc::Retained<NSArray<NSNumber>> = if include_self {
+            NSArray::new()
+        } else if let Some(proc_obj) = own_process_object() {
+            let num = NSNumber::initWithUnsignedInt(NSNumber::alloc(), proc_obj);
+            NSArray::from_retained_slice(&[num])
+        } else {
+            NSArray::new()
+        };
+
+        let tap_desc = unsafe { CATapDescription::initStereoGlobalTapButExcludeProcesses(CATapDescription::alloc(), &excluded) };
+        unsafe {
+            tap_desc.setMuteBehavior(CATapMuteBehavior::Unmuted);
+            tap_desc.setPrivate(true);
+            tap_desc.setExclusive(true);
+            tap_desc.setName(&NSString::from_str(&format!("Polarity Transcribe tap {pid}.{instance}")));
+        }
+
+        let mut tap_id_uninit = MaybeUninit::<AudioObjectID>::uninit();
+        let tap_id = unsafe {
+            let status = AudioHardwareCreateProcessTap(Some(tap_desc.as_ref()), tap_id_uninit.as_mut_ptr());
+            if status != kAudioHardwareNoError as i32 {
+                return Err(os_err(status, "could not create Core Audio process tap"));
+            }
+            tap_id_uninit.assume_init()
+        };
+
+        // Read the tap's actual audio stream format.
+        let fmt_addr = AudioObjectPropertyAddress {
+            mSelector: kAudioTapPropertyFormat,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let mut asbd: AudioStreamBasicDescription = unsafe { mem::zeroed() };
+        let mut asbd_size = mem::size_of::<AudioStreamBasicDescription>() as u32;
+        let fmt_status = unsafe {
+            AudioObjectGetPropertyData(
+                tap_id,
+                NonNull::from(&fmt_addr),
+                0,
+                ptr::null(),
+                NonNull::from(&mut asbd_size),
+                NonNull::from(&mut asbd).cast(),
+            )
+        };
+        if fmt_status != kAudioHardwareNoError as i32 {
+            unsafe {
+                let _ = AudioHardwareDestroyProcessTap(tap_id);
+            }
+            return Err(os_err(fmt_status, "could not read Core Audio tap format"));
+        }
+        let rate = if asbd.mSampleRate >= 8000.0 { asbd.mSampleRate.round() as u32 } else { 48_000 };
+        let is_float = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0;
+        let bits_per_channel = asbd.mBitsPerChannel;
+        if !((is_float && bits_per_channel == 32) || (!is_float && bits_per_channel == 16)) {
+            unsafe {
+                let _ = AudioHardwareDestroyProcessTap(tap_id);
+            }
+            bail!("unsupported Core Audio tap sample format (float={is_float}, bits={bits_per_channel})");
+        }
+
+        let tap_uid = unsafe { tap_desc.UUID().UUIDString() };
+        let agg_props = make_aggregate_properties(
+            &tap_uid,
+            &format!("nl.polarity.transcribe.tap-agg.{pid}.{instance}"),
+            &format!("Polarity Transcribe Tap {pid}.{instance}"),
+        );
+        let mut aggregate_id: AudioObjectID = 0;
+        let agg_status = unsafe {
+            AudioHardwareCreateAggregateDevice(agg_props.as_ref(), NonNull::from(&mut aggregate_id))
+        };
+        if agg_status != kAudioHardwareNoError as i32 {
+            unsafe {
+                let _ = AudioHardwareDestroyProcessTap(tap_id);
+            }
+            return Err(os_err(agg_status, "could not create Core Audio aggregate device"));
+        }
+
+        let ctx_ptr = Box::into_raw(Box::new(TapCallbackCtx {
+            tx,
+            shared,
+            started,
+            last_audio_ms,
+            running: AtomicBool::new(false),
+            is_float,
+            bits_per_channel,
+        }));
+
+        let mut proc_id: AudioDeviceIOProcID = None;
+        let io_status = unsafe {
+            AudioDeviceCreateIOProcID(
+                aggregate_id,
+                Some(tap_io_proc),
+                ctx_ptr.cast::<c_void>(),
+                NonNull::from(&mut proc_id),
+            )
+        };
+        if io_status != kAudioHardwareNoError as i32 {
+            unsafe {
+                let _ = AudioHardwareDestroyAggregateDevice(aggregate_id);
+                let _ = AudioHardwareDestroyProcessTap(tap_id);
+                drop(Box::from_raw(ctx_ptr));
+            }
+            return Err(os_err(io_status, "could not register Core Audio tap IOProc"));
+        }
+
+        let start_status = unsafe { AudioDeviceStart(aggregate_id, proc_id) };
+        if start_status != kAudioHardwareNoError as i32 {
+            unsafe {
+                let _ = AudioDeviceDestroyIOProcID(aggregate_id, proc_id);
+                let _ = AudioHardwareDestroyAggregateDevice(aggregate_id);
+                let _ = AudioHardwareDestroyProcessTap(tap_id);
+                drop(Box::from_raw(ctx_ptr));
+            }
+            return Err(os_err(start_status, "could not start Core Audio tap"));
+        }
+
+        Ok(Self { tap_id, aggregate_id, proc_id, ctx_ptr, rate })
+    }
+
+    pub(super) fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    pub(super) fn start(&self) -> Result<()> {
+        unsafe {
+            (*self.ctx_ptr).running.store(true, Ordering::Release);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for GlobalTap {
+    fn drop(&mut self) {
+        unsafe {
+            (*self.ctx_ptr).running.store(false, Ordering::Release);
+            let _ = AudioDeviceStop(self.aggregate_id, self.proc_id);
+            let _ = AudioDeviceDestroyIOProcID(self.aggregate_id, self.proc_id);
+            let _ = AudioHardwareDestroyAggregateDevice(self.aggregate_id);
+            let _ = AudioHardwareDestroyProcessTap(self.tap_id);
+            drop(Box::from_raw(self.ctx_ptr));
+        }
+    }
+}
+
+/// Property listener wrapper (identical pattern to cpal's AudioObjectPropertyListener).
+struct PropListener {
+    object_id: AudioObjectID,
+    address: AudioObjectPropertyAddress,
+    callback: Box<Box<dyn FnMut() + Send>>,
+}
+
+unsafe extern "C-unwind" fn listener_shim(
+    _: AudioObjectID,
+    _: u32,
+    _: NonNull<AudioObjectPropertyAddress>,
+    client_data: *mut c_void,
+) -> i32 {
+    if !client_data.is_null() {
+        let cb = &mut *(client_data as *mut Box<dyn FnMut() + Send>);
+        cb();
+    }
+    0
+}
+
+impl PropListener {
+    fn new(object_id: AudioObjectID, selector: u32, on_change: impl FnMut() + Send + 'static) -> Option<Self> {
+        let address = AudioObjectPropertyAddress {
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let callback: Box<Box<dyn FnMut() + Send>> = Box::new(Box::new(on_change));
+        let status = unsafe {
+            AudioObjectAddPropertyListener(
+                object_id,
+                NonNull::from(&address),
+                Some(listener_shim),
+                (&*callback as *const Box<dyn FnMut() + Send>) as *mut c_void,
+            )
+        };
+        if status == kAudioHardwareNoError as i32 {
+            Some(Self { object_id, address, callback })
+        } else {
+            None
+        }
+    }
+}
+
+impl Drop for PropListener {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = AudioObjectRemovePropertyListener(
+                self.object_id,
+                NonNull::from(&self.address),
+                Some(listener_shim),
+                (&*self.callback as *const Box<dyn FnMut() + Send>) as *mut c_void,
+            );
+        }
+    }
+}
+
+/// Watches default input and output device changes on macOS.
+pub(super) struct TopologyWatcher {
+    _listeners: Vec<PropListener>,
+}
+
+impl TopologyWatcher {
+    pub(super) fn new(on_change: impl Fn() + Send + Sync + 'static) -> Option<Self> {
+        let cb = Arc::new(on_change);
+        let mut listeners = Vec::new();
+        for selector in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice] {
+            let cb = cb.clone();
+            if let Some(l) = PropListener::new(kAudioObjectSystemObject as AudioObjectID, selector, move || cb()) {
+                listeners.push(l);
+            }
+        }
+        if listeners.is_empty() { None } else { Some(Self { _listeners: listeners }) }
+    }
+}
+
+/// Watches a specific Core Audio device for sample-rate changes (Bluetooth A2DP ↔ HFP) or death.
+pub(super) struct DeviceWatcher {
+    _listeners: Vec<PropListener>,
+}
+
+impl DeviceWatcher {
+    pub(super) fn new(raw_uid: &str, on_change: impl Fn() + Send + Sync + 'static) -> Option<Self> {
+        let dev_id = find_device_by_uid(raw_uid)?;
+        let cb = Arc::new(on_change);
+        let mut listeners = Vec::new();
+        for selector in [kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyDeviceIsAlive] {
+            let cb = cb.clone();
+            if let Some(l) = PropListener::new(dev_id, selector, move || cb()) {
+                listeners.push(l);
+            }
+        }
+        if listeners.is_empty() { None } else { Some(Self { _listeners: listeners }) }
+    }
+}

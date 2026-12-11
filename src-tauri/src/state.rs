@@ -109,7 +109,8 @@ pub enum RecorderSlot {
     Idle,
     /// Opening audio devices / waiting for OS permission prompts into this folder.
     Starting(PathBuf),
-    Running(pt_core::record::Recorder),
+    /// Running recorder alongside an OS sleep-prevention guard (released automatically on stop/drop).
+    Running(pt_core::record::Recorder, Option<keepawake::KeepAwake>),
 }
 
 impl RecorderSlot {
@@ -117,7 +118,7 @@ impl RecorderSlot {
         match self {
             RecorderSlot::Idle => None,
             RecorderSlot::Starting(dir) => Some(dir.as_path()),
-            RecorderSlot::Running(r) => Some(r.dir()),
+            RecorderSlot::Running(r, _) => Some(r.dir()),
         }
     }
 }

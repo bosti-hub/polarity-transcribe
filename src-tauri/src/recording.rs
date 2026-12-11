@@ -1,5 +1,5 @@
-//! Recording an online interview in the app (see `pt_core::record`): the microphone and the
-//! computer's sound as two tracks, which become an interview with one speaker per channel.
+//! Recording an interview in the app (see `pt_core::record`): either online (microphone +
+//! computer sound as two tracks) or in the same room (microphone only).
 
 use crate::commands::{err, new_project, view, CmdResult, ProjectView};
 use crate::state::{AppState, RecorderSlot};
@@ -13,6 +13,9 @@ use tauri::{AppHandle, Manager, State};
 
 /// The recording in the interview's folder: its only copy (`original_path` stays empty).
 pub(crate) const RECORDING_FILE: &str = "recording.m4a";
+
+/// Peak threshold below which a rendered track is treated as digitally silent.
+const AUDIBLE_PEAK: f32 = 0.001;
 
 /// What a recording is for. Stored with it, so a recording cut short by a crash still becomes
 /// the interview it was meant to be.
@@ -31,15 +34,20 @@ pub struct RecordingDevices {
     microphones: Vec<record::Device>,
     outputs: Vec<record::Device>,
     system_audio: record::SystemAudio,
+    system_audio_mode: record::SystemAudioMode,
+    free_bytes: Option<u64>,
 }
 
 #[tauri::command]
-pub async fn recording_devices() -> CmdResult<RecordingDevices> {
+pub async fn recording_devices(state: State<'_, AppState>) -> CmdResult<RecordingDevices> {
+    let rec_dir = state.recordings_dir();
     // Listing devices can take a moment (Core Audio, WASAPI): keep it off the main thread.
-    tauri::async_runtime::spawn_blocking(|| RecordingDevices {
+    tauri::async_runtime::spawn_blocking(move || RecordingDevices {
         microphones: record::microphones(),
         outputs: record::outputs(),
         system_audio: record::system_audio(),
+        system_audio_mode: record::system_audio_mode(),
+        free_bytes: record::free_disk_bytes(&rec_dir),
     })
     .await
     .map_err(|e| e.to_string())
@@ -51,6 +59,7 @@ pub async fn start_recording(
     microphone: Option<String>,
     system: bool,
     output: Option<String>,
+    include_self: Option<bool>,
     context: RecordingContext,
 ) -> CmdResult<()> {
     let dir = state.recordings_dir().join(uuid_like());
@@ -67,6 +76,7 @@ pub async fn start_recording(
         microphone,
         system,
         output,
+        include_self: include_self.unwrap_or(false),
         context: serde_json::to_value(&context).map_err(|e| e.to_string())?,
     };
     let dir_for_start = dir.clone();
@@ -78,7 +88,15 @@ pub async fn start_recording(
     let mut slot = state.recorder.lock().unwrap();
     match started {
         Ok(recorder) => {
-            *slot = RecorderSlot::Running(recorder);
+            // Keep the laptop awake while recording; released automatically on stop, discard or exit.
+            let awake = keepawake::Builder::default()
+                .idle(true)
+                .sleep(true)
+                .reason("Recording an interview")
+                .app_name("Polarity Transcribe")
+                .create()
+                .ok();
+            *slot = RecorderSlot::Running(recorder, awake);
             Ok(())
         }
         Err(e) => {
@@ -87,6 +105,15 @@ pub async fn start_recording(
             }
             Err(e)
         }
+    }
+}
+
+/// Switch the microphone while a recording is running (`None` = follow the system default).
+#[tauri::command]
+pub fn switch_recording_microphone(state: State<'_, AppState>, microphone: Option<String>) -> CmdResult<()> {
+    match &*state.recorder.lock().unwrap() {
+        RecorderSlot::Running(r, _) => r.switch_microphone(microphone).map_err(err),
+        _ => Err("no recording is running".into()),
     }
 }
 
@@ -106,7 +133,7 @@ fn uuid_like() -> String {
 #[tauri::command]
 pub fn recording_status(state: State<'_, AppState>) -> Option<record::Status> {
     match &*state.recorder.lock().unwrap() {
-        RecorderSlot::Running(r) => Some(r.status()),
+        RecorderSlot::Running(r, _) => Some(r.status()),
         _ => None,
     }
 }
@@ -114,11 +141,11 @@ pub fn recording_status(state: State<'_, AppState>) -> Option<record::Status> {
 /// Stop the recording and turn it into an interview, ready to be checked and transcribed.
 #[tauri::command]
 pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
-    let recorder = {
+    let (recorder, _awake) = {
         let state = app.state::<AppState>();
         let mut slot = state.recorder.lock().unwrap();
         match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
-            RecorderSlot::Running(r) => r,
+            RecorderSlot::Running(r, a) => (r, a),
             other => {
                 *slot = other;
                 return Err("no recording is running".into());
@@ -128,6 +155,7 @@ pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = recorder.dir().to_path_buf();
         recorder.stop().map_err(err)?;
+        drop(_awake);
         let state = app.state::<AppState>();
         let p = finish(&state, &dir)?.ok_or("the recording is empty")?;
         view(&state, p)
@@ -139,21 +167,22 @@ pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
 /// Stop the recording and throw it away.
 #[tauri::command]
 pub async fn discard_recording(app: AppHandle) -> CmdResult<()> {
-    let recorder = {
+    let running = {
         let state = app.state::<AppState>();
         let mut slot = state.recorder.lock().unwrap();
         match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
-            RecorderSlot::Running(r) => Some(r),
+            RecorderSlot::Running(r, a) => Some((r, a)),
             other => {
                 *slot = other;
                 None
             }
         }
     };
-    if let Some(recorder) = recorder {
+    if let Some((recorder, awake)) = running {
         tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
             let dir = recorder.dir().to_path_buf();
             drop(recorder);
+            drop(awake);
             std::fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))
         })
         .await
@@ -197,7 +226,7 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
         language: Language::Nl,
         study_id: None,
     });
-    let name = if context.name.trim().is_empty() { "Online interview".to_string() } else { context.name.clone() };
+    let name = if context.name.trim().is_empty() { "Interview".to_string() } else { context.name.clone() };
     // A study that has since been deleted: the interview goes to the library.
     let study = context.study_id.as_deref().filter(|id| state.studies.load(id).is_ok());
     let mut p = new_project(state, &name, context.language, study, false)?;
@@ -215,8 +244,10 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
         source.modified_ms = Some(meta.started_ms);
         source.original_path.clear();
         p.sources = vec![Some(source), None];
-        // Left is the person at this computer, right everyone on the call.
-        p.split_stereo = Some(rendered.channels == 2);
+        // Split stereo only when both channels actually captured audible sound; if the computer's
+        // sound track stayed silent, fall back to single-channel speaker diarisation on the live
+        // channel so the transcript still separates voices instead of assigning an empty track.
+        p.split_stereo = Some(should_split_stereo(&rendered));
         p.speaker_count = 2;
         state.store.save(&mut p).map_err(err)?;
         Ok(true)
@@ -239,6 +270,13 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
     }
 }
 
+/// Whether a rendered recording actually has two live speaker channels to split.
+fn should_split_stereo(rendered: &record::Rendered) -> bool {
+    rendered.channels == 2
+        && rendered.channel_peaks.first().copied().unwrap_or(0.0) >= AUDIBLE_PEAK
+        && rendered.channel_peaks.get(1).copied().unwrap_or(0.0) >= AUDIBLE_PEAK
+}
+
 /// Remove a half-created interview and release any blank participant code reserved for it.
 fn discard_project(state: &AppState, p: &pt_core::project::Project) {
     let _ = crate::commands::delete_project_files(state, &p.id);
@@ -250,8 +288,9 @@ fn discard_project(state: &AppState, p: &pt_core::project::Project) {
 /// Stop a recording when the app quits; it is made into an interview at the next start.
 pub fn stop_on_exit(state: &AppState) {
     let mut slot = state.recorder.lock().unwrap_or_else(|e| e.into_inner());
-    if let RecorderSlot::Running(recorder) = std::mem::replace(&mut *slot, RecorderSlot::Idle) {
+    if let RecorderSlot::Running(recorder, awake) = std::mem::replace(&mut *slot, RecorderSlot::Idle) {
         let _ = recorder.stop();
+        drop(awake);
     }
 }
 
@@ -270,7 +309,12 @@ mod tests {
         std::fs::create_dir_all(&rec_dir).unwrap();
         let meta = record::Meta {
             started_ms: 1_700_000_000_000,
-            tracks: vec![record::TrackMeta { track: record::Track::Microphone, device: "Mic".into(), rate: 48_000 }],
+            tracks: vec![record::TrackMeta {
+                track: record::Track::Microphone,
+                device: "Mic".into(),
+                rate: 48_000,
+                segments: Vec::new(),
+            }],
             stopped: true,
             context: serde_json::to_value(RecordingContext {
                 name: "Test".into(),
@@ -286,5 +330,15 @@ mod tests {
         assert!(state.studies.load(&study.id).unwrap().participants.is_empty());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn split_stereo_turns_off_when_system_track_is_silent() {
+        let two_live = record::Rendered { channels: 2, seconds: 10.0, channel_peaks: vec![0.4, 0.3] };
+        let silent_sys = record::Rendered { channels: 2, seconds: 10.0, channel_peaks: vec![0.4, 0.0] };
+        let mono = record::Rendered { channels: 1, seconds: 10.0, channel_peaks: vec![0.4] };
+        assert!(should_split_stereo(&two_live));
+        assert!(!should_split_stereo(&silent_sys));
+        assert!(!should_split_stereo(&mono));
     }
 }

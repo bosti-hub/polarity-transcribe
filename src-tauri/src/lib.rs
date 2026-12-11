@@ -135,6 +135,7 @@ pub fn run() {
             voices::forget_voices,
             recording::recording_devices,
             recording::start_recording,
+            recording::switch_recording_microphone,
             recording::recording_status,
             recording::play_test_tone,
             recording::stop_recording,

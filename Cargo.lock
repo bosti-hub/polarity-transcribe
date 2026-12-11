@@ -3510,6 +3510,12 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "cpal",
+ "libc",
+ "objc2",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-foundation",
  "ort",
  "rustfft",
  "serde",
@@ -3517,6 +3523,8 @@ dependencies = [
  "sha2",
  "uuid",
  "whisper-rs",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "zip",
 ]
 
