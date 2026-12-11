@@ -130,13 +130,13 @@ export function StudyExportDialog({
           const copied = await api.copyOriginal(project.id, join(join(dir, t("studyExport.audioFolder")), uniqueName(base, ext, used)));
           if (!copied) missing++;
         }
-        // Names can also be in the interview's title, notes, interviewer and tags.
+        // Names can also be in the interview's title, notes, interviewer and tags (the tags below,
+        // once every interview's rules are known).
         const safeProject: Project = {
           ...project,
           name,
           notes: anonymizeText(project.notes, rules),
           interviewer: anonymizeText(project.interviewer, rules),
-          tags: project.tags.map((tag) => anonymizeText(tag, rules)),
         };
         forQdpx.push({
           project: safeProject,
@@ -148,6 +148,9 @@ export function StudyExportDialog({
       }
 
       const mergedStudyRules = anonymize ? mergeRules(allRules, []) : [];
+      // Tags are shared by the study's interviews (a set in the .qdpx): one tag gets one name, with
+      // every interview's rules, or "Familie Bakker" stays raw in the interviews without that rule.
+      for (const x of forQdpx) x.project = { ...x.project, tags: x.project.tags.map((tag) => anonymizeText(tag, mergedStudyRules)) };
       const selectedParticipantIds = new Set(forQdpx.flatMap((x) => x.project.participantIds));
       const safeStudy: Study = anonymize
         ? {

@@ -1081,6 +1081,25 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   extrasRef.current = extras;
   // Opened from the library's "Code with a language model": the dialog opens with the editor.
   const [modelOpen, setModelOpen] = useState(!!openModel);
+  // The other interviews' pseudonymisation rules, for the study's codebook and context in a
+  // language model package (as the study's exports use them); loaded when the dialog opens.
+  const [otherRules, setOtherRules] = useState<AnonymizeRule[] | null>(null);
+  useEffect(() => {
+    if (!modelOpen) return;
+    if (!study) return setOtherRules([]);
+    let alive = true;
+    setOtherRules(null);
+    api
+      .listProjects()
+      .then((list) => Promise.all(list.filter((p) => p.studyId === study.id && p.id !== project.id).map((p) => api.loadExtras(p.id).then((e) => e.anonymize ?? []))))
+      .then(
+        (all) => alive && setOtherRules(all.flat()),
+        () => alive && setOtherRules([]),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [modelOpen, study, project.id]);
   const [showCodes, setShowCodes] = useState(true);
   // With more than one coder: whose coding is shown ("" = everyone's).
   const [viewCoder, setViewCoder] = useState("");
@@ -2139,6 +2158,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         codes={codebook}
         getTranscript={getTranscript}
         rules={previewRules}
+        codeRules={otherRules && mergeRules([...(extras.anonymize ?? []), ...otherRules], studyRules)}
         keep={keepTerms}
         glossary={[...(study?.glossary ?? []), ...(details.glossary ?? [])]}
         study={study}

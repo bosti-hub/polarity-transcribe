@@ -63,6 +63,7 @@ export function ModelDialog({
   codes,
   getTranscript,
   rules,
+  codeRules,
   keep,
   glossary,
   study,
@@ -86,6 +87,11 @@ export function ModelDialog({
   getTranscript: () => Transcript;
   /** All pseudonymisation rules of the interview and its study. */
   rules: AnonymizeRule[];
+  /**
+   * For what belongs to the study (the codebook, the research context): every interview's rules
+   * and the study's, as the study's exports use; null while they load (nothing can be copied yet).
+   */
+  codeRules: AnonymizeRule[] | null;
   keep: string[];
   glossary: string[];
   study: Study | undefined;
@@ -212,9 +218,12 @@ export function ModelDialog({
   const parts = useMemo(() => splitParts(fragments, inParts ? PART_MINUTES : null), [fragments, inParts]);
   const names = (id: string) => anon?.speakers.find((s) => s.id === id)?.name || id;
   const present = anon ? anon.speakers.filter((s) => anon.paragraphs.some((p) => p.speaker === s.id)) : [];
+  // The codebook and the context are the study's: a code named after someone in another interview
+  // is pseudonymised here too, as in the study's exports.
+  const studyRules = codeRules ?? rules;
   const safeCodes = useMemo(
-    () => (rules.length ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules), description: anonymizeText(c.description, rules) })) : codes),
-    [codes, rules],
+    () => (studyRules.length ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, studyRules), description: anonymizeText(c.description, studyRules) })) : codes),
+    [codes, studyRules],
   );
 
   // Fill in: which fragments of the coded speakers already have a code (shown as context), and
@@ -258,7 +267,7 @@ export function ModelDialog({
         codes: openCoding ? [] : safeCodes,
         coded: present.filter((s) => speakers.includes(s.id)).map((s) => s.name),
         others: present.filter((s) => !speakers.includes(s.id)).map((s) => s.name),
-        context: anonymizeText(context, rules),
+        context: anonymizeText(context, studyRules),
         parts: parts.length,
         groups: openCoding && groups,
         scope,
@@ -267,7 +276,7 @@ export function ModelDialog({
         tagged: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, safeCodes, speakers, context, rules, parts.length, anon, groups, openCoding, scope, fill, extra],
+    [lang, safeCodes, speakers, context, rules, studyRules, parts.length, anon, groups, openCoding, scope, fill, extra],
   );
   // The round this package belongs to, or will be once shared: its id is in each part's reference.
   const planned = useMemo(
@@ -280,7 +289,7 @@ export function ModelDialog({
     [parts, fragments, lang, anon, shownMarks, planned], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const ready = confirmed && speakers.length > 0 && fragments.length > 0 && (!fill || (openList?.length ?? 0) > 0);
+  const ready = confirmed && codeRules !== null && speakers.length > 0 && fragments.length > 0 && (!fill || (openList?.length ?? 0) > 0);
 
   /** Remember which fragment is which passage, so the answer can be read back. */
   const remember = (shared: string, part?: number) => {

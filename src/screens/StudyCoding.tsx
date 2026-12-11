@@ -23,7 +23,7 @@ import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
-import type { Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 import { Loading, openAt, useStudyData } from "./StudyTools";
 import { StudyCodebook, type CodebookFilter } from "./StudyCodebook";
 import { StudyCodebookBuild } from "./StudyCodebookBuild";
@@ -247,7 +247,8 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
             name: anonymizeText(item.project.name, rules),
             notes: anonymizeText(item.project.notes, rules),
             interviewer: anonymizeText(item.project.interviewer, rules),
-            tags: item.project.tags.map((tag) => anonymizeText(tag, rules)),
+            // Tags are shared by the study's interviews: every interview's rules, as for the codes.
+            tags: item.project.tags.map((tag) => anonymizeText(tag, allRules)),
           },
           transcript: prepare(item.transcript, { anonymize: rules }),
           date: isoDay(interviewDate(item.project)),
@@ -1419,13 +1420,20 @@ function useOpinions(studyId: string) {
   return { get: (k: string) => map.get(k), set };
 }
 
-/** Whether a name from an answer is the code `id` (its name, with its main code, as shared). */
-function namesCode(name: string, id: string, codes: Code[], study: Study): boolean {
+/** Whether a name from an answer is the code `id` (its name, with its main code, as shared with `rules`). */
+function namesCode(name: string, id: string, codes: Code[], rules: AnonymizeRule[], study: Study): boolean {
   const code = codes.find((c) => c.id === id);
   if (!code) return false;
   const said = normalizeName(name.replace(/\s*[([][^)\]]*[)\]]\s*$/, ""));
-  const forms = [codeLabel(code, codes), code.name].flatMap((n) => [n, anonymizeText(n, study.pseudonyms)]);
+  const safe = codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules) }));
+  const shared = safe.find((c) => c.id === id)!;
+  const forms = [codeLabel(code, codes), code.name, codeLabel(shared, safe), shared.name, anonymizeText(codeLabel(code, codes), study.pseudonyms)];
   return forms.some((n) => normalizeName(n) === said);
+}
+
+/** Every interview's rules and the study's: for the codebook and the context, which are the study's. */
+function allRulesOf(items: Map<string, Item>, study: Study): AnonymizeRule[] {
+  return mergeRules([...items.values()].flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms);
 }
 
 function tiePrompt(lang: Language, codes: Code[], context: string, ref: string): string {
@@ -1499,8 +1507,7 @@ function AskModelDialog({
 
   const text = useMemo(() => {
     const total = diffs.length;
-    const extraRules = diffs.flatMap((d) => items.get(d.projectId)?.extras.anonymize ?? []);
-    const rulesAll = mergeRules(extraRules, study.pseudonyms);
+    const rulesAll = allRulesOf(items, study);
     const safeCodes = rulesAll.length
       ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, rulesAll), description: anonymizeText(c.description, rulesAll) }))
       : codes;
@@ -1536,7 +1543,7 @@ function AskModelDialog({
       }
       // A line that names a code names the code of its difference, or it is about another one.
       const named = parsed.named.get(n);
-      if (named && !namesCode(named, d.code, codes, study)) {
+      if (named && !namesCode(named, d.code, codes, allRulesOf(items, study), study)) {
         mismatched++;
         continue;
       }

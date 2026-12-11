@@ -111,8 +111,10 @@ export function StudyCodebookBuild({
   const use = (id: string) => usage.get(id) ?? 0;
 
   const text = useMemo(
-    () => (open ? buildCodebookPackage({ lang, codes, interviews, context, rules: study.pseudonyms }) : ""),
-    [open, lang, codes, interviews, context, study.pseudonyms],
+    // Every interview's rules and the study's, as the study's exports use them: a code named after
+    // someone in one interview must not show the name next to the pseudonym of another.
+    () => (open ? buildCodebookPackage({ lang, codes, interviews, context, rules: mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) }) : ""),
+    [open, lang, codes, interviews, context, items, study.pseudonyms],
   );
 
   // The numbering of this package, remembered whenever it can have been copied.
