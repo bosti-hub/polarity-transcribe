@@ -28,7 +28,7 @@ Heb je een interview uit de app naar Word geëxporteerd en daar verbeterd? Dan l
 2. Kies het verbeterde bestand (`.docx`, `.txt` of `.md`). De app toont hoeveel beurten hij las en hoeveel van de woorden hij in de huidige tekst terugvond.
 3. Klik op {ui:corrected.run}.
 
-De verbeterde tekst is daarna leidend: de woorden krijgen de tijden van de opname, dus meeluisteren blijft werken. De kop van de export (titel, datum, sprekers) wordt overgeslagen. Heb je het begin of eind weggeknipt, dan verdwijnt dat deel uit de tekst; de opname blijft heel. Sprekers worden herkend op naam, en anders op wie die woorden zei. Exporteerde je met pseudoniemen, dan worden plaatshouders als `[naam 1]` weer de echte namen in je eigen versie.
+De verbeterde tekst is daarna leidend: de woorden krijgen de tijden van de opname, dus meeluisteren blijft werken. De kop van de export (titel, datum, sprekers) wordt overgeslagen, net als beurtnummers en tijdcodes, ook in een export zonder sprekersnamen. Heb je het begin of eind weggeknipt, dan verdwijnt dat deel uit de tekst; de opname blijft heel. Sprekers worden herkend op naam, en anders op wie die woorden zei. Exporteerde je met pseudoniemen, dan worden plaatshouders als `[naam 1]` weer de echte namen in je eigen versie.
 
 De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of later in hetzelfde menu op {ui:corrected.undoMenu}. Coderingen en citaten blijven op hun tijd staan; coderingen op een stuk dat je wegknipte, worden gemeld.
 

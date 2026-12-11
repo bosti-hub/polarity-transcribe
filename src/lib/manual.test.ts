@@ -94,6 +94,21 @@ describe("turns", () => {
     expect(doc.turns.map((t) => t.text)).toEqual(["Een lezing over werkdruk.", "Tweede alinea."]);
   });
 
+  it("reads turn numbers and times of a text without speakers as numbers and times, not as words", () => {
+    const doc = parseTurns(["1. *(0:02)* Welkom bij dit college.", "2. *(0:09)* Vandaag werkdruk.", "3. [0:15] En verder.", "Een alinea erbij.", "5. (1:02:03) Tot slot.", "Dag. #00:01:10-2#"]);
+    expect(doc.turns.map((t) => [t.text, t.time])).toEqual([
+      ["Welkom bij dit college.", 2],
+      ["Vandaag werkdruk.", 9],
+      ["En verder.", 15],
+      ["Een alinea erbij.", undefined],
+      ["Tot slot.", 3723],
+      ["Dag.", 70.2],
+    ]);
+    // A numbered list in a text is not a numbered export: its numbers stay.
+    const list = parseTurns(["Drie punten vandaag.", "1. Werkdruk.", "2. Verzuim.", "Eerst de werkdruk.", "Dan het verzuim.", "En tot slot de rest."]);
+    expect(list.turns.map((t) => t.text).slice(1, 3)).toEqual(["1. Werkdruk.", "2. Verzuim."]);
+  });
+
   it("parses times in the usual notations", () => {
     expect(parseTime("1:02:03")).toBe(3723);
     expect(parseTime("02:03")).toBe(123);

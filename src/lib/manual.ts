@@ -145,6 +145,10 @@ const MD_LABELLED = new RegExp(String.raw`^\*\*([^*]{1,40})\*\*\s*(?:[*_(]*\(?($
 const TRAILING_TIME = new RegExp(String.raw`\s*#\s*(${TIME})\s*#\s*$`);
 /** A timespan cell like "00:00:03 - 00:00:12" (NVivo docx export). */
 const TIMESPAN_CELL = new RegExp(String.raw`^[\[(#]?\s*(${TIME})\s*[-–—]\s*${TIME}\s*[\])#]?$`);
+/** A time at the start of a line without a speaker: "[0:02] ", "(0:02) ", "*(0:02)* " (Markdown export), "#00:00:02-0# ". */
+const LEADING_TIME = new RegExp(String.raw`^(?:[*_]*[\[(]\s*(${TIME})\s*[\])][*_]*|#\s*(${TIME})\s*#)\s*`);
+/** A turn number at the start of a line ("12. "). */
+const TURN_NUMBER = /^(\d+)\.\s+/;
 
 interface Candidate {
   label: string;
@@ -209,6 +213,42 @@ function candidate(line: string): Candidate | null {
   return { label, text: text.trim(), ...(time !== null ? { time } : {}), ...(trailingTime ? { trailingTime: true } : {}) };
 }
 
+/**
+ * A line without a speaker label: its text, and the time written at its start or end. A turn
+ * number ("3. ") goes when the lines are `numbered` (an export numbered by turn) or when a time
+ * follows it; otherwise it stays, as in a numbered list.
+ */
+function plainTurn(line: string, numbered: boolean): Omit<ManualTurn, "label"> {
+  let text = line;
+  const number = text.match(TURN_NUMBER);
+  if (number && (numbered || LEADING_TIME.test(text.slice(number[0].length)))) text = text.slice(number[0].length);
+  let time: number | null = null;
+  let trailingTime = false;
+  const leading = text.match(LEADING_TIME);
+  if (leading) {
+    time = parseTime(leading[1] ?? leading[2]);
+    text = text.slice(leading[0].length);
+  }
+  const trailing = text.match(TRAILING_TIME);
+  if (trailing) {
+    text = text.slice(0, trailing.index);
+    if (time === null) {
+      time = parseTime(trailing[1]);
+      trailingTime = time !== null;
+    }
+  }
+  return { text: text.trim(), ...(time !== null ? { time } : {}), ...(trailingTime ? { trailingTime: true } : {}) };
+}
+
+/**
+ * Whether lines are numbered by turn, as in an export: most of them (two in three) start with a
+ * number, and the numbers go up. A numbered list in a text is a few lines among many.
+ */
+function numberedByTurn(lines: string[]): boolean {
+  const numbers = lines.map((l) => l.match(TURN_NUMBER)?.[1]).filter((n): n is string => n !== undefined).map(Number);
+  return numbers.length > 0 && numbers.length * 3 >= lines.length * 2 && numbers.every((n, i) => i === 0 || n > numbers[i - 1]);
+}
+
 /** Labels that look like a speaker code ("I", "R02", "P3", "Interviewer", "Spreker 2"). */
 const CODE_LIKE = /^(?:[A-Z]{1,3}\s?\d{0,3}|(?:interviewer|interviewster|respondent|participant|deelnemer|spreker|speaker|moderator|onderzoeker)\s*\d{0,3})$/i;
 
@@ -239,13 +279,18 @@ export function parseTurns(input: string[]): ManualDoc {
     });
   }
 
+  const labelled = (i: number) => !!found[i] && accepted.has(found[i]!.label.toLowerCase());
+  const start = lines.findIndex((_, i) => labelled(i));
+  // Lines that are text without a label (not the header): numbered by turn, as in a single speaker's export?
+  const numbered = numberedByTurn(lines.filter((l, i) => l && !labelled(i) && (accepted.size === 0 || i > start)));
+
   const header: string[] = [];
   const turns: ManualTurn[] = [];
   const labels: string[] = [];
   const names = new Map<string, string>();
   lines.forEach((line, i) => {
     const c = found[i];
-    if (c && accepted.has(c.label.toLowerCase())) {
+    if (c && labelled(i)) {
       const key = c.label.toLowerCase();
       if (!names.has(key)) {
         names.set(key, c.label);
@@ -266,11 +311,11 @@ export function parseTurns(input: string[]): ManualDoc {
     }
     if (accepted.size === 0) {
       // No speakers at all (a lecture, or a text without labels): one paragraph per line.
-      turns.push({ label: "", text: line });
+      turns.push({ label: "", ...plainTurn(line, numbered) });
       return;
     }
     // A new paragraph of the same speaker.
-    turns.push({ label: turns[turns.length - 1].label, text: line });
+    turns.push({ label: turns[turns.length - 1].label, ...plainTurn(line, numbered) });
   });
   return { header, turns: turns.filter((t) => t.text || t.label), labels };
 }

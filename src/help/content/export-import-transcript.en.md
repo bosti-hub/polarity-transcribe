@@ -28,7 +28,7 @@ Exported an interview from the app and corrected it in Word? Read that version b
 2. Pick the corrected file (`.docx`, `.txt` or `.md`). The app shows how many turns it read and how many of the words it found in the current text.
 3. Click {ui:corrected.run}.
 
-From then on the corrected text leads: its words get the recording's times, so listening along keeps working. The export's heading (title, date, speakers) is skipped. If you cut off the start or end, that part leaves the text; the recording stays whole. Speakers are matched by name, and otherwise by who said those words. If you exported with pseudonyms, placeholders such as `[name 1]` become the real names again in your own copy.
+From then on the corrected text leads: its words get the recording's times, so listening along keeps working. The export's heading (title, date, speakers) is skipped, and so are turn numbers and timestamps, also in an export without speaker names. If you cut off the start or end, that part leaves the text; the recording stays whole. Speakers are matched by name, and otherwise by who said those words. If you exported with pseudonyms, placeholders such as `[name 1]` become the real names again in your own copy.
 
 The previous text is kept. Click {ui:corrected.undo} in the message, or later {ui:corrected.undoMenu} in the same menu. Codings and quotes stay on their times; codings on a part you cut are reported.
 

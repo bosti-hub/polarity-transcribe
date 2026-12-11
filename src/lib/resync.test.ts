@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toDocx } from "../export/docx";
-import { toMarkdown } from "../export/text";
+import { toMarkdown, toTxt } from "../export/text";
 import type { Coding, Item, Paragraph, Transcript } from "./types";
 import { docxParagraphs, dropExportHeader, EXPORT_HEADER_STYLES, resyncTranscript, restorePseudonyms } from "./manual";
 
@@ -17,8 +17,16 @@ const said = [
 ] as const;
 
 function interview(): Transcript {
+  return build(said, [
+    { id: "S1", name: "Interviewer" },
+    { id: "S2", name: "Anna" },
+  ]);
+}
+
+/** A transcript of these turns, about two words a second. */
+function build(turns: readonly (readonly [string, string])[], speakers: Transcript["speakers"]): Transcript {
   let at = 2;
-  const paragraphs: Paragraph[] = said.map(([speaker, text], i) => {
+  const paragraphs: Paragraph[] = turns.map(([speaker, text], i) => {
     const start = at;
     const items: Item[] = text.split(" ").map((t) => {
       const w: Item = { k: "w", t, s: at, e: at + 0.4, c: 0.9 };
@@ -29,16 +37,7 @@ function interview(): Transcript {
     at += 1;
     return p;
   });
-  return {
-    version: 1,
-    language: "nl",
-    duration: at + 5,
-    speakers: [
-      { id: "S1", name: "Interviewer" },
-      { id: "S2", name: "Anna" },
-    ],
-    paragraphs,
-  };
+  return { version: 1, language: "nl", duration: at + 5, speakers, paragraphs };
 }
 
 const options = {
@@ -109,6 +108,26 @@ describe("reading a corrected version back in", () => {
     expect(back.transcript.speakers.map((s) => s.name)).toEqual(["Interviewer", "Anna"]);
     expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(t.paragraphs.map((p) => p.speaker));
     expect(back.newSpeakers).toEqual([]);
+  });
+
+  it("leaves turn numbers and times out of the text of a single speaker's export", async () => {
+    const t = build(
+      said.map(([, s]) => ["S1", s] as const),
+      [{ id: "S1", name: "Docent" }],
+    );
+    for (const numbering of ["paragraph", "none"] as const) {
+      const o = { ...options, numbering };
+      const exports = {
+        txt: toTxt(t, o).split("\n"),
+        md: toMarkdown(t, o).split("\n"),
+        docx: docxParagraphs(await toDocx(t, o)),
+      };
+      for (const [kind, lines] of Object.entries(exports)) {
+        const back = resyncTranscript(dropExportHeader(lines), t);
+        expect(`${kind} ${numbering}: ${text(back.transcript)}`).toBe(`${kind} ${numbering}: ${text(t)}`);
+        expect(back.turns).toBe(8);
+      }
+    }
   });
 
   it("keeps who said a paragraph when the text has no speakers", () => {
