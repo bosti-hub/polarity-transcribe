@@ -33,7 +33,10 @@ fn write_report(out: &mut String, app: &tauri::AppHandle, state: &AppState) -> s
     sys.refresh_cpu_all();
     let gb = |b: u64| b as f64 / 1_073_741_824.0;
 
-    writeln!(out, "Polarity Transcribe {}", app.package_info().version)?;
+    match crate::build_label() {
+        Some(b) => writeln!(out, "Polarity Transcribe {} ({b})", app.package_info().version)?,
+        None => writeln!(out, "Polarity Transcribe {}", app.package_info().version)?,
+    }
     writeln!(
         out,
         "Build: {} {}, graphics backend: {}",

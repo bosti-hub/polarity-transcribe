@@ -1,4 +1,31 @@
+fn git(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn emit_build_info() {
+    if let Some(head) = git(&["rev-parse", "--git-path", "HEAD"]) {
+        println!("cargo:rerun-if-changed={head}");
+    }
+    if let Some(logs) = git(&["rev-parse", "--git-path", "logs/HEAD"]) {
+        println!("cargo:rerun-if-changed={logs}");
+    }
+    let number = git(&["rev-list", "--count", "HEAD"]).unwrap_or_default();
+    let commit = git(&["rev-parse", "--short", "HEAD"]).unwrap_or_default();
+    let dirty = match git(&["status", "--porcelain"]) {
+        Some(s) if !s.is_empty() => "1",
+        _ => "",
+    };
+    println!("cargo:rustc-env=PT_BUILD_NUMBER={number}");
+    println!("cargo:rustc-env=PT_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=PT_BUILD_DIRTY={dirty}");
+}
+
 fn main() {
+    emit_build_info();
     // Recording the computer's sound uses a Core Audio tap, which macOS has from 14.2 on. Link
     // Core Audio weakly so the program still starts on macOS 13, where those functions are
     // missing (pt_core::record never calls them there).

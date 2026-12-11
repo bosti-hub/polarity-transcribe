@@ -17,6 +17,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, dutch: bool) -> tauri::Result<Menu<
     let about = AboutMetadataBuilder::new()
         .name(Some(name.clone()))
         .version(Some(version))
+        .short_version(crate::build_label())
         .copyright(Some(COPYRIGHT))
         .credits(Some(l(
             "Open source (MIT-licentie)\nBroncode en problemen melden:\ngithub.com/bosti-hub/polarity-transcribe",

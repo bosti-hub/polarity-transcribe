@@ -19,6 +19,23 @@ mod watch;
 use state::AppState;
 use tauri::Manager;
 
+/// Short build identifier from git (set in `build.rs`), shown in the macOS About panel and
+/// System information alongside the version, matching Settings.
+pub(crate) fn build_label() -> Option<String> {
+    format_build_label(env!("PT_BUILD_NUMBER"), env!("PT_BUILD_COMMIT"), env!("PT_BUILD_DIRTY") == "1")
+}
+
+fn format_build_label(number: &str, commit: &str, dirty: bool) -> Option<String> {
+    let n: u64 = number.trim().parse().ok().filter(|&n| n > 0)?;
+    let commit = commit.trim();
+    if commit.is_empty() {
+        Some(format!("build {n}"))
+    } else {
+        let mark = if dirty { "*" } else { "" };
+        Some(format!("build {n} · {commit}{mark}"))
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -134,4 +151,18 @@ pub fn run() {
                 recording::stop_on_exit(&app.state::<AppState>());
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_build_label;
+
+    #[test]
+    fn build_label_formats_number_commit_and_dirty_flag() {
+        assert_eq!(format_build_label("142", "abc1234", false).as_deref(), Some("build 142 · abc1234"));
+        assert_eq!(format_build_label("142", "abc1234", true).as_deref(), Some("build 142 · abc1234*"));
+        assert_eq!(format_build_label("142", "", false).as_deref(), Some("build 142"));
+        assert_eq!(format_build_label("0", "abc1234", false), None);
+        assert_eq!(format_build_label("", "", false), None);
+    }
 }
