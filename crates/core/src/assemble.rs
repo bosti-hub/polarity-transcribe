@@ -1100,6 +1100,7 @@ mod tests {
             speaker1_sec: 0.0,
             speaker2_sec: 0.0,
             overlap_sec: 0.0,
+            bleed_lag_frames: 0,
         };
         let p = vec![1e-4f32; 20_000];
         let levels = Levels::new([&p, &p], &report);

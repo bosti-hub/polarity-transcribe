@@ -12,7 +12,7 @@ import { Button, Callout, cx, Dialog, Field, Segmented, Select, Spinner, TextInp
 import { HelpButton } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { soundMovedTo } from "@/lib/recordingDevice";
+import { detectSpeakerBleed, onlineSetupAdvice, preferredNonBluetoothMic, soundMovedTo } from "@/lib/recordingDevice";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
 import type {
@@ -307,7 +307,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const selectedMic = devices
     ? (mic ? devices.microphones.find((d) => d.id === mic) : devices.microphones.find((d) => d.isDefault) ?? devices.microphones[0]) ?? null
     : null;
-  const builtInMic = devices?.microphones.find((d) => d.transport === "built_in") ?? null;
+  const activeOutput = devices
+    ? (output && !globalSystem ? devices.outputs.find((d) => d.id === output) : devices.outputs.find((d) => d.isDefault) ?? devices.outputs[0]) ?? null
+    : null;
+  const fallbackMic = devices ? preferredNonBluetoothMic(devices.microphones) : null;
+  const advice = system ? onlineSetupAdvice(selectedMic, activeOutput) : null;
   const lowDiskSetup = !recording && devices?.freeBytes != null && devices.freeBytes < LOW_DISK_BYTES;
   const criticalDiskRecording = recording && status?.freeBytes != null && status.freeBytes < CRITICAL_DISK_BYTES;
 
@@ -386,15 +390,15 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                     <Callout tone="warn" icon={<Bluetooth />}>
                       <div className="flex flex-col gap-2">
                         <span>{t("record.bluetoothWarn")}</span>
-                        {builtInMic && (
+                        {fallbackMic && (
                           <div>
                             <Button
                               size="sm"
                               variant="secondary"
-                              onClick={() => setMic(builtInMic.isDefault ? "" : builtInMic.id)}
+                              onClick={() => setMic(fallbackMic.isDefault ? "" : fallbackMic.id)}
                               disabled={formLocked}
                             >
-                              {t("record.useBuiltIn", { name: builtInMic.name })}
+                              {t("record.useBuiltIn", { name: fallbackMic.name })}
                             </Button>
                           </div>
                         )}
@@ -448,8 +452,19 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
               onTestingChange={setTesting}
             />
 
-            <Callout tone="accent" icon={system ? <Headphones /> : <Users />}>
-              {system ? `${t("record.headphones")} ${t("record.consent")}` : t("record.consent")}
+            <Callout
+              tone={advice?.kind === "speakers" || advice?.kind === "speakers_camera" ? "warn" : "accent"}
+              icon={system ? <Headphones /> : <Users />}
+            >
+              {system
+                ? advice?.kind === "speakers_camera"
+                  ? `${t("record.setupSpeakersCamera", { output: advice.outputName, mic: advice.micName })} ${t("record.consent")}`
+                  : advice?.kind === "speakers"
+                    ? `${t("record.setupSpeakers", { output: advice.outputName })} ${t("record.consent")}`
+                    : advice?.kind === "headphones_ok"
+                      ? `${t("record.setupHeadphonesOk", { output: advice.outputName, mic: advice.micName })} ${t("record.consent")}`
+                      : `${t("record.headphones")} ${t("record.consent")}`
+                : t("record.consent")}
             </Callout>
 
             <div className="flex justify-end">
@@ -566,22 +581,25 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
 
 // ------------------------------------------------------------------ the recording test
 
-type Verdict = "ok" | "quiet" | "silent";
+type Verdict = "ok" | "soft" | "quiet" | "silent";
 type Test =
   | { phase: "idle" }
   | { phase: "starting" }
   | { phase: "mic" | "system"; left: number; liveMic: number; liveSys: number; tick: number }
-  | { phase: "done"; mic: Verdict; micBluetoothLowRate: number | null; system: Verdict | null; error?: string };
+  | { phase: "done"; mic: Verdict; micBluetoothLowRate: number | null; system: Verdict | null; speakerBleed: boolean; error?: string };
 
 /** A voice reaches this level easily; a muted or wrong microphone stays below it. */
 const HEARD = 0.01;
+/** Comfortable voice level; below this (but above HEARD) works, though the mic is quite soft. */
+const COMFORTABLE = 0.045;
 const MIC_SECONDS = 5;
 const TONE_SECONDS = 3;
 
 /**
  * Records a few seconds without keeping anything: the microphone while the researcher speaks,
  * then (in online mode) the computer's sound while the app plays a chime on the output being
- * recorded. Shows live bouncing levels during the test and discards everything afterwards.
+ * recorded. Shows live bouncing levels during the test, checks whether speakers bleed into the
+ * microphone during the chime, and discards everything afterwards.
  */
 function RecordingTest({
   disabled,
@@ -601,11 +619,13 @@ function RecordingTest({
   const run = async () => {
     let peakMic = 0;
     let peakSys = 0;
+    const toneMicSamples: number[] = [];
     let micTransport: DeviceTransport = "other";
     let micRate = 0;
     let tick = 0;
     const watch = async (phase: "mic" | "system", seconds: number) => {
       const end = Date.now() + seconds * 1000;
+      let phaseTick = 0;
       while (Date.now() < end) {
         const s = await api.recordingStatus().catch(() => null);
         if (!s) throw new Error(t("record.testStopped"));
@@ -614,7 +634,9 @@ function RecordingTest({
         for (const tr of s.tracks) {
           if (tr.track === "microphone") {
             liveMic = tr.level;
-            peakMic = Math.max(peakMic, tr.level);
+            if (phase === "mic") {
+              peakMic = Math.max(peakMic, tr.level);
+            }
             micTransport = tr.transport;
             if (tr.rate > 0) micRate = tr.rate;
           }
@@ -623,12 +645,18 @@ function RecordingTest({
             peakSys = Math.max(peakSys, tr.level);
           }
         }
+        // Skip the first ~450 ms of the chime phase so any tail from the user's test speech settles.
+        if (phase === "system" && phaseTick >= 3) {
+          toneMicSamples.push(liveMic);
+        }
+        phaseTick += 1;
         tick += 1;
         setTest({ phase, left: Math.ceil((end - Date.now()) / 1000), liveMic, liveSys, tick });
         await new Promise((r) => window.setTimeout(r, 150));
       }
     };
-    const verdict = (peak: number): Verdict => (peak >= HEARD ? "ok" : peak > SILENT ? "quiet" : "silent");
+    const micVerdict = (peak: number): Verdict => (peak >= COMFORTABLE ? "ok" : peak >= HEARD ? "soft" : peak > SILENT ? "quiet" : "silent");
+    const sysVerdict = (peak: number): Verdict => (peak >= HEARD ? "ok" : peak > SILENT ? "quiet" : "silent");
     const btLow = () => (micTransport === "bluetooth" && micRate > 0 && micRate <= 16000 ? micRate : null);
     onTestingChange(true);
     try {
@@ -643,9 +671,22 @@ function RecordingTest({
         await watch("system", TONE_SECONDS);
         await chime;
       }
-      setTest({ phase: "done", mic: verdict(peakMic), micBluetoothLowRate: btLow(), system: options.system ? verdict(peakSys) : null });
+      setTest({
+        phase: "done",
+        mic: micVerdict(peakMic),
+        micBluetoothLowRate: btLow(),
+        system: options.system ? sysVerdict(peakSys) : null,
+        speakerBleed: options.system && detectSpeakerBleed(peakSys, toneMicSamples),
+      });
     } catch (e) {
-      setTest({ phase: "done", mic: verdict(peakMic), micBluetoothLowRate: btLow(), system: options.system ? verdict(peakSys) : null, error: errorMessage(e) });
+      setTest({
+        phase: "done",
+        mic: micVerdict(peakMic),
+        micBluetoothLowRate: btLow(),
+        system: options.system ? sysVerdict(peakSys) : null,
+        speakerBleed: false,
+        error: errorMessage(e),
+      });
     } finally {
       // Nothing of the test is kept.
       await api.discardRecording().catch(() => undefined);
@@ -680,20 +721,25 @@ function RecordingTest({
       {test.phase === "done" && (
         <div className="flex flex-col gap-2">
           {test.error && <Callout tone="danger">{t("record.testError", { msg: test.error })}</Callout>}
-          <Callout tone={test.mic === "ok" ? (test.micBluetoothLowRate ? "warn" : "ok") : "danger"}>
+          <Callout tone={test.mic === "ok" ? (test.micBluetoothLowRate ? "warn" : "ok") : test.mic === "soft" ? "warn" : "danger"}>
             {test.mic === "ok"
               ? test.micBluetoothLowRate
                 ? t("record.testMicBluetooth", { khz: Math.round(test.micBluetoothLowRate / 1000) })
                 : t("record.testMicOk")
-              : test.mic === "quiet"
-                ? t("record.testMicQuiet")
-                : t("record.testMicSilent")}
+              : test.mic === "soft"
+                ? test.micBluetoothLowRate
+                  ? t("record.testMicBluetooth", { khz: Math.round(test.micBluetoothLowRate / 1000) })
+                  : t("record.testMicSoft")
+                : test.mic === "quiet"
+                  ? t("record.testMicQuiet")
+                  : t("record.testMicSilent")}
           </Callout>
           {test.system !== null && (
             <Callout tone={test.system === "ok" ? "ok" : "danger"}>
               {test.system === "ok" ? t("record.testSystemOk") : t(globalSystem ? "record.testSystemSilentGlobal" : "record.testSystemSilent")}
             </Callout>
           )}
+          {test.speakerBleed && <Callout tone="warn">{t("record.testSpeakerBleed")}</Callout>}
         </div>
       )}
     </section>

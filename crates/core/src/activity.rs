@@ -28,6 +28,10 @@ pub struct BleedReport {
     pub speaker1_sec: f64,
     pub speaker2_sec: f64,
     pub overlap_sec: f64,
+    /// Detected delay of speaker-to-mic bleed in VAD frames (32 ms each): positive when track 1
+    /// lags track 2 (e.g. USB webcam / desk-speaker latency in an online call), 0 otherwise.
+    #[serde(default)]
+    pub bleed_lag_frames: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -167,12 +171,117 @@ fn to_spans(active: &[bool]) -> Vec<Span> {
         .collect()
 }
 
+/// Estimates asymmetric bleed lag in VAD frames (32 ms each) between two tracks.
+///
+/// Positive `k` means track 1 receives bleed from track 2 delayed by `k` frames (e.g. a USB webcam
+/// microphone capturing desk speakers ~100–350 ms after the digital loopback track). Negative `k`
+/// is the opposite direction. Returns `0` for synced room microphones (where peak correlation is
+/// already at lag 0) and headphone calls (where there is no bleed).
+pub fn estimate_bleed_lag(p1: &[f32], p2: &[f32], covered: &[bool]) -> i32 {
+    const MAX_LAG: usize = 18; // up to ~576 ms
+    const MIN_CORR: f64 = 0.50;
+    const MIN_GAIN_OVER_ZERO: f64 = 0.15;
+    let n = p1.len().min(p2.len());
+    if n < 40 {
+        return 0;
+    }
+    let e1: Vec<f64> = p1[..n].iter().map(|&v| (v.max(0.0) as f64).sqrt()).collect();
+    let e2: Vec<f64> = p2[..n].iter().map(|&v| (v.max(0.0) as f64).sqrt()).collect();
+    let is_cov = |i: usize| covered.get(i).copied().unwrap_or(true);
+
+    // Search one direction: `src` bleeding into `dst` delayed by `k` frames (`dst[t + k] ~ src[t]`).
+    let search = |src: &[f64], dst: &[f64]| -> (usize, f64, f64) {
+        let mut s_cov: Vec<f32> = src.iter().enumerate().filter(|(i, _)| is_cov(*i)).map(|(_, &v)| v as f32).collect();
+        let floor = (percentile(&mut s_cov, 0.10) as f64).max(1e-5);
+        let active: Vec<bool> = (0..n).map(|i| is_cov(i) && src[i] > floor * 4.0).collect();
+        // Dilate active regions by +/-4 frames so onset/offset edges sharpen the lag peak.
+        let mut mask = vec![false; n];
+        for i in 0..n {
+            if active[i] {
+                let lo = i.saturating_sub(4);
+                let hi = (i + 5).min(n);
+                for m in &mut mask[lo..hi] {
+                    *m = true;
+                }
+            }
+        }
+        let max_k = MAX_LAG.min(n.saturating_sub(25));
+        let mut best_k = 0usize;
+        let mut best_c = -1.0f64;
+        let mut c0 = 0.0f64;
+        for k in 0..=max_k {
+            let len = n - k;
+            let (mut sum_a, mut sum_b, mut cnt) = (0.0, 0.0, 0usize);
+            for t in 0..len {
+                if mask[t] && is_cov(t + k) {
+                    sum_a += src[t];
+                    sum_b += dst[t + k];
+                    cnt += 1;
+                }
+            }
+            if cnt < 25 {
+                continue;
+            }
+            let mean_a = sum_a / cnt as f64;
+            let mean_b = sum_b / cnt as f64;
+            let (mut num, mut da, mut db) = (0.0, 0.0, 0.0);
+            for t in 0..len {
+                if mask[t] && is_cov(t + k) {
+                    let a = src[t] - mean_a;
+                    let b = dst[t + k] - mean_b;
+                    num += a * b;
+                    da += a * a;
+                    db += b * b;
+                }
+            }
+            let denom = (da * db).sqrt();
+            let c = if denom > 1e-12 { num / denom } else { 0.0 };
+            if k == 0 {
+                c0 = c;
+            }
+            if c > best_c {
+                best_c = c;
+                best_k = k;
+            }
+        }
+        (best_k, best_c, c0)
+    };
+
+    let (k_pos, c_pos, c0_pos) = search(&e2, &e1);
+    let (k_neg, c_neg, c0_neg) = search(&e1, &e2);
+    let pos_ok = k_pos >= 1 && c_pos >= MIN_CORR && c_pos >= c0_pos + MIN_GAIN_OVER_ZERO;
+    let neg_ok = k_neg >= 1 && c_neg >= MIN_CORR && c_neg >= c0_neg + MIN_GAIN_OVER_ZERO;
+    match (pos_ok, neg_ok) {
+        (true, false) => k_pos as i32,
+        (false, true) => -(k_neg as i32),
+        (true, true) => {
+            if c_pos >= c_neg {
+                k_pos as i32
+            } else {
+                -(k_neg as i32)
+            }
+        }
+        (false, false) => 0,
+    }
+}
+
+#[inline]
+fn at_shifted(slice: &[f32], f: usize, delta: i32, fallback: f32) -> f32 {
+    let j = f as isize + delta as isize;
+    if j >= 0 && (j as usize) < slice.len() {
+        slice[j as usize]
+    } else {
+        fallback
+    }
+}
+
 /// Attribute speech to two speakers.
 ///
 /// `power` are per-frame powers of the two aligned tracks ([`frame_power`]), `vad` the speech
 /// probabilities of the same tracks. `covered[f]` is false where the second track has no audio.
 pub fn attribute(power: [&[f32]; 2], vad: [&[f32]; 2], covered: &[bool]) -> Activity {
     let n = power[0].len().min(power[1].len()).min(vad[0].len()).min(vad[1].len());
+    let bleed_lag = estimate_bleed_lag(&power[0][..n], &power[1][..n], covered);
     let p1 = smooth(&power[0][..n], 2);
     let p2 = smooth(&power[1][..n], 2);
     let is_covered = |f: usize| covered.get(f).copied().unwrap_or(true);
@@ -185,16 +294,25 @@ pub fn attribute(power: [&[f32]; 2], vad: [&[f32]; 2], covered: &[bool]) -> Acti
     let (nf1, nf2) = (floor(&p1), floor(&p2));
     let q = |p: f32, nf: f32| (p - nf).max(nf * 0.05);
 
-    // Level ratios where someone clearly speaks.
+    // Level ratios where someone clearly speaks (aligning delayed speaker-to-mic bleed if detected).
     let mut ratios = Vec::new();
     for f in 0..n {
-        if !is_covered(f) || vad[0][f].max(vad[1][f]) < 0.5 {
+        if !is_covered(f) {
             continue;
         }
-        if p1[f] < nf1 * 6.0 && p2[f] < nf2 * 6.0 {
+        let (a_p, b_p, v_any) = if bleed_lag >= 0 {
+            let p2_al = at_shifted(&p2, f, -bleed_lag, nf2);
+            let v2_al = at_shifted(&vad[1][..n], f, -bleed_lag, 0.0);
+            (p1[f], p2_al, vad[0][f].max(v2_al))
+        } else {
+            let p1_al = at_shifted(&p1, f, bleed_lag, nf1);
+            let v1_al = at_shifted(&vad[0][..n], f, bleed_lag, 0.0);
+            (p1_al, p2[f], v1_al.max(vad[1][f]))
+        };
+        if v_any < 0.5 || (a_p < nf1 * 6.0 && b_p < nf2 * 6.0) {
             continue;
         }
-        ratios.push(10.0 * (q(p1[f], nf1) / q(p2[f], nf2)).log10());
+        ratios.push(10.0 * (q(a_p, nf1) / q(b_p, nf2)).log10());
     }
     let (c_lo, c_hi) = if ratios.len() >= 50 { ratio_modes(&ratios) } else { (0.0, 0.0) };
     let separation = c_hi - c_lo;
@@ -216,14 +334,32 @@ pub fn attribute(power: [&[f32]; 2], vad: [&[f32]; 2], covered: &[bool]) -> Acti
         if !speech1 && !speech2 {
             continue;
         }
-        let r = 10.0 * (q(p1[f], nf1) / q(p2[f], nf2)).log10();
+        let p2_for_1 = if bleed_lag > 0 {
+            // Include 2 frames (~64 ms) of room-reverb / fractional-lag decay tail behind the
+            // delayed speaker bleed so the end of the other speaker's sentence does not poke out
+            // as a false turn on the microphone.
+            at_shifted(&p2, f, -bleed_lag, nf2)
+                .max(at_shifted(&p2, f, -bleed_lag - 1, nf2))
+                .max(at_shifted(&p2, f, -bleed_lag - 2, nf2))
+        } else {
+            at_shifted(&p2, f, -bleed_lag, nf2)
+        };
+        let p1_for_2 = if bleed_lag < 0 {
+            at_shifted(&p1, f, bleed_lag, nf1)
+                .max(at_shifted(&p1, f, bleed_lag - 1, nf1))
+                .max(at_shifted(&p1, f, bleed_lag - 2, nf1))
+        } else {
+            at_shifted(&p1, f, bleed_lag, nf1)
+        };
+        let r1 = 10.0 * (q(p1[f], nf1) / q(p2_for_1, nf2)).log10();
+        let r2 = 10.0 * (q(p1_for_2, nf1) / q(p2[f], nf2)).log10();
         if separable {
-            a1[f] = speech1 && r > c_lo + margin;
-            a2[f] = speech2 && r < c_hi - margin;
+            a1[f] = speech1 && r1 > c_lo + margin;
+            a2[f] = speech2 && r2 < c_hi - margin;
         } else {
             // Not separable: fall back to "louder microphone wins".
-            a1[f] = speech1 && r >= 0.0;
-            a2[f] = speech2 && r < 0.0;
+            a1[f] = speech1 && r1 >= 0.0;
+            a2[f] = speech2 && r2 < 0.0;
         }
     }
     let spans = [to_spans(&a1), to_spans(&a2)];
@@ -238,6 +374,7 @@ pub fn attribute(power: [&[f32]; 2], vad: [&[f32]; 2], covered: &[bool]) -> Acti
         speaker1_sec: total(&spans[0]),
         speaker2_sec: total(&spans[1]),
         overlap_sec: overlap,
+        bleed_lag_frames: bleed_lag,
     };
     Activity { spans, report }
 }
@@ -261,8 +398,20 @@ impl Levels {
         let floor = |p: &[f32]| percentile(&mut p.to_vec(), 0.10).max(1e-10);
         let (nf1, nf2) = (floor(&p1), floor(&p2));
         let q = |p: f32, nf: f32| (p - nf).max(nf * 0.05);
-        let ratio_db = (0..n).map(|f| 10.0 * (q(p1[f], nf1) / q(p2[f], nf2)).log10()).collect();
-        let weight = (0..n).map(|f| (p1[f] / nf1).max(p2[f] / nf2) - 1.0).map(|w| w.max(0.0)).collect();
+        let lag = report.bleed_lag_frames;
+        let ratio_db = (0..n)
+            .map(|f| {
+                let p2_al = at_shifted(&p2, f, -lag, nf2);
+                10.0 * (q(p1[f], nf1) / q(p2_al, nf2)).log10()
+            })
+            .collect();
+        let weight = (0..n)
+            .map(|f| {
+                let p2_al = at_shifted(&p2, f, -lag, nf2);
+                (p1[f] / nf1).max(p2_al / nf2) - 1.0
+            })
+            .map(|w| w.max(0.0))
+            .collect();
         Levels { ratio_db, weight, speaker1_db: report.ratio_speaker1_db, speaker2_db: report.ratio_speaker2_db }
     }
 
@@ -363,6 +512,146 @@ pub fn duck_outside(samples: &mut [f32], piece_start: f64, own: &[Span], rate: u
     }
 }
 
+/// Smoothly ducks a playback track during spans where *only* the other speaker is talking
+/// (keeping room ambience untouched during the speaker's own pauses, and keeping full volume
+/// during genuine overlap), then applies `gain` and a transparent soft limiter.
+/// `other_lag_sec` shifts `other` forward onto this track's bleed time (e.g. +0.32 s when a USB
+/// camera mic hears desk speakers late). The ducked bleed floor is `-28 dB` relative to the raw
+/// signal (not boosted by `gain`).
+pub fn polish_playback_track(
+    samples: &mut [f32],
+    block_start: f64,
+    own: &[Span],
+    other: &[Span],
+    other_lag_sec: f64,
+    gain: f32,
+    rate: u32,
+) {
+    const RAW_BLEED_FLOOR: f32 = 0.04; // about -28 dB relative to raw bleed
+    const OWN_GUARD: f64 = 0.15;
+    const OTHER_PRE: f64 = 0.06;
+    const OTHER_POST: f64 = 0.16;
+    const PAD_SEC: f64 = 0.10; // extra context on both sides so 20 s block edges stay seamless
+    let n = samples.len();
+    if n == 0 {
+        return;
+    }
+    let gain = gain.max(1.0);
+    if other.is_empty() {
+        if (gain - 1.0).abs() > 1e-4 {
+            for s in samples.iter_mut() {
+                *s = soft_limit(*s * gain);
+            }
+        }
+        return;
+    }
+    let floor = RAW_BLEED_FLOOR.min(gain);
+    let pad = (rate as f64 * PAD_SEC).round() as usize;
+    let total = n + 2 * pad;
+    let win_start = block_start - pad as f64 / rate as f64;
+    let win_end = win_start + total as f64 / rate as f64;
+    let mut env = vec![gain; total];
+
+    // Duck wherever the other speaker's shifted bleed window falls.
+    let first_other = other.partition_point(|s| s.end + other_lag_sec + OTHER_POST <= win_start);
+    for s in other[first_other..].iter().take_while(|s| s.start + other_lag_sec - OTHER_PRE < win_end) {
+        let a = (((s.start + other_lag_sec - OTHER_PRE - win_start) * rate as f64).round().max(0.0) as usize).min(total);
+        let b = (((s.end + other_lag_sec + OTHER_POST - win_start) * rate as f64).round().max(0.0) as usize).min(total);
+        for g in &mut env[a..b] {
+            *g = floor;
+        }
+    }
+
+    // Never duck where this speaker is actually talking (including overlap and turn edges).
+    let first_own = own.partition_point(|s| s.end + OWN_GUARD <= win_start);
+    for s in own[first_own..].iter().take_while(|s| s.start - OWN_GUARD < win_end) {
+        let a = (((s.start - OWN_GUARD - win_start) * rate as f64).round().max(0.0) as usize).min(total);
+        let b = (((s.end + OWN_GUARD - win_start) * rate as f64).round().max(0.0) as usize).min(total);
+        for g in &mut env[a..b] {
+            *g = gain;
+        }
+    }
+
+    // Smooth steps with a 50 ms slew limit (forward then backward) for click-free transitions.
+    let ramp = (rate as f64 * 0.050) as usize;
+    let step = (gain - floor) / ramp.max(1) as f32;
+    for i in 1..total {
+        if env[i] > env[i - 1] + step {
+            env[i] = env[i - 1] + step;
+        } else if env[i] < env[i - 1] - step {
+            env[i] = env[i - 1] - step;
+        }
+    }
+    for i in (0..total.saturating_sub(1)).rev() {
+        if env[i] > env[i + 1] + step {
+            env[i] = env[i + 1] + step;
+        } else if env[i] < env[i + 1] - step {
+            env[i] = env[i + 1] - step;
+        }
+    }
+
+    for (s, &g) in samples.iter_mut().zip(&env[pad..pad + n]) {
+        *s = soft_limit(*s * g);
+    }
+}
+
+/// Gentle per-track playback gain so a quieter microphone (e.g. a USB mic at -35 dBFS) plays back
+/// at a comfortable volume next to louder system audio (-15 dBFS), without amplifying background
+/// noise above -36 dBFS. Never attenuates (always >= 1.0).
+pub fn playback_gains(power: [&[f32]; 2], spans: [&[Span]; 2]) -> [f32; 2] {
+    // High-pass `frame_power` removes fundamentals below 130 Hz, so 0.075 here lands full-band
+    // speech cleanly around -18 to -20 dBFS with comfortable headroom.
+    const TARGET_RMS: f32 = 0.075;
+    const MAX_GAIN: f32 = 4.5; // +13 dB ceiling
+    const NOISE_CEILING: f32 = 0.016; // -36 dBFS max background noise after boost
+    let mut gains = [1.0f32; 2];
+    for k in 0..2 {
+        let p = power[k];
+        if p.len() < 20 || spans[k].is_empty() {
+            continue;
+        }
+        let mut speech_rms: Vec<f32> = Vec::new();
+        for s in spans[k] {
+            let a = ((s.start / VAD_FRAME_SEC).floor().max(0.0) as usize).min(p.len());
+            let b = ((s.end / VAD_FRAME_SEC).ceil().max(0.0) as usize).min(p.len());
+            for &v in &p[a..b] {
+                if v > 0.0 {
+                    speech_rms.push(v.sqrt());
+                }
+            }
+        }
+        if speech_rms.len() < 15 {
+            continue;
+        }
+        let med_speech = percentile(&mut speech_rms, 0.60);
+        if med_speech < 1e-4 || med_speech >= TARGET_RMS {
+            continue;
+        }
+        let mut all_rms: Vec<f32> = p.iter().map(|&v| v.max(0.0).sqrt()).collect();
+        let noise_rms = percentile(&mut all_rms, 0.10);
+        let mut g = (TARGET_RMS / med_speech).clamp(1.0, MAX_GAIN);
+        if noise_rms > 1e-5 {
+            g = g.min((NOISE_CEILING / noise_rms).max(1.0));
+        }
+        gains[k] = g;
+    }
+    gains
+}
+
+/// Transparent soft limiter for playback: 1:1 linear below 0.80, smoothly saturating toward 0.96
+/// above 0.80 so occasional desk bumps never hard-clip when a quiet microphone is boosted.
+#[inline]
+pub fn soft_limit(x: f32) -> f32 {
+    const KNEE: f32 = 0.80;
+    const HEADROOM: f32 = 0.16;
+    let a = x.abs();
+    if a <= KNEE {
+        x
+    } else {
+        x.signum() * (KNEE + HEADROOM * ((a - KNEE) / HEADROOM).tanh())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +740,100 @@ mod tests {
         assert!((s[8_000] - 1.0).abs() < 1e-6); // inside the span
         assert!(s[1_000] < 0.1); // far outside
         assert!(s[15_000] < 0.1);
+    }
+
+    #[test]
+    fn delayed_speaker_bleed_is_detected_and_not_attributed_to_mic_speaker() {
+        // Simulate an online call where speaker 2 (system audio, track 2) bleeds strongly into
+        // track 1 (camera mic) delayed by 10 frames (320 ms), while track 2 stays silent when
+        // speaker 1 talks.
+        let lag = 10usize;
+        let script = [
+            (80, true, false),
+            (25, false, false),
+            (100, false, true),
+            (30, false, false),
+            (80, true, false),
+            (25, false, false),
+            (100, false, true),
+            (30, false, false),
+        ];
+        let mut raw_s1 = Vec::new();
+        let mut raw_s2 = Vec::new();
+        let mut x = 98765u64;
+        let mut jitter = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            0.3 + 1.4 * ((x >> 11) as f32 / (1u64 << 53) as f32)
+        };
+        for &(frames, s1, s2) in &script {
+            for _ in 0..frames {
+                raw_s1.push(if s1 { 0.01 * jitter() } else { 0.0 });
+                raw_s2.push(if s2 { 0.04 * jitter() } else { 0.0 });
+            }
+        }
+        let n = raw_s1.len();
+        let mut p1 = vec![0.0f32; n];
+        let mut p2 = vec![0.0f32; n];
+        let mut v1 = vec![0.02f32; n];
+        let mut v2 = vec![0.02f32; n];
+        for i in 0..n {
+            let delayed_bleed = if i >= lag { 0.35 * raw_s2[i - lag] } else { 0.0 };
+            p1[i] = raw_s1[i] + delayed_bleed + 1e-6;
+            p2[i] = raw_s2[i] + 1e-10;
+            if p1[i] > 1e-4 {
+                v1[i] = 0.95;
+            }
+            if p2[i] > 1e-4 {
+                v2[i] = 0.95;
+            }
+        }
+        let covered = vec![true; n];
+        let act = attribute([&p1, &p2], [&v1, &v2], &covered);
+        assert_eq!(act.report.bleed_lag_frames, lag as i32, "{:?}", act.report);
+        assert!(act.report.separable, "{:?}", act.report);
+        // Without lag compensation, the 320 ms delayed bleed after each S2 turn creates ~0.64 s+
+        // of false S1 speech and overlap; with lag compensation, overlap stays near zero.
+        assert!(act.report.overlap_sec < 0.20, "unexpected overlap: {:?}", act.report);
+    }
+
+    #[test]
+    fn playback_bleed_ducking_attenuates_only_other_speaker_and_preserves_overlap() {
+        let mut s = vec![0.2f32; 48_000]; // 3 seconds at 16 kHz
+        // S1 speaks 0.2..0.7 and overlaps at 1.8..2.2; S2 speaks 1.0..2.4 (bleed lagged +0.2 s -> 1.2..2.6).
+        polish_playback_track(&mut s, 0.0, &[Span::new(0.2, 0.7), Span::new(1.8, 2.2)], &[Span::new(1.0, 2.4)], 0.2, 2.0, 16_000);
+        // During S1 speech (0.4 s): boosted 2x (0.2 -> 0.4).
+        assert!((s[6_400] - 0.4).abs() < 1e-5);
+        // During S1's own quiet pause before S2 (0.85 s): still boosted, no noise-gate pumping.
+        assert!((s[13_600] - 0.4).abs() < 1e-5);
+        // During S2-only delayed bleed (1.45 s): ducked to 0.04 raw (0.2 * 0.04 = 0.008), NOT boosted by 2x!
+        assert!(s[23_200] < 0.01, "expected ducked bleed, got {}", s[23_200]);
+        // During overlap (2.0 s): preserved at boosted level.
+        assert!((s[32_000] - 0.4).abs() < 1e-5);
+        // During S2's 200 ms delayed bleed tail (2.5 s): still ducked.
+        assert!(s[40_000] < 0.01, "expected ducked bleed tail, got {}", s[40_000]);
+    }
+
+    #[test]
+    fn playback_gains_boost_quiet_clean_mic_without_boosting_noisy_or_loud_track() {
+        let n = 200;
+        let spans = [vec![Span::new(0.0, 3.0)], vec![Span::new(3.2, 6.2)]];
+        // Track 0: quiet clean mic (-35 dBFS speech ~ 0.018 rms, -55 dBFS noise ~ 0.0018 rms).
+        // Track 1: loud system audio (-15 dBFS speech ~ 0.18 rms).
+        let mut p1 = vec![0.0018f32 * 0.0018; n];
+        let mut p2 = vec![1e-10f32; n];
+        for i in 0..95 {
+            p1[i] = 0.018 * 0.018;
+        }
+        for i in 100..195 {
+            p2[i] = 0.18 * 0.18;
+        }
+        let g = playback_gains([&p1, &p2], [&spans[0], &spans[1]]);
+        assert!(g[0] > 3.5 && g[0] <= 4.5, "expected strong clean boost, got {:?}", g);
+        assert!((g[1] - 1.0).abs() < 1e-5, "loud track must not be attenuated: {:?}", g);
+        // Soft limiter is linear below 0.80 and smoothly caps huge spikes below 0.96.
+        assert_eq!(soft_limit(0.5), 0.5);
+        assert!(soft_limit(3.0) > 0.90 && soft_limit(3.0) < 0.97);
     }
 }

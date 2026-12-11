@@ -200,10 +200,11 @@ pub enum SystemAudio {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SystemAudioMode {
-    /// Captures all other applications regardless of output device (macOS 14.6+ Global Process
-    /// Tap, Windows 11 Process Loopback): no output picker is needed.
+    /// Captures system audio automatically without needing an output picker (macOS 14.6+ Global
+    /// Process Tap, Windows Multi-Role WASAPI Endpoint Loopback across `eConsole` and
+    /// `eCommunications`).
     Global,
-    /// Captures a single output endpoint (Windows 10 fallback); follows default device switches.
+    /// Captures a single output endpoint; follows default device switches.
     PerDevice,
     Unavailable,
 }
@@ -238,11 +239,7 @@ pub fn system_audio_mode() -> SystemAudioMode {
     }
     #[cfg(windows)]
     {
-        if windows::process_loopback_available() {
-            SystemAudioMode::Global
-        } else {
-            SystemAudioMode::PerDevice
-        }
+        SystemAudioMode::Global
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
@@ -561,7 +558,7 @@ enum ActiveCapture {
     #[cfg(target_os = "macos")]
     MacGlobalTap(macos::GlobalTap),
     #[cfg(windows)]
-    WinProcessLoopback(windows::ProcessLoopback),
+    WinEndpointLoopback(windows::EndpointLoopback),
 }
 
 impl ActiveCapture {
@@ -571,7 +568,7 @@ impl ActiveCapture {
             #[cfg(target_os = "macos")]
             ActiveCapture::MacGlobalTap(t) => t.start(),
             #[cfg(windows)]
-            ActiveCapture::WinProcessLoopback(l) => l.start(),
+            ActiveCapture::WinEndpointLoopback(l) => l.start(),
         }
     }
 }
@@ -964,6 +961,16 @@ fn run_recorder_thread(
                                 }
                             }
                         }
+                        // On Windows, rebuild Multi-Role Endpoint Loopback whenever either eConsole
+                        // or eCommunications default output changes (e.g. plugging in headphones or
+                        // connecting Bluetooth earbuds mid-call).
+                        #[cfg(windows)]
+                        if reason.is_none() && (topology_changed || polled) && r.pinned_id.is_none() {
+                            let sig = windows::default_output_signature();
+                            if sig.is_some() && sig != r.current_id {
+                                reason = Some(SwitchReason::DefaultChanged);
+                            }
+                        }
                         if reason.is_none() && r.active.is_none() && r.last_retry.elapsed() >= Duration::from_secs(1) {
                             reason = Some(SwitchReason::Reconnected);
                         }
@@ -1168,11 +1175,11 @@ fn open_initial_system(
 ) -> Result<TrackRunner> {
     let want_global = system_audio_mode() == SystemAudioMode::Global;
     if want_global {
-        match open_global_system_segment(host, dir, 1, 1, include_self, None, started, event_tx) {
+        match open_global_system_segment(host, dir, 1, 1, pinned_output.as_deref(), include_self, None, started, event_tx) {
             Ok((active, shared, seg, current_id)) => {
                 return Ok(TrackRunner {
                     track: Track::System,
-                    pinned_id: None,
+                    pinned_id: pinned_output,
                     global_system: true,
                     include_self,
                     current_id,
@@ -1245,7 +1252,7 @@ fn reopen_system(
     let next_gen = r.generation + 1;
 
     if r.global_system {
-        match open_global_system_segment(host, dir, next_idx, next_gen, r.include_self, Some(r.shared.clone()), started, event_tx) {
+        match open_global_system_segment(host, dir, next_idx, next_gen, r.pinned_id.as_deref(), r.include_self, Some(r.shared.clone()), started, event_tx) {
             Ok((active, _, seg, current_id)) => {
                 if let Err(e) = active.capture.start() {
                     active.close();
@@ -1324,12 +1331,13 @@ fn reopen_system(
     true
 }
 
-#[allow(unused_variables)]
+#[allow(unused_variables, clippy::too_many_arguments)]
 fn open_global_system_segment(
     host: &cpal::Host,
     dir: &Path,
     index: u32,
     generation: u64,
+    pinned_output: Option<&str>,
     include_self: bool,
     existing_shared: Option<Arc<Shared>>,
     started: &Arc<OnceLock<Instant>>,
@@ -1378,6 +1386,13 @@ fn open_global_system_segment(
 
     #[cfg(windows)]
     {
+        let pinned_raw_id = pinned_output.and_then(|id| {
+            host.output_devices()
+                .ok()
+                .and_then(|d| find(d, id))
+                .and_then(|d| d.id().ok())
+                .map(|i| i.id().to_string())
+        });
         let dev_id = cur_id.clone().unwrap_or_default();
         let shared = existing_shared.unwrap_or_else(|| {
             Arc::new(Shared::new(Track::System, dev_id, cur_name.clone(), cur_id.clone(), cur_transport, OUTPUT_RATE))
@@ -1385,8 +1400,8 @@ fn open_global_system_segment(
         let (tx, rx) = mpsc::channel::<Chunk>();
         let writer = spawn_writer(dir, &stem, rx, shared.clone())?;
         let err_tx = event_tx.clone();
-        let loopback = windows::ProcessLoopback::open(
-            include_self,
+        let loopback = windows::EndpointLoopback::open(
+            pinned_raw_id,
             tx,
             shared.clone(),
             started.clone(),
@@ -1395,13 +1410,19 @@ fn open_global_system_segment(
                 let _ = err_tx.send(RecorderEvent::StreamError { track: Track::System, generation, message: msg });
             }),
         )?;
-        let seg = SegmentMeta { stem, device: cur_name, rate: OUTPUT_RATE };
+        let label = loopback.device_label().to_string();
+        let sig = loopback.signature().to_string();
+        if let Ok(mut info) = shared.info.lock() {
+            info.device = label.clone();
+            info.device_id = sig.clone();
+        }
+        let seg = SegmentMeta { stem, device: label, rate: OUTPUT_RATE };
         let active = ActiveSegment {
-            capture: ActiveCapture::WinProcessLoopback(loopback),
+            capture: ActiveCapture::WinEndpointLoopback(loopback),
             writer: Some(writer),
             opened_at: Instant::now(),
         };
-        return Ok((active, shared, seg, cur_id));
+        return Ok((active, shared, seg, Some(sig)));
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]
@@ -2009,6 +2030,81 @@ mod tests {
         assert_eq!(rendered.channels, 2);
         assert!(rendered.seconds > 2.0, "rendered seconds: {}", rendered.seconds);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Verifies on Windows that:
+    /// 1. Audio played to a non-default virtual cable (e.g. VB-Audio Virtual Cable `CABLE Input`,
+    ///    as used by OBS virtual mic chains) does NOT leak into the computer-sound track.
+    /// 2. Audio played to the default `eConsole` output IS captured cleanly (no double-capture).
+    /// 3. If `eCommunications` is a distinct active device (e.g. Bluetooth Hands-Free or a USB
+    ///    headset), audio played to `eCommunications` IS ALSO captured cleanly.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "plays a sound and needs audio devices"]
+    fn virtual_cable_output_is_not_captured_on_system_track() {
+        let all_out = outputs();
+        let Some(cable) = all_out
+            .iter()
+            .find(|d| !d.is_default && d.transport == DeviceTransport::Virtual && d.name.to_ascii_lowercase().contains("cable input"))
+            .cloned()
+        else {
+            eprintln!("no non-default VB-Audio CABLE Input found; skipping");
+            return;
+        };
+        let comm_dev = windows::communications_output_id().and_then(|raw_id| {
+            let host = cpal::default_host();
+            let d = host.output_devices().ok()?.find(|d| d.id().is_ok_and(|i| i.id() == raw_id))?;
+            let (id, name) = describe(&d)?;
+            let is_default = all_out.iter().any(|o| o.id == id && o.is_default);
+            (!is_default).then_some((id, name))
+        });
+
+        let dir = std::env::temp_dir().join(format!("pt-vcable-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let recorder = Recorder::start(&dir, Options { system: true, include_self: true, ..Options::default() }).unwrap();
+        recorder.status();
+
+        // 1. Play directly into CABLE Input — simulates OBS sending the microphone to VB-Cable.
+        play_chime(Some(&cable.id), 1.0).unwrap();
+        let sys_after_cable = recorder.status().tracks.into_iter().find(|t| t.track == Track::System).unwrap();
+
+        // 2. Play to the real default eConsole output — MUST be captured cleanly.
+        play_chime(None, 1.0).unwrap();
+        let sys_after_console = recorder.status().tracks.into_iter().find(|t| t.track == Track::System).unwrap();
+
+        // 3. If eCommunications is a distinct output, play there too — MUST ALSO be captured.
+        let comm_level = comm_dev.as_ref().map(|(id, name)| {
+            play_chime(Some(id), 1.0).unwrap();
+            let lv = recorder.status().tracks.into_iter().find(|t| t.track == Track::System).unwrap().level;
+            eprintln!("eCommunications ({name}) chime peak: {lv:.4}");
+            lv
+        });
+
+        eprintln!(
+            "system device='{}' | CABLE Input peak={:.6} | eConsole peak={:.4}",
+            sys_after_console.device, sys_after_cable.level, sys_after_console.level
+        );
+
+        recorder.stop().unwrap();
+        let rendered = render(&dir, |_| Ok(())).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(
+            sys_after_cable.level < 0.001,
+            "virtual cable audio leaked into system track: level {} (recording device: {})",
+            sys_after_cable.level,
+            sys_after_cable.device
+        );
+        assert!(
+            sys_after_console.level > 0.05 && sys_after_console.level <= 0.20,
+            "default output chime level out of expected range: {} (recording device: {})",
+            sys_after_console.level,
+            sys_after_console.device
+        );
+        if let Some(lv) = comm_level {
+            assert!(lv > 0.05 && lv <= 0.20, "eCommunications chime level out of expected range: {lv}");
+        }
+        assert_eq!(rendered.channels, 2);
     }
 
     #[test]

@@ -49,13 +49,57 @@ self-healing:
     router process appears mid-recording. Live benchmark on MacBook Air with eqMac active:
     autocorrelation dropped from 0.4349 @ 31.75 ms (active 430.1 ms, peak 0.2275) to 0.0494
     noise floor (active 398.4 ms for a 400 ms signal, peak 0.1527).
-  - **Windows 11 (`record/windows.rs`):** added WASAPI Process Loopback
-    (`VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`), capturing all other processes across `eConsole`,
-    `eCommunications` (Bluetooth Hands-Free AG Audio) and app-specific outputs without needing an
-    output picker. Verified live on Windows 11 build 26300: `the_chime_is_heard_on_the_computers_sound_track`
-    measured 0.1500 peak (matching the 0.15 chime) and `switching_microphone_writes_a_second_segment`
-    stitched two live segments into a single rendered timeline. Windows 10 (< build 20348) falls
-    back automatically to endpoint loopback with `eCommunications`-aware default switching.
+  - **Windows (`record/windows.rs`):** initially tried WASAPI Process Loopback
+    (`VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`), which worked in isolation (`0.1500` chime peak),
+    but live testing on the Windows desktop with OBS Studio (`obs64`) routing the Fifine USB
+    microphone to `CABLE Input (VB-Audio Virtual Cable)` exposed a fundamental Windows API
+    limitation: Process Loopback captures every render stream on every endpoint in the OS —
+    including virtual microphone cables that never play through speakers — and
+    `AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS` only allows excluding one single PID (our own process),
+    not virtual-mic or audio-router relays. As a result, OBS's processed mic feed leaked digitally
+    into the computer-sound track (+0.992 correlation, +56.6 ms delay, +17.2 dB louder than raw
+    mic), causing severe slapback echo and breaking speaker attribution. Replaced Process Loopback
+    with **Multi-Role WASAPI Endpoint Loopback** (`AUDCLNT_STREAMFLAGS_LOOPBACK` across both
+    `eConsole` and, when distinct, `eCommunications`, with per-endpoint mix-format decoding and
+    linear resampling to 48 kHz, right-aligned mixing, idle silence padding, topology-change
+    segment switching, and a router-session guard if a virtual `eConsole` relays into a physical
+    `eCommunications` speaker). Works identically on Windows 10 and Windows 11 without an output
+    picker. Verified live on Windows 11 with Speakers (`eConsole`), Fifine headphone output
+    (`eCommunications`) and `CABLE Input (VB-Audio Virtual Cable)`: `CABLE Input` peak `0.000000`,
+    `eConsole` chime peak `0.1500`, `eCommunications` chime peak `0.1500`, and all four live
+    hardware tests (`the_chime_is_heard_on_the_computers_sound_track`,
+    `switching_microphone_writes_a_second_segment`,
+    `switching_microphone_while_system_tap_is_silent_does_not_stall`,
+    `virtual_cable_output_is_not_captured_on_system_track`) pass.
+- **Speaker-bleed lag compensation, playback bleed-ducking & loudness leveling (`activity.rs`, `pipeline.rs`).**
+  A follow-up live test on the Windows desktop (desk speakers + Sony A7C2 USB webcam mic vs. Fifine
+  USB mic) showed clean speaker separation after the loopback fix (`65.0 dB` on Sony A7C2, `93.0 dB`
+  on Fifine), but revealed two remaining real-world issues: (1) USB camera mics buffer audio by
+  ~335 ms (measured envelope xcorr `+0.744` at 10 VAD frames = 320 ms), so loud desk-speaker bleed
+  (`-18 dB`) trailed S2's turns by 335 ms, creating heavy playback echo and `1.57 s` of false overlap
+  at turn edges; (2) quiet USB mics (Fifine at `-35 dB` vs. YouTube `-15 dB`) played back 15–20 dB
+  quieter than the remote speaker.
+  - `activity::estimate_bleed_lag` now detects delayed asymmetric speaker-to-mic bleed (up to 18 VAD
+    frames / 576 ms; requiring `corr >= 0.50` and `+0.15` above zero-lag so synced room mics and
+    headphones stay at `0`), aligns `p1`/`p2` power comparisons (with 2 frames / 64 ms room-reverb
+    tail), and feeds `Levels` and playback ducking.
+  - `render_playback` now runs right after Stage 3 (`Speakers`, still parallel with Whisper) and for
+    `Method::OwnMic` smoothly ducks single-speaker bleed (`-28 dB` raw floor with 50 ms ramps, never
+    ducking own pauses or genuine overlap) and levels a quiet clean microphone up toward `-18..-20 dBFS`
+    (max +13 dB, noise-floor capped at `-36 dBFS`, transparent soft limiter above `0.80`), leaving
+    `recording.m4a` completely untouched.
+  - Measured on copies of the real desktop recordings: on Sony A7C2, `overlapSec` dropped from
+    `1.57 s` to `0.29 s`, stray bleed at turn edges disappeared, and playback echo during S2 turns
+    dropped from `-19.5 dB` to `-47.4 dB` (28 dB reduction; reverb tail `-23.8 dB` → `-51.8 dB`);
+    on Fifine, S1/S2 playback loudness balance tightened from `-14.9 dB` to `-3.0 dB` while speaker
+    bleed dropped from `-48.5 dB` to `-76.2 dB`.
+- **Configuration-aware setup advice & live speaker-bleed test (`Record.tsx`, `recordingDevice.ts`).**
+  Setup now tailors the bottom guidance to the detected output + mic (warning when open speakers are
+  active, and especially speakers + camera/webcam mic; confirming when headphones + non-Bluetooth mic
+  are active; offering a USB non-camera fallback mic on desktops without a built-in mic). During the
+  3-second chime phase of `RecordingTest`, the app now measures median mic bleed (threshold `>= 0.025`
+  and `>= 0.18` of chime peak, calibrated against live Fifine + desk speakers at `0.0141` / `0.094`)
+  and flags both heavy speaker echo and soft-but-audible mic levels (`0.01..0.045`).
 - **Safety nets & UX (`Record.tsx`, `src-tauri/src/recording.rs`).** Keep-awake sleep lock while
   recording (`keepawake`); free disk-space checks (< 2 GB warn before start, < 500 MB critical
   during recording); Bluetooth microphone detection (`kAudioDevicePropertyTransportType` on macOS,

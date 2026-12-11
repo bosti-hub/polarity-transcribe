@@ -175,10 +175,11 @@ are told apart by track instead of by voice) or an in-person interview in the sa
   In the same room), name, language, microphone (default: Automatic, following OS default changes),
   Bluetooth call-quality warning with one-click switch to the built-in mic, free disk-space
   warning, and a recording test with live bouncing meters.
-- Global system-audio capture without an output picker on macOS 14.6+ (direct Core Audio Global
-  Process Tap, avoiding cpal's duplex-device bug) and Windows 11 (WASAPI Process Loopback across
-  all apps and `eConsole`/`eCommunications` endpoints), with automatic fallback to endpoint
-  loopback on Windows 10. Core Audio is linked weakly so the app still starts on macOS 13.
+- Automatic system-audio capture without an output picker on macOS 14.6+ (direct Core Audio Global
+  Process Tap, avoiding cpal's duplex-device bug and excluding virtual audio-router relay apps)
+  and Windows 10/11 (Multi-Role WASAPI Endpoint Loopback across both `eConsole` and
+  `eCommunications`, keeping virtual microphone cables like VB-Cable/OBS isolated from computer
+  sound). Core Audio is linked weakly so the app still starts on macOS 13.
 - Segment-based recording with automatic hot-swap and failover: each track writes numbered 16-bit
   PCM segments and arrival times to disk, opens a new segment automatically on default-device
   changes, disconnects (falling back to the default device), sample-rate changes (Bluetooth

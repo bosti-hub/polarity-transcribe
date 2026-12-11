@@ -14,8 +14,8 @@ With {ui:record.entry}, you record an interview directly on your own computer â€
 1. Click {ui:home.new} (or {ui:library.newInterview} inside a study), pick {ui:library.kindConversation} and click {ui:record.entry}.
 2. Enter {ui:record.name} (and choose {ui:record.language} if you are outside a study).
 3. Under {ui:record.modeLabel}, choose {ui:record.modeOnline} (two tracks: microphone and computer sound) or {ui:record.modeRoom} (microphone only).
-4. Choose your microphone (set to **Automatic** by default, so the recording follows automatically if you plug in or unplug a headset). On macOS 14.6+ and Windows 11, sound from all other apps is captured automatically; on Windows 10, pick the output device under {ui:record.output}.
-5. **Run the recording test.** Click {ui:record.testRun} under {ui:record.testTitle}. The app checks your microphone for 5 seconds (and in online mode then plays a soft 3-second tone to verify computer sound) and immediately discards the test audio.
+4. Choose your microphone (set to **Automatic** by default, so the recording follows automatically if you plug in or unplug a headset). On macOS 14.6+ and Windows, computer sound from your active output (including Bluetooth hands-free) is captured automatically.
+5. **Run the recording test.** Click {ui:record.testRun} under {ui:record.testTitle}. The app checks your microphone for 5 seconds (and in online mode then plays a soft 3-second tone to verify computer sound and check whether your speakers bleed into your microphone) and immediately discards the test audio.
 6. Ask the participant for permission, then click {ui:record.start}. The first time, your operating system asks for microphone and (on macOS) system audio permission.
 7. During the interview, keep an eye on the level meters. You can change microphones mid-recording via {ui:record.switchMic} without stopping. The app keeps your computer awake while recording.
 8. When finished, click {ui:record.stop} (or {ui:record.discard} to delete it). The app opens {ui:setup.title}, ready to trim and transcribe.
@@ -34,7 +34,7 @@ Unlike imported files, a recording made in the app (`recording.m4a`) is the **on
 
 ::: expert Operating systems, automatic recovery and limits
 - **macOS:** computer sound requires macOS 14.6 or newer (allow Screen & System Audio Recording and Microphone in System Settings > Privacy & Security). The app uses a global Core Audio process tap that captures all other apps and restarts cleanly if you switch between speakers and earphones. On older macOS versions, {ui:record.modeRoom} still works.
-- **Windows:** on Windows 11 the app uses WASAPI Process Loopback (capturing all other apps across Bluetooth hands-free and output switches); on Windows 10 it falls back to endpoint loopback with automatic reconnect. Allow desktop apps microphone access in Windows Settings.
+- **Windows:** the app captures both your default playback and default communications output via WASAPI endpoint loopback (including Bluetooth hands-free and automatic reconnect on output switches), while ignoring virtual microphone cables such as OBS/VB-Cable. Allow desktop apps microphone access in Windows Settings.
 - **Device switches and crash recovery:** each track is written continuously in segments to `recordings`. If you plug in earphones mid-call, Bluetooth drops out or the sample rate changes, the app opens a new segment automatically (or falls back to the default microphone) and stitches everything together seamlessly on stop. After an unexpected exit, the app recovers the recording at next launch. If computer sound stayed completely silent, the app falls back to voice diarisation on your microphone.
 - **Disk space and limits:** a two-track recording uses roughly 0.7 GB per hour of raw audio until finished; the app warns below 2 GB free. There is no pause button during recording. Multiple people on the remote side of an online call share one track and are not yet split by voice.
 :::

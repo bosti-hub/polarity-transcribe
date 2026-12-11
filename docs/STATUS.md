@@ -151,16 +151,19 @@ has Apple notarise it; without them it builds as before (ad hoc).
   codebook with a code named like an existing one.
 - Added 11 December 2026 (late evening): resilient (online) recording overhaul and macOS About
   build number (see DEVLOG, superseding the earlier evening warn-only/resample step). Verified on
-  Windows 11 build 26300 with unit tests + live hardware tests
-  (`the_chime_is_heard_on_the_computers_sound_track` over WASAPI Process Loopback and
-  `switching_microphone_writes_a_second_segment`). Still to try by hand:
+  Windows 11 build 26300 with unit tests + all four live hardware tests over Multi-Role WASAPI
+  Endpoint Loopback (`the_chime_is_heard_on_the_computers_sound_track`,
+  `switching_microphone_writes_a_second_segment`,
+  `switching_microphone_while_system_tap_is_silent_does_not_stall`, and
+  `virtual_cable_output_is_not_captured_on_system_track`: `CABLE Input` `0.000000`, `eConsole`
+  `0.1500`, `eCommunications` `0.1500`). Still to try by hand:
   - on macOS: (1) the recording test with Bluetooth earphones as mic + output, (2) recording with
     the laptop mic and earphones while joining a Teams/Zoom call that opens the earphones' mic
     (Global Process Tap rebuilds on A2DP ↔ HFP rate change), (3) connecting/disconnecting
     Bluetooth mid-call (automatic segment switch & failover), (4) USB duplex headset and eqMac
     virtual output, (5) in-room mode, and (6) the build number in About Polarity Transcribe;
-  - on Windows: live mid-call Bluetooth headset connect/disconnect in the built app and Windows
-    10 endpoint-loopback fallback.
+  - on Windows: live mid-call Bluetooth headset connect/disconnect and desktop mic/speaker test in
+    the built app (with OBS/VB-Cable running too).
 - Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
   ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
   with "skip existing" takes both as done. Fixing it changes how output files are named.

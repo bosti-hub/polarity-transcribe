@@ -631,15 +631,6 @@ fn run_inner(
         return Ok(Outcome::Cancelled);
     }
     let n_tracks = tracks.len();
-
-    // Playback file for the editor (speaker 1 left, speaker 2 right), encoded alongside the
-    // rest of the job: it is only needed once the transcript is there.
-    let playback = dir.join(PLAYBACK_FILE);
-    let mut playback_render = PlaybackRender(None);
-    if !playback.exists() {
-        let (tracks, cancel) = (audio.clone(), cancel.clone());
-        playback_render.0 = Some(std::thread::spawn(move || render_playback(&tracks, &playback, n_samples, &cancel)));
-    }
     rep.at(Stage::Prepare, 1.0);
 
     // ---- 2. Voice activity -----------------------------------------------------------
@@ -770,6 +761,30 @@ fn run_inner(
     let own_mic = attribution.method == Method::OwnMic;
     // Streams that are transcribed: one per speaker with own microphones, otherwise one.
     let stream_spans: Vec<Vec<Span>> = if own_mic { attribution.spans.clone() } else { vec![vad_spans[0].clone()] };
+
+    // Playback file for the editor (speaker 1 left, speaker 2 right), encoded alongside
+    // recognition: with own_mic we softly duck single-speaker bleed (e.g. desk speakers into a
+    // camera mic) and level a quiet microphone up to match the other track while keeping the raw
+    // original recording untouched.
+    let playback = dir.join(PLAYBACK_FILE);
+    let mut playback_render = PlaybackRender(None);
+    if !playback.exists() {
+        let mix = if own_mic && audio.len() == 2 && stream_spans.len() == 2 {
+            let p1 = activity::frame_power(|s, n| audio[0].read(s, n), n_samples as u64)?;
+            let p2 = activity::frame_power(|s, n| audio[1].read(s, n), n_samples as u64)?;
+            let gains = activity::playback_gains([&p1, &p2], [&stream_spans[0], &stream_spans[1]]);
+            let bleed_lag_sec = attribution
+                .bleed
+                .as_ref()
+                .map(|b| b.bleed_lag_frames as f64 * VAD_FRAME_SEC)
+                .unwrap_or(0.0);
+            PlaybackMix::OwnMic { spans: [stream_spans[0].clone(), stream_spans[1].clone()], bleed_lag_sec, gains }
+        } else {
+            PlaybackMix::Raw
+        };
+        let (tracks, cancel) = (audio.clone(), cancel.clone());
+        playback_render.0 = Some(std::thread::spawn(move || render_playback(&tracks, &playback, n_samples, mix, &cancel)));
+    }
     rep.at(Stage::Speakers, 1.0);
 
     // ---- 4. Chunk plan -----------------------------------------------------------------
@@ -1134,9 +1149,19 @@ fn tail_of(words: &[SpokenWord]) -> Option<String> {
     Some(words[from..].iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "))
 }
 
+/// How [`render_playback`] treats the tracks when creating the editor's listening copy.
+enum PlaybackMix {
+    Raw,
+    OwnMic {
+        spans: [Vec<Span>; 2],
+        bleed_lag_sec: f64,
+        gains: [f32; 2],
+    },
+}
+
 /// Encode the aligned tracks into one AAC file (mono, or stereo with one speaker per side).
 /// Stops without a file when `cancel` is set.
-fn render_playback(tracks: &[TrackAudio], out: &Path, n_samples: usize, cancel: &AtomicBool) -> Result<()> {
+fn render_playback(tracks: &[TrackAudio], out: &Path, n_samples: usize, mix: PlaybackMix, cancel: &AtomicBool) -> Result<()> {
     use std::process::Stdio;
     let part = out.with_extension("part.m4a");
     let mut cmd = ffmpeg::ffmpeg_command();
@@ -1156,7 +1181,14 @@ fn render_playback(tracks: &[TrackAudio], out: &Path, n_samples: usize, cancel: 
                 return Ok(false);
             }
             let n = (16_000 * 20).min(n_samples - pos);
-            let blocks: Vec<Vec<f32>> = tracks.iter().map(|t| t.read(pos as u64, n)).collect::<Result<_>>()?;
+            let mut blocks: Vec<Vec<f32>> = tracks.iter().map(|t| t.read(pos as u64, n)).collect::<Result<_>>()?;
+            if let PlaybackMix::OwnMic { spans, bleed_lag_sec, gains } = &mix {
+                if blocks.len() == 2 {
+                    let block_start = pos as f64 / RATE;
+                    activity::polish_playback_track(&mut blocks[0], block_start, &spans[0], &spans[1], *bleed_lag_sec, gains[0], ANALYSIS_RATE);
+                    activity::polish_playback_track(&mut blocks[1], block_start, &spans[1], &spans[0], -*bleed_lag_sec, gains[1], ANALYSIS_RATE);
+                }
+            }
             buf.clear();
             for i in 0..n {
                 for b in &blocks {
