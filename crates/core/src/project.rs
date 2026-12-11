@@ -10,8 +10,10 @@ use crate::fsutil::{now_ms, read_json, write_json};
 use crate::stereo::{StereoKind, StereoVerdict};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -224,13 +226,31 @@ pub mod files {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    /// One lock per project, shared by every clone of the store (see `lock`).
+    locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
 }
 
 impl Store {
     pub fn new(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(&root).with_context(|| format!("could not create {}", root.display()))?;
-        Ok(Self { root })
+        Ok(Self { root, locks: Arc::default() })
+    }
+
+    /// The lock to hold while a project's file is read, changed and written, so two such changes
+    /// (an import finishing, a setting, the end of a transcription) never overwrite each other.
+    pub fn lock(&self, id: &str) -> Arc<Mutex<()>> {
+        self.locks.lock().unwrap_or_else(PoisonError::into_inner).entry(id.to_string()).or_default().clone()
+    }
+
+    /// Load a project, change it and save it, all under its lock.
+    pub fn update<T>(&self, id: &str, change: impl FnOnce(&mut Project) -> T) -> Result<(Project, T)> {
+        let lock = self.lock(id);
+        let _guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut p = self.load(id)?;
+        let out = change(&mut p);
+        self.save(&mut p)?;
+        Ok((p, out))
     }
 
     pub fn root(&self) -> &Path {
@@ -308,6 +328,7 @@ impl Store {
         if dir.exists() {
             fs::remove_dir_all(&dir).with_context(|| format!("could not delete {}", dir.display()))?;
         }
+        self.locks.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
         Ok(())
     }
 
@@ -376,6 +397,27 @@ mod tests {
         store.sweep();
         let ids: Vec<String> = store.list().into_iter().map(|p| p.id).collect();
         assert_eq!(ids, [kept.id]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Two imports finishing at once each load the project, set their own slot and save: without
+    /// the project's lock one of them was lost.
+    #[test]
+    fn concurrent_updates_keep_every_change() {
+        let (store, dir) = temp_store();
+        let p = store.create("Interview", Language::Nl).unwrap();
+        let threads: Vec<_> = (0..4)
+            .map(|t| {
+                let (store, id) = (store.clone(), p.id.clone());
+                std::thread::spawn(move || {
+                    for i in 0..10 {
+                        store.update(&id, |p| p.glossary.push(format!("{t}-{i}"))).unwrap();
+                    }
+                })
+            })
+            .collect();
+        threads.into_iter().for_each(|t| t.join().unwrap());
+        assert_eq!(store.load(&p.id).unwrap().glossary.len(), 40);
         let _ = fs::remove_dir_all(dir);
     }
 

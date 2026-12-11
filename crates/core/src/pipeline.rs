@@ -486,7 +486,10 @@ pub fn run(
     let mut project = store.load(project_id)?;
     let dir = store.dir(project_id)?;
     let result = run_inner(&mut project, &dir, cfg, cancel, progress);
-    // Reload-free status update: only the fields the job owns are touched.
+    // Reload-free status update: only the fields the job owns are touched, under the project's
+    // lock so a change saved meanwhile (an import, a setting) is not overwritten.
+    let lock = store.lock(project_id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut fresh = store.load(project_id).unwrap_or(project.clone());
     match &result {
         Ok(Outcome::Done) => {
@@ -1085,11 +1088,7 @@ fn run_inner(
         &AssembleOpts { language: project.language, tags: project.tags(), pause_threshold: project.pause_threshold, speaker_count, mark_overlap: own_mic, verbatim: project.verbatim },
     );
 
-    let transcript_file = dir.join(files::TRANSCRIPT);
-    if transcript_file.exists() {
-        let _ = fs::rename(&transcript_file, dir.join(files::TRANSCRIPT_BACKUP));
-    }
-    write_json(&transcript_file, &transcript)?;
+    replace_transcript(dir, &transcript)?;
     write_json(
         &dir.join(REPORT_FILE),
         &JobReport {
@@ -1115,6 +1114,16 @@ fn run_inner(
     }
     rep.at(Stage::Finish, 1.0);
     Ok(Outcome::Done)
+}
+
+/// Write a new transcript, keeping the previous one as the backup. The old file is copied, not
+/// moved, so a failed write still leaves `transcript.json` as it was.
+fn replace_transcript<T: Serialize>(dir: &Path, transcript: &T) -> Result<()> {
+    let transcript_file = dir.join(files::TRANSCRIPT);
+    if let Ok(old) = fs::read(&transcript_file) {
+        let _ = write_atomic(&dir.join(files::TRANSCRIPT_BACKUP), &old);
+    }
+    write_json(&transcript_file, transcript)
 }
 
 fn tail_of(words: &[SpokenWord]) -> Option<String> {
@@ -1189,6 +1198,29 @@ mod tests {
 
     fn words(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    /// Transcribing again moved `transcript.json` aside before writing the new one: when that
+    /// write failed, the interview had no transcript left.
+    #[test]
+    fn a_failed_transcript_write_keeps_the_old_transcript() {
+        struct Unwritable;
+        impl Serialize for Unwritable {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> std::result::Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("cannot be written"))
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("pt-replace-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(files::TRANSCRIPT), br#"{"old":true}"#).unwrap();
+
+        assert!(replace_transcript(&dir, &Unwritable).is_err());
+        assert_eq!(fs::read(dir.join(files::TRANSCRIPT)).unwrap(), br#"{"old":true}"#);
+
+        replace_transcript(&dir, &serde_json::json!({ "new": true })).unwrap();
+        assert_eq!(read_json::<serde_json::Value>(&dir.join(files::TRANSCRIPT)).unwrap()["new"], true);
+        assert_eq!(fs::read(dir.join(files::TRANSCRIPT_BACKUP)).unwrap(), br#"{"old":true}"#);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

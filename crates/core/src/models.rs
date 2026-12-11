@@ -134,9 +134,12 @@ pub fn install_verified(spec: &ModelSpec, candidate: &Path, models_dir: &Path, c
     fs::create_dir_all(models_dir)?;
     let target = spec.path(models_dir);
     if copy {
+        // The copy is as large as the model: never leave it behind when it cannot be put in place.
         let tmp = models_dir.join(format!("{}.import", spec.file));
-        fs::copy(candidate, &tmp)?;
-        fs::rename(&tmp, &target)?;
+        if let Err(e) = fs::copy(candidate, &tmp).and_then(|_| fs::rename(&tmp, &target)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e).with_context(|| format!("could not put the model in {}", models_dir.display()));
+        }
     } else {
         fs::rename(candidate, &target)?;
     }
@@ -164,6 +167,35 @@ mod tests {
         assert_eq!(fs::metadata(&p).unwrap().len(), VAD_MODEL.len() as u64);
         let never = AtomicBool::new(false);
         assert_eq!(sha256_file(&p, &never).unwrap(), "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A model imported from a file is copied first; when it cannot be put in place, that copy (as
+    /// large as the model) must not stay behind.
+    #[test]
+    fn a_failed_import_leaves_no_copy_behind() {
+        let dir = std::env::temp_dir().join(format!("pt-models-{}", uuid::Uuid::new_v4()));
+        let spec = ModelSpec {
+            id: "test",
+            tier: Tier::Light,
+            file: "test.bin",
+            url: "https://example.invalid/test.bin",
+            size: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
+        let source = dir.join("picked.bin");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&source, b"abc").unwrap();
+        // A folder where the model goes: the final rename fails.
+        fs::create_dir_all(spec.path(&dir)).unwrap();
+        let never = AtomicBool::new(false);
+        assert!(install_verified(&spec, &source, &dir, &never, true).is_err());
+        assert!(!dir.join("test.bin.import").exists());
+
+        fs::remove_dir_all(spec.path(&dir)).unwrap();
+        install_verified(&spec, &source, &dir, &never, true).unwrap();
+        assert_eq!(fs::read(spec.path(&dir)).unwrap(), b"abc");
+        assert!(source.is_file(), "the picked file is copied, not moved");
         let _ = fs::remove_dir_all(dir);
     }
 }
