@@ -11,7 +11,7 @@ Polarity Transcribe runs one transcription at a time in the background. You can 
 
 ## Steps
 
-1. **Start one interview:** click {ui:setup.start} in {ui:setup.title}. The progress screen shows the overall percentage, estimated time left, each stage and the most recently recognised text under {ui:progress.livePreview}.
+1. **Start one interview:** click {ui:setup.start} in {ui:setup.title}. The progress screen shows the overall percentage, estimated time left, each stage and the most recently recognised text under {ui:progress.livePreview}. If another transcription is still running, it shows {ui:progress.queuedTitle} instead, and the interview starts by itself when that one is done; {ui:progress.stop} takes it out of the queue again.
 2. **Queue multiple interviews:** on the start screen (or inside a study), click {ui:library.transcribeAll}. Every interview in view that has a recording and is waiting, interrupted or failed is queued oldest first. Waiting interviews show the {ui:library.queued} badge.
 3. **Keep working in the background:** click {ui:progress.toOverview} (or the back button) to leave the progress screen. Transcription keeps running, and its progress bar also appears in the interview list.
 4. **Interrupt and resume:** click {ui:progress.stop} to pause cleanly after the current fragment — or simply close the app. Everything already recognised is saved. Reopen the interview later and click {ui:progress.resume} to continue where it stopped.

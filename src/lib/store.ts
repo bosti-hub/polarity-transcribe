@@ -73,6 +73,8 @@ interface AppState {
 
   init: () => Promise<void>;
   queueImports: (projectId: string, paths: string[]) => void;
+  /** Forget how an interview's last job ended, before it is transcribed again. */
+  forgetJob: (projectId: string) => void;
   takeImports: (projectId: string) => string[];
   go: (route: Route) => void;
   /** Where Settings and the manual return to: the screen they were opened from. */
@@ -127,6 +129,11 @@ export const useApp = create<AppState>((set, get) => ({
   bumpLibrary: () => set((s) => ({ libraryVersion: s.libraryVersion + 1 })),
 
   queueImports: (projectId, paths) => set((s) => ({ pendingImports: { ...s.pendingImports, [projectId]: paths } })),
+  forgetJob: (projectId) =>
+    set((s) => {
+      const { [projectId]: _gone, ...jobs } = s.jobs;
+      return { jobs };
+    }),
   takeImports: (projectId) => {
     const paths = get().pendingImports[projectId] ?? [];
     if (paths.length > 0) {

@@ -33,7 +33,23 @@ export function stageOf(p: Project, job: JobProgress | undefined, queued: boolea
   }
 }
 
-export const STAGE_STYLE: Record<Stage, { label: TKey; tone: "neutral" | "accent" | "ok" | "warn" | "danger" }> = {
+/**
+ * What the progress screen shows for an interview: its job (live, or fetched on opening) and its
+ * file. While it waits in the queue, how an earlier run of it ended and the text it has now are
+ * not this transcription's: it is neither done (which would open the old text to be edited, and
+ * the new one would then replace those edits) nor failed nor interrupted.
+ */
+export function progressState(job: JobProgress | null | undefined, project: Project | null, loaded: boolean, queued: boolean) {
+  const state = job?.state ?? null;
+  const running = state === "running";
+  const waiting = queued && !running;
+  const failed = !waiting && (state === "error" || (!job && project?.status === "failed"));
+  const done = !waiting && (state === "done" || (loaded && !running && project?.status === "ready"));
+  const paused = loaded && !running && !waiting && !failed && !done;
+  return { running, queued: waiting, failed, done, paused };
+}
+
+export const STAGE_STYLE: Record<Stage,{ label: TKey; tone: "neutral" | "accent" | "ok" | "warn" | "danger" }> = {
   importing: { label: "library.importing", tone: "neutral" },
   setup: { label: "home.statusSetup", tone: "neutral" },
   failed: { label: "home.statusFailed", tone: "danger" },

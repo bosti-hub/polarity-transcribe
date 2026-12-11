@@ -1,6 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { pseudonymisedTable, quoteParticipant } from "./interviews";
-import type { Project, Study } from "./types";
+import { progressState, pseudonymisedTable, quoteParticipant } from "./interviews";
+import type { JobProgress, Project, Study } from "./types";
+
+describe("the progress screen of an interview waiting in the queue", () => {
+  const project = (status: Project["status"]) => ({ id: "p1", status }) as Project;
+  const job = (state: JobProgress["state"]) => ({ projectId: "p1", stage: "finish", stageFraction: 1, fraction: 1, etaSeconds: null, preview: null, state }) as JobProgress;
+
+  it("is not done while its new transcription waits, so the old text is not opened to be edited", () => {
+    const s = progressState(undefined, project("ready"), true, true);
+    expect(s.done).toBe(false);
+    expect(s.queued).toBe(true);
+    expect(s.paused).toBe(false);
+  });
+
+  it("ignores how an earlier run of it ended", () => {
+    expect(progressState(job("done"), project("processing"), true, true).done).toBe(false);
+    expect(progressState(job("error"), project("failed"), true, true).failed).toBe(false);
+  });
+
+  it("shows waiting, not interrupted, for an interview never transcribed", () => {
+    const s = progressState(null, project("setup"), true, true);
+    expect(s.paused).toBe(false);
+    expect(s.queued).toBe(true);
+  });
+
+  it("is unchanged when it is not waiting", () => {
+    expect(progressState(undefined, project("ready"), true, false).done).toBe(true);
+    expect(progressState(null, project("processing"), true, false).paused).toBe(true);
+    expect(progressState(job("running"), project("processing"), true, false).running).toBe(true);
+    expect(progressState(job("error"), project("processing"), true, false).failed).toBe(true);
+  });
+});
 
 describe("who said a quote", () => {
   const study = {

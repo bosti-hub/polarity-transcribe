@@ -252,6 +252,8 @@ export function Setup({ projectId }: { projectId: string }) {
     setStarting(true);
     try {
       await flush();
+      // An earlier run's "done" would send the progress screen straight on to the old text.
+      useApp.getState().forgetJob(projectId);
       await api.startJob(projectId);
       go({ name: "progress", id: projectId });
     } catch (e) {

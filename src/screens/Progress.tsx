@@ -1,13 +1,14 @@
 // Transcription progress: a calm card with the overall percentage, the stage list, time left
 // and the most recently recognised text. Pausing, resuming and failures are handled here too.
 
-import { AlertCircle, ArrowLeft, Check, Laptop, Layers, LogOut, Pause, Play, Square } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Hourglass, Laptop, Layers, LogOut, Pause, Play, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Frame } from "@/components/Frame";
 import { HelpButton } from "@/help/HelpLink";
 import { Button, Callout, Progress, Spinner, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { useT, type TFn } from "@/lib/i18n";
+import { progressState } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
 import type { JobProgress, JobStage, Project } from "@/lib/types";
@@ -27,6 +28,7 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
   const t = useT();
   const go = useApp((s) => s.go);
   const live = useApp((s) => s.jobs[projectId]);
+  const inQueue = useApp((s) => s.queue.includes(projectId));
   const [project, setProject] = useState<Project | null>(null);
   const [fetched, setFetched] = useState<JobProgress | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -53,9 +55,7 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
 
   const job = live ?? fetched;
   const state = job?.state ?? null;
-  const running = state === "running";
-  const failed = state === "error" || (!job && project?.status === "failed");
-  const done = state === "done" || (loaded && !running && project?.status === "ready");
+  const { running, queued, failed, done, paused } = progressState(job, project, loaded, inQueue);
 
   useEffect(() => {
     if (done) go({ name: "editor", id: projectId });
@@ -77,6 +77,9 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
 
   const resume = () => {
     setResuming(true);
+    // How the run before ended is not this one's.
+    useApp.getState().forgetJob(projectId);
+    setFetched(null);
     api.startJob(projectId).catch((e) => {
       setResuming(false);
       toastError(e);
@@ -87,7 +90,6 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
   const pct = Math.floor(fraction * 100);
   const stages = stageList(project, job?.stage);
   const currentIndex = job ? stages.indexOf(job.stage) : -1;
-  const paused = loaded && !running && !failed && !done;
   // Interrupted in an earlier session: there are no numbers to show, only that it can go on.
   const idle = paused && !job;
   const errorText = job?.error ?? project?.error ?? null;
@@ -114,7 +116,15 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
               </Callout>
             )}
           <div className="anim-pop w-full rounded-2xl border border-line bg-surface p-7 shadow-card sm:p-8">
-            {idle ? (
+            {queued ? (
+              <div className="flex flex-col items-center py-4 text-center">
+                <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <Hourglass className="size-5" />
+                </span>
+                <h2 className="mt-4 text-lg font-semibold text-fg">{t("progress.queuedTitle")}</h2>
+                <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-fg-2">{t("progress.queuedBody")}</p>
+              </div>
+            ) : idle ? (
               <div className="flex flex-col items-center py-4 text-center">
                 <span className="flex size-12 items-center justify-center rounded-full bg-warn-soft text-warn">
                   <Pause className="size-5" />

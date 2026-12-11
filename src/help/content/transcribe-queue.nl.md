@@ -11,7 +11,7 @@ Polarity Transcribe verwerkt één transcriptie tegelijk op de achtergrond. Je k
 
 ## Stappen
 
-1. **Eén interview starten:** klik op {ui:setup.start} in {ui:setup.title}. Het voortgangsscherm toont het percentage, de geschatte resterende tijd, de fasen en onder {ui:progress.livePreview} de laatst herkende tekst.
+1. **Eén interview starten:** klik op {ui:setup.start} in {ui:setup.title}. Het voortgangsscherm toont het percentage, de geschatte resterende tijd, de fasen en onder {ui:progress.livePreview} de laatst herkende tekst. Loopt er nog een andere transcriptie, dan staat er {ui:progress.queuedTitle} en begint het interview vanzelf zodra die klaar is; met {ui:progress.stop} haal je het weer uit de wachtrij.
 2. **Meerdere interviews tegelijk in de wachtrij zetten:** klik op het startscherm (of in een studie) op {ui:library.transcribeAll}. Alle klaargezette, onderbroken of mislukte interviews met een opname worden op volgorde van toevoegen achter elkaar verwerkt. Wachtende interviews krijgen het label {ui:library.queued}.
 3. **Verder werken op de achtergrond:** klik op {ui:progress.toOverview} (of de terugknop) om het voortgangsscherm te verlaten. De transcriptie loopt gewoon door en je ziet de voortgangsbalk ook in de lijst.
 4. **Onderbreken en hervatten:** klik op {ui:progress.stop} om na het lopende fragment netjes te stoppen — of sluit de app. Alle reeds herkende stukken blijven bewaard. Open het interview later opnieuw en klik op {ui:progress.resume} om door te gaan waar je gebleven was.
