@@ -64,7 +64,11 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
+      # The whole history: the build number in Settings and in the guide for an AI assistant is
+      # the number of commits (vite.config.ts), which a shallow checkout would make 1.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # --- Build environment -------------------------------------------------------------------
 
