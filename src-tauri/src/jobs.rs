@@ -3,7 +3,7 @@
 use crate::state::{AppState, JobHandle, JobProgress};
 use pt_core::models::{self, CATALOG};
 use pt_core::pipeline::{self, JobConfig, Outcome, Stage};
-use pt_core::project::Status;
+use pt_core::project::{Project, Status};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -113,7 +113,7 @@ fn start_next(app: &AppHandle) {
 fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     let app = app.clone();
     let settings = state.settings.lock().unwrap().clone();
-    let mut project = state.store.load(&id).map_err(err)?;
+    let project = state.store.load(&id).map_err(err)?;
     if !project.sources.iter().any(Option::is_some) {
         return Err("this interview has no recording yet".into());
     }
@@ -131,25 +131,7 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
         .ok_or("no speech model is installed yet")?;
     let vad_model = models::ensure_vad(&state.models_dir).map_err(err)?;
 
-    let cancel = Arc::new(AtomicBool::new(false));
-    let last = Arc::new(Mutex::new(None));
-    {
-        let mut job = state.job.lock().unwrap();
-        if let Some(running) = job.as_ref() {
-            return if running.project_id == id {
-                Ok(())
-            } else {
-                Err("another transcription is still running; wait for it to finish or interrupt it first".into())
-            };
-        }
-        *job = Some(JobHandle { project_id: id.clone(), cancel: cancel.clone(), last: last.clone() });
-    }
-    project.status = Status::Processing;
-    project.error = None;
-    if let Err(e) = state.store.save(&mut project) {
-        *state.job.lock().unwrap() = None;
-        return Err(err(e));
-    }
+    let Some((cancel, last)) = claim(state, &project)? else { return Ok(()) };
 
     let cfg = JobConfig {
         model: spec.path(&state.models_dir),
@@ -276,6 +258,40 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     Ok(())
 }
 
+type Claimed = (Arc<AtomicBool>, Arc<Mutex<Option<JobProgress>>>);
+
+/// Take the running slot for `read` (the interview as `launch` read it) and mark it as being
+/// transcribed. `None` when this interview is running already.
+///
+/// The mark is made under the interview's lock on a fresh copy, not on `read`: `launch` reads the
+/// interview outside that lock (on the job thread when the queue moves on), so a change saved
+/// since (a setting, notes, an import finishing) would otherwise be overwritten.
+fn claim(state: &AppState, read: &Project) -> CmdResult<Option<Claimed>> {
+    let id = &read.id;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let last = Arc::new(Mutex::new(None));
+    {
+        let mut job = state.job.lock().unwrap();
+        if let Some(running) = job.as_ref() {
+            return if &running.project_id == id {
+                Ok(None)
+            } else {
+                Err("another transcription is still running; wait for it to finish or interrupt it first".into())
+            };
+        }
+        *job = Some(JobHandle { project_id: id.clone(), cancel: cancel.clone(), last: last.clone() });
+    }
+    let marked = state.store.update(id, |p| {
+        p.status = Status::Processing;
+        p.error = None;
+    });
+    if let Err(e) = marked {
+        *state.job.lock().unwrap() = None;
+        return Err(err(e));
+    }
+    Ok(Some((cancel, last)))
+}
+
 #[tauri::command]
 pub fn cancel_job(app: AppHandle, state: State<'_, AppState>, id: String) {
     // A waiting interview just leaves the queue.
@@ -334,5 +350,25 @@ mod tests {
             put_in_line(&mut queue, id.to_string(), batch);
         }
         assert_eq!(queue, ["i1", "i2", "i3", "b1", "b2", "b3"]);
+    }
+
+    #[test]
+    fn a_change_saved_while_a_job_starts_is_kept() {
+        let root = std::env::temp_dir().join(format!("pt-jobs-claim-{}", pt_core::fsutil::now_ms()));
+        let state = AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Interview", pt_core::asr::Language::Nl).unwrap();
+
+        // The job starts from the interview as read; meanwhile the researcher's notes are saved.
+        let read = state.store.load(&p.id).unwrap();
+        state.store.update(&p.id, |p| p.notes = "Typed while it started".into()).unwrap();
+        assert!(claim(&state, &read).unwrap().is_some());
+
+        let now = state.store.load(&p.id).unwrap();
+        assert_eq!(now.status, Status::Processing);
+        assert_eq!(now.notes, "Typed while it started");
+        // The same interview again: already running, nothing claimed twice.
+        assert!(claim(&state, &now).unwrap().is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
