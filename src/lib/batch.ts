@@ -59,6 +59,11 @@ export interface BatchItem {
   error?: string;
   /** The files written. */
   outputs: string[];
+  /**
+   * The interview this file was transcribed into and kept as when its output could not be
+   * written: running it again only writes it from there, it is not transcribed a second time.
+   */
+  kept?: string;
 }
 
 export type Phase = "setup" | "running" | "finished";
@@ -268,8 +273,11 @@ async function prepare(item: BatchItem) {
   }
 }
 
-/** Write a transcribed file's outputs, then let its project go. */
-async function finish(item: BatchItem, projectId: string) {
+/**
+ * Write a transcribed file's outputs, then let its project go. `own` is false for an interview
+ * kept after an earlier failed write: that one stays in the library, as the researcher was told.
+ */
+async function finish(item: BatchItem, projectId: string, own = true) {
   const { config } = useBatch.getState();
   update(item.path, { state: "exporting", fraction: 1 });
   try {
@@ -302,17 +310,32 @@ async function finish(item: BatchItem, projectId: string) {
       });
       if (path) outputs.push(path);
     }
-    await discard(projectId);
+    if (own) await discard(projectId);
     if (config.keep) useApp.getState().bumpLibrary();
-    update(item.path, { state: "done", outputs });
+    update(item.path, { state: "done", outputs, kept: undefined });
   } catch (e) {
     // Not written (a full disk, a folder that is gone or read-only): the transcription took
     // long, so it stays, as an interview in the library, instead of being deleted.
-    const kept = config.keep || (await api.updateProject(projectId, { batch: false }).then(() => true, () => false));
+    const kept = !own || config.keep || (await api.updateProject(projectId, { batch: false }).then(() => true, () => false));
     if (kept) useApp.getState().bumpLibrary();
     const note = kept ? ` ${translate(useApp.getState().settings.uiLanguage, "batch.keptAfterFail")}` : "";
-    update(item.path, { state: "failed", error: errorMessage(e) + note });
+    update(item.path, { state: "failed", error: errorMessage(e) + note, kept: kept ? projectId : undefined });
   }
+}
+
+/** Write a file kept as an interview after a failed write again; false when that interview is gone. */
+async function rewrite(item: BatchItem, projectId: string): Promise<boolean> {
+  const there = await api.getProject(projectId).then(
+    () => true,
+    () => false,
+  );
+  if (!there) {
+    // Deleted from the library since: transcribe the recording again.
+    update(item.path, { kept: undefined });
+    return false;
+  }
+  await finish(item, projectId, false);
+  return true;
 }
 
 function onJob(p: JobProgress) {
@@ -361,6 +384,8 @@ async function run() {
     const { items, config } = useBatch.getState();
     const todo = items.filter((i) => i.state === "waiting" && runs(i, config));
     for (const item of todo) {
+      if (useBatch.getState().stopping) break;
+      if (item.kept && (await rewrite(item, item.kept))) continue;
       // One file waits ready in the queue while the one before it is transcribed: its import
       // overlaps that work, and the decoded audio of only two files is on disk at a time.
       await waitFor((s) => s.stopping !== null || !s.items.some((i) => i.state === "queued"));

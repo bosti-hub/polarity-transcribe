@@ -13,6 +13,8 @@ const backend = vi.hoisted(() => ({
   patches: [] as unknown[],
   onJob: null as ((p: JobProgress) => void) | null,
   bumped: 0,
+  created: 0,
+  queued: 0,
 }));
 
 vi.mock("./api", () => ({
@@ -27,13 +29,17 @@ vi.mock("./api", () => ({
     queueChanged: async () => () => {},
   },
   api: {
-    createProject: async () => backend.project,
+    createProject: async () => {
+      backend.created++;
+      return backend.project;
+    },
     updateProject: async (_id: string, patch: unknown) => {
       backend.patches.push(patch);
       return backend.project;
     },
     importAudio: async () => {},
     queueJobs: async (ids: string[]) => {
+      backend.queued++;
       // The transcription is done as soon as it is queued.
       setTimeout(() => backend.onJob?.({ projectId: ids[0], stage: "transcribe", stageFraction: 1, fraction: 1, etaSeconds: null, preview: null, state: "done" } as JobProgress), 0);
     },
@@ -113,6 +119,8 @@ function setUp(keep: boolean, studyId: string | null) {
   backend.deleted = [];
   backend.patches = [];
   backend.bumped = 0;
+  backend.created = 0;
+  backend.queued = 0;
   useBatch.setState({
     phase: "setup",
     stopping: null,
@@ -161,5 +169,28 @@ describe("batch run", () => {
     expect(backend.deleted).toEqual([]);
     expect(backend.patches).toEqual([{ batch: false }]);
     expect(backend.bumped).toBeGreaterThan(0);
+  });
+
+  it("runs a file kept after a failed write again by writing it, not by transcribing it twice", async () => {
+    for (const keep of [false, true]) {
+      setUp(keep, null);
+      backend.failWrite = true;
+      expect((await runBatch()).state).toBe("failed");
+      expect(backend.created).toBe(1);
+      expect(backend.queued).toBe(1);
+
+      // The disk has room again: "Run the rest again".
+      backend.failWrite = false;
+      useBatch.getState().retry();
+      await vi.waitFor(() => expect(useBatch.getState().phase).toBe("finished"), { timeout: 5000 });
+      const item = useBatch.getState().items[0];
+      expect(item.state).toBe("done");
+      expect(backend.written.get("D:\\Opnames\\Gesprek Jan de Vries.txt")).toContain("Ik ben Jan [uhm] de Vries.");
+      // The kept interview is written from; no second interview, no second transcription.
+      expect(backend.created).toBe(1);
+      expect(backend.queued).toBe(1);
+      // And it stays in the library, as the researcher was told.
+      expect(backend.deleted).toEqual([]);
+    }
   });
 });
