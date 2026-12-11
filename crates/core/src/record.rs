@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -260,7 +260,12 @@ pub struct Options {
 /// State one track shares between its audio callback, its writer and the app.
 struct Shared {
     track: Track,
+    /// The rate of the track's file: the device's rate when the recording started. A stream
+    /// opened again at another rate is converted to it.
     rate: u32,
+    /// Set when the stream stopped delivering (its device changed rate or went away); the
+    /// recorder then opens it again.
+    stream_stopped: AtomicBool,
     /// The device this track records, and the system's default device of its kind when the
     /// recording started: together they tell the app that the sound went elsewhere (a headset
     /// connected halfway through an interview).
@@ -333,10 +338,13 @@ impl Recorder {
         let thread = std::thread::Builder::new().name("recorder".into()).spawn(move || {
             let mut writers = Vec::new();
             match open_streams(&folder, &opts, &started_cell, &mut writers) {
-                Ok((streams, started, started_ms, tracks)) => {
+                Ok((mut live, started, started_ms, tracks)) => {
                     let _ = ready_tx.send(Ok((started, started_ms, tracks)));
-                    let _ = stop_rx.recv();
-                    drop(streams);
+                    // Until stopped: open a stream again that stopped (see Live).
+                    while let Err(mpsc::RecvTimeoutError::Timeout) = stop_rx.recv_timeout(Duration::from_millis(250)) {
+                        live.iter_mut().for_each(Live::revive);
+                    }
+                    drop(live);
                 }
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
@@ -423,11 +431,11 @@ impl Drop for Recorder {
     }
 }
 
-type Streams = (Vec<cpal::Stream>, Instant, u64, Vec<(Arc<Shared>, TrackMeta)>);
+type Streams = (Vec<Live>, Instant, u64, Vec<(Arc<Shared>, TrackMeta)>);
 
 fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, writers: &mut Vec<JoinHandle<()>>) -> Result<Streams> {
     let host = cpal::default_host();
-    let mut streams = Vec::new();
+    let mut live = Vec::new();
     let mut tracks = Vec::new();
 
     let mic = match &opts.microphone {
@@ -437,25 +445,66 @@ fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, wr
     .or_else(|| host.default_input_device())
     .context("no microphone found")?;
     let default_mic = host.default_input_device().as_ref().and_then(describe).map(|(id, _)| id);
-    let (stream, track) = open_track(&mic, Track::Microphone, default_mic, dir, started.clone(), writers).context("could not record from the microphone")?;
-    streams.push(stream);
-    tracks.push(track);
+    let (track, meta) = open_track(&mic, Track::Microphone, default_mic, dir, started.clone(), writers).context("could not record from the microphone")?;
+    tracks.push((track.shared.clone(), meta));
+    live.push(track);
 
     if opts.system {
         let out = output_device(&host, opts.output.as_deref())?;
         let default_out = host.default_output_device().as_ref().and_then(describe).map(|(id, _)| id);
-        let (stream, track) = open_track(&out, Track::System, default_out, dir, started.clone(), writers).context("could not record the computer's sound")?;
-        streams.push(stream);
-        tracks.push(track);
+        let (track, meta) = open_track(&out, Track::System, default_out, dir, started.clone(), writers).context("could not record the computer's sound")?;
+        tracks.push((track.shared.clone(), meta));
+        live.push(track);
     }
     // Start the clock only after device opening / OS permission prompts finish, so waiting for
     // permission does not prepend dead silence to the recording.
     let t0 = *started.get_or_init(Instant::now);
     let t0_ms = now_ms();
-    for s in &streams {
-        s.play().context("could not start recording")?;
+    for l in &live {
+        if let Some(stream) = &l.stream {
+            stream.play().context("could not start recording")?;
+        }
     }
-    Ok((streams, t0, t0_ms, tracks))
+    Ok((live, t0, t0_ms, tracks))
+}
+
+/// A track's stream, opened again when it stops. A Bluetooth headset switches to its
+/// hands-free profile, at another sample rate, when a call (or this recording) opens its
+/// microphone, and back when that closes; the stream on it then stops ("device sample rate
+/// changed"). A device that went away and came back stops it too. The track's file keeps its
+/// rate and the gap is silence in the finished recording.
+struct Live {
+    shared: Arc<Shared>,
+    tx: mpsc::Sender<Chunk>,
+    started: Arc<OnceLock<Instant>>,
+    stream: Option<cpal::Stream>,
+    tried: Instant,
+}
+
+impl Live {
+    /// Opens a stopped stream again, at most once a second.
+    fn revive(&mut self) {
+        if !self.shared.stream_stopped.load(Ordering::Relaxed) || self.tried.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        self.tried = Instant::now();
+        // The old stream first: on macOS it holds a tap on the device.
+        self.stream = None;
+        let host = cpal::default_host();
+        let devices = match self.shared.track {
+            Track::Microphone => host.input_devices(),
+            Track::System => host.output_devices(),
+        };
+        let Some(device) = devices.ok().and_then(|d| find(d, &self.shared.device_id)) else { return };
+        match build_stream(&device, &self.shared, &self.tx, &self.started).and_then(|s| s.play().map(|_| s).map_err(Into::into)) {
+            Ok(stream) => {
+                self.stream = Some(stream);
+                self.shared.stream_stopped.store(false, Ordering::Relaxed);
+                *self.shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = None;
+            }
+            Err(e) => *self.shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = Some(format!("{e:#}")),
+        }
+    }
 }
 
 fn open_track(
@@ -465,19 +514,13 @@ fn open_track(
     dir: &Path,
     started: Arc<OnceLock<Instant>>,
     writers: &mut Vec<JoinHandle<()>>,
-) -> Result<(cpal::Stream, (Arc<Shared>, TrackMeta))> {
-    // An output device recorded with an input stream is loopback: what it plays.
-    let config = match track {
-        Track::Microphone => device.default_input_config()?,
-        Track::System => device.default_output_config()?,
-    };
-    let rate = config.sample_rate();
-    let channels = config.channels().max(1) as usize;
-    let format = config.sample_format();
+) -> Result<(Live, TrackMeta)> {
+    let rate = device_config(device, track)?.sample_rate();
     let (device_id, device_name) = describe(device).unwrap_or_default();
     let shared = Arc::new(Shared {
         track,
         rate,
+        stream_stopped: AtomicBool::new(false),
         device_id,
         device_name: device_name.clone(),
         default_at_start,
@@ -487,25 +530,80 @@ fn open_track(
     });
     let (tx, rx) = mpsc::channel::<Chunk>();
     writers.push(spawn_writer(dir, track, rx, shared.clone())?);
+    let stream = build_stream(device, &shared, &tx, &started)?;
+    let live = Live { shared, tx, started, stream: Some(stream), tried: Instant::now() };
+    Ok((live, TrackMeta { track, device: device_name, rate }))
+}
 
+fn device_config(device: &cpal::Device, track: Track) -> Result<cpal::SupportedStreamConfig> {
+    // An output device recorded with an input stream is loopback: what it plays.
+    Ok(match track {
+        Track::Microphone => device.default_input_config()?,
+        Track::System => device.default_output_config()?,
+    })
+}
+
+fn build_stream(device: &cpal::Device, shared: &Arc<Shared>, tx: &mpsc::Sender<Chunk>, started: &Arc<OnceLock<Instant>>) -> Result<cpal::Stream> {
+    let config = device_config(device, shared.track)?;
+    let channels = config.channels().max(1) as usize;
+    let format = config.sample_format();
+    let resample = Resample::new(config.sample_rate(), shared.rate);
     let on_error = {
         let shared = shared.clone();
         move |e: cpal::Error| {
             if !matches!(e.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied) {
                 *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = Some(e.to_string());
+                shared.stream_stopped.store(true, Ordering::Relaxed);
             }
         }
     };
     let config: cpal::StreamConfig = config.into();
-    let stream = match format {
-        cpal::SampleFormat::F32 => device.build_input_stream(config, callback::<f32>(tx, shared.clone(), channels, started), on_error, None),
-        cpal::SampleFormat::I16 => device.build_input_stream(config, callback::<i16>(tx, shared.clone(), channels, started), on_error, None),
-        cpal::SampleFormat::I32 => device.build_input_stream(config, callback::<i32>(tx, shared.clone(), channels, started), on_error, None),
-        cpal::SampleFormat::U16 => device.build_input_stream(config, callback::<u16>(tx, shared.clone(), channels, started), on_error, None),
-        cpal::SampleFormat::F64 => device.build_input_stream(config, callback::<f64>(tx, shared.clone(), channels, started), on_error, None),
+    let (tx, shared, started) = (tx.clone(), shared.clone(), started.clone());
+    Ok(match format {
+        cpal::SampleFormat::F32 => device.build_input_stream(config, callback::<f32>(tx, shared, channels, started, resample), on_error, None),
+        cpal::SampleFormat::I16 => device.build_input_stream(config, callback::<i16>(tx, shared, channels, started, resample), on_error, None),
+        cpal::SampleFormat::I32 => device.build_input_stream(config, callback::<i32>(tx, shared, channels, started, resample), on_error, None),
+        cpal::SampleFormat::U16 => device.build_input_stream(config, callback::<u16>(tx, shared, channels, started, resample), on_error, None),
+        cpal::SampleFormat::F64 => device.build_input_stream(config, callback::<f64>(tx, shared, channels, started, resample), on_error, None),
         other => bail!("unsupported sample format {other}"),
-    }?;
-    Ok((stream, (shared, TrackMeta { track, device: device_name, rate })))
+    }?)
+}
+
+/// Converts a stream's samples to the track's file rate, linearly: only needed when a device
+/// changed its rate during the recording (Bluetooth: 16 or 24 kHz while a call uses its
+/// microphone, 44.1 or 48 kHz otherwise).
+struct Resample {
+    /// Input samples per output sample; 1 passes everything through.
+    step: f64,
+    /// Position of the next output sample, where 0 is the last sample of the previous buffer.
+    pos: f64,
+    prev: f32,
+}
+
+impl Resample {
+    fn new(from: u32, to: u32) -> Self {
+        Resample { step: from as f64 / to.max(1) as f64, pos: 1.0, prev: 0.0 }
+    }
+
+    fn push(&mut self, input: &[f32], out: &mut Vec<i16>) {
+        if self.step == 1.0 {
+            out.extend(input.iter().map(|&v| f32_to_i16(v)));
+            return;
+        }
+        let Some(&last) = input.last() else { return };
+        let n = input.len();
+        let at = |k: usize| if k == 0 { self.prev } else { input[k - 1] };
+        while self.pos <= n as f64 {
+            let i = self.pos.floor() as usize;
+            let frac = (self.pos - i as f64) as f32;
+            let a = at(i);
+            let b = if i < n { at(i + 1) } else { a };
+            out.push(f32_to_i16(a + (b - a) * frac));
+            self.pos += self.step;
+        }
+        self.pos -= n as f64;
+        self.prev = last;
+    }
 }
 
 /// The audio callback: mix the channels down, note the level and hand the buffer to the writer.
@@ -514,21 +612,25 @@ fn callback<T>(
     shared: Arc<Shared>,
     channels: usize,
     started: Arc<OnceLock<Instant>>,
+    mut resample: Resample,
 ) -> impl FnMut(&[T], &cpal::InputCallbackInfo) + Send + 'static
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
+    let mut mono = Vec::new();
     move |data: &[T], _| {
         let wall = started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
-        let mut samples = Vec::with_capacity(data.len() / channels);
+        mono.clear();
         let mut peak = 0f32;
         let scale = 1.0 / channels as f32;
         for frame in data.chunks_exact(channels) {
             let v = frame.iter().map(|&x| f32::from_sample_(x)).sum::<f32>() * scale;
             peak = peak.max(v.abs());
-            samples.push(f32_to_i16(v));
+            mono.push(v);
         }
+        let mut samples = Vec::with_capacity(mono.len());
+        resample.push(&mono, &mut samples);
         if samples.is_empty() {
             return;
         }
@@ -925,6 +1027,37 @@ mod tests {
 
     /// Plays the chime on the default output and records it: run by hand on a computer with sound
     /// (`cargo test -p pt-core --lib chime_is_heard -- --ignored`).
+    fn resampled(from: u32, to: u32, input: &[f32], block: usize) -> Vec<i16> {
+        let mut r = Resample::new(from, to);
+        let mut out = Vec::new();
+        for chunk in input.chunks(block) {
+            r.push(chunk, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn the_same_rate_passes_through() {
+        let input: Vec<f32> = (0..1000).map(|i| (i as f32 / 1000.0) - 0.5).collect();
+        let out = resampled(48_000, 48_000, &input, 128);
+        assert_eq!(out, input.iter().map(|&v| f32_to_i16(v)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_headset_in_call_mode_is_converted_to_the_tracks_rate() {
+        // One second of a 16 kHz ramp in uneven buffers becomes one second at 48 kHz, smooth over
+        // the buffer edges.
+        let input: Vec<f32> = (0..16_000).map(|i| i as f32 / 16_000.0 * 0.5).collect();
+        let out = resampled(16_000, 48_000, &input, 317);
+        assert!((out.len() as i64 - 48_000).abs() <= 3, "{}", out.len());
+        let steps: Vec<i32> = out.windows(2).map(|w| w[1] as i32 - w[0] as i32).collect();
+        assert!(steps.iter().all(|&d| (0..=2).contains(&d)), "not smooth: {:?}", steps.iter().max());
+        // And back down: 48 kHz to 24 kHz halves the samples.
+        let down = resampled(48_000, 24_000, &vec![0.25; 4800], 480);
+        assert!((down.len() as i64 - 2400).abs() <= 1, "{}", down.len());
+        assert!(down.iter().all(|&v| v == f32_to_i16(0.25)));
+    }
+
     #[test]
     #[ignore = "plays a sound and needs audio devices"]
     fn the_chime_is_heard_on_the_computers_sound_track() {

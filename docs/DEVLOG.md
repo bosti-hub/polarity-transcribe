@@ -21,6 +21,27 @@ still arriving on the recorded device after the switch means the call stayed the
 warning goes. Ideas for later: following the switch (a track in pieces with their own rate),
 and on macOS a global tap that records all sound whatever the device.
 
+**Bluetooth earphones as microphone and output (Nothing Ear (3a), the same evening).** The
+researcher's recording test heard the microphone but not the computer's sound with the earphones
+as both. Probing the recorder on the Mac showed why: opening the earphones' microphone switches
+them to the hands-free profile, the output's sample rate changes (44.1 kHz to 16 kHz), and the
+computer's-sound stream opened just before stops with "Device sample rate changed". It also
+happens halfway through a recording, when Teams opens or closes the earphones' microphone. A
+track's stream is now opened again when it stops (at most once a second, also when a device
+comes back), and a stream at another rate than the track's file is converted to it (linear
+interpolation; `Resample`). Checked on the Mac with a probe: recording with the laptop's
+microphone and the earphones as output while another stream opened and closed the earphones'
+microphone, the computer's-sound track kept running through both switches (before: it stopped
+after 0.16 s). The probe's own process had no system-audio permission, so it saw buffers but
+silence: whether the sound itself is there is a hand test in the app. On that Mac eqMac puts a
+virtual device ("Nothing Ear (3a) (eqMac)") in front as the default output; not tested further.
+
+The record screen also did not make clear that "Record the computer's sound" is what records the
+other person: with earphones on, the microphone alone never hears them, while the hint said the
+app would tell the speakers apart by voice. The switch is now "Record the other person (the
+computer's sound)", and turning it off shows a warning saying the other person will not be in the
+recording with earphones on.
+
 Also found: release builds showed "build 1", because the release workflow's checkout was
 shallow and the build number counts the commits. It now fetches the whole history.
 

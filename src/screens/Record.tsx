@@ -260,7 +260,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                         ))}
                       </Select>
                     )}
-                    <span className="text-xs leading-relaxed text-muted">{system ? t("record.systemHint") : t("record.micOnlyHint")}</span>
+                    {system ? (
+                      <span className="text-xs leading-relaxed text-muted">{t("record.systemHint")}</span>
+                    ) : (
+                      <Callout tone="warn">{t("record.micOnlyHint")}</Callout>
+                    )}
                   </div>
                 ) : (
                   <span className="text-xs leading-relaxed text-muted">

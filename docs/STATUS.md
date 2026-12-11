@@ -149,6 +149,13 @@ has Apple notarise it; without them it builds as before (ad hoc).
   sound; the warning should appear within a few seconds, and go once the sound is back on the
   speakers. Also: earbuds chosen on purpose next to the speakers as default must give no
   warning, and earbuds that switch off during the recording must give one.
+- Same evening: a recording track whose stream stops (a Bluetooth headset switching to or from
+  its hands-free profile, a device that comes back) is opened again and converted to the track's
+  rate (DEVLOG, "a headset connected halfway through"). Probed on the Mac without sound
+  permission; to try in the built app with Bluetooth earphones: (1) the recording test with the
+  earphones as microphone and output, (2) a recording with the laptop's microphone and the
+  earphones as output, joining a Teams or Zoom call that uses the earphones' microphone after the
+  start: the other person must be on the computer's-sound track from start to end.
 - Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
   ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
   with "skip existing" takes both as done. Fixing it changes how output files are named.
