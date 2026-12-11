@@ -30,7 +30,7 @@ From the editor you export one interview to Word, analysis software, subtitles o
 | {ui:export.json} | Raw transcript data with all word timings. |
 
 ::: beginner Which options should I choose?
-- Turn on {ui:export.clean} for a readable text without filler words (`[um]`), silences and short listener responses. Annotations like `[laughs]` stay in.
+- Turn on {ui:export.clean} for a readable text without filler words (`[um]`), silences and short listener responses. Annotations like `[laughs]` stay in. In subtitles a silence still ends a subtitle, so no text appears before it is spoken.
 - If you use pseudonyms ([[privacy-pseudonyms]]), leave {ui:export.anonymize} on.
 - A REFI-QDA project (`.qdpx`) is exported for a whole study via [[export-study]].
 :::

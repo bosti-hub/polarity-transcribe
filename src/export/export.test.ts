@@ -500,6 +500,29 @@ describe("clean reading version", () => {
     // A turn of only fillers disappears.
     expect(out).not.toContain("Bram:");
   });
+
+  it("keeps subtitle cues apart at silences", async () => {
+    const w = (t: string, s: number, f?: boolean): Item => ({ k: "w", t, s, e: s + 0.4, c: 1, ...(f ? { f } : {}) });
+    const t: Transcript = {
+      ...nl,
+      paragraphs: [
+        { id: "a", speaker: "S1", start: 0, end: 6, items: [w("Hallo.", 0), { k: "p", s: 0.4, e: 4 }, w("[uhm]", 4, true), w("Daar", 4.5), w("ben", 4.9), w("ik.", 5.3)] },
+        // A turn of only a filler between two turns of Anna: clean drops it and joins hers.
+        { id: "b", speaker: "S2", start: 6, end: 6.4, items: [w("[hm]", 6, true)] },
+        { id: "c", speaker: "S1", start: 10, end: 11, items: [w("Goed.", 10)] },
+      ],
+    };
+    const srt = await text(t, { format: "srt", clean: true });
+    // Without the pause, "Daar ben ik." would show from 0:00, four seconds before it is said.
+    expect(srt).toContain("00:00:00,000 --> 00:00:01,000\nAnna: Hallo.\n");
+    expect(srt).toContain("00:00:04,500 --> 00:00:05,700\nDaar ben ik.\n");
+    expect(srt).toContain("00:00:10,000 --> 00:00:11,000\nGoed.\n");
+    expect(srt).not.toMatch(/\[(?:uhm|hm|stilte)/);
+    const vtt = await text(t, { format: "vtt", clean: true });
+    expect(vtt).toContain("00:00:04.500 --> 00:00:05.700\n<v Anna>Daar ben ik.\n");
+    // The reading versions still leave the pauses out.
+    expect(await text(t, { format: "txt", clean: true, timestamps: false })).toContain("Anna: Hallo. Daar ben ik. Goed.\n");
+  });
 });
 
 describe("qda formats", () => {

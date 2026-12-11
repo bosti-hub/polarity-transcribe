@@ -30,7 +30,7 @@ Vanuit de editor exporteer je één interview naar Word, analysesoftware, ondert
 | {ui:export.json} | Ruwe transcriptgegevens met alle woordtijden. |
 
 ::: beginner Welke opties kies ik?
-- Zet {ui:export.clean} aan voor een vlot leesbare tekst zonder opvulwoorden (`[uhm]`), stiltes en korte luisterreacties. Notaties zoals `[lacht]` blijven staan.
+- Zet {ui:export.clean} aan voor een vlot leesbare tekst zonder opvulwoorden (`[uhm]`), stiltes en korte luisterreacties. Notaties zoals `[lacht]` blijven staan. In ondertitels eindigt een ondertitel nog steeds bij een stilte, zodat er geen tekst verschijnt voordat die gezegd wordt.
 - Gebruik je pseudoniemen ([[privacy-pseudonyms]]), laat {ui:export.anonymize} dan aan staan.
 - Een REFI-QDA-project (`.qdpx`) maak je voor een hele studie via [[export-study]].
 :::

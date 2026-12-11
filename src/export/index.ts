@@ -81,12 +81,15 @@ export function shiftTimes(t: Transcript, offset: number): Transcript {
   };
 }
 
-/** The transcript as it goes into a file: cleaned and pseudonymised if asked, on the original recording's clock. */
-export function prepare(transcript: Transcript, options: Pick<ExportOptions, "clean" | "offset" | "anonymize" | "notation">): Transcript {
+/**
+ * The transcript as it goes into a file: cleaned and pseudonymised if asked, on the original
+ * recording's clock. `keepPauses`: a clean version keeps its pause items (for subtitles).
+ */
+export function prepare(transcript: Transcript, options: Pick<ExportOptions, "clean" | "offset" | "anonymize" | "notation">, keepPauses = false): Transcript {
   let t = transcript;
   // Clean before pseudonymising so removed fillers neither block multi-word matches nor cause
   // clean's sentence capitalisation to alter lowercase placeholders like "[naam 1]".
-  if (options.clean) t = cleanTranscript(t);
+  if (options.clean) t = cleanTranscript(t, { keepPauses });
   if (options.anonymize?.length) t = anonymizeTranscript(t, options.anonymize).transcript;
   if (options.notation) t = applyNotation(t, options.notation);
   return shiftTimes(t, options.offset ?? 0);
@@ -114,9 +117,11 @@ export async function exportTranscript(transcript: Transcript, options: ExportOp
 }
 
 async function render(source: Transcript, options: ExportOptions): Promise<Uint8Array> {
-  // Subtitles end a cue at a pause instead of writing it; the raw data keeps pauses as pauses.
-  const keepPauses = options.format === "srt" || options.format === "vtt" || options.format === "json";
-  const transcript = prepare(source, keepPauses ? { ...options, notation: undefined } : options);
+  // Subtitles end a cue at a pause instead of writing it (also in a clean version, so a cue
+  // never spans a silence); the raw data keeps pauses as pauses.
+  const subtitles = options.format === "srt" || options.format === "vtt";
+  const keepPauses = subtitles || options.format === "json";
+  const transcript = prepare(source, keepPauses ? { ...options, notation: undefined } : options, subtitles);
   switch (options.format) {
     case "docx":
       return toDocx(transcript, options);
