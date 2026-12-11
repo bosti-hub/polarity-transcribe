@@ -4,9 +4,11 @@ import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
+import { history, undo } from "@tiptap/pm/history";
 import { prepare } from "@/export/index";
 import { paragraphText } from "@/lib/transcript";
 import type { Item, Speaker, Transcript } from "@/lib/types";
+import { confirmOnEdit } from "./plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc } from "./schema";
 
 // The editor's own schema: turns of text with timing marks, as in screens/Editor.tsx.
@@ -147,5 +149,16 @@ describe("saving the editor's text", () => {
     const saved = save(state.doc);
     expect(texts(saved)).toEqual(["Ik wacht. [stilte 2.5s] ja", "Mooi! [Interviewer: hm-hm] dus"]);
     expect(saved.paragraphs[0].items[2]).toEqual({ k: "p", s: 2, e: 4.5 });
+  });
+});
+
+describe("correcting an uncertain word", () => {
+  it("counts the word as checked, and undo takes that back with the correction", () => {
+    const t = transcript([{ speaker: "S2", items: [w("Ik", 1), w("helo", 2, 0.2)] }]);
+    let state = EditorState.create({ doc: schema.nodeFromJSON(toDoc(t)), plugins: [history(), confirmOnEdit()] });
+    state = type(state, after(state.doc, "hel"), "l");
+    expect(save(state.doc).paragraphs[0].items[1]).toMatchObject({ t: "hello", c: 1 });
+    undo(state, (tr) => (state = state.apply(tr)));
+    expect(save(state.doc).paragraphs[0].items[1]).toMatchObject({ t: "helo", c: 0.2 });
   });
 });

@@ -158,7 +158,7 @@ function highlightPlugin(initial: { showDoubts: boolean; threshold: number }) {
 }
 
 /** After a person edits text inside a recognised word, the word counts as checked. */
-function confirmOnEdit() {
+export function confirmOnEdit() {
   return new Plugin({
     key: new PluginKey("confirm-on-edit"),
     appendTransaction(transactions, _old, state) {
@@ -187,7 +187,9 @@ function confirmOnEdit() {
           }
         });
       }
-      if (out) (out as Transaction).setMeta(SYSTEM, true).setMeta("addToHistory", false);
+      // Recorded in the same undo step as the edit (the history groups an appended transaction
+      // with the one it follows), so undoing the correction makes the word uncertain again.
+      if (out) (out as Transaction).setMeta(SYSTEM, true);
       return out;
     },
   });

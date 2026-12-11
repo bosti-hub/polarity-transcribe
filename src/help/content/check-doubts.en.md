@@ -13,7 +13,7 @@ Words the speech recogniser was not sure about are highlighted in yellow. That s
 
 1. Press {F8} or click {ui:editor.nextDoubt} in the toolbar (press {Shift+F8} or click {ui:editor.prevDoubt} to go back). The editor selects the word and starts playing just over a second before it, so you hear it in context.
 2. Is the word right? Press {Mod+Enter} or click {ui:editor.confirmWord}. The yellow highlight disappears and the editor jumps straight to the next uncertain word.
-3. Is the word wrong? Edit it (or press {Backspace} and type the right word). Editing a word removes its yellow highlight automatically.
+3. Is the word wrong? Edit it (or press {Backspace} and type the right word). Editing a word removes its yellow highlight automatically; undoing the edit with {Mod+Z} brings it back.
 4. To read without yellow highlights for a moment, toggle {ui:editor.showDoubts} in the toolbar.
 
 ## Sensitivity and inaudible passages

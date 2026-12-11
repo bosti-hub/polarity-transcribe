@@ -13,7 +13,7 @@ Woorden waar de spraakherkenning niet zeker van was, krijgen een gele markering.
 
 1. Druk op {F8} of klik op {ui:editor.nextDoubt} in de werkbalk (met {Shift+F8} of {ui:editor.prevDoubt} ga je terug). De editor selecteert het woord en speelt de opname vanaf ruim een seconde ervoor af, zodat je de context hoort.
 2. Klopt het woord? Druk op {Mod+Enter} of klik op {ui:editor.confirmWord}. De gele markering verdwijnt en je springt meteen door naar het volgende twijfelwoord.
-3. Klopt het woord niet? Pas het aan (of verwijder het met {Backspace} en typ het juiste woord). Zodra je een woord bewerkt, verdwijnt de gele markering vanzelf.
+3. Klopt het woord niet? Pas het aan (of verwijder het met {Backspace} en typ het juiste woord). Zodra je een woord bewerkt, verdwijnt de gele markering vanzelf; maak je de bewerking ongedaan met {Mod+Z}, dan komt ze terug.
 4. Wil je even lezen zonder gele markeringen, klik dan op {ui:editor.showDoubts} in de werkbalk.
 
 ## Gevoeligheid en onverstaanbare stukken
