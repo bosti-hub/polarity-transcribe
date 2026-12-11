@@ -217,12 +217,23 @@ export function toDoc(transcript: Transcript): JSONNode {
 // ------------------------------------------------------------------ document → model
 
 const TOKEN_RE = /\[[^\]\n]*\]\S*|\S+/g;
-const BRACKETED_RE = /^\[[^\]]*\][.,;:!?…]*$/;
-const BACKCHANNEL_RE = /^\[[^:\]]+: ([^\]]*)\]/;
+/** A bracketed part with the punctuation right after it: "[lacht].", "[uhm],". */
+const BRACKET_HEAD_RE = /^\[[^\]\n]*\][.,;:!?…]*/;
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-function turnItems(turn: PMNode, initialClock: number): Item[] {
+/**
+ * What was said in a backchannel "[Name: said]", or null. The name is the speaker's current one
+ * and may itself hold a colon ("Interviewer: Floris"); text with another name is split at its
+ * first colon.
+ */
+export function backchannelSaid(bracket: string, name: string): string | null {
+  const prefix = `[${name}: `;
+  if (bracket.startsWith(prefix) && bracket.endsWith("]") && !bracket.slice(prefix.length, -1).includes("]")) return bracket.slice(prefix.length, -1);
+  return /^\[[^:\]]+: ([^\]]*)\]$/.exec(bracket)?.[1] ?? null;
+}
+
+function turnItems(turn: PMNode, initialClock: number, nameOf: (id: string) => string): Item[] {
   // Paragraph text with, per character, the timing mark that covers it.
   let text = "";
   const marks: (TimingAttrs | null)[] = [];
@@ -240,37 +251,82 @@ function turnItems(turn: PMNode, initialClock: number): Item[] {
   // Words typed before the first timed word of a turn inherit that turn's time (or the running
   // clock for a newly typed turn) instead of resetting the turn back to 0:00.
   let lastEnd = firstTimed ?? initialClock;
-  for (const match of text.matchAll(TOKEN_RE)) {
-    const token = match[0];
-    const from = match.index;
-    let attrs: TimingAttrs | null = null;
-    for (let i = from; i < from + token.length && !attrs; i++) attrs = marks[i];
+  // A pause tag or backchannel has no text of its own outside its brackets: punctuation typed
+  // after it goes to the text before it.
+  const punctuate = (punct: string) => {
+    if (!punct) return;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const prev = items[i];
+      if (prev.k === "w" || prev.k === "n") {
+        prev.t += punct;
+        return;
+      }
+    }
+    items.push({ k: "w", t: punct, s: round(lastEnd), e: round(lastEnd), c: 1 });
+  };
+  const take = (from: number, token: string) => {
+    // A bracketed part is an item of its own; what is glued to it after its punctuation is read
+    // as a token of its own, so it is not lost.
+    const head = token.startsWith("[") ? (BRACKET_HEAD_RE.exec(token)?.[0] ?? "") : "";
+    const own = head || token;
+    let at = from;
+    while (at < from + own.length && !marks[at]) at++;
+    const attrs = at < from + own.length ? marks[at] : null;
 
-    if (attrs?.k === "p" && PAUSE_RE.test(token.replace(/[.,;:!?…]+$/, ""))) {
-      items.push({ k: "p", s: round(attrs.s), e: round(attrs.e) });
+    if (head) {
+      const bracket = head.slice(0, head.indexOf("]") + 1);
+      const punct = head.slice(bracket.length);
+      let rest = token.slice(head.length);
+      const said = attrs?.k === "b" && attrs.sp ? backchannelSaid(bracket, nameOf(attrs.sp)) : null;
+      // Typing right after a word carries on its mark, so brackets whose mark already covers the
+      // text before them were typed there by a person: a note.
+      const typedAfter = at > 0 && marks[at - 1] === attrs;
+      if (attrs?.k === "p" && PAUSE_RE.test(bracket)) {
+        items.push({ k: "p", s: round(attrs.s), e: round(attrs.e) });
+        lastEnd = attrs.e;
+        punctuate(punct);
+      } else if (attrs?.k === "b" && attrs.sp && said !== null) {
+        items.push({ k: "b", sp: attrs.sp, t: said, s: round(attrs.s), e: round(attrs.e) });
+        punctuate(punct);
+      } else if (attrs?.k === "f") {
+        items.push({ k: "w", t: head, s: round(attrs.s), e: round(attrs.e), c: attrs.c, f: true });
+        lastEnd = attrs.e;
+      } else if (attrs?.k === "w" && !typedAfter) {
+        // A recognised or imported word in brackets ("[ziekenhuis]", or "[naam 1]" put in by
+        // Find & Replace) stays a word with its time; "[naam 1]'s" stays one word.
+        const whole = rest.startsWith("[") ? head : token;
+        rest = token.slice(whole.length);
+        items.push({ k: "w", t: whole, s: round(attrs.s), e: round(attrs.e), c: attrs.c });
+        lastEnd = attrs.e;
+      } else {
+        items.push({ k: "n", t: head, s: round(attrs && attrs.k === "n" ? attrs.s : lastEnd) });
+      }
+      if (rest) take(from + token.length - rest.length, rest);
+    } else if (attrs?.k === "w") {
+      items.push({ k: "w", t: token, s: round(attrs.s), e: round(attrs.e), c: attrs.c });
       lastEnd = attrs.e;
-    } else if (attrs?.k === "b" && attrs.sp && BACKCHANNEL_RE.test(token)) {
-      items.push({ k: "b", sp: attrs.sp, t: BACKCHANNEL_RE.exec(token)![1], s: round(attrs.s), e: round(attrs.e) });
-    } else if (BRACKETED_RE.test(token) && (!attrs || attrs.k !== "f")) {
-      items.push({ k: "n", t: token, s: round(attrs && attrs.k === "n" ? attrs.s : lastEnd) });
-    } else if (attrs && (attrs.k === "w" || attrs.k === "f")) {
-      items.push({ k: "w", t: token, s: round(attrs.s), e: round(attrs.e), c: attrs.c, ...(attrs.k === "f" ? { f: true } : {}) });
+    } else if (attrs?.k === "f") {
+      // Only a bracketed filler is a filler: a word typed next to one (or a filler whose brackets
+      // were removed) is an ordinary word, so pseudonymisation and the clean export see it.
+      items.push({ k: "w", t: token, s: round(attrs.s), e: round(attrs.e), c: 1 });
       lastEnd = attrs.e;
     } else {
       // Typed by a person where no recognised word was: it takes the position reached so far.
       items.push({ k: "w", t: token, s: round(lastEnd), e: round(lastEnd), c: 1 });
     }
-  }
+  };
+  for (const match of text.matchAll(TOKEN_RE)) take(match.index, match[0]);
   return items;
 }
 
 /** Read the edited document back into the stored transcript model. */
 export function fromDoc(doc: PMNode, base: Pick<Transcript, "language" | "duration" | "tagLanguage">, speakers: Speaker[]): Transcript {
   const paragraphs: Paragraph[] = [];
+  const nameOf = (id: string) => speakers.find((s) => s.id === id)?.name ?? id;
   let clock = 0;
   doc.forEach((turn) => {
     if (turn.type.name !== "turn") return;
-    const items = turnItems(turn, clock);
+    const items = turnItems(turn, clock, nameOf);
     if (items.length === 0) return;
     const times = items.filter((i): i is Exclude<Item, { k: "n" }> => i.k !== "n");
     const start = times.length > 0 ? Math.min(...times.map((i) => i.s)) : clock;

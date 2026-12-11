@@ -30,6 +30,7 @@ In kwalitatief onderzoek kan een zucht, lach of lange stilte de betekenis van ee
 
 ::: expert Bijzondere regels voor [onverstaanbaar] en hoorcolleges
 - Alle gewone notaties worden *achter* een eventuele selectie gezet, zodat je tekst niet per ongeluk verdwijnt. Alleen `[onverstaanbaar]` (of `[inaudible]`) vervangt de geselecteerde tekst en voegt automatisch de tijd in de opname toe, bijvoorbeeld `[onverstaanbaar 12:31]`.
+- Een woord tussen haken dat herkend of geïmporteerd is, of dat met zoeken en vervangen in de plaats van een woord kwam (zoals `[naam 1]`), blijft een woord met zijn plek in de opname. Alleen haken die je zelf typt worden een notatie.
 - Bij een hoorcollege of een niet-woordelijk transcript staan de standaardnotaties eerst verborgen; met {ui:editor.restoreTags} zet je ze zo nodig terug.
 - Eigen notaties worden per interview bewaard.
 :::

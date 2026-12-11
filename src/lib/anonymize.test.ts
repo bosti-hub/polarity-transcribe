@@ -305,3 +305,27 @@ describe("codes in exports", () => {
     expect(anonymizeCodes(codes, [])).toBe(codes);
   });
 });
+
+describe("fillers", () => {
+  it("also pseudonymises the text of a filler, in case a word was saved as one", () => {
+    // Before 1.0, a word typed right after a filler was saved as part of the filler.
+    const t: Transcript = {
+      ...transcript("Ik sprak met"),
+      paragraphs: [
+        {
+          id: "p1",
+          speaker: "S2",
+          start: 0,
+          end: 5,
+          items: [w("Ik", 0), w("sprak", 0.5), w("met", 1), { k: "w", t: "[uhm],", s: 1.5, e: 1.9, c: 1, f: true }, { k: "w", t: "Jan", s: 2, e: 2.4, c: 1, f: true }, w("gisteren.", 3)],
+        },
+      ],
+    };
+    const rules = [{ find: "Jan", replace: "[naam 1]" }];
+    const anon = anonymizeTranscript(t, rules);
+    expect(anon.transcript.paragraphs[0].items.map((it) => (it.k === "w" ? it.t : it.k))).toEqual(["Ik", "sprak", "met", "[uhm],", "[naam 1]", "gisteren."]);
+    expect(anon.counts).toEqual([1]);
+    expect(pseudonymSpans(t, rules, 0, 5)).toEqual([[2, 2.4]]);
+    expect(findDetails(t, { glossary: ["Jan"], rules: [], keep: [] }).map((d) => d.term)).toContain("Jan");
+  });
+});

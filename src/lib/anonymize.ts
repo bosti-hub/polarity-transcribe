@@ -206,6 +206,9 @@ export function anonymizeTranscript(t: Transcript, rules: AnonymizeRule[]): Anon
     const items = anonymizeWords(p.items, rules, counts).map((it) => {
       if (it.k === "b") return { ...it, t: anonymizeText(it.t, rules, counts) };
       if (it.k === "n") return { ...it, t: anonymizeText(it.t, rules, counts) };
+      // A filler stays out of the word stream above; its own text is checked too, in case a word
+      // was saved as a filler.
+      if (it.k === "w" && it.f) return { ...it, t: anonymizeText(it.t, rules, counts) };
       return it;
     });
     return { ...p, items };
@@ -229,8 +232,8 @@ export function pseudonymSpans(t: Pick<Transcript, "paragraphs">, rules: Anonymi
     const words: { s: number; e: number; at: number; len: number }[] = [];
     let text = "";
     for (const it of p.items) {
-      if (it.k === "b") {
-        // A listening sound is short: beep all of it when it holds a name.
+      if (it.k === "b" || (it.k === "w" && it.f)) {
+        // A listening sound or a filler is short: beep all of it when it holds a name.
         if (res.some((re) => new RegExp(re.source, re.flags).test(it.t))) spans.push([it.s, it.e]);
         continue;
       }
@@ -412,6 +415,8 @@ export function findDetails(
     for (const it of p.items) {
       if (it.k === "b" && it.t.trim()) extras.push({ text: it.t, para: i });
       else if (it.k === "n" && it.t.trim()) extras.push({ text: it.t.replace(/^\[|\]$/g, ""), para: i });
+      // A filler's text too, in case a word was saved as a filler.
+      else if (it.k === "w" && it.f && it.t.trim()) extras.push({ text: it.t, para: i });
     }
   });
   const allTexts = [...texts, ...extras.map((e) => e.text)];

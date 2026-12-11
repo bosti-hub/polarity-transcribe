@@ -103,7 +103,7 @@ import {
   type HighlightMeta,
   type TimedRange,
 } from "@/editor/plugins";
-import { createTurn, fromDoc, Timing, toDoc, turnViews, type TimingAttrs } from "@/editor/schema";
+import { backchannelSaid, createTurn, fromDoc, Timing, toDoc, turnViews, type TimingAttrs } from "@/editor/schema";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { participantCodes, recordingOffset } from "@/lib/interviews";
@@ -685,19 +685,22 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   const renameSpeaker = useCallback(
     (id: string, name: string) => {
+      const old = speakersRef.current.find((s) => s.id === id)?.name ?? id;
       const next = speakersRef.current.map((s) => (s.id === id ? { ...s, name } : s));
       speakersRef.current = next;
       setSpeakers(next);
       const ed = editorRef.current;
       if (ed) {
-        // Inline backchannels carry the name in their text.
+        // Inline backchannels carry the name in their text (a name may hold a colon); text typed
+        // right after one stays.
         const type = ed.state.schema.marks.timing;
         const edits: { from: number; to: number; text: string; attrs: TimingAttrs }[] = [];
         ed.state.doc.descendants((node, pos) => {
           const mark = node.marks.find((m) => m.type === type);
           if (node.isText && node.text && mark && mark.attrs.k === "b" && mark.attrs.sp === id) {
-            const said = /^\[[^:\]]*: ([^\]]*)\]/.exec(node.text)?.[1];
-            if (said !== undefined) edits.push({ from: pos, to: pos + node.nodeSize, text: `[${name}: ${said}]`, attrs: mark.attrs as TimingAttrs });
+            const bracket = /^\[[^\]\n]*\]/.exec(node.text)?.[0];
+            const said = bracket ? backchannelSaid(bracket, old) : null;
+            if (bracket && said !== null) edits.push({ from: pos, to: pos + bracket.length, text: `[${name}: ${said}]`, attrs: mark.attrs as TimingAttrs });
           }
         });
         if (edits.length > 0) {
