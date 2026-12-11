@@ -29,7 +29,7 @@ Start in {ui:coding.viewPassages} by reading every passage for one code together
 
 ::: expert Exporting, pseudonyms and several coders
 - **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) saves the matrix as {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} or {ui:coding.matrixCsv}, with the same totals as on screen. In Excel and Word the cells get the same colour as in the app; CSV and Markdown cannot hold colours.
-- **CSV:** export the passages via {ui:coding.exportRows} (in {ui:coding.viewPassages} and {ui:studyCoding.query}).
+- **CSV:** export the passages via {ui:coding.exportRows} (in {ui:coding.viewPassages} and {ui:studyCoding.query}). Times are written as h:mm:ss (`0:25:10`), so Excel reads them as times; with {ui:export.anonymize} on, the code names are pseudonymised too.
 - **Pseudonymisation:** {ui:export.anonymize} is on by default at the top whenever rules exist, including for exports. In the matrix files the code names and the groups are pseudonymised too, with the study's rules and those of every interview.
 - **Several coders:** pick {ui:studyCoding.allCoders} or a single coder at the top. Overlapping passages of the same code by two coders count once, not twice.
 :::

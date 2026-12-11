@@ -29,7 +29,7 @@ Lees eerst in {ui:coding.viewPassages} alle fragmenten van één code onder elka
 
 ::: expert Exporteren, pseudoniemen en meerdere codeurs
 - **Matrix:** {ui:coding.exportMatrix} (in {ui:coding.viewMatrix}) bewaart de matrix als {ui:coding.matrixXlsx}, {ui:coding.matrixDocx}, {ui:coding.matrixMd} of {ui:coding.matrixCsv}, met dezelfde totalen als op het scherm. In Excel en Word krijgen de cellen dezelfde kleur als in de app; CSV en Markdown kunnen geen kleuren bevatten.
-- **CSV:** de fragmenten exporteer je via {ui:coding.exportRows} (in {ui:coding.viewPassages} en {ui:studyCoding.query}). In het Nederlands gebruikt CSV puntkomma's voor Excel.
+- **CSV:** de fragmenten exporteer je via {ui:coding.exportRows} (in {ui:coding.viewPassages} en {ui:studyCoding.query}). In het Nederlands gebruikt CSV puntkomma's voor Excel. Tijden staan er als u:mm:ss (`0:25:10`), zodat Excel ze als tijd leest; met {ui:export.anonymize} aan zijn ook de codenamen gepseudonimiseerd.
 - **Pseudonimiseren:** {ui:export.anonymize} staat bovenaan standaard aan zodra er regels zijn, ook voor de export. In de bestanden van de matrix zijn ook de codenamen en de groepen gepseudonimiseerd, met de regels van de studie en die van elk interview.
 - **Meerdere codeurs:** kies bovenaan {ui:studyCoding.allCoders} of één codeur. Overlappende fragmenten van twee codeurs voor dezelfde code tellen samen maar één keer mee.
 :::

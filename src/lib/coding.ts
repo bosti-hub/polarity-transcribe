@@ -14,7 +14,7 @@
 
 import type { Code, CodebookEvent, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
 import { formatCsv } from "./csv";
-import { formatClock, itemText, speakerName } from "./transcript";
+import { csvClock, formatClock, itemText, speakerName } from "./transcript";
 
 // ------------------------------------------------------------------ codebook
 
@@ -1644,7 +1644,7 @@ const CSV_HEAD: Record<Language, string[]> = {
 /** Every coded passage, in codebook order (a subcode with its main code in front). */
 export function codedRowsCsv(rows: CodedRow[], codes: Code[], lang: Language): string {
   const name = new Map(codes.map((c) => [c.id, codeLabel(c, codes)]));
-  return formatCsv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, r.time, r.speaker, r.text, r.memo])], lang);
+  return formatCsv([CSV_HEAD[lang], ...rows.map((r) => [name.get(r.code) ?? "", r.participant, r.interview, r.date, csvClock(r.time), r.speaker, r.text, r.memo])], lang);
 }
 
 /**

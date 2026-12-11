@@ -42,6 +42,17 @@ export function formatClock(seconds: number, withTenths = false): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+/**
+ * A time for a CSV file, always with hours: 1510 → "0:25:10". A spreadsheet reads "25:10" as 25
+ * hours and 10 minutes. Takes seconds, or a time as formatClock writes it.
+ */
+export function csvClock(time: number | string): string {
+  const seconds = typeof time === "number" ? time : parseClock(time);
+  if (seconds === null) return String(time);
+  const t = Math.floor(Math.max(0, seconds));
+  return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
 /** "1 h 12 min" / "12 min" / "45 s" */
 export function formatDuration(seconds: number): string {
   const t = Math.round(seconds);

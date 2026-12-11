@@ -1,6 +1,6 @@
 import type { Paragraph, Transcript } from "../lib/types";
 import { formatCsv } from "../lib/csv";
-import { formatClock, paragraphText, speakerName } from "../lib/transcript";
+import { csvClock, formatClock, paragraphText, speakerName } from "../lib/transcript";
 import { headerFields, labelsTurns, type RenderOptions } from "./common";
 
 /** Plain text: header lines, a blank line, then "Speaker [m:ss]: text" per turn. */
@@ -49,10 +49,10 @@ export function toMarkdown(transcript: Transcript, options: RenderOptions): stri
   ].join("\n\n") + "\n";
 }
 
-/** A table, one turn per row: number, start, end, speaker, text. Semicolons for Dutch Excel. */
+/** A table, one turn per row: number, start, end (h:mm:ss), speaker, text. Semicolons for Dutch Excel. */
 export function toCsv(transcript: Transcript, options: RenderOptions): string {
   const nl = options.uiLanguage === "nl";
   const header = nl ? ["Nr.", "Begin", "Einde", "Spreker", "Tekst"] : ["No.", "Start", "End", "Speaker", "Text"];
-  const rows = transcript.paragraphs.map((p, i) => [String(i + 1), formatClock(p.start), formatClock(p.end), speakerName(transcript, p.speaker), paragraphText(p, transcript)]);
+  const rows = transcript.paragraphs.map((p, i) => [String(i + 1), csvClock(p.start), csvClock(p.end), speakerName(transcript, p.speaker), paragraphText(p, transcript)]);
   return formatCsv([header, ...rows], options.uiLanguage);
 }

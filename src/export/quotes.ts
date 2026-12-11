@@ -3,6 +3,7 @@
 
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { formatCsv } from "../lib/csv";
+import { csvClock } from "../lib/transcript";
 import type { Language } from "../lib/types";
 
 export interface QuoteLine {
@@ -61,7 +62,7 @@ export function quotesCsv(lines: QuoteLine[], lang: Language): string {
   const header = [...(numbered ? [h.label] : []), h.quote, h.participant, h.interview, h.time, h.note, ...(withAudio ? [h.audio] : [])];
   const rows = [
     header,
-    ...lines.map((q) => [...(numbered ? [q.label ?? ""] : []), q.text, q.participant, q.interview, q.time, q.note, ...(withAudio ? [q.audio ?? ""] : [])]),
+    ...lines.map((q) => [...(numbered ? [q.label ?? ""] : []), q.text, q.participant, q.interview, csvClock(q.time), q.note, ...(withAudio ? [q.audio ?? ""] : [])]),
   ];
   return formatCsv(rows, lang);
 }

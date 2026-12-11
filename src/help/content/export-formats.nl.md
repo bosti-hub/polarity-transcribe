@@ -25,7 +25,7 @@ Vanuit de editor exporteer je één interview naar Word, analysesoftware, ondert
 | {ui:export.pdf} | Opent het afdrukvenster van je computer, waar je kiest voor Bewaar als PDF of Microsoft Print to PDF. |
 | {ui:export.maxqda} | Word met f4-tijdstempels (`#00:12:31-4#`) achter elke alinea, zoals MAXQDA en ATLAS.ti lezen om tekst aan audio te koppelen. |
 | {ui:export.nvivo} | Word-tabel met tijdsduur, spreker en inhoud, afgestemd op de transcriptimport van NVivo. |
-| {ui:export.csv} | Eén beurt per rij (nummer, begin, einde, spreker, tekst) voor Excel of SPSS. |
+| {ui:export.csv} | Eén beurt per rij (nummer, begin, einde, spreker, tekst) voor Excel of SPSS. Tijden staan er als u:mm:ss (`0:25:10`), zodat Excel ze als tijd leest. |
 | {ui:export.srt} / {ui:export.vtt} | Ondertitels (max. 2 regels van 42 tekens, 1 tot 7 seconden, ca. 20 tekens/s). |
 | {ui:export.json} | Ruwe transcriptgegevens met alle woordtijden. |
 
