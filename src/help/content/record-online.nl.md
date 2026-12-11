@@ -16,7 +16,7 @@ Met {ui:record.entry} neem je een gesprek via Teams, Zoom, Meet of een ander bel
 3. Kies onder {ui:record.you} je microfoon. Laat onder {ui:record.them} de schakelaar {ui:record.system} aanstaan en kies bij {ui:record.output} het apparaat waarop je de ander hoort. Sluit je een headset of oortjes aan terwijl dit scherm openstaat, dan verschijnen die binnen een paar seconden in de lijsten.
 4. **Doe de opnametest.** Zet oortjes of een koptelefoon op en klik onder {ui:record.testTitle} op {ui:record.testRun}. De app neemt eerst 5 seconden van je microfoon op, speelt daarna 3 seconden een zachte toon af via het gekozen uitvoerapparaat en gooit de test meteen weer weg. Doe de test opnieuw als je een ander apparaat kiest.
 5. Vraag de gesprekspartner om toestemming en klik op {ui:record.start}. De eerste keer vraagt je besturingssysteem om toegang tot de microfoon en (op Mac) systeemaudio.
-6. Houd tijdens het gesprek de twee geluidsmeters voor {ui:record.you} en {ui:record.them} in de gaten. Blijft je microfoon stil (langer dan 5 seconden) of komt er geen computergeluid binnen (langer dan 20 seconden), dan toont de app een waarschuwing.
+6. Houd tijdens het gesprek de twee geluidsmeters voor {ui:record.you} en {ui:record.them} in de gaten. Blijft je microfoon stil (langer dan 5 seconden) of komt er geen computergeluid binnen (langer dan 20 seconden), dan toont de app een waarschuwing. Gaat het geluid van het gesprek ineens naar een ander apparaat, bijvoorbeeld omdat je halverwege oortjes verbindt, dan zegt de app dat ook (zie hieronder).
 7. Klik na afloop op {ui:record.stop} (of op {ui:record.discard} om de opname te verwijderen). De app voegt beide sporen samen tot één stereo-opname en opent {ui:setup.title}, klaar om bij te snijden en te transcriberen.
 
 ::: beginner Waarom een koptelefoon en Niet storen?
@@ -25,6 +25,8 @@ De app zet jouw microfoon links en het computergeluid rechts, zodat ze zeker wee
 
 ::: beginner Bluetooth-oortjes
 Bluetooth-oortjes werken. Gebruik je ook hun microfoon, dan schakelen de meeste oortjes over op 'bellen': het geluid wordt mono en klinkt als een telefoon, wat de transcriptie iets minder goed kan maken. Beter is: kies hier én in Teams of Zoom de microfoon van je laptop (of een losse microfoon) en laat de oortjes alleen het geluid afspelen. Kies de oortjes dan bij {ui:record.output}.
+
+**Verbind ze vóór je begint.** De app neemt het hele gesprek op van de apparaten die je bij de start kiest. Verbind je halverwege oortjes, dan zet je computer het geluid meestal daarop, en Teams of Zoom volgen vaak. Het apparaat dat de app opneemt wordt dan stil, en de ander komt niet meer in de opname. De app ziet dat en waarschuwt. Zet dan in Teams of Zoom (of in het geluidsmenu van je computer) het geluid terug op het apparaat dat de app opneemt, of stop en begin een nieuwe opname.
 :::
 
 ::: privacy Enige kopie en toestemming

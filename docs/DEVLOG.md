@@ -3,6 +3,27 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 11 December 2026: a headset connected halfway through a recording
+
+A recording keeps the devices chosen at the start for its whole length: the computer's sound is
+a Core Audio tap (macOS) or WASAPI loopback (Windows) on one output device. Connecting Bluetooth
+earphones halfway through usually makes them the system's default, Teams and Zoom usually
+follow, and the recorded device falls silent: the other person is missing from then on, while
+the screen only said "no sound from the computer yet", a text meant for the start.
+
+Following the switch inside one track is not possible yet: a track has one sample rate, and
+Bluetooth often uses another (16 or 24 kHz). For 1.0 the app warns instead. The recording status
+now says per track which device it records and which device was the system's default at the
+start; while recording, the screen reads the outputs every 3 seconds and warns when the default
+output is another device than the recorded one and either the default changed or the recorded
+device is gone. A device chosen on purpose next to an unchanged default is no change. Sound
+still arriving on the recorded device after the switch means the call stayed there, and the
+warning goes. Ideas for later: following the switch (a track in pieces with their own rate),
+and on macOS a global tap that records all sound whatever the device.
+
+Also found: release builds showed "build 1", because the release workflow's checkout was
+shallow and the build number counts the commits. It now fetches the whole history.
+
 ## 11 December 2026: review and test round before 1.0
 
 Build 114 was driven end to end over WebView2's debug port (playwright-core): tour, settings,

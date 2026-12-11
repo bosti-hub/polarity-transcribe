@@ -261,6 +261,12 @@ pub struct Options {
 struct Shared {
     track: Track,
     rate: u32,
+    /// The device this track records, and the system's default device of its kind when the
+    /// recording started: together they tell the app that the sound went elsewhere (a headset
+    /// connected halfway through an interview).
+    device_id: String,
+    device_name: String,
+    default_at_start: Option<String>,
     /// Loudest sample since the last [`Recorder::status`], as f32 bits (non-negative floats
     /// order like their bits).
     peak: AtomicU32,
@@ -284,6 +290,11 @@ pub struct TrackStatus {
     pub seconds: f64,
     /// A device that stopped or a file that could not be written.
     pub problem: Option<String>,
+    /// Id and name of the device this track records.
+    pub device_id: String,
+    pub device: String,
+    /// Id of the system's default device of this kind when the recording started.
+    pub default_at_start: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -380,6 +391,9 @@ impl Recorder {
                     level: f32::from_bits(s.peak.swap(0, Ordering::Relaxed)).min(1.0),
                     seconds: s.frames.load(Ordering::Relaxed) as f64 / s.rate as f64,
                     problem: s.problem.lock().unwrap().clone(),
+                    device_id: s.device_id.clone(),
+                    device: s.device_name.clone(),
+                    default_at_start: s.default_at_start.clone(),
                 })
                 .collect(),
         }
@@ -422,13 +436,15 @@ fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, wr
     }
     .or_else(|| host.default_input_device())
     .context("no microphone found")?;
-    let (stream, track) = open_track(&mic, Track::Microphone, dir, started.clone(), writers).context("could not record from the microphone")?;
+    let default_mic = host.default_input_device().as_ref().and_then(describe).map(|(id, _)| id);
+    let (stream, track) = open_track(&mic, Track::Microphone, default_mic, dir, started.clone(), writers).context("could not record from the microphone")?;
     streams.push(stream);
     tracks.push(track);
 
     if opts.system {
         let out = output_device(&host, opts.output.as_deref())?;
-        let (stream, track) = open_track(&out, Track::System, dir, started.clone(), writers).context("could not record the computer's sound")?;
+        let default_out = host.default_output_device().as_ref().and_then(describe).map(|(id, _)| id);
+        let (stream, track) = open_track(&out, Track::System, default_out, dir, started.clone(), writers).context("could not record the computer's sound")?;
         streams.push(stream);
         tracks.push(track);
     }
@@ -445,6 +461,7 @@ fn open_streams(dir: &Path, opts: &Options, started: &Arc<OnceLock<Instant>>, wr
 fn open_track(
     device: &cpal::Device,
     track: Track,
+    default_at_start: Option<String>,
     dir: &Path,
     started: Arc<OnceLock<Instant>>,
     writers: &mut Vec<JoinHandle<()>>,
@@ -457,7 +474,17 @@ fn open_track(
     let rate = config.sample_rate();
     let channels = config.channels().max(1) as usize;
     let format = config.sample_format();
-    let shared = Arc::new(Shared { track, rate, peak: AtomicU32::new(0), frames: AtomicU64::new(0), problem: Mutex::new(None) });
+    let (device_id, device_name) = describe(device).unwrap_or_default();
+    let shared = Arc::new(Shared {
+        track,
+        rate,
+        device_id,
+        device_name: device_name.clone(),
+        default_at_start,
+        peak: AtomicU32::new(0),
+        frames: AtomicU64::new(0),
+        problem: Mutex::new(None),
+    });
     let (tx, rx) = mpsc::channel::<Chunk>();
     writers.push(spawn_writer(dir, track, rx, shared.clone())?);
 
@@ -478,8 +505,7 @@ fn open_track(
         cpal::SampleFormat::F64 => device.build_input_stream(config, callback::<f64>(tx, shared.clone(), channels, started), on_error, None),
         other => bail!("unsupported sample format {other}"),
     }?;
-    let name = describe(device).map(|(_, name)| name).unwrap_or_default();
-    Ok((stream, (shared, TrackMeta { track, device: name, rate })))
+    Ok((stream, (shared, TrackMeta { track, device: device_name, rate })))
 }
 
 /// The audio callback: mix the channels down, note the level and hand the buffer to the writer.

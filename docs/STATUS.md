@@ -142,6 +142,13 @@ has Apple notarise it; without them it builds as before (ad hoc).
   build 153 (unit and Rust tests only): re-transcribing an interview while a batch runs (the
   progress screen should say it is waiting), "Run the rest again" after an output file could not
   be written, and a model-built codebook with a code named like an existing one.
+- Added in the evening of 11 December 2026: a warning when the call's sound goes to another
+  device halfway through a recording (a headset connected after the start; `soundMovedTo` in
+  `src/lib/recordingDevice.ts`, unit tests only). To try in the built app, on both systems:
+  start a recording with the speakers, connect Bluetooth earphones after a minute and play
+  sound; the warning should appear within a few seconds, and go once the sound is back on the
+  speakers. Also: earbuds chosen on purpose next to the speakers as default must give no
+  warning, and earbuds that switch off during the recording must give one.
 - Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
   ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
   with "skip existing" takes both as done. Fixing it changes how output files are named.

@@ -640,9 +640,21 @@ export interface RecordingDevices {
 
 export type RecordingTrack = "microphone" | "system";
 
+export interface RecordingTrackStatus {
+  track: RecordingTrack;
+  level: number;
+  seconds: number;
+  problem: string | null;
+  /** Id and name of the device this track records. */
+  deviceId: string;
+  device: string;
+  /** Id of the system's default device of this kind when the recording started. */
+  defaultAtStart: string | null;
+}
+
 export interface RecordingStatus {
   seconds: number;
-  tracks: { track: RecordingTrack; level: number; seconds: number; problem: string | null }[];
+  tracks: RecordingTrackStatus[];
 }
 
 /** What a recording becomes: stored with it, so a recording cut short still becomes this interview. */

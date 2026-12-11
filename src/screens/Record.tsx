@@ -12,8 +12,9 @@ import { Button, Callout, cx, Dialog, Field, Select, Spinner, Switch, TextInput 
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
+import { soundMovedTo } from "@/lib/recordingDevice";
 import { formatClock } from "@/lib/transcript";
-import type { InterviewLanguage, RecordingDevices, RecordingStatus, RecordingTrack } from "@/lib/types";
+import type { AudioDevice, InterviewLanguage, RecordingDevices, RecordingStatus, RecordingTrack } from "@/lib/types";
 
 type Phase = "setup" | "starting" | "recording" | "stopping";
 
@@ -41,6 +42,10 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const [discarding, setDiscarding] = useState(false);
   // When each track last had sound (seconds into the recording).
   const heard = useRef<Record<RecordingTrack, number>>({ microphone: 0, system: 0 });
+  // The computer's sound went to another device than the one recorded, since `since` seconds.
+  const [moved, setMoved] = useState<{ to: AudioDevice; since: number } | null>(null);
+  const statusRef = useRef<RecordingStatus | null>(null);
+  statusRef.current = status;
 
   useEffect(() => {
     let live = true;
@@ -113,6 +118,38 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  // While recording, the device lists are read again too: a headset connected halfway through
+  // becomes the system's default, Teams and Zoom usually follow, and the device the app records
+  // falls silent. The app cannot switch along, so it says so (see soundMovedTo).
+  const recordingNow = phase === "recording";
+  useEffect(() => {
+    if (!recordingNow) return;
+    let live = true;
+    const refresh = () => {
+      void api.recordingDevices().then(
+        (d) => {
+          const now = statusRef.current;
+          const track = now?.tracks.find((x) => x.track === "system");
+          if (!live || !now || !track) return;
+          const to = soundMovedTo(track, d.outputs);
+          setMoved((prev) => (!to ? null : prev?.to.id === to.id ? prev : { to, since: now.seconds }));
+        },
+        () => undefined,
+      );
+    };
+    const timer = window.setInterval(refresh, 3000);
+    const media = navigator.mediaDevices;
+    media?.addEventListener?.("devicechange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      media?.removeEventListener?.("devicechange", refresh);
+      window.removeEventListener("focus", refresh);
+      setMoved(null);
+    };
+  }, [recordingNow]);
+
   const start = async () => {
     setPhase("starting");
     heard.current = { microphone: 0, system: 0 };
@@ -166,7 +203,9 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const level = (track: RecordingTrack) => status?.tracks.find((x) => x.track === track);
   const seconds = status?.seconds ?? 0;
   const micSilent = recording && seconds > 5 && seconds - heard.current.microphone > 5;
-  const systemQuiet = recording && !!level("system") && seconds > 20 && seconds - heard.current.system > 20;
+  // Sound still arriving on the recorded device after the switch means the call stayed there.
+  const soundGone = recording && moved !== null && heard.current.system <= moved.since + 1 ? moved.to : null;
+  const systemQuiet = !soundGone && recording && !!level("system") && seconds > 20 && seconds - heard.current.system > 20;
   const problems = (status?.tracks ?? []).filter((x) => x.problem);
 
   return (
@@ -269,6 +308,9 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
             </section>
 
             {micSilent && <Callout tone="warn">{t(os === "macos" ? "record.silentMicMac" : "record.silentMicWindows")}</Callout>}
+            {soundGone && (
+              <Callout tone="warn">{t("record.soundMoved", { now: soundGone.name, recorded: level("system")?.device ?? "" })}</Callout>
+            )}
             {systemQuiet && <Callout tone="accent">{t(os === "macos" ? "record.quietSystemMac" : "record.quietSystem")}</Callout>}
             {problems.map((p) => (
               <Callout key={p.track} tone="danger">

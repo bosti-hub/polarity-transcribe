@@ -1555,6 +1555,8 @@ const nl = {
     discardText: "De opname wordt verwijderd. Dit kan niet ongedaan worden gemaakt.",
     silentMicMac: "Je microfoon blijft stil. Kies een andere microfoon, of geef de app toegang in Systeeminstellingen > Privacy en beveiliging > Microfoon.",
     silentMicWindows: "Je microfoon blijft stil. Kies een andere microfoon, of zet in Windows Instellingen > Privacy en beveiliging > Microfoon de toegang voor desktop-apps aan.",
+    soundMoved:
+      "Het geluid van de computer gaat nu naar {now}, maar de app neemt {recorded} op. Zo komt de ander niet in de opname. Zet het geluid van het gesprek terug op {recorded} (in Teams of Zoom, of in het geluidsmenu van je computer), of stop en begin een nieuwe opname met {now}.",
     quietSystem: "Nog geen geluid van de computer. Begint het gesprek nog, dan is dat in orde. Hoor je de ander wel, kies dan bij een volgende opname het apparaat waar het geluid uit komt.",
     quietSystemMac: "Nog geen geluid van de computer. Begint het gesprek nog, dan is dat in orde. Hoor je de ander wel, geef de app dan toestemming om systeemaudio op te nemen in Systeeminstellingen > Privacy en beveiliging, of kies bij een volgende opname het apparaat waar het geluid uit komt.",
     problem: "Probleem met {track}: {msg}",
@@ -3138,6 +3140,8 @@ const en: Dict = {
     discardText: "The recording is deleted. This cannot be undone.",
     silentMicMac: "Your microphone stays silent. Choose another microphone, or give the app access in System Settings > Privacy & Security > Microphone.",
     silentMicWindows: "Your microphone stays silent. Choose another microphone, or in Windows Settings > Privacy & security > Microphone, allow desktop apps to use it.",
+    soundMoved:
+      "Your computer's sound now goes to {now}, but the app is recording {recorded}, so the other person is not being recorded. Switch the call's sound back to {recorded} (in Teams or Zoom, or in your computer's sound menu), or stop and start a new recording with {now}.",
     quietSystem: "No sound from the computer yet. If the call has not started, that is fine. If you do hear the other person, choose the device the sound comes out of next time.",
     quietSystemMac: "No sound from the computer yet. If the call has not started, that is fine. If you do hear the other person, allow the app to record system audio in System Settings > Privacy & Security, or choose the device the sound comes out of next time.",
     problem: "Problem with {track}: {msg}",
