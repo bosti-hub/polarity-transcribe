@@ -16,7 +16,7 @@ fn main() {
     let manifest = share::read_manifest(Path::new(&zip)).unwrap();
     println!("manifest: format {}, kind {:?}, {} interview(s)", manifest.format, manifest.kind, manifest.interviews.len());
 
-    let got = share::import(&store, &studies, Path::new(&zip), " (copy)").unwrap();
+    let got = share::import(&store, &studies, Path::new(&zip), " (copy)", &std::sync::Mutex::new(())).unwrap();
     println!("imported: {got:?}");
     let study = studies.load(got.study_id.as_deref().unwrap()).unwrap();
     println!(
@@ -72,7 +72,7 @@ fn main() {
     println!("extras: {} codings, {} quotes, all codings point to codes of the study", codings.len(), extras["quotes"].as_array().unwrap().len());
 
     // The second import must not clash: it arrives as a copy.
-    let again = share::import(&store, &studies, Path::new(&zip), " (copy)").unwrap();
+    let again = share::import(&store, &studies, Path::new(&zip), " (copy)", &std::sync::Mutex::new(())).unwrap();
     let copy = studies.load(again.study_id.as_deref().unwrap()).unwrap();
     println!("second import: study {:?}, {} interviews in the library", copy.name, store.list().len());
     let _ = std::fs::remove_dir_all(root);

@@ -23,9 +23,11 @@ use crate::project::{files, Project, Status, Store};
 use crate::study::{new_id, Study, StudyStore};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -140,11 +142,11 @@ pub fn export(store: &Store, kind: Kind, study: Option<&Study>, projects: &[Proj
         zip.finish()?.flush()?;
         Ok(())
     })();
-    if let Err(e) = written {
+    // The unfinished file holds every interview's audio: never leave it in the user's folder.
+    if let Err(e) = written.and_then(|()| fs::rename(&part, dest).with_context(|| format!("could not replace {}", dest.display()))) {
         let _ = fs::remove_file(&part);
         return Err(e);
     }
-    fs::rename(&part, dest).with_context(|| format!("could not replace {}", dest.display()))?;
     Ok(projects.len())
 }
 
@@ -185,8 +187,11 @@ fn read_limited(entry: impl Read, max: u64) -> Result<Vec<u8>> {
 /// is here, adding the participants and pseudonym rules they need, and bring it along otherwise.
 /// An interview that is already here is imported as a copy, also named with `copy_suffix`.
 ///
-/// The caller holds the study lock.
-pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str) -> Result<Imported> {
+/// `study_lock` is held while the study is read and written, not while the interviews are
+/// unpacked. An import either succeeds or leaves nothing: on an error the interviews it made and
+/// a study it created are removed again. A study it merged into keeps what was added to it
+/// (merging only adds what is missing, so a retry adds nothing twice).
+pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str, study_lock: &Mutex<()>) -> Result<Imported> {
     let mut zip = open(src)?;
     let m = manifest(&mut zip)?;
 
@@ -213,9 +218,13 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
         bail!("the export holds no interviews");
     }
 
+    // A study that arrives as a copy gets participants of its own (old id -> new id), so deleting
+    // a participant in one of the two studies never touches the other's interviews.
+    let mut renamed_participants: HashMap<String, String> = HashMap::new();
     let (study_id, new_study) = match m.study.clone() {
         None => (None, false),
         Some(mut s) => {
+            let _guard = study_lock.lock().unwrap_or_else(PoisonError::into_inner);
             let existing = studies.load(&s.id).ok();
             match (m.kind, existing) {
                 (Kind::Interviews, Some(mut here)) => {
@@ -230,6 +239,10 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                         s.id = new_id();
                         s.name = format!("{}{copy_suffix}", s.name);
                         s.created_at = now_ms();
+                        for x in &mut s.participants {
+                            let id = new_id();
+                            renamed_participants.insert(std::mem::replace(&mut x.id, id.clone()), id);
+                        }
                     }
                     studies.save(&mut s)?;
                     (Some(s.id), true)
@@ -238,25 +251,33 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
         }
     };
 
-    let mut count = 0;
-    for (folder, mut p) in interviews {
-        if store.dir(&p.id).map(|d| d.exists()).unwrap_or(true) {
-            p.id = uuid::Uuid::new_v4().to_string();
-            p.name = format!("{}{copy_suffix}", p.name);
-        }
-        p.study_id = study_id.clone();
-        if study_id.is_none() {
-            p.participant_ids.clear();
-        }
-        p.status = Status::Ready;
-        p.error = None;
-        p.batch = false;
-        for s in p.sources.iter_mut().flatten() {
-            s.original_path.clear();
-        }
-        let dir = store.dir(&p.id)?;
-        fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-        let unpacked = (|| -> Result<()> {
+    // The interviews made so far, removed again when a later one fails.
+    let mut made: Vec<String> = Vec::new();
+    let unpacked = (|| -> Result<()> {
+        for (folder, mut p) in interviews {
+            if store.dir(&p.id).map(|d| d.exists()).unwrap_or(true) {
+                p.id = uuid::Uuid::new_v4().to_string();
+                p.name = format!("{}{copy_suffix}", p.name);
+            }
+            p.study_id = study_id.clone();
+            if study_id.is_none() {
+                p.participant_ids.clear();
+            }
+            for x in &mut p.participant_ids {
+                if let Some(id) = renamed_participants.get(x) {
+                    x.clone_from(id);
+                }
+            }
+            p.status = Status::Ready;
+            p.error = None;
+            p.batch = false;
+            for s in p.sources.iter_mut().flatten() {
+                s.original_path.clear();
+            }
+            let dir = store.dir(&p.id)?;
+            // create_dir, not create_dir_all: a folder that appeared meanwhile is someone else's.
+            fs::create_dir(&dir).with_context(|| format!("could not create {}", dir.display()))?;
+            made.push(p.id.clone());
             // project.json last: a folder without it is an unfinished import that is swept away.
             for name in SHARED.iter().filter(|n| **n != files::PROJECT) {
                 let Ok(entry) = zip.by_name(&format!("{folder}/{name}")) else { continue };
@@ -272,15 +293,24 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                 }
                 fs::rename(&part, dir.join(name))?;
             }
-            store.save(&mut p)
-        })();
-        if let Err(e) = unpacked {
-            let _ = fs::remove_dir_all(&dir);
-            return Err(e);
+            store.save(&mut p)?;
         }
-        count += 1;
+        Ok(())
+    })();
+    if let Err(e) = unpacked {
+        for id in &made {
+            let _ = store.delete(id);
+        }
+        if let (true, Some(id)) = (new_study, &study_id) {
+            let _guard = study_lock.lock().unwrap_or_else(PoisonError::into_inner);
+            // Unless an interview was put in it meanwhile.
+            if !store.list().iter().any(|p| p.study_id.as_deref() == Some(id.as_str())) {
+                let _ = studies.delete(id);
+            }
+        }
+        return Err(e);
     }
-    Ok(Imported { study_id, new_study, interviews: count })
+    Ok(Imported { study_id, new_study, interviews: made.len() })
 }
 
 /// Add to `here` what an interview from `theirs` (the same study elsewhere) needs: its
@@ -334,6 +364,8 @@ mod tests {
     use crate::study::Pseudonym;
     use std::path::PathBuf;
 
+    static LOCK: Mutex<()> = Mutex::new(());
+
     struct Place {
         root: PathBuf,
         store: Store,
@@ -379,7 +411,7 @@ mod tests {
         assert_eq!(n, 1, "only transcribed interviews are exported");
         assert!(!a.root.join("out/Werkdruk.zip.part").exists());
 
-        let got = import(&b.store, &b.studies, &zip, " (copy)").unwrap();
+        let got = import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
         assert!(got.new_study);
         assert_eq!(got.study_id.as_deref(), Some(study.id.as_str()), "a new study keeps its id");
         let there = b.studies.load(&study.id).unwrap();
@@ -398,7 +430,7 @@ mod tests {
         // Back to the first computer: both already exist there, so they arrive as copies.
         let back = b.root.join("Werkdruk terug.zip");
         export(&b.store, Kind::Study, Some(&there), &list, &back).unwrap();
-        let got = import(&a.store, &a.studies, &back, " (copy)").unwrap();
+        let got = import(&a.store, &a.studies, &back, " (copy)", &LOCK).unwrap();
         let copy = a.studies.load(got.study_id.as_deref().unwrap()).unwrap();
         assert_ne!(copy.id, study.id);
         assert_eq!(copy.name, "Werkdruk (copy)");
@@ -406,9 +438,82 @@ mod tests {
         assert_eq!(copied.len(), 1);
         assert_ne!(copied[0].id, one.id);
         assert_eq!(copied[0].name, "Interview 1 (copy)");
+        // The copy has participants of its own (same codes), and its interview points to them.
+        let codes = |s: &Study| s.participants.iter().map(|x| x.code.clone()).collect::<Vec<_>>();
+        assert_eq!(codes(&copy), codes(&study));
+        assert!(copy.participants.iter().all(|x| study.participants.iter().all(|y| y.id != x.id)));
+        assert_eq!(copied[0].participant_ids, vec![copy.participants[0].id.clone()]);
 
         let _ = fs::remove_dir_all(&a.root);
         let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// A damaged archive (here: the second interview's audio) used to leave the study and the
+    /// first interview behind, so trying again made "(copy)" duplicates.
+    #[test]
+    fn a_failed_import_leaves_nothing_behind() {
+        let (a, b) = (place(), place());
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        a.studies.save(&mut study).unwrap();
+        let one = interview(&a, "Interview 1", Some(&study));
+        let two = interview(&a, "Interview 2", Some(&study));
+        fs::write(a.store.dir(&two.id).unwrap().join(PLAYBACK_FILE), vec![9u8; 4096]).unwrap();
+        let zip = a.root.join("Werkdruk.zip");
+        export(&a.store, Kind::Study, Some(&study), &[one.clone(), two.clone()], &zip).unwrap();
+
+        // The audio is stored uncompressed: change one byte of the second interview's.
+        let mut bytes = fs::read(&zip).unwrap();
+        let at = bytes.windows(64).position(|w| w.iter().all(|&x| x == 9)).unwrap();
+        bytes[at + 100] = 8;
+        let damaged = a.root.join("damaged.zip");
+        fs::write(&damaged, bytes).unwrap();
+
+        assert!(import(&b.store, &b.studies, &damaged, " (copy)", &LOCK).is_err());
+        assert!(b.store.list().is_empty());
+        assert_eq!(fs::read_dir(b.store.root()).unwrap().count(), 0, "no unfinished folders");
+        assert!(b.studies.list().is_empty());
+
+        // Trying again with a good file: no copies.
+        let got = import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
+        assert_eq!(got.study_id.as_deref(), Some(study.id.as_str()));
+        assert_eq!(b.studies.load(&study.id).unwrap().name, "Werkdruk");
+        let mut names: Vec<String> = b.store.list().into_iter().map(|p| p.name).collect();
+        names.sort();
+        assert_eq!(names, ["Interview 1", "Interview 2"]);
+
+        // Interviews joining a study that is already here: the study is kept, the interview goes.
+        let later = interview(&a, "Interview 3", Some(&study));
+        fs::write(a.store.dir(&later.id).unwrap().join(PLAYBACK_FILE), vec![9u8; 4096]).unwrap();
+        let single = a.root.join("Interview 3.zip");
+        export(&a.store, Kind::Interviews, Some(&study), &[later], &single).unwrap();
+        let mut bytes = fs::read(&single).unwrap();
+        let at = bytes.windows(64).position(|w| w.iter().all(|&x| x == 9)).unwrap();
+        bytes[at + 100] = 8;
+        fs::write(&single, bytes).unwrap();
+        assert!(import(&b.store, &b.studies, &single, " (copy)", &LOCK).is_err());
+        assert_eq!(b.store.list().len(), 2);
+        assert!(b.studies.load(&study.id).is_ok());
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// The unfinished archive holds every interview's audio: it must not stay in the user's folder
+    /// when it cannot be given its name.
+    #[test]
+    fn a_failed_export_leaves_no_part_file() {
+        let a = place();
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        a.studies.save(&mut study).unwrap();
+        let one = interview(&a, "Interview 1", Some(&study));
+        // A folder by the name of the archive: the final rename fails.
+        let dest = a.root.join("out/Werkdruk.zip");
+        fs::create_dir_all(&dest).unwrap();
+        assert!(export(&a.store, Kind::Study, Some(&study), &[one], &dest).is_err());
+        assert!(!a.root.join("out/Werkdruk.zip.part").exists());
+        let _ = fs::remove_dir_all(&a.root);
     }
 
     #[test]
@@ -432,7 +537,7 @@ mod tests {
         let m = read_manifest(&zip).unwrap();
         assert_eq!(m.study.as_ref().unwrap().participants.len(), 1, "only the participant it refers to");
 
-        let got = import(&b.store, &b.studies, &zip, " (copy)").unwrap();
+        let got = import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
         assert!(!got.new_study);
         assert_eq!(got.study_id.as_deref(), Some(study.id.as_str()));
         let merged = b.studies.load(&study.id).unwrap();
@@ -497,7 +602,7 @@ mod tests {
         assert_eq!(exported_proj.sources[0].as_ref().unwrap().original_path, "");
 
         // Single-interview import merges the colleague's codes (main + subcode) into the existing study.
-        import(&b.store, &b.studies, &zip_path, " (copy)").unwrap();
+        import(&b.store, &b.studies, &zip_path, " (copy)", &LOCK).unwrap();
         let merged = b.studies.load(&study.id).unwrap();
         assert_eq!(merged.codes.len(), 2);
         assert_eq!(merged.codes[1].parent, "m1");
@@ -529,7 +634,7 @@ mod tests {
             z.write_all(br#"{"words":[]}"#).unwrap();
             z.finish().unwrap();
         }
-        let got = import(&b.store, &b.studies, &hostile, " (copy)").unwrap();
+        let got = import(&b.store, &b.studies, &hostile, " (copy)", &LOCK).unwrap();
         assert_eq!(got.interviews, 1, "duplicate manifest folders are deduplicated");
         assert!(!b.studies.load("new-study-id").unwrap().voice_recognition);
         let imported_p = b.store.load("new-project-id").unwrap();
@@ -550,10 +655,10 @@ mod tests {
             zip.write_all(b"hi").unwrap();
             zip.finish().unwrap();
         }
-        let e = import(&a.store, &a.studies, &path, "").unwrap_err();
+        let e = import(&a.store, &a.studies, &path, "", &LOCK).unwrap_err();
         assert!(format!("{e:#}").contains("not exported by Polarity Transcribe"));
         fs::write(a.root.join("plain.zip"), b"not a zip").unwrap();
-        assert!(import(&a.store, &a.studies, &a.root.join("plain.zip"), "").is_err());
+        assert!(import(&a.store, &a.studies, &a.root.join("plain.zip"), "", &LOCK).is_err());
         assert!(a.store.list().is_empty());
         let _ = fs::remove_dir_all(&a.root);
     }
@@ -567,7 +672,7 @@ mod tests {
             return;
         }
         let a = place();
-        let got = import(&a.store, &a.studies, &zip, " (2)").unwrap();
+        let got = import(&a.store, &a.studies, &zip, " (2)", &LOCK).unwrap();
         assert_eq!(got.study_id.as_deref(), Some("polarity-demo-study"));
         assert!(got.new_study);
         assert_eq!(got.interviews, 1);

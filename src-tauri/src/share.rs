@@ -44,8 +44,8 @@ pub async fn export_archive(app: AppHandle, study_id: Option<String>, ids: Vec<S
 pub async fn import_archive(app: AppHandle, path: String, copy_suffix: String) -> CmdResult<Imported> {
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<Imported> {
         let state = app.state::<AppState>();
-        let _guard = state.study_lock.lock().unwrap();
-        share::import(&state.store, &state.studies, &PathBuf::from(path), &copy_suffix).map_err(err)
+        // The import takes the study lock only for the study itself, not while it unpacks.
+        share::import(&state.store, &state.studies, &PathBuf::from(path), &copy_suffix, &state.study_lock).map_err(err)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -61,9 +61,11 @@ const DEMO_ARCHIVE: &str = "demo/polarity-demo.zip";
 /// would make a copy). Returns the study's id.
 #[tauri::command]
 pub async fn add_demo(app: AppHandle) -> CmdResult<String> {
+    // One at a time, so a second call finds the study instead of importing a copy.
+    static ADDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<String> {
         let state = app.state::<AppState>();
-        let _guard = state.study_lock.lock().unwrap();
+        let _guard = ADDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.studies.load(DEMO_STUDY).is_ok() {
             return Ok(DEMO_STUDY.to_string());
         }
@@ -74,7 +76,7 @@ pub async fn add_demo(app: AppHandle) -> CmdResult<String> {
         if !path.is_file() {
             return Err("the example project is not part of this installation".into());
         }
-        let got = share::import(&state.store, &state.studies, &path, " (2)").map_err(err)?;
+        let got = share::import(&state.store, &state.studies, &path, " (2)", &state.study_lock).map_err(err)?;
         Ok(got.study_id.unwrap_or_else(|| DEMO_STUDY.to_string()))
     })
     .await
