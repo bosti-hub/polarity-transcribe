@@ -133,6 +133,12 @@ has Apple notarise it; without them it builds as before (ad hoc).
   (type next to a filler, a speaker name with a colon, Said by over a pause), Replace or Remove
   of a recording made in the app (it now asks first), the study export copying such a recording,
   and a damaged ZIP import leaving nothing behind.
+- Added later on 11 December 2026: the second round (DEVLOG, same section) is in build 153
+  (8157d0a) with unit and Rust tests, but not yet tried in the built app: typed text linked when
+  the job finishes (on build 139 it was not; script s31 in the QA notes), the check finding a
+  speaker renamed to a real name, the quote beep over a name typed by hand, the watched folder
+  with a file still being copied, and a shared ZIP with a colliding "[naam 1]". The installed app
+  was open, and a second instance hands over to it, so the test copy could not start.
 
 - In the built app on macOS: recording an online interview (permission prompts, both tracks),
   importing `participant 2.docx` with its recording (sync), Print / PDF, copying to the clipboard.
