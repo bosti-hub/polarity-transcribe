@@ -10,7 +10,7 @@ import { anonymizeCodes, anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, normalizeName, passageText, type CodedRow } from "@/lib/coding";
+import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, metaLine, normalizeName, passageText, type CodedRow } from "@/lib/coding";
 import { bindAnswer, packageRef, rememberedPackages, rememberPackage } from "@/lib/packageRef";
 import { prepare } from "@/export/index";
 import { buildQdc, buildQdpx } from "@/export/qdpx";
@@ -577,7 +577,7 @@ function Passages({ rows, codes, grouped }: { rows: CodedRow[]; codes: Code[]; g
             <button onClick={() => openAt(r.projectId, r.s)} className="w-full border-l-2 px-4 py-3 text-left hover:bg-surface-2" style={{ borderColor: codeColor(code) }}>
               {!grouped && code && <p className="mb-1 text-[11px] font-medium text-fg-2">{codeLabel(code, codes)}</p>}
               <p className="text-[13px] leading-relaxed">{r.text}</p>
-              <p className="mt-1 text-xs text-muted">{[r.participant, r.interview, r.time, r.speaker].filter(Boolean).join(" · ")}</p>
+              <p className="mt-1 text-xs text-muted">{metaLine([r.participant, r.interview, r.time, r.speaker])}</p>
               {r.memo && <p className="mt-1 text-xs text-fg-2 italic">{r.memo}</p>}
             </button>
           </li>
@@ -1291,14 +1291,12 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
                         {anonymizeText(d.fragment.text, rules)}
                       </button>
                       <p className="mt-0.5 text-xs text-muted">
-                        {[
+                        {metaLine([
                           participantCodes(item.project, study),
                           anonymizeText(item.project.name, rules),
                           formatClock(d.fragment.s + recordingOffset(item.project)),
                           anonymizeText(speakerName(item.transcript, d.fragment.speaker), rules),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        ])}
                       </p>
                       {opinion && (
                         <p className={cx("mt-1 flex items-start gap-1.5 text-xs", opinion.fits ? "text-ok" : "text-fg-2")}>

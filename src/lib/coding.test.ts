@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Code, Coding, Item, ModelLogEntry, Paragraph, Proposal, Round, Transcript } from "./types";
 import {
+  metaLine,
   answeredParts,
   earlierCodeNames,
   pasteText,
@@ -1095,5 +1096,13 @@ describe("letting a complete round replace the earlier layers", () => {
     const half: ModelLogEntry[] = [{ id: "a2", at: 2, kind: "answer", round: two.id, n: 1, parts: [0], text: "…" }];
     expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, half).isNew).toBe(false);
     expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, [...half, { id: "a3", at: 3, kind: "answer", round: two.id, n: 1, parts: [1], text: "…" }]).isNew).toBe(true);
+  });
+});
+
+describe("meta line under a passage", () => {
+  it("shows a speaker named after the participant once", () => {
+    expect(metaLine(["R03", "qa-interview", "0:36", "R03"])).toBe("R03 · qa-interview · 0:36");
+    expect(metaLine(["R03", "qa-interview", "0:36", "Interviewer"])).toBe("R03 · qa-interview · 0:36 · Interviewer");
+    expect(metaLine(["", "Interview", undefined, "0:05"])).toBe("Interview · 0:05");
   });
 });

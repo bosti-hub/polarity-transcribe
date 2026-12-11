@@ -304,6 +304,14 @@ export function withoutCodings(state: { codings: Coding[]; proposals: Proposal[]
   return { codings, proposals, removed: state.codings.length - codings.length };
 }
 
+/**
+ * The line under a passage: participant, interview, time, speaker. A part that repeats an earlier
+ * one is left out: a speaker named after the participant ("R03") shows once.
+ */
+export function metaLine(parts: (string | undefined)[]): string {
+  return [...new Set(parts.map((p) => p?.trim()).filter(Boolean))].join(" · ");
+}
+
 /** A code's name as shown with its main code in front ("Emoties / Boosheid") for a subcode. */
 export function codeLabel(code: Code, codes: Code[]): string {
   const parent = code.parent ? codes.find((c) => c.id === code.parent) : undefined;

@@ -7,6 +7,7 @@ import { Button, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import { copyText } from "@/lib/clipboard";
+import { metaLine } from "@/lib/coding";
 import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
@@ -226,7 +227,7 @@ export function StudySearch({ study, projects }: { study: Study; projects: Proje
             {hits.map((h, i) => (
               <li key={i}>
                 <button onClick={() => openAt(h.projectId, h.at)} className="w-full px-4 py-2.5 text-left hover:bg-surface-2">
-                  <p className="text-xs text-muted">{[h.participant, h.interview, h.speaker, h.time].filter(Boolean).join(" · ")}</p>
+                  <p className="text-xs text-muted">{metaLine([h.participant, h.interview, h.speaker, h.time])}</p>
                   <p className="mt-0.5 text-[13px] leading-relaxed">
                     {h.before.length >= 70 && "…"}
                     {h.before}
