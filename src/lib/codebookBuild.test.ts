@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyCodebookPlan, buildCodebookPackage, buildLimit, codebookNumbering, codeNumber, describedExisting, planCodebook, readCodebookAnswer } from "./codebookBuild";
-import { codeTree } from "./coding";
+import { codeLabel, codeTree } from "./coding";
 import type { Code } from "./types";
 
 const code = (id: string, name: string, parent?: string, extra: Partial<Code> = {}): Code => ({
@@ -117,6 +117,28 @@ describe("building one codebook for a study", () => {
     expect(r.mapping.get("onr")).toBe("beeld van seks/");
     expect(r.mapping.get("vert")).toBe("beeld van seks/");
     expect(r.mapping.has("ongebruikt")).toBe(false);
+  });
+
+  it("never makes two codes of one name", () => {
+    // C01 w, C02 v, C03 x, C04 y, C05 z.
+    const own: Code[] = [code("w", "Werkdruk"), code("v", "Steun", "w"), code("x", "Thuis"), code("y", "Steun", "x"), code("z", "Planning")];
+    // The answer merges "Thuis" into a new "Werkdruk" and leaves the old "Werkdruk" and both
+    // subcodes "Steun" unplaced.
+    const answer = ["CODE | Werkdruk | Te veel werk.", "CODE | Planning | Roosters.", "C03 | Werkdruk", "C05 | Planning"].join("\n");
+    const plan = planCodebook(readCodebookAnswer(answer, own), own, () => 1);
+    // The old "Werkdruk" goes into the new one of its name, not next to it.
+    expect(plan.items.map((i) => [i.code.main, i.sources])).toEqual([
+      ["Werkdruk", ["x", "w"]],
+      ["Planning", ["z"]],
+    ]);
+    expect(plan.kept.map((c) => c.id)).toEqual(["v", "y"]);
+    const { codes: next, merges } = applyCodebookPlan(own, plan, () => "");
+    expect(merges).toEqual([{ sources: ["x", "w"], target: "x" }]);
+    const label = (id: string) => codeLabel(next.find((c) => c.id === id)!, next);
+    // Both subcodes go along with their main code; the second gets its old main code's name.
+    expect([label("v"), label("y")]).toEqual(["Werkdruk / Steun", "Werkdruk / Steun (Thuis)"]);
+    const labels = next.map((c) => codeLabel(c, next).toLowerCase());
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
   it("plans and carries out the new codebook: the most used code is kept, the rest merged into it", () => {

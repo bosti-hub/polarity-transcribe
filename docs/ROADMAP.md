@@ -526,6 +526,19 @@ What a small study cannot do without, kept small:
   a pause, Undo of a correction, AZERTY and Mac keys, Said by keeps what was in the selection.
 - CSV times as h:mm:ss; plural forms in the interface texts; subtitle cues of a fraction of a
   second gone.
+- The researcher's own text is linked when the transcription finishes, not when the editor
+  opens; manual.json then keeps only a marker and stays out of a shared ZIP.
+- Reading a corrected version back: moved text in Word, numbers and times of unlabelled lines,
+  speakers who speak once or have long names, a first turn of "Interviewer", and a placeholder
+  shared by two terms (put back only where sure, else reported).
+- Privacy: the check also reads speakers' names, title, notes, memos and the codebook; the
+  study's codebook, context and tags get every interview's rules in packages and the .qdpx; a
+  name typed by hand is bleeped where it was said; the codebook log file is pseudonymised;
+  quotes carry their speaker's code.
+- Codes: "A / B" typed in a code field makes or finds the subcode; labels are unique.
+- Watched folder: a recording counts as seen once it is read in, a file still being copied is
+  left, failed imports are retried, the seen list is never cut short. A shared interview's
+  pseudonym taken here by someone else is renumbered.
 
 ## Later or not at all
 

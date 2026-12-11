@@ -41,6 +41,40 @@ own worktree, and taken onto main. What was worth knowing:
 - **Subtitles.** A cue of one word and 0.3 s at the end of a turn; and with Clean, cues no longer
   ended at silences (the pauses were dropped before cutting).
 
+**Second round, the same day** (build 139 in the app, then three more agents: reading a corrected
+version back, the watched folder and shared ZIPs, and a read-only review of everything that leaves
+the app):
+
+- **The researcher's own text was linked only when the editor opened.** After transcribing, the
+  study's search, quote list, study export and .qdpx import read the recogniser's text, and
+  manual.json kept a full copy of the typed text for good. Linking now runs when the job finishes
+  (`src/lib/link.ts`, once per project even when two screens ask), readers wait for it, and once
+  linked manual.json keeps only a marker; a shared ZIP no longer carries it. Seen on build 139:
+  the transcript still held the recogniser's text after the job.
+- **Read back.** Moved text in Word counted twice (`w:moveFrom` was read like ordinary text); turn
+  numbers and times of lines without a speaker became words; a speaker who speaks once or has a
+  long name was not a speaker; a first turn of "Interviewer" was taken for the export's header;
+  and a placeholder standing for two terms ("[naam 1]" for "Anna" and "Anna de Vries") was put
+  back as the first term everywhere. It is now put back only where the text at that place holds
+  exactly one matching term, and otherwise stays and is reported.
+- **Privacy (review).** The check read only the words of the turns: a speaker renamed to a real
+  name that is never said, or a name in the title, a memo or a code, went into every export while
+  the model dialog said the check found nothing. It now reads those too. The study's codebook,
+  context and tags were pseudonymised with one interview's rules in model packages and the .qdpx,
+  so "Ruzie met Bakker" went raw into an interview without the rule for Bakker (and the codebook
+  package showed the name next to its pseudonym); they now get every interview's rules. A name
+  typed over misheard words kept the first word's time, so the beep in quote audio fell before it.
+  The codebook log saved as a file was never pseudonymised. Quotes were labelled with all the
+  interview's participant codes, also those by the interviewer.
+- **Codes.** A code "A / B" could stand next to subcode B of A (same label); typing "A / B" in a
+  code field now makes or finds the subcode, and labels are unique.
+- **Watched folder and shared ZIPs.** A recording was marked seen before its import succeeded, so
+  a failed import was never retried; the seen list was cut at 5000 paths, which could import old
+  recordings again; a file still being copied could be taken. A shared interview whose "[naam 1]"
+  stood for someone else here kept that placeholder; it is now renumbered. A damaged ZIP gave
+  "Invalid checksum"; it now says that no interview was added and asks whether the file is
+  complete.
+
 ## December 2026: getting ready for 1.0 (Store, signed Mac build)
 
 The next public release is the first final one, so the version went from 0.1.4 to **1.0.0** on 9

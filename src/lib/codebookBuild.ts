@@ -575,7 +575,19 @@ export function planCodebook(answer: CodebookAnswer, codes: Code[], usage: (id: 
   // Main codes before their subcodes, in the answer's order.
   const mains = items.filter((i) => !i.code.sub);
   const sorted = mains.flatMap((m) => [m, ...items.filter((i) => i.code.sub && normalizeName(i.code.main) === normalizeName(m.code.main))]);
-  const unplaced = codes.filter((c) => !answer.mapping.has(c.id));
+  // An existing code the answer did not place, named as one of the new codes, goes into that code:
+  // otherwise the codebook would get two codes of one name.
+  const labelOf = (b: BuiltCode) => normalizeName(b.sub ? `${b.main} / ${b.sub}` : b.main);
+  const joined = new Set<string>();
+  for (const c of codes) {
+    if (answer.mapping.has(c.id)) continue;
+    const item = sorted.find((i) => labelOf(i.code) === normalizeName(codeLabel(c, codes)));
+    if (!item) continue;
+    item.sources.push(c.id);
+    item.keep ??= c.id;
+    joined.add(c.id);
+  }
+  const unplaced = codes.filter((c) => !answer.mapping.has(c.id) && !joined.has(c.id));
   // An unplaced main code stays when an unplaced subcode in use hangs under it.
   const inUse = (c: Code) => usage(c.id) > 0 || unplaced.some((x) => x.parent === c.id && usage(x.id) > 0);
   return { items: sorted, kept: unplaced.filter(inUse), dropped: unplaced.filter((c) => !inUse(c)) };
@@ -595,9 +607,12 @@ export function applyCodebookPlan(
   const out: Code[] = [];
   const merges: { sources: string[]; target: string }[] = [];
   const idOfMain = new Map<string, string>();
+  // Where each existing code went, so a subcode left as it was follows its main code.
+  const wentTo = new Map<string, string>();
   for (const item of plan.items) {
     const base = item.keep ? byId.get(item.keep) : undefined;
     const id = base?.id ?? crypto.randomUUID();
+    for (const s of item.sources) wentTo.set(s, id);
     const name = item.code.sub || item.code.main;
     const description = item.code.description || base?.description || "";
     const old = item.sources.map((s) => byId.get(s)).filter((c): c is Code => !!c);
@@ -623,12 +638,22 @@ export function applyCodebookPlan(
     out.push(code);
     if (item.sources.length > 1) merges.push({ sources: item.sources, target: id });
   }
-  // Codes left as they were: under their main code when that is still there.
+  // Codes left as they were: under their main code, or the code it went into, when that is a main
+  // code. A label taken by then gets the old main code's name after it (one name per place).
+  const taken = new Set(out.map((c) => normalizeName(codeLabel(c, out))));
+  const mainIds = new Set([...out, ...plan.kept].filter((c) => !c.parent).map((c) => c.id));
   for (const c of plan.kept) {
-    const parent = c.parent && (out.some((x) => x.id === c.parent) || plan.kept.some((x) => x.id === c.parent)) ? c.parent : undefined;
+    const target = c.parent && (mainIds.has(c.parent) ? c.parent : wentTo.get(c.parent));
+    const parent = target && mainIds.has(target) ? target : undefined;
     const kept: Code = { ...c };
     if (parent) kept.parent = parent;
     else delete kept.parent;
+    const parentName = parent ? [...out, ...plan.kept].find((x) => x.id === parent)?.name : undefined;
+    const labelFor = (name: string) => normalizeName(parentName !== undefined ? `${parentName} / ${name}` : name);
+    const oldMain = c.parent ? byId.get(c.parent)?.name : undefined;
+    if (taken.has(labelFor(kept.name)) && oldMain) kept.name = `${c.name} (${oldMain})`;
+    for (let n = 2; taken.has(labelFor(kept.name)); n++) kept.name = `${c.name} (${n})`;
+    taken.add(labelFor(kept.name));
     out.push(kept);
   }
   const ordered = [...out.filter((c) => !c.parent), ...out.filter((c) => c.parent)];
