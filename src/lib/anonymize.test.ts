@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { anonymizeText, anonymizeTranscript, findDetails, mergeRules, placeholderFor, pseudonymSpans } from "./anonymize";
-import { buildFragments, passageText } from "./coding";
+import { anonymizeCodes, anonymizeText, anonymizeTranscript, findDetails, mergeRules, placeholderFor, pseudonymSpans } from "./anonymize";
+import { buildFragments, codedRowsCsv, passageText } from "./coding";
 import type { Item, Transcript } from "./types";
 
 const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 0.9 });
@@ -284,5 +284,24 @@ describe("names with a filler, pause, note or listening sound inside", () => {
     const out = anonymizeTranscript({ ...t, paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules).transcript;
     expect(out.paragraphs[0].items.map((i) => (i.k === "w" ? i.t : "")).join(" ")).toBe("Toen zei [naam 1] [onverstaanbaar] dat");
     expect(pseudonymSpans({ paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules, 0, 10)).toEqual([[1, 2.9]]);
+  });
+});
+
+describe("codes in exports", () => {
+  it("are pseudonymised in the coded-passages CSV", () => {
+    const codes = [
+      { id: "c1", name: "Contact met Jan de Vries", description: "Wat Jan zegt", color: 0, memo: "", parent: undefined },
+      { id: "c2", name: "Steun", description: "", color: 1, memo: "Jan", parent: "c1" },
+    ];
+    const row = { projectId: "p", code: "c2", participant: "R01", interview: "Interview", date: "2026-12-01", s: 3, time: "0:03", speaker: "R01", text: "[naam 1] hielp.", memo: "" };
+    const rules = mergeRules([], [{ find: "Jan de Vries", replace: "[naam 1]" }, { find: "Jan", replace: "[naam 2]" }]);
+    const safe = anonymizeCodes(codes, rules);
+    expect(safe.map((c) => [c.name, c.description, c.memo])).toEqual([
+      ["Contact met [naam 1]", "Wat [naam 2] zegt", ""],
+      ["Steun", "", "[naam 2]"],
+    ]);
+    expect(codedRowsCsv([row], safe, "nl")).toContain("Contact met [naam 1] / Steun");
+    expect(codedRowsCsv([row], safe, "nl")).not.toContain("Jan");
+    expect(anonymizeCodes(codes, [])).toBe(codes);
   });
 });

@@ -47,6 +47,10 @@ const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 /** The study's pseudonymisation rules for one interview. */
 const rulesOf = (study: Study, extras: ProjectExtras) => mergeRules(extras.anonymize ?? [], study.pseudonyms);
 
+/** The codes as an export of the whole study shows them: pseudonymised with every interview's rules and the study's. */
+const codesForExport = (codes: Code[], study: Study, items: Item[], pseudo: boolean) =>
+  pseudo ? anonymizeCodes(codes, mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms)) : codes;
+
 /** All distinct values of a participant attribute across the interview's participants (focus-group aware). */
 function attributesOf(study: Study, project: Project, attribute: string, pseudo: boolean, merged?: Study["pseudonyms"]): string[] {
   const rules = pseudo ? (merged ?? study.pseudonyms) : [];
@@ -285,9 +289,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     if (!path) return false;
     try {
       const all = items.map((item) => ({ item, codings: together((item.extras.codings ?? []).filter((c) => ids.has(c.code))) }));
-      const safeCodes = anon
-        ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, allRules), description: anonymizeText(c.description, allRules), memo: anonymizeText(c.memo, allRules) }))
-        : codes;
+      const safeCodes = codesForExport(codes, study, items, anon);
       if (format === "qdc") {
         await api.writeFile(path, buildQdc(safeCodes, useApp.getState().info?.version ?? ""));
         useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
@@ -496,7 +498,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
               variant="secondary"
               icon={<Download className="size-3.5" />}
               disabled={!visibleRows.length}
-              onClick={() => void saveCsv(codedRowsCsv(visibleRows, codes, lang), t("coding.fileRows"))}
+              onClick={() => void saveCsv(codedRowsCsv(visibleRows, codesForExport(codes, study, items, pseudo), lang), t("coding.fileRows"))}
             >
               {t("coding.exportRows")}
             </Button>
@@ -968,7 +970,7 @@ function QueryView({
         <>
           <div className="flex items-center gap-3">
             <p className="flex-1 text-[13px] font-medium">{t("studyCoding.results", { n: results.length })}</p>
-            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!results.length} onClick={() => onSave(codedRowsCsv(results, codes, lang), t("studyCoding.fileQuery"))}>
+            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!results.length} onClick={() => onSave(codedRowsCsv(results, codesForExport(codes, study, coded.map((c) => c.item), pseudo), lang), t("studyCoding.fileQuery"))}>
               {t("coding.exportRows")}
             </Button>
           </div>

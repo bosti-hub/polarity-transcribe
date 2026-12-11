@@ -6,7 +6,7 @@
 // its own rules. Matching is whole-word and case-insensitive, also across words ("Jan de
 // Vries", also with a filler or pause between them), and the longest term wins.
 
-import type { AnonymizeRule, Item, Paragraph, Transcript } from "./types";
+import type { AnonymizeRule, Code, Item, Paragraph, Transcript } from "./types";
 
 /**
  * What may stand between two words of a term: spaces, and between them any bracketed tokens: a
@@ -186,6 +186,12 @@ function anonymizeWords(items: Item[], rules: AnonymizeRule[], counts: number[])
   return out;
 }
 
+/** Codes as an export shows them: the rules applied to their names, descriptions and memos (a code can be named after a person or place). */
+export function anonymizeCodes<C extends Pick<Code, "name" | "description" | "memo">>(codes: C[], rules: AnonymizeRule[]): C[] {
+  if (rules.length === 0) return codes;
+  return codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules), description: anonymizeText(c.description, rules), memo: anonymizeText(c.memo, rules) }));
+}
+
 export interface Anonymized {
   transcript: Transcript;
   /** Replacements per rule, in the order of `rules`. */
@@ -206,12 +212,6 @@ export function anonymizeTranscript(t: Transcript, rules: AnonymizeRule[]): Anon
   });
   const speakers = t.speakers.map((s) => ({ ...s, name: anonymizeText(s.name, rules, counts) }));
   return { transcript: { ...t, speakers, paragraphs }, counts };
-}
-
-/** A codebook with the rules applied to each code's name, description and memo (for an export). */
-export function anonymizeCodes<C extends { name: string; description: string; memo: string }>(codes: C[], rules: AnonymizeRule[]): C[] {
-  if (rules.length === 0) return codes;
-  return codes.map((c) => ({ ...c, name: anonymizeText(c.name, rules), description: anonymizeText(c.description, rules), memo: anonymizeText(c.memo, rules) }));
 }
 
 /**
