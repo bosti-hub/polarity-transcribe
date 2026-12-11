@@ -85,7 +85,8 @@ export async function importShare(t: TFn, lang: Language, path?: string): Promis
     return true;
   } catch (e) {
     useApp.getState().dismissToast(busy);
-    toast(errorMessage(e), "error");
+    // The import is all or nothing, so a damaged file leaves no half interview behind.
+    toast(t("share.importFailed", { error: errorMessage(e) }), "error");
     return false;
   }
 }
