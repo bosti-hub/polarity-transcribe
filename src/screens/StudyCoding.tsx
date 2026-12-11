@@ -395,7 +395,12 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         </div>
         <StudyCodebook study={study} counts={usage} filter={bookFilter} onFilter={setBookFilter} />
         <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} />
-        <CodebookLogDialog open={logOpen} onClose={() => setLogOpen(false)} study={study} />
+        <CodebookLogDialog
+          open={logOpen}
+          onClose={() => setLogOpen(false)}
+          study={study}
+          rules={mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms)}
+        />
         <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
         <CodebookExportDialog open={exportingBook} onClose={() => setExportingBook(false)} hasPseudonyms={hasPseudonyms} onExport={exportCodebook} />
       </div>

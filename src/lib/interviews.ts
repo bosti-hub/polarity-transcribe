@@ -62,6 +62,31 @@ export function isoDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Whether a speaker's name means the interviewer: the study's or the interview's interviewer, or a word for one. */
+export function looksLikeInterviewer(name: string, study: Study | undefined, project: Project): boolean {
+  const n = plain(name);
+  if (!n) return false;
+  const known = [study?.interviewerLabel, study?.interviewer, project.interviewer].filter((x): x is string => !!x?.trim()).map(plain);
+  return known.includes(n) || /^(interviewer|interviewster|interviewee?r|onderzoeker|researcher|moderator|gespreksleider)\b/.test(n);
+}
+
+/**
+ * Who said a quote, for the participant column of a quote list: the participant whose code the
+ * speaker is named by; the interview's one participant, unless the interviewer said it; else the
+ * interview's participant codes, or the speaker's name. With `rules` (pseudonymised), a name
+ * shown is pseudonymised and the interviewer goes by the study's label for the interviewer.
+ */
+export function quoteParticipant(p: Project, study: Study | undefined, speakerName: string, rules: AnonymizeRule[]): string {
+  const named = study?.participants.find((x) => x.code?.trim() && plain(x.code) === plain(speakerName));
+  if (named) return named.code;
+  const name = anonymizeText(speakerName, rules);
+  if (looksLikeInterviewer(speakerName, study, p)) return (rules.length > 0 && study?.interviewerLabel?.trim()) || name;
+  const own = study ? p.participantIds.map((id) => study.participants.find((x) => x.id === id)?.code).filter((c): c is string => !!c) : [];
+  return own.join(", ") || name;
+}
+
 /** Codes of the interview's participants ("R01, R02"). */
 export function participantCodes(p: Project, study: Study | undefined): string {
   if (!study) return "";

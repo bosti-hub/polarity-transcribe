@@ -166,8 +166,14 @@ Settings before importing any recordings. The application then makes no network 
 Pseudonymisation rules (a list per study and rules per interview) are stored in the local data
 folder with the projects. They are applied to everything the application exports when the
 "Pseudonymise" option is on (the default when rules exist): transcript text, speaker names,
-interview titles and notes. The transcripts inside the application are not changed, unless the
-researcher chooses "Apply permanently". The pseudonym key (which real name became which
+interview titles and notes. What belongs to the whole study (the codebook, tags, the research
+context) is pseudonymised with every interview's rules and the study's, so a code named after
+someone in one interview is not shown in another interview's export or package. The transcripts
+inside the application are not changed; a placeholder the researcher types into the text with Find
+& Replace leaves no rule behind, so the audio of quotes is not bleeped there (the export warns
+about this). The application's check for names and other identifying details reads the speakers'
+names, the title, the interviewer, notes, tags, quote notes, coding memos and the codebook as well
+as the text. The pseudonym key (which real name became which
 pseudonym) is exported only on request, as a separate file; it should be stored apart from the
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
 and the audio is not altered. A name of several words is also replaced when a filler, pause tag,
@@ -209,23 +215,24 @@ language model service; the user copies the package to the clipboard or saves it
 and passes it on themselves. Before anything can be copied or saved:
 
 - the study's and the interview's pseudonymisation rules are always applied (this cannot be
-  switched off for this package), also to speaker names and to the research context the user
-  types;
+  switched off for this package), also to speaker names; the codebook and the research context the
+  user types belong to the study and get every interview's rules as well;
 - the application shows how many possible names or other identifying details its check still
   finds, with a link to the check;
-- the user has to confirm that the transcript is pseudonymised and checked.
+- the user has to confirm that the transcript is pseudonymised and checked; the confirmation is
+  asked again when the text, a speaker's name or the codebook changes.
 
 The package holds the instructions, the codebook, the speaker labels and the transcript text cut
 into numbered fragments; no audio, interview title, participant attributes or notes. The same
 holds for a package that asks a language model for a third opinion on the differences between two
-coders: the fragments are pseudonymised with each interview's rules, and the user confirms before
-copying.
+coders: the fragments are pseudonymised with each interview's rules, the codes and the context
+with every interview's rules and the study's, and the user confirms before copying.
 
 A package to build one codebook for a study ("Build codebook…") holds no transcript text: only
 the instructions, the research context, the codes with their descriptions, how often each
 interview uses each code (interviews named by participant code) and up to three of the reasons
-given with codings per code. The study's rules are applied to the context, codes, descriptions
-and participant codes, and each interview's rules to its reasons; the user sees the package before
+given with codings per code. Every interview's rules and the study's are applied to the context,
+codes, descriptions and participant codes, and each interview's rules to its reasons; the user sees the package before
 copying it. It is not kept in an interview's log but in the study's codebook log (below), with
 the answer and the model name the user types, when the user applies the answer; the model name
 also goes into the memo of the codes built.
@@ -236,7 +243,9 @@ undoing), with date and time, so the user can account for how the codebook came 
 code names and descriptions, the model name the user typed, and for a codebook built with a model
 the package and the answer (the pseudonymised codebook described above, no transcript text). It is
 stored in the study's file in the local data folder, goes along when the study is shared as a ZIP
-file, and only leaves the computer otherwise when the user saves it as a text file.
+file, and only leaves the computer otherwise when the user saves it as a text file; that file is
+pseudonymised with every interview's rules and the study's, like the codebook export, unless the
+user switches "Pseudonymise" off.
 
 When two coders work together, each coding carries the coder's name (as the user typed it). Coding
 work is exchanged as a REFI-QDA file the user exports and sends themselves; by default its text is

@@ -53,7 +53,7 @@ Below each code name you see straight away how many passages and interviews use 
 
 ## The log
 
-{ui:codebookLog.button} shows every change to the codebook, with date and time: codes added, renamed, moved, merged or deleted, new descriptions, a codebook built with a language model (with the package and the answer), imports, interviews checked (or deliberately not) for a code that came in later, and undoing. So your methods section can show how the codebook came about. {ui:codebookLog.save} gives it as a text file. The log starts at the first change after updating to this version.
+{ui:codebookLog.button} shows every change to the codebook, with date and time: codes added, renamed, moved, merged or deleted, new descriptions, a codebook built with a language model (with the package and the answer), imports, interviews checked (or deliberately not) for a code that came in later, and undoing. So your methods section can show how the codebook came about. {ui:codebookLog.save} gives it as a text file, pseudonymised like the codebook export unless you switch {ui:export.anonymize} off. The log starts at the first change after updating to this version.
 
 ## Merging codes
 

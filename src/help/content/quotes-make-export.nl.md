@@ -23,7 +23,7 @@ Zet je {ui:quoteExport.audio} aan, dan knipt de app per citaat een los geluidsbe
 
 - **{ui:quoteExport.margin}.** Kies 0, 0,5, 1 of 2 seconden extra geluid voor en na het citaat.
 - **{ui:quoteExport.voice}.** Kies tussen {ui:quoteExport.voiceOriginal}, {ui:quoteExport.voiceTv} (lagere, duidelijke stem met wisselende verschuiving: goed verstaanbaar, maar niet gegarandeerd onomkeerbaar) en {ui:quoteExport.voiceWhisper} (onomkeerbaar omdat toonhoogte en intonatie verdwijnen, maar minder goed verstaanbaar).
-- **Pseudoniemen.** Heb je pseudonimiseringsregels, dan kun je {ui:quoteExport.pseudonymiseText} aanzetten én {ui:quoteExport.bleep} om een korte piep over elke naam op je lijst te zetten.
+- **Pseudoniemen.** Heb je pseudonimiseringsregels, dan kun je {ui:quoteExport.pseudonymiseText} aanzetten én {ui:quoteExport.bleep} om een korte piep over elke naam op je lijst te zetten. Een naam die je zelf hebt getypt over verkeerd verstane woorden, of waar niets werd herkend, heeft geen eigen tijd: de piep dekt dan het gat tot de woorden eromheen.
 
 ::: beginner Citaten versus codes
 Citaten zijn bedoeld om snel mooie voorbeeldzinnen voor je verslag of presentatie te verzamelen. Wil je systematisch thema's toekennen en analyseren over meerdere interviews, gebruik dan liever het paneel {ui:coding.title} (zie [[coding-in-editor]]).
@@ -32,7 +32,7 @@ Citaten zijn bedoeld om snel mooie voorbeeldzinnen voor je verslag of presentati
 ::: expert Details van de citaatexport
 - Als je {ui:quoteExport.audio} inschakelt, staat {ui:quoteExport.numbered} altijd aan zodat elk geluidsbestand exact overeenkomt met het nummer in de tekstlijst.
 - Bij een citaat uit een geïmporteerd transcript zonder opname wordt geen geluidsbestand gemaakt.
-- In een studie worden citaten gesorteerd op deelnemer, interviewdatum en tijd; elk citaat krijgt de deelnemercode mee (of de sprekernaam buiten een studie).
+- In een studie worden citaten gesorteerd op deelnemer, interviewdatum en tijd; elk citaat krijgt de code mee van de deelnemer die het zei: de code van de spreker als sprekers naar hun code heten, anders die van de enige deelnemer van het interview. Een citaat van de interviewer krijgt het label van de interviewer, en in een groepsgesprek waarin de sprekers niet naar hun code heten de codes van alle deelnemers. Buiten een studie krijgt het de sprekernaam mee.
 :::
 
 ::: privacy Luister audiofragmenten altijd zelf na

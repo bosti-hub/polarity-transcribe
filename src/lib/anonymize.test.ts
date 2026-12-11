@@ -202,6 +202,19 @@ describe("pseudonymSpans", () => {
     expect(pseudonymSpans(t, [], 0, 13)).toEqual([]);
   });
 
+  it("beeps a name typed by hand over the gap it was said in", () => {
+    const mareike = mergeRules([{ find: "Mareike", replace: "[naam 1]" }], []);
+    // "mag rijke" (2.0-2.9 s) retyped as "Mareike" keeps the first word's time only.
+    const retyped = { paragraphs: [{ id: "a", speaker: "S1", start: 0, end: 5, items: [w("Ik", 1.5, 1.9), w("Mareike", 2, 2.3), w("zei", 2.9, 3.2)] }] };
+    expect(pseudonymSpans(retyped, mareike, 0, 5)).toEqual([[1.9, 2.9]]);
+    // Typed where nothing was recognised: no time of its own.
+    const typed = { paragraphs: [{ id: "a", speaker: "S1", start: 0, end: 9, items: [w("Ik", 1.5, 1.9), w("Mareike", 1.9, 1.9), w("zei", 2.8, 3.2)] }] };
+    expect(pseudonymSpans(typed, mareike, 0, 9)).toEqual([[1.9, 2.8]]);
+    // At most 4 s each way, also as the first word of a turn.
+    const alone = { paragraphs: [{ id: "a", speaker: "S1", start: 0, end: 20, items: [w("Mareike", 6, 6), w("zei", 15, 15.3)] }] };
+    expect(pseudonymSpans(alone, mareike, 0, 20)).toEqual([[2, 10]]);
+  });
+
   it("matches multi-word names across fillers, drops empty replacements, and avoids trailing dots on emails", () => {
     const withFiller: import("./types").Transcript = {
       version: 1,

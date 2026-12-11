@@ -4,13 +4,14 @@
 
 import { Check, ClipboardCopy, FileDown } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button, Dialog } from "@/components/ui";
+import { Button, Dialog, Switch } from "@/components/ui";
+import { anonymizeText } from "@/lib/anonymize";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { useT, type TFn } from "@/lib/i18n";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
-import type { CodebookEvent, Language, Study } from "@/lib/types";
+import type { AnonymizeRule, CodebookEvent, Language, Study } from "@/lib/types";
 
 const list = (names: string[] | undefined, max = 12) => {
   const all = names ?? [];
@@ -86,8 +87,20 @@ export function codebookLogMarkdown(study: Study, t: TFn, lang: Language): strin
   return out.join("\n").replace(/\n{3,}/g, "\n\n") + "\n";
 }
 
-export function CodebookLogDialog({ open, onClose, study }: { open: boolean; onClose: () => void; study: Study }) {
+export function CodebookLogDialog({
+  open,
+  onClose,
+  study,
+  rules,
+}: {
+  open: boolean;
+  onClose: () => void;
+  study: Study;
+  /** Every interview's pseudonymisation rules and the study's, as the codebook export uses them. */
+  rules: AnonymizeRule[];
+}) {
   const t = useT();
+  const [pseudo, setPseudo] = useState(true);
   const lang = useApp((s) => s.settings.uiLanguage);
   const days = useMemo(() => {
     const out: { day: string; events: CodebookEvent[] }[] = [];
@@ -100,10 +113,12 @@ export function CodebookLogDialog({ open, onClose, study }: { open: boolean; onC
   }, [study.codebookLog, lang]);
 
   const save = async () => {
-    const path = await pickSavePath(`${study.name} - ${t("codebookLog.file")}.md`, "md");
+    // Code names, descriptions and the study's name can hold names: pseudonymised like the codebook.
+    const use = pseudo ? rules : [];
+    const path = await pickSavePath(`${anonymizeText(study.name, use)} - ${t("codebookLog.file")}.md`, "md");
     if (!path) return;
     try {
-      await api.writeFile(path, new TextEncoder().encode(codebookLogMarkdown(study, t, lang)));
+      await api.writeFile(path, new TextEncoder().encode(anonymizeText(codebookLogMarkdown(study, t, lang), use)));
       useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
     } catch (e) {
       useApp.getState().toast(errorMessage(e), "error");
@@ -119,6 +134,11 @@ export function CodebookLogDialog({ open, onClose, study }: { open: boolean; onC
       width={640}
       footer={
         <>
+          {rules.length > 0 && (
+            <div className="mr-auto">
+              <Switch checked={pseudo} onChange={setPseudo} label={t("export.anonymize")} />
+            </div>
+          )}
           <Button variant="ghost" icon={<FileDown className="size-4" />} disabled={days.length === 0} onClick={() => void save()}>
             {t("codebookLog.save")}
           </Button>

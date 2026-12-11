@@ -222,6 +222,9 @@ export function anonymizeTranscript(t: Transcript, rules: AnonymizeRule[]): Anon
  * timeline): one span per match, from the first matched word's start to the last one's end,
  * merged where they touch. Used to beep them out of audio fragments.
  */
+/** The least time a name takes to say, per character: a match with less has the wrong time (typed). */
+const NAME_SECONDS_PER_CHARACTER = 0.05;
+
 export function pseudonymSpans(t: Pick<Transcript, "paragraphs">, rules: AnonymizeRule[], from: number, to: number): [number, number][] {
   const res = rules.map((r) => wholeWord(r.find)).filter((re): re is RegExp => re !== null);
   if (res.length === 0) return [];
@@ -246,8 +249,20 @@ export function pseudonymSpans(t: Pick<Transcript, "paragraphs">, rules: Anonymi
       for (const m of text.matchAll(re)) {
         const a = m.index;
         const b = a + m[0].length;
-        const hit = words.filter((w) => w.at < b && w.at + w.len > a);
-        if (hit.length) spans.push([hit[0].s, hit[hit.length - 1].e]);
+        const first = words.findIndex((w) => w.at < b && w.at + w.len > a);
+        if (first < 0) continue;
+        let last = first;
+        while (last + 1 < words.length && words[last + 1].at < b) last++;
+        let s = words[first].s;
+        let e = words[last].e;
+        // A name typed over other words keeps only the first one's time, and one typed where
+        // nothing was recognised has none: too short to be said in, so the beep covers the gap
+        // up to the words around it (at most 4 s each way), where it was said.
+        if (e - s < NAME_SECONDS_PER_CHARACTER * m[0].length) {
+          s = Math.min(s, Math.max(first > 0 ? words[first - 1].e : p.start, s - 4));
+          e = Math.max(e, Math.min(last + 1 < words.length ? words[last + 1].s : p.end, e + 4));
+        }
+        spans.push([s, e]);
       }
     }
   }

@@ -19,7 +19,6 @@ import {
   earlierCodeNames,
   fragmentLabel,
   keepRounds,
-  normalizeName,
   packageTag,
   roundHasTag,
   partText,
@@ -36,7 +35,7 @@ import { copyText } from "@/lib/clipboard";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
-import { participantCodes } from "@/lib/interviews";
+import { looksLikeInterviewer, participantCodes } from "@/lib/interviews";
 import { pickFolder } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
@@ -49,13 +48,6 @@ const PARTS_FROM_MINUTES = 20;
 const PART_MINUTES = 15;
 
 /** Speaker names that mean the interviewer: their words are context, not coded. */
-function looksLikeInterviewer(name: string, study: Study | undefined, project: Project): boolean {
-  const n = normalizeName(name);
-  if (!n) return false;
-  const known = [study?.interviewerLabel, study?.interviewer, project.interviewer].filter((x): x is string => !!x?.trim()).map(normalizeName);
-  return known.includes(n) || /^(interviewer|interviewster|interviewee?r|onderzoeker|researcher|moderator|gespreksleider)\b/.test(n);
-}
-
 export function ModelDialog({
   open,
   onOpenChange,

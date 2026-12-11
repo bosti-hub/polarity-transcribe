@@ -62,7 +62,7 @@ Onder elke codenaam zie je meteen in hoeveel fragmenten en hoeveel interviews di
 
 ## Het logboek
 
-Met {ui:codebookLog.button} zie je elke wijziging aan het codeboek, met datum en tijd: codes toegevoegd, hernoemd, verplaatst, samengevoegd of verwijderd, nieuwe beschrijvingen, een codeboek samengesteld met een taalmodel (met het pakket en het antwoord erbij), importeren, interviews nagelopen (of bewust niet) op een code die er later bij kwam, en ongedaan maken. Zo kun je in je methodeverantwoording laten zien hoe het codeboek ontstond. Met {ui:codebookLog.save} krijg je het als tekstbestand. Het logboek begint bij de eerste wijziging na het bijwerken naar deze versie.
+Met {ui:codebookLog.button} zie je elke wijziging aan het codeboek, met datum en tijd: codes toegevoegd, hernoemd, verplaatst, samengevoegd of verwijderd, nieuwe beschrijvingen, een codeboek samengesteld met een taalmodel (met het pakket en het antwoord erbij), importeren, interviews nagelopen (of bewust niet) op een code die er later bij kwam, en ongedaan maken. Zo kun je in je methodeverantwoording laten zien hoe het codeboek ontstond. Met {ui:codebookLog.save} krijg je het als tekstbestand, gepseudonimiseerd zoals de export van het codeboek, tenzij je {ui:export.anonymize} uitzet. Het logboek begint bij de eerste wijziging na het bijwerken naar deze versie.
 
 ::: beginner Waarom een beschrijving belangrijk is
 Een korte beschrijving voorkomt dat een code tijdens het lezen langzaam van betekenis verandert. Schrijf in één of twee zinnen op wanneer de code wél geldt en wanneer niet. Die beschrijving gaat ook automatisch mee als je hulp vraagt aan een taalmodel ([[coding-llm]]) en is onmisbaar als je met een tweede codeur werkt ([[coding-two-coders]]).

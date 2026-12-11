@@ -109,7 +109,7 @@ import {
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc, turnViews, type TimingAttrs } from "@/editor/schema";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord, type OutsideText } from "@/lib/anonymize";
 import type { QuoteExportItem } from "@/components/QuoteExport";
-import { participantCodes, recordingOffset } from "@/lib/interviews";
+import { quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
@@ -1547,7 +1547,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           noAudio: !hasAudio(project),
           line: {
             text: anonymizeText(q.text, rules),
-            participant: participantCodes(details, study) || anonymizeText(nameOf(q.speaker), rules),
+            participant: quoteParticipant(details, study, nameOf(q.speaker), rules),
             interview: anonymizeText(details.name, rules),
             time: formatClock(q.s + recordingOffset(details)),
             note: anonymizeText(q.note, rules),

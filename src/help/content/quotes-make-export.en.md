@@ -23,7 +23,7 @@ When {ui:quoteExport.audio} is switched on, the app cuts a separate sound file (
 
 - **{ui:quoteExport.margin}.** Add 0, 0.5, 1 or 2 seconds before and after each quote.
 - **{ui:quoteExport.voice}.** Choose {ui:quoteExport.voiceOriginal}, {ui:quoteExport.voiceTv} (a lower, clear voice with a drifting shift: easy to follow, hard but not impossible to reverse) or {ui:quoteExport.voiceWhisper} (irreversible because pitch and intonation are removed, though harder to follow).
-- **Pseudonyms.** When pseudonymisation rules exist, you can enable {ui:quoteExport.pseudonymiseText} and {ui:quoteExport.bleep} to place a short beep over every name on your list using its word timings.
+- **Pseudonyms.** When pseudonymisation rules exist, you can enable {ui:quoteExport.pseudonymiseText} and {ui:quoteExport.bleep} to place a short beep over every name on your list using its word timings. A name you typed yourself over misheard words, or where nothing was recognised, has no timing of its own: the beep then covers the gap up to the words around it.
 
 ::: beginner Quotes versus codes
 Quotes are meant for quickly collecting illustrative passages for a report or presentation. If you want to systematically assign themes and analyse patterns across interviews, use the {ui:coding.title} panel instead (see [[coding-in-editor]]).
@@ -32,7 +32,7 @@ Quotes are meant for quickly collecting illustrative passages for a report or pr
 ::: expert Details of quote export
 - When {ui:quoteExport.audio} is enabled, {ui:quoteExport.numbered} is locked on so every sound file matches its number in the document.
 - Quotes taken from an imported transcript without a recording produce text only, with no audio clip.
-- In a study, quotes are sorted by participant, interview date and time, carrying the participant code (or the speaker name outside a study).
+- In a study, quotes are sorted by participant, interview date and time, carrying the code of the participant who said it: the speaker's code when speakers are named by their codes, the interview's one participant otherwise. A quote by the interviewer carries the interviewer's label, and in a group interview whose speakers are not named by code it carries all the interview's codes. Outside a study it carries the speaker name.
 :::
 
 ::: privacy Always listen to clips before sharing

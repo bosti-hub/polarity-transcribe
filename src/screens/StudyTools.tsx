@@ -12,7 +12,7 @@ import { metaLine } from "@/lib/coding";
 import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
-import { interviewDate, participantCodes, recordingOffset } from "@/lib/interviews";
+import { interviewDate, participantCodes, quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
@@ -81,7 +81,8 @@ export function studyQuoteItems(data: { project: Project; transcript?: Transcrip
         date: interviewDate(project).getTime(),
         line: {
           text: anonymizeText(q.text, rules),
-          participant: participantCodes(project, study),
+          // Without the transcript the speaker is unknown: the interview's participants.
+          participant: transcript ? quoteParticipant(project, study, speakerName(transcript, q.speaker), rules) : participantCodes(project, study),
           interview: anonymizeText(project.name, rules),
           time: formatClock(q.s + recordingOffset(project)),
           note: anonymizeText(q.note, rules),
