@@ -14,6 +14,7 @@ mod share;
 mod state;
 mod studies;
 mod voices;
+mod watch;
 
 use state::AppState;
 use tauri::Manager;
@@ -73,7 +74,10 @@ pub fn run() {
             batch::list_media,
             batch::media_duration,
             batch::files_exist,
-            batch::file_sizes,
+            watch::file_stamps,
+            watch::load_watch_memory,
+            watch::save_watch_memory,
+            watch::forget_watch_memory,
             manual::load_manual,
             manual::save_manual,
             manual::import_text_project,

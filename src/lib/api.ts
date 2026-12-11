@@ -26,6 +26,7 @@ import type {
   RecordingDevices,
   RecordingStatus,
   ManualText,
+  WatchMemory,
 } from "./types";
 
 /** False when the UI runs in a plain browser for development; a mock backend is used then. */
@@ -123,8 +124,13 @@ export const api = {
     invoke<MediaFile[]>("list_media", { paths, recursive, extensions }),
   /** Length of a recording in seconds, or null when it cannot be read. */
   mediaDuration: (path: string) => invoke<number | null>("media_duration", { path }),
-  /** The size of each file in bytes; null where it does not exist. */
-  fileSizes: (paths: string[]) => invoke<(number | null)[]>("file_sizes", { paths }),
+  /** Size, modification time and whether it is still open for writing, per file; null where it does not exist. */
+  fileStamps: (paths: string[]) => invoke<(FileStamp | null)[]>("file_stamps", { paths }),
+  /** What the app remembers of a watched folder (beside settings.json); null when nothing. */
+  loadWatchMemory: (folder: string) => invoke<WatchMemory | null>("load_watch_memory", { folder }),
+  saveWatchMemory: (memory: WatchMemory) => invoke<void>("save_watch_memory", { memory }),
+  /** Forget what is remembered of `folder` (of any folder when null). */
+  forgetWatchMemory: (folder: string | null) => invoke<void>("forget_watch_memory", { folder }),
   /** Whether each path is an existing file. */
   filesExist: (paths: string[]) => invoke<boolean[]>("files_exist", { paths }),
   /** The folder a recording was imported from, or null when it is gone. */
@@ -179,6 +185,13 @@ export function projectFileUrl(project: Pick<Project, "dir">, name: string, cach
   const sep = project.dir.includes("\\") ? "\\" : "/";
   const url = convertFileSrc(`${project.dir}${sep}${name}`);
   return cacheKey === undefined ? url : `${url}?v=${cacheKey}`;
+}
+
+/** A file's size in bytes, modification time (ms) and whether another program still has it open for writing (Windows). */
+export interface FileStamp {
+  size: number;
+  modified: number;
+  writing: boolean;
 }
 
 /** A recording found by `listMedia`; `root` is the chosen folder it was found in. */

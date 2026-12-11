@@ -20,6 +20,7 @@ import type {
   VoiceApplied,
   VoiceLearned,
   VoicePrintInfo,
+  WatchMemory,
 } from "./types";
 
 type Listener = (payload: unknown) => void;
@@ -307,6 +308,7 @@ let extras: ProjectExtras = {
 };
 const jobs = new Map<string, JobProgress>();
 const manuals = new Map<string, ManualText>();
+let watchMemory: WatchMemory | null = null;
 const beforeImport = new Map<string, { transcript: Transcript; manual?: ManualText }>();
 /** What "reading" a transcript file gives in the browser preview. */
 const SAMPLE_TRANSCRIPT = [
@@ -771,8 +773,16 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       const bytes = buildQdpx(coded, [{ project: p, transcript: buildTranscript(), date: "2026-11-03", codings: [{ code: "c-druk", s: 1, e: 9 }, { code: "c-coll", s: 92, e: 99 }] }], { uiLanguage: "nl", projectName: "Werkdruk (MAXQDA)", version: "mock" });
       return bytes.buffer;
     }
-    case "file_sizes":
-      return (args.paths as string[]).map(() => 1_000_000);
+    case "file_stamps":
+      return (args.paths as string[]).map(() => ({ size: 1_000_000, modified: 1, writing: false }));
+    case "load_watch_memory":
+      return watchMemory?.folder === args.folder ? watchMemory : null;
+    case "save_watch_memory":
+      watchMemory = args.memory as WatchMemory;
+      return;
+    case "forget_watch_memory":
+      if (!args.folder || watchMemory?.folder === args.folder) watchMemory = null;
+      return;
     case "files_exist":
       return (args.paths as string[]).map((p) => written.has(p.toLowerCase()));
     default:

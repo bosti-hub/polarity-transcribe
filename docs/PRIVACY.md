@@ -98,8 +98,13 @@ that it is running. Nothing joins the call: there is no meeting bot, and nothing
 ## Watched folder
 
 If the user chooses a folder to watch (Settings), the application lists that folder every 15
-seconds while it is open and reads the size of new audio and video files in it. A new recording
-is imported as any recording is: read-only, and the original stays where it is. Nothing is
+seconds while it is open and reads the size and modification time of new audio and video files in
+it (on Windows it also opens a new file briefly, without reading it, to see whether another
+program is still writing it). A new recording is imported as any recording is: read-only, and the
+original stays where it is. The paths of the files it has seen in the folder (their names may
+identify participants), and of those it is still reading in, are kept in `watch.json` in the local
+data folder so a file is not imported twice; they are deleted when the folder is no longer
+watched or another folder is chosen. Nothing is
 uploaded; a folder synchronised by a cloud service (OneDrive, iCloud, Google Drive) is synchronised
 by that service, not by the application.
 

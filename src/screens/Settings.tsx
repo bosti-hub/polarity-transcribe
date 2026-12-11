@@ -392,7 +392,7 @@ function WatchedFolder() {
     try {
       // What is in the folder now stays put: only recordings that arrive from now on count.
       await startWatching(folder);
-      if (previous && previous !== folder) stopWatching(previous);
+      if (previous && previous !== folder) void stopWatching(previous);
       update({ watchFolder: folder });
     } catch (e) {
       useApp.getState().toast(errorMessage(e), "error");
@@ -413,7 +413,7 @@ function WatchedFolder() {
             <IconButton
               label={t("watch.stop")}
               onClick={() => {
-                stopWatching();
+                void stopWatching();
                 update({ watchFolder: "" });
               }}
             >

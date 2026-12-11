@@ -22,8 +22,10 @@ Alleen **nieuwe** audio- en videobestanden die direct in de gekozen map verschij
 - bestanden die al in de map stonden toen je hem koos;
 - bestanden in submappen;
 - bestanden die geen audio of video zijn;
-- bestanden die nog worden geschreven of gesynchroniseerd (de app wacht tot de bestandsgrootte niet meer verandert);
+- bestanden die nog worden geschreven of gesynchroniseerd (de app wacht tot grootte en tijd van het bestand niet meer veranderen en, op Windows, geen ander programma er nog in schrijft);
 - bestanden die eerder al zijn binnengehaald (verwijder je een interview in de app, dan komt het niet opnieuw terug).
+
+Kan een nieuwe opname nog niet worden ingelezen (bijvoorbeeld omdat het bestand nog niet compleet is), dan probeert de app het nog een paar keer. Lukt het dan nog niet, dan meldt de app dat één keer en laat het bestand verder met rust: voeg de opname dan zelf toe aan het interview. Sluit je de app voordat een nieuwe opname is ingelezen, dan gaat ze de volgende keer verder.
 
 De controle draait alleen terwijl Polarity Transcribe open is.
 :::
@@ -33,7 +35,9 @@ De app bekijkt de gekozen map elke 15 seconden en opent nieuwe opnames alleen om
 :::
 
 ::: expert Technische details
-- **Stabiliteitscheck:** een nieuw bestand wordt pas geïmporteerd wanneer de bestandsgrootte bij twee opeenvolgende controles (15 seconden na elkaar) gelijk blijft, zodat een lopende kopie of cloudsync eerst kan afronden.
+- **Stabiliteitscheck:** een nieuw bestand wordt pas geïmporteerd wanneer grootte en wijzigingstijd bij twee opeenvolgende controles (15 seconden na elkaar) gelijk blijven en, op Windows, geen ander programma het nog open heeft om te schrijven (Verkenner en robocopy zetten de eindgrootte al voordat de kopie klaar is).
+- **Pogingen:** een bestand telt pas als binnengehaald wanneer het is ingelezen. Mislukt het inlezen, dan probeert de app het bij een volgende controle opnieuw in hetzelfde interview, tot 5 keer.
 - **Taal:** nieuwe interviews krijgen de taal van de gekozen studie, of anders de laatst gekozen interviewtaal.
-- **Geheugenlijst:** de app onthoudt tot 5.000 eerder geziene bestandspaden per map. Klik je op {ui:watch.stop} of kies je een andere map, dan wordt die lijst gewist.
+- **Geheugenlijst:** de app onthoudt welke bestanden ze al zag in `watch.json` in haar gegevensmap, zodat dat ook na een herstart blijft. Paden van bestanden die nog in de map staan, vergeet ze nooit; van bestanden die weg zijn, bewaart ze de laatste 5.000. Klik je op {ui:watch.stop} of kies je een andere map, dan wordt die lijst gewist.
+- **Grote mappen:** de app leest hoogstens 5.000 bestanden van de map. In een vollere map kunnen nieuwe opnames onopgemerkt blijven: haal oudere opnames er dan uit.
 :::

@@ -426,6 +426,15 @@ export interface ProjectExtras {
  */
 export type ManualText = { transcript: Transcript; pending: true } | { transcript?: Transcript; pending: false };
 
+/** What the app remembers of the watched folder (src/lib/watch.ts). */
+export interface WatchMemory {
+  folder: string;
+  /** Recordings never to be taken (again): there when the folder was chosen, read in, or given up on. */
+  seen: string[];
+  /** Recordings being read in, or whose reading failed: the interview made for each, and the tries. */
+  waiting: { path: string; projectId?: string | null; tries: number }[];
+}
+
 // ---------------------------------------------------------------- coding
 
 /** A code of the codebook. Codings refer to it by id, so renaming keeps its passages. */

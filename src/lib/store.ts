@@ -88,7 +88,8 @@ interface AppState {
   /** Replace one study in the list after a change. */
   putStudy: (study: Study) => void;
   /** Import recordings into interviews one after another, in the background. */
-  importInBackground: (jobs: { projectId: string; path: string; after?: () => void }[]) => void;
+  /** `after` runs when an import succeeded; `failed`, when given, takes the error instead of a message. */
+  importInBackground: (jobs: { projectId: string; path: string; after?: () => void; failed?: (e: unknown) => void }[]) => void;
   setTutorialOpen: (open: boolean) => void;
 }
 
@@ -237,7 +238,8 @@ export const useApp = create<AppState>((set, get) => ({
           await api.importAudio(job.projectId, 0, job.path);
           job.after?.();
         } catch (e) {
-          get().toast(errorMessage(e), "error");
+          if (job.failed) job.failed(e);
+          else get().toast(errorMessage(e), "error");
         } finally {
           set((s) => {
             const { [job.projectId]: _done, ...rest } = s.importing;
