@@ -7,6 +7,7 @@ import { registry } from "./content";
 import { CATEGORIES } from "./categories";
 import { guideMarkdown, uiLabel } from "./guide";
 import { buildRegistry, textOf } from "./registry";
+import { MOD, shortcutLabel } from "@/lib/keys";
 
 let lookupKey: (lang: Language, key: string) => string | undefined;
 beforeAll(async () => {
@@ -83,7 +84,8 @@ describe("guide for an AI assistant", () => {
       os: "Windows",
     });
     expect(text).toContain("#### Kop");
-    expect(text).toContain("1. Een\n   - sub\n2. Twee `Ctrl+U`");
+    // The keys are this computer's: `Ctrl+U` on Windows, `⌘U` on a Mac.
+    expect(text).toContain(`1. Een\n   - sub\n2. Twee \`${shortcutLabel(`${MOD}+U`)}\``);
     expect(text).toContain("> **Tip: Let op**\n>\n> Zie *Tweede*.");
   });
 });
