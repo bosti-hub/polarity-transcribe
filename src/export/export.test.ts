@@ -4,7 +4,7 @@ import { CODE_COLORS } from "../lib/coding";
 import { strFromU8, unzipSync } from "fflate";
 import type { Item, Transcript } from "../lib/types";
 import { exportTranscript, type ExportOptions } from "./index";
-import { sanitizeFileName } from "./common";
+import { sanitizeFileName, uniqueFileName } from "./common";
 import {
   breakLines,
   MAX_CHARS_PER_SECOND,
@@ -447,6 +447,26 @@ describe("file names", () => {
     expect(sanitizeFileName('a<b>c:"d|e?*f. ', "txt")).toBe("a b c d e f.txt");
     expect(sanitizeFileName("CON", "md")).toBe("_CON.md");
     expect(sanitizeFileName("  ", "srt")).toBe("transcript.srt");
+  });
+
+  it("numbers a name that is taken, also a long one, without running on forever", () => {
+    const used = new Set<string>();
+    expect(uniqueFileName("R01 - Interview", "docx", used)).toBe("R01 - Interview.docx");
+    expect(uniqueFileName("r01 - interview", "docx", used)).toBe("r01 - interview (2).docx");
+    // Two interviews with the same long name: the number used to be cut off again at 120
+    // characters, so the loop never ended and the app froze.
+    const long = "Interview met een heel lange naam ".repeat(6);
+    const first = uniqueFileName(long, "docx", used);
+    const second = uniqueFileName(long, "docx", used);
+    const third = uniqueFileName(long, "docx", used);
+    expect(second).not.toBe(first);
+    expect(second.endsWith(" (2).docx")).toBe(true);
+    expect(third.endsWith(" (3).docx")).toBe(true);
+    expect(second.length).toBeLessThanOrEqual(120 + ".docx".length);
+    // A surrogate pair is not cut in half.
+    const emoji = "a" + "😀".repeat(70);
+    expect(uniqueFileName(emoji, "txt", used)).toMatch(/^a(?:\uD83D\uDE00)+\.txt$/u);
+    expect(uniqueFileName(emoji, "txt", used)).toMatch(/^a(?:\uD83D\uDE00)+ \(2\)\.txt$/u);
   });
 });
 

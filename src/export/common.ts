@@ -75,6 +75,8 @@ export function headerFields(transcript: Transcript, options: HeaderOptions): He
 }
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+/** Longest file name before the extension, in UTF-16 units. */
+const MAX_FILE_NAME = 120;
 
 /** Turns a project name into a file name that is valid on Windows, macOS and Linux. */
 export function sanitizeFileName(name: string, extension: string): string {
@@ -82,11 +84,30 @@ export function sanitizeFileName(name: string, extension: string): string {
     .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 120)
+    .slice(0, MAX_FILE_NAME)
+    .replace(/[\uD800-\uDBFF]$/, "")
     .replace(/[. ]+$/, "");
   if (base === "") base = "transcript";
   if (WINDOWS_RESERVED.test(base)) base = `_${base}`;
   return `${base}.${extension}`;
+}
+
+/**
+ * A file name that is unique among `used` (lower-case names, added to): "name.ext", then
+ * "name (2).ext" and so on. A long name is shortened first so the number always fits.
+ */
+export function uniqueFileName(base: string, extension: string, used: Set<string>): string {
+  let name = sanitizeFileName(base, extension);
+  const stem = sanitizeFileName(base, "x").slice(0, -2);
+  for (let i = 2; used.has(name.toLowerCase()); i++) {
+    if (i > 9999) throw new Error(`no free file name for ${name}`);
+    const suffix = ` (${i})`;
+    // Not half a character (a surrogate pair).
+    const cut = stem.slice(0, MAX_FILE_NAME - suffix.length).replace(/[\uD800-\uDBFF]$/, "");
+    name = sanitizeFileName(cut + suffix, extension);
+  }
+  used.add(name.toLowerCase());
+  return name;
 }
 
 /** Longest name part of the file name, in characters; the date and time come after it. */

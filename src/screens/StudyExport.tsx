@@ -7,7 +7,7 @@ import { Button, Callout, Dialog, Progress, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
 import { ExportTabs, FormatOptions, FormatPicker, useNotation, ZipPanel, type ExportTab } from "@/editor/ExportDialog";
 import { EXTENSION, exportTranscript, prepare, type ExportFormat, type ExportOptions } from "@/export";
-import { sanitizeFileName } from "@/export/common";
+import { sanitizeFileName, uniqueFileName as uniqueName } from "@/export/common";
 import { buildQdpx, type QdpxInterview } from "@/export/qdpx";
 import { anonymizeText, anonymizeTranscript, mergeRules } from "@/lib/anonymize";
 import { formatCsv } from "@/lib/csv";
@@ -22,14 +22,6 @@ import { useApp } from "@/lib/store";
 import type { AnonymizeRule, Project, Study } from "@/lib/types";
 import { participantsCsv } from "./Participants";
 import { studyQuoteItems, useStudyData } from "./StudyTools";
-
-/** A file name that is unique within one export. */
-function uniqueName(base: string, extension: string, used: Set<string>): string {
-  let name = sanitizeFileName(base, extension);
-  for (let i = 2; used.has(name.toLowerCase()); i++) name = sanitizeFileName(`${base} (${i})`, extension);
-  used.add(name.toLowerCase());
-  return name;
-}
 
 function join(dir: string, name: string): string {
   const sep = dir.includes("\\") ? "\\" : "/";
