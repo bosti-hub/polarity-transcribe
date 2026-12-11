@@ -163,12 +163,9 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
                     if !self.armed {
                         return;
                     }
-                    let state = self.app.state::<AppState>();
-                    let mut job = state.job.lock().unwrap_or_else(|e| e.into_inner());
-                    if job.as_ref().is_some_and(|j| j.project_id == self.id) {
-                        *job = None;
+                    if let Some(event) = after_panic(&self.app.state::<AppState>(), &self.id) {
+                        let _ = self.app.emit("job-progress", event);
                     }
-                    drop(job);
                     start_next(&self.app);
                 }
             }
@@ -258,7 +255,36 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     Ok(())
 }
 
-type Claimed = (Arc<AtomicBool>, Arc<Mutex<Option<JobProgress>>>);
+/// After the job thread of `id` panicked: release the running slot so the queue does not wedge,
+/// mark the interview as failed (it can be started again; the checkpoint is kept) and return the
+/// final event to send. Without that event the progress screen shows it running for ever and a
+/// batch run waits for ever for this file.
+fn after_panic(state: &AppState, id: &str) -> Option<JobProgress> {
+    let mut job = state.job.lock().unwrap_or_else(|e| e.into_inner());
+    if !job.as_ref().is_some_and(|j| j.project_id == id) {
+        return None;
+    }
+    let previous = job.take().and_then(|j| j.last.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    drop(job);
+    let message = "the transcription stopped unexpectedly; start it again to continue".to_string();
+    let _ = state.store.update(id, |p| {
+        p.status = Status::Failed;
+        p.error = Some(message.clone());
+    });
+    let (stage, fraction) = previous.map(|p| (p.stage, p.fraction)).unwrap_or((Stage::Prepare, 0.0));
+    Some(JobProgress {
+        project_id: id.to_string(),
+        stage,
+        stage_fraction: 0.0,
+        fraction,
+        eta_seconds: None,
+        preview: None,
+        state: "error",
+        error: Some(message),
+    })
+}
+
+type Claimed =(Arc<AtomicBool>, Arc<Mutex<Option<JobProgress>>>);
 
 /// Take the running slot for `read` (the interview as `launch` read it) and mark it as being
 /// transcribed. `None` when this interview is running already.
@@ -368,6 +394,36 @@ mod tests {
         assert_eq!(now.notes, "Typed while it started");
         // The same interview again: already running, nothing claimed twice.
         assert!(claim(&state, &now).unwrap().is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_job_that_crashed_is_reported_as_failed() {
+        let root = std::env::temp_dir().join(format!("pt-jobs-panic-{}", pt_core::fsutil::now_ms()));
+        let state = AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Interview", pt_core::asr::Language::Nl).unwrap();
+        claim(&state, &p).unwrap().unwrap();
+        *state.job.lock().unwrap().as_ref().unwrap().last.lock().unwrap() = Some(JobProgress {
+            project_id: p.id.clone(),
+            stage: Stage::Transcribe,
+            stage_fraction: 0.5,
+            fraction: 0.4,
+            eta_seconds: Some(600.0),
+            preview: None,
+            state: "running",
+            error: None,
+        });
+
+        // The screens (and a batch run) wait for a final event; without one they wait for ever.
+        let event = after_panic(&state, &p.id).expect("a final event");
+        assert_eq!(event.state, "error");
+        assert!(event.error.is_some());
+        assert_eq!(event.stage, Stage::Transcribe);
+        assert!(state.job.lock().unwrap().is_none());
+        let now = state.store.load(&p.id).unwrap();
+        assert_eq!(now.status, Status::Failed);
+        assert!(now.error.is_some());
 
         let _ = std::fs::remove_dir_all(&root);
     }
