@@ -11,13 +11,17 @@ use objc2_core_audio::{
     kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceNameKey,
     kAudioAggregateDeviceTapAutoStartKey, kAudioAggregateDeviceTapListKey,
     kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyDeviceUID,
-    kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyTransportType,
-    kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeBluetooth,
-    kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeBuiltIn,
-    kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeVirtual, kAudioHardwareNoError,
+    kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyStreams,
+    kAudioDevicePropertyTransportType, kAudioDeviceTransportTypeAggregate,
+    kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE,
+    kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB,
+    kAudioDeviceTransportTypeVirtual, kAudioHardwareNoError,
     kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
-    kAudioHardwarePropertyDevices, kAudioHardwarePropertyTranslatePIDToProcessObject,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioHardwarePropertyDevices, kAudioHardwarePropertyPlugInList,
+    kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyTranslatePIDToProcessObject,
+    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+    kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, kAudioPlugInPropertyBundleID,
+    kAudioPlugInPropertyDeviceList, kAudioProcessPropertyBundleID,
     kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
     AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceID, AudioDeviceIOProcID,
     AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
@@ -49,17 +53,17 @@ fn os_err(status: i32, ctx: &str) -> anyhow::Error {
     anyhow::anyhow!("{ctx} (Core Audio error {status})")
 }
 
-/// Lists all Core Audio device IDs currently known to the HAL.
-fn all_device_ids() -> Vec<AudioDeviceID> {
+/// Reads a variable-length `AudioObjectID` array property from a Core Audio object.
+fn get_object_id_list(object_id: AudioObjectID, selector: u32) -> Vec<AudioObjectID> {
     let addr = AudioObjectPropertyAddress {
-        mSelector: kAudioHardwarePropertyDevices,
+        mSelector: selector,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
     };
     let mut size = 0u32;
     let status = unsafe {
         AudioObjectGetPropertyDataSize(
-            kAudioObjectSystemObject as AudioObjectID,
+            object_id,
             NonNull::from(&addr),
             0,
             ptr::null(),
@@ -69,14 +73,14 @@ fn all_device_ids() -> Vec<AudioDeviceID> {
     if status != kAudioHardwareNoError as i32 || size == 0 {
         return Vec::new();
     }
-    let count = size as usize / mem::size_of::<AudioDeviceID>();
+    let count = size as usize / mem::size_of::<AudioObjectID>();
     if count == 0 {
         return Vec::new();
     }
-    let mut ids = vec![0 as AudioDeviceID; count];
+    let mut ids = vec![0 as AudioObjectID; count];
     let status = unsafe {
         AudioObjectGetPropertyData(
-            kAudioObjectSystemObject as AudioObjectID,
+            object_id,
             NonNull::from(&addr),
             0,
             ptr::null(),
@@ -87,33 +91,62 @@ fn all_device_ids() -> Vec<AudioDeviceID> {
     if status != kAudioHardwareNoError as i32 {
         return Vec::new();
     }
-    ids.truncate(size as usize / mem::size_of::<AudioDeviceID>());
+    ids.truncate(size as usize / mem::size_of::<AudioObjectID>());
     ids
 }
 
-fn device_uid(id: AudioDeviceID) -> Option<String> {
+/// Reads an owned `CFString` property from a Core Audio object.
+fn get_cfstring_property(object_id: AudioObjectID, selector: u32) -> Option<String> {
     let addr = AudioObjectPropertyAddress {
-        mSelector: kAudioDevicePropertyDeviceUID,
+        mSelector: selector,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
     };
-    let mut uid: *mut CFString = ptr::null_mut();
+    let mut value: *mut CFString = ptr::null_mut();
     let mut size = mem::size_of::<*mut CFString>() as u32;
     let status = unsafe {
         AudioObjectGetPropertyData(
-            id,
+            object_id,
             NonNull::from(&addr),
             0,
             ptr::null(),
             NonNull::from(&mut size),
-            NonNull::from(&mut uid).cast(),
+            NonNull::from(&mut value).cast(),
         )
     };
-    if status != kAudioHardwareNoError as i32 || uid.is_null() {
+    if status != kAudioHardwareNoError as i32 || value.is_null() {
         return None;
     }
-    let retained = unsafe { CFRetained::from_raw(NonNull::new(uid).unwrap()) };
+    let retained = unsafe { CFRetained::from_raw(NonNull::new(value).unwrap()) };
     Some(retained.to_string())
+}
+
+/// Lists all Core Audio device IDs currently known to the HAL.
+fn all_device_ids() -> Vec<AudioDeviceID> {
+    get_object_id_list(kAudioObjectSystemObject as AudioObjectID, kAudioHardwarePropertyDevices)
+}
+
+fn device_uid(id: AudioDeviceID) -> Option<String> {
+    get_cfstring_property(id, kAudioDevicePropertyDeviceUID)
+}
+
+fn device_has_output_streams(dev_id: AudioDeviceID) -> bool {
+    let addr = AudioObjectPropertyAddress {
+        mSelector: kAudioDevicePropertyStreams,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain,
+    };
+    let mut size = 0u32;
+    let status = unsafe {
+        AudioObjectGetPropertyDataSize(
+            dev_id,
+            NonNull::from(&addr),
+            0,
+            ptr::null(),
+            NonNull::from(&mut size),
+        )
+    };
+    status == kAudioHardwareNoError as i32 && size >= mem::size_of::<AudioObjectID>() as u32
 }
 
 fn find_device_by_uid(target_uid: &str) -> Option<AudioDeviceID> {
@@ -148,6 +181,7 @@ pub(super) fn device_transport(device: &cpal::Device) -> DeviceTransport {
     if status != kAudioHardwareNoError as i32 {
         return DeviceTransport::Other;
     }
+    #[allow(non_upper_case_globals)]
     match transport {
         kAudioDeviceTransportTypeBuiltIn => DeviceTransport::BuiltIn,
         kAudioDeviceTransportTypeBluetooth | kAudioDeviceTransportTypeBluetoothLE => DeviceTransport::Bluetooth,
@@ -155,6 +189,115 @@ pub(super) fn device_transport(device: &cpal::Device) -> DeviceTransport {
         kAudioDeviceTransportTypeVirtual | kAudioDeviceTransportTypeAggregate => DeviceTransport::Virtual,
         _ => DeviceTransport::Other,
     }
+}
+
+/// Known macOS system-audio routers, EQs, and virtual mixers that capture audio from a virtual
+/// HAL output device and replay it ~20-40 ms later to physical speakers/headphones. Including
+/// these processes in a Global Process Tap captures every app twice (original + delayed copy),
+/// producing a hollow comb-filter echo that degrades transcription.
+const KNOWN_AUDIO_ROUTER_PREFIXES: &[&str] = &[
+    "com.bitgapp.eqmac",
+    "com.globaldelight.boom3d",
+    "com.globaldelight.boom2",
+    "com.bearisdriving.bgm",
+    "com.rogueamoeba.soundsource",
+    "com.rogueamoeba.loopback",
+    "com.rogueamoeba.audiohijack",
+    "com.sonarworks.soundid",
+    "com.sonarworks.reference",
+    "com.rode.rodeconnect",
+    "com.elgato.wavelink",
+    "com.gingeraudio.groundcontrol",
+    "com.gingeraudio.caster",
+    "com.staticz.soundcontrol",
+    "com.fxsound",
+    "com.prosofteng.hear",
+    "ai.krisp.krispmac",
+    "com.krisp.krispmac",
+];
+
+const HAL_DRIVER_SUFFIXES: &[&str] = &[
+    ".driver",
+    ".hal",
+    ".plugin",
+    ".serverplugin",
+    ".audio",
+    ".audiodevice",
+    ".virtualdriver",
+    ".virtualaudio",
+    ".dext",
+];
+
+/// Derives the companion app bundle prefix of a third-party HAL plugin driver (for example
+/// `com.bitgapp.eqmac.driver` -> `com.bitgapp.eqmac`). Requires at least 3 dot-separated
+/// components so broad vendor prefixes like `com.microsoft` or `com.uaudio` never match.
+fn plugin_companion_prefix(plugin_bundle_id: &str) -> Option<String> {
+    let lower = plugin_bundle_id.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower.starts_with("com.apple.") {
+        return None;
+    }
+    for suffix in HAL_DRIVER_SUFFIXES {
+        if let Some(base) = lower.strip_suffix(suffix) {
+            if base.split('.').filter(|s| !s.is_empty()).count() >= 3 {
+                return Some(base.to_string());
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn matches_bundle_prefix(bundle_lower: &str, prefix: &str) -> bool {
+    bundle_lower == prefix
+        || bundle_lower
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('-'))
+}
+
+fn is_audio_router_bundle(bundle_id: &str, plugin_prefixes: &[String]) -> bool {
+    let lower = bundle_id.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower.starts_with("com.apple.") {
+        return false;
+    }
+    KNOWN_AUDIO_ROUTER_PREFIXES.iter().any(|&p| matches_bundle_prefix(&lower, p))
+        || plugin_prefixes.iter().any(|p| matches_bundle_prefix(&lower, p))
+}
+
+fn third_party_output_plugin_prefixes() -> Vec<String> {
+    let mut prefixes = Vec::new();
+    for plugin_id in get_object_id_list(kAudioObjectSystemObject as AudioObjectID, kAudioHardwarePropertyPlugInList) {
+        let Some(bundle) = get_cfstring_property(plugin_id, kAudioPlugInPropertyBundleID) else {
+            continue;
+        };
+        let Some(prefix) = plugin_companion_prefix(&bundle) else {
+            continue;
+        };
+        let has_output = get_object_id_list(plugin_id, kAudioPlugInPropertyDeviceList)
+            .into_iter()
+            .any(device_has_output_streams);
+        if has_output && !prefixes.contains(&prefix) {
+            prefixes.push(prefix);
+        }
+    }
+    prefixes
+}
+
+/// Finds Core Audio process objects belonging to active audio-router / EQ relay apps so the
+/// Global Process Tap can exclude their delayed re-emitted output streams.
+fn router_process_objects() -> Vec<AudioObjectID> {
+    let plugin_prefixes = third_party_output_plugin_prefixes();
+    let mut out = Vec::new();
+    for proc_obj in get_object_id_list(kAudioObjectSystemObject as AudioObjectID, kAudioHardwarePropertyProcessObjectList) {
+        let Some(bundle) = get_cfstring_property(proc_obj, kAudioProcessPropertyBundleID) else {
+            continue;
+        };
+        if is_audio_router_bundle(&bundle, &plugin_prefixes) {
+            out.push(proc_obj);
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// Looks up our own Core Audio process object ID so a live tap can exclude Polarity Transcribe.
@@ -200,6 +343,7 @@ fn make_aggregate_properties(tap_uid: &NSString, agg_uid: &str, agg_name: &str) 
         let k_uid = to_cfstring(kAudioSubTapUIDKey);
         let k_drift = to_cfstring(kAudioSubTapDriftCompensationKey);
         let yes = NSNumber::initWithBool(NSNumber::alloc(), true);
+        let no = NSNumber::initWithBool(NSNumber::alloc(), false);
         CFMutableDictionary::set_value(
             Some(tap_dict.as_ref()),
             (&*k_uid as *const CFString).cast::<c_void>(),
@@ -251,10 +395,13 @@ fn make_aggregate_properties(tap_uid: &NSString, agg_uid: &str, agg_name: &str) 
             (&*k_tap_list as *const CFString).cast::<c_void>(),
             (&*taps as *const CFArray).cast::<c_void>(),
         );
+        // Disable tapautostart: with `true`, Core Audio parks an autostart context waiting for
+        // system audio playback, which wedges subsequent `BuiltInMicrophoneDevice` IO starts with
+        // `Error: 0x3C` (ETIMEDOUT) on Apple Silicon Macs while system audio is silent.
         CFMutableDictionary::set_value(
             Some(agg.as_ref()),
             (&*k_auto_start as *const CFString).cast::<c_void>(),
-            (&*yes as *const NSNumber).cast::<c_void>(),
+            (&*no as *const NSNumber).cast::<c_void>(),
         );
         CFMutableDictionary::set_value(
             Some(agg.as_ref()),
@@ -291,7 +438,10 @@ unsafe extern "C-unwind" fn tap_io_proc(
     if !ctx.running.load(Ordering::Relaxed) {
         return 0;
     }
-    let wall = ctx.started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+    let Some(t0) = ctx.started.get() else {
+        return 0;
+    };
+    let wall = t0.elapsed().as_secs_f64();
     let abl = in_input_data.as_ptr();
     let n_buffers = ptr::read_unaligned(ptr::addr_of!((*abl).mNumberBuffers)) as usize;
     if n_buffers == 0 {
@@ -365,13 +515,17 @@ unsafe extern "C-unwind" fn tap_io_proc(
 }
 
 /// A Core Audio global process tap on macOS 14.2+. Captures all audio output across apps
-/// without binding to a specific output device UID (and avoids cpal's duplex-device bug).
+/// without binding to a specific output device UID (and avoids cpal's duplex-device bug),
+/// while excluding virtual audio-router/EQ relay processes (e.g. eqMac, Boom 3D, SoundSource)
+/// so their delayed re-emitted stream is never mixed on top of the original app audio.
 pub(super) struct GlobalTap {
     tap_id: AudioObjectID,
     aggregate_id: AudioObjectID,
     proc_id: AudioDeviceIOProcID,
     ctx_ptr: *mut TapCallbackCtx,
     rate: u32,
+    device_started: AtomicBool,
+    excluded_routers: Vec<AudioObjectID>,
 }
 
 impl GlobalTap {
@@ -385,13 +539,23 @@ impl GlobalTap {
         let pid = std::process::id();
         let instance = TAP_COUNTER.fetch_add(1, Ordering::Relaxed);
 
-        let excluded: objc2::rc::Retained<NSArray<NSNumber>> = if include_self {
+        let excluded_routers = router_process_objects();
+        let mut excluded_ids = excluded_routers.clone();
+        if !include_self {
+            if let Some(proc_obj) = own_process_object() {
+                if !excluded_ids.contains(&proc_obj) {
+                    excluded_ids.push(proc_obj);
+                }
+            }
+        }
+        let excluded_nums: Vec<objc2::rc::Retained<NSNumber>> = excluded_ids
+            .iter()
+            .map(|&id| NSNumber::initWithUnsignedInt(NSNumber::alloc(), id))
+            .collect();
+        let excluded: objc2::rc::Retained<NSArray<NSNumber>> = if excluded_nums.is_empty() {
             NSArray::new()
-        } else if let Some(proc_obj) = own_process_object() {
-            let num = NSNumber::initWithUnsignedInt(NSNumber::alloc(), proc_obj);
-            NSArray::from_retained_slice(&[num])
         } else {
-            NSArray::new()
+            NSArray::from_retained_slice(&excluded_nums)
         };
 
         let tap_desc = unsafe { CATapDescription::initStereoGlobalTapButExcludeProcesses(CATapDescription::alloc(), &excluded) };
@@ -490,28 +654,39 @@ impl GlobalTap {
             return Err(os_err(io_status, "could not register Core Audio tap IOProc"));
         }
 
-        let start_status = unsafe { AudioDeviceStart(aggregate_id, proc_id) };
-        if start_status != kAudioHardwareNoError as i32 {
-            unsafe {
-                let _ = AudioDeviceDestroyIOProcID(aggregate_id, proc_id);
-                let _ = AudioHardwareDestroyAggregateDevice(aggregate_id);
-                let _ = AudioHardwareDestroyProcessTap(tap_id);
-                drop(Box::from_raw(ctx_ptr));
-            }
-            return Err(os_err(start_status, "could not start Core Audio tap"));
-        }
-
-        Ok(Self { tap_id, aggregate_id, proc_id, ctx_ptr, rate })
+        // Defer `AudioDeviceStart` to `start()` so the microphone always starts before the global
+        // process tap (Core Audio can otherwise stall `BuiltInMicrophoneDevice` IO startup).
+        Ok(Self {
+            tap_id,
+            aggregate_id,
+            proc_id,
+            ctx_ptr,
+            rate,
+            device_started: AtomicBool::new(false),
+            excluded_routers,
+        })
     }
 
     pub(super) fn rate(&self) -> u32 {
         self.rate
     }
 
+    /// Returns true if a new audio-router/EQ relay process appeared after this tap was created
+    /// (e.g. eqMac launched or restarted with a new PID mid-recording).
+    pub(super) fn has_unexcluded_router_process(&self) -> bool {
+        router_process_objects().iter().any(|id| !self.excluded_routers.contains(id))
+    }
+
     pub(super) fn start(&self) -> Result<()> {
         unsafe {
             (*self.ctx_ptr).running.store(true, Ordering::Release);
+            let start_status = AudioDeviceStart(self.aggregate_id, self.proc_id);
+            if start_status != kAudioHardwareNoError as i32 {
+                (*self.ctx_ptr).running.store(false, Ordering::Release);
+                return Err(os_err(start_status, "could not start Core Audio tap"));
+            }
         }
+        self.device_started.store(true, Ordering::Release);
         Ok(())
     }
 }
@@ -520,7 +695,9 @@ impl Drop for GlobalTap {
     fn drop(&mut self) {
         unsafe {
             (*self.ctx_ptr).running.store(false, Ordering::Release);
-            let _ = AudioDeviceStop(self.aggregate_id, self.proc_id);
+            if self.device_started.load(Ordering::Acquire) {
+                let _ = AudioDeviceStop(self.aggregate_id, self.proc_id);
+            }
             let _ = AudioDeviceDestroyIOProcID(self.aggregate_id, self.proc_id);
             let _ = AudioHardwareDestroyAggregateDevice(self.aggregate_id);
             let _ = AudioHardwareDestroyProcessTap(self.tap_id);
@@ -622,5 +799,68 @@ impl DeviceWatcher {
             }
         }
         if listeners.is_empty() { None } else { Some(Self { _listeners: listeners }) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_companion_prefix_extracts_specific_driver_apps_only() {
+        assert_eq!(plugin_companion_prefix("com.bitgapp.eqmac.driver").as_deref(), Some("com.bitgapp.eqmac"));
+        assert_eq!(plugin_companion_prefix("com.rode.rodeConnect.driver").as_deref(), Some("com.rode.rodeconnect"));
+        assert_eq!(plugin_companion_prefix("com.globaldelight.Boom3D.hal").as_deref(), Some("com.globaldelight.boom3d"));
+        assert_eq!(plugin_companion_prefix("com.bearisdriving.BGM.Driver").as_deref(), Some("com.bearisdriving.bgm"));
+
+        // Apple drivers, 2-segment vendor drivers, and non-suffixed virtual devices must be ignored.
+        assert_eq!(plugin_companion_prefix("com.apple.audio.MacAudio"), None);
+        assert_eq!(plugin_companion_prefix("com.apple.usbaudiod.driver"), None);
+        assert_eq!(plugin_companion_prefix("com.uaudio.driver"), None);
+        assert_eq!(plugin_companion_prefix("com.microsoft.MSTeamsAudioDevice"), None);
+        assert_eq!(plugin_companion_prefix("us.zoom.ZoomAudioDevice"), None);
+    }
+
+    #[test]
+    fn audio_router_detection_excludes_routers_but_never_call_or_browser_apps() {
+        let dynamic = vec![
+            plugin_companion_prefix("com.bitgapp.eqmac.driver").unwrap(),
+            plugin_companion_prefix("com.example.customEq.driver").unwrap(),
+        ];
+
+        for router in [
+            "com.bitgapp.eqmac",
+            "com.bitgapp.eqmac.helper",
+            "com.globaldelight.Boom3D",
+            "com.bearisdriving.BGM.App",
+            "com.rogueamoeba.SoundSource",
+            "com.rogueamoeba.Loopback",
+            "com.sonarworks.SoundID.Reference",
+            "com.rode.rodeconnect",
+            "com.elgato.WaveLink",
+            "ai.krisp.krispMac",
+            "com.example.customeq",
+            "com.example.customeq.agent",
+        ] {
+            assert!(is_audio_router_bundle(router, &dynamic), "expected router to be excluded: {router}");
+        }
+
+        for normal_app in [
+            "",
+            "com.apple.Safari",
+            "com.apple.FaceTime",
+            "com.google.Chrome",
+            "org.mozilla.firefox",
+            "us.zoom.xos",
+            "com.microsoft.teams2",
+            "com.microsoft.teams",
+            "com.tinyspeck.slackmacgap",
+            "com.hnc.Discord",
+            "net.whatsapp.WhatsApp",
+            "com.cisco.webexmeetingsapp",
+            "com.spotify.client",
+        ] {
+            assert!(!is_audio_router_bundle(normal_app, &dynamic), "must not exclude normal app: {normal_app}");
+        }
     }
 }

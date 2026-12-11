@@ -29,7 +29,26 @@ self-healing:
     captures all other applications regardless of output device (including eqMac/virtual outputs),
     avoids cpal 0.18's duplex-device bug (where USB headsets / audio interfaces with input
     channels opened their mic instead of a tap), and rebuilds cleanly when the default output
-    changes or switches sample rate (Bluetooth A2DP ↔ HFP).
+    changes or switches sample rate (Bluetooth A2DP ↔ HFP). Live testing on Apple Silicon
+    (macOS 26.4.1 with eqMac) caught a Core Audio deadlock: `kAudioAggregateDeviceTapAutoStartKey`
+    set to `true` combined with calling `AudioDeviceStart` inside `GlobalTap::open` (before the
+    microphone started) parked `HALS_MultiTap` in autostart-wait while system audio was silent,
+    causing `BuiltInMicrophoneDevice` `AudioOutputUnitStart` to time out every 14 s with
+    `Error: 0x3C` (`ETIMEDOUT`). Setting `tapautostart` to `false`, deferring `AudioDeviceStart`
+    to `GlobalTap::start` (after the mic starts), and gating callbacks on `started_cell` resolved
+    the deadlock; verified live on MacBook Air across `the_chime_is_heard_on_the_computers_sound_track`,
+    `switching_microphone_writes_a_second_segment`, and `switching_microphone_while_system_tap_is_silent_does_not_stall`.
+    A second live recording test with eqMac active uncovered virtual-router double-capture:
+    apps played to `EQMOutputCapture` while `com.bitgapp.eqmac` replayed the processed audio
+    30.4 ms later to `BuiltInSpeakerDevice`, so a global tap summed both streams (measured
+    autocorrelation +0.502 at 30.4 ms, creating a hollow 33 Hz comb filter that hurt Whisper
+    transcription). `GlobalTap` now excludes known audio-router/EQ relay processes (eqMac,
+    Boom 3D, Background Music, SoundSource, Loopback, Audio Hijack, Sonarworks, RØDE Connect,
+    Wave Link, Krisp, etc.) plus any companion app matched dynamically from active third-party
+    HAL output plugins (`com.vendor.app.driver` -> `com.vendor.app`), and rebuilds if a new
+    router process appears mid-recording. Live benchmark on MacBook Air with eqMac active:
+    autocorrelation dropped from 0.4349 @ 31.75 ms (active 430.1 ms, peak 0.2275) to 0.0494
+    noise floor (active 398.4 ms for a 400 ms signal, peak 0.1527).
   - **Windows 11 (`record/windows.rs`):** added WASAPI Process Loopback
     (`VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`), capturing all other processes across `eConsole`,
     `eCommunications` (Bluetooth Hands-Free AG Audio) and app-specific outputs without needing an

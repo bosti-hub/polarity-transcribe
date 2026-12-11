@@ -330,11 +330,12 @@ impl ProcessLoopback {
                             fatal = Some(format!("process loopback GetBuffer error: {e}"));
                             break;
                         }
-                        let wall = started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+                        let wall_opt = started.get().map(|t| t.elapsed().as_secs_f64());
                         let n = frames as usize;
-                        let mut samples = Vec::with_capacity(n);
+                        let mut samples = Vec::new();
                         let mut peak = 0f32;
-                        if n > 0 {
+                        if wall_opt.is_some() && n > 0 {
+                            samples.reserve(n);
                             let silent = (flags & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)) != 0 || data_ptr.is_null();
                             if silent {
                                 samples.resize(n, 0i16);
@@ -349,11 +350,13 @@ impl ProcessLoopback {
                             }
                         }
                         let _ = unsafe { capture.ReleaseBuffer(frames) };
-                        if !samples.is_empty() {
-                            shared.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
-                            shared.frames.fetch_add(samples.len() as u64, Ordering::Relaxed);
-                            last_audio_ms.store((wall * 1000.0) as u64, Ordering::Relaxed);
-                            let _ = tx.send(Chunk { wall, samples });
+                        if let Some(wall) = wall_opt {
+                            if !samples.is_empty() {
+                                shared.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+                                shared.frames.fetch_add(samples.len() as u64, Ordering::Relaxed);
+                                last_audio_ms.store((wall * 1000.0) as u64, Ordering::Relaxed);
+                                let _ = tx.send(Chunk { wall, samples });
+                            }
                         }
                     }
                     if fatal.is_some() {

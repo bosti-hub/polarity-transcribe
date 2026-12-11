@@ -776,11 +776,9 @@ fn run_recorder_thread(
         runners.push(sys_runner);
     }
 
-    // Start the clock only after device opening / OS permission prompts finish, so waiting for
-    // permission does not prepend dead silence to the recording.
-    let t0 = *started_cell.get_or_init(Instant::now);
-    let t0_ms = now_ms();
-
+    // Start every stream first (microphone before system tap; on macOS the tap's start may also
+    // show the system-audio permission prompt). Audio callbacks ignore buffers until `started_cell`
+    // is set right afterwards, so permission prompts never prepend dead silence.
     for r in &runners {
         if let Some(active) = &r.active {
             if let Err(e) = active.capture.start() {
@@ -794,6 +792,9 @@ fn run_recorder_thread(
             }
         }
     }
+
+    let t0 = *started_cell.get_or_init(Instant::now);
+    let t0_ms = now_ms();
 
     if let Err(e) = persist_meta(&dir, t0_ms, &opts.context, &runners) {
         for r in runners {
@@ -946,12 +947,21 @@ fn run_recorder_thread(
                     }
                     if r.global_system {
                         // On macOS, rebuild the Global Process Tap whenever the default output changes
-                        // so Core Audio never stalls delivering zero-filled buffers.
+                        // so Core Audio never stalls delivering zero-filled buffers, or if a new
+                        // virtual audio-router process (e.g. eqMac) launched/restarted mid-recording.
                         #[cfg(target_os = "macos")]
                         if reason.is_none() && (topology_changed || polled) {
                             let def_id = host.default_output_device().and_then(|d| d.id().ok()).map(|i| i.to_string());
                             if def_id.is_some() && def_id != r.current_id {
                                 reason = Some(SwitchReason::DefaultChanged);
+                            } else if let Some(ActiveSegment {
+                                capture: ActiveCapture::MacGlobalTap(tap),
+                                ..
+                            }) = &r.active
+                            {
+                                if tap.has_unexcluded_router_process() {
+                                    reason = Some(SwitchReason::DefaultChanged);
+                                }
                             }
                         }
                         if reason.is_none() && r.active.is_none() && r.last_retry.elapsed() >= Duration::from_secs(1) {
@@ -1464,7 +1474,10 @@ where
     f32: FromSample<T>,
 {
     move |data: &[T], _| {
-        let wall = started.get().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
+        let Some(t0) = started.get() else {
+            return;
+        };
+        let wall = t0.elapsed().as_secs_f64();
         let mut samples = Vec::with_capacity(data.len() / channels);
         let mut peak = 0f32;
         let scale = 1.0 / channels as f32;
@@ -1914,6 +1927,8 @@ mod tests {
 
     /// Plays the chime on the default output and records it: run by hand on a computer with sound
     /// (`cargo test -p pt-core --lib chime_is_heard -- --ignored`).
+    /// Also checks that the captured chime is not doubled by a virtual audio router (e.g. eqMac)
+    /// into a ~20-50 ms comb-filter echo.
     #[test]
     #[ignore = "plays a sound and needs audio devices"]
     fn the_chime_is_heard_on_the_computers_sound_track() {
@@ -1923,9 +1938,21 @@ mod tests {
         recorder.status(); // reset the peaks
         play_chime(None, 2.0).unwrap();
         let system = recorder.status().tracks.into_iter().find(|t| t.track == Track::System).unwrap();
-        drop(recorder);
+        recorder.stop().unwrap();
+        let mut rendered_pcm = Vec::new();
+        let rendered = render(&dir, |b| {
+            rendered_pcm.extend_from_slice(b);
+            Ok(())
+        })
+        .unwrap();
         let _ = fs::remove_dir_all(&dir);
         assert!(system.level > 0.01, "the chime was not heard: level {}", system.level);
+        assert_eq!(rendered.channels, 2);
+        // The chime has max amplitude 0.15; double-capture through an EQ/router sums two copies
+        // to ~0.23-0.30 and bleeds into the 100 ms silent pauses between notes.
+        let right: Vec<f32> = rendered_pcm.iter().skip(1).step_by(2).map(|&s| s as f32 / 32768.0).collect();
+        let peak = right.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!(peak <= 0.20, "chime peak {peak:.4} suggests double-capture (expected <= 0.20)");
     }
 
     /// Starts a live recording, switches the microphone mid-run, stops it and renders the segments.
@@ -1952,6 +1979,35 @@ mod tests {
         .unwrap();
         assert_eq!(rendered.channels, 1);
         assert!(rendered.seconds > 0.9, "rendered seconds: {}", rendered.seconds);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Reopens the microphone while the global system-audio tap is already running and silent
+    /// (catches the macOS Core Audio `tapautostart` 0x3C deadlock), then verifies the chime is
+    /// still captured and both tracks render cleanly.
+    #[test]
+    #[ignore = "plays a sound and needs audio devices"]
+    fn switching_microphone_while_system_tap_is_silent_does_not_stall() {
+        let dir = std::env::temp_dir().join(format!("pt-switch-sys-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let recorder = Recorder::start(&dir, Options { system: true, include_self: true, ..Options::default() }).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        recorder.switch_microphone(None).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        recorder.status(); // reset peaks before playing the chime
+        play_chime(None, 1.5).unwrap();
+        let status = recorder.status();
+        let mic = status.tracks.iter().find(|t| t.track == Track::Microphone).unwrap();
+        let sys = status.tracks.iter().find(|t| t.track == Track::System).unwrap();
+        assert_eq!(mic.last_switch.as_ref().map(|s| s.reason), Some(SwitchReason::Manual));
+        assert!(mic.seconds > 1.0, "mic stalled after switch: {} s", mic.seconds);
+        assert!(sys.level > 0.01, "chime not heard after mic switch: level {}", sys.level);
+        recorder.stop().unwrap();
+        let meta = read_meta(&dir).unwrap();
+        assert_eq!(meta.tracks[0].segments.len(), 2);
+        let rendered = render(&dir, |_| Ok(())).unwrap();
+        assert_eq!(rendered.channels, 2);
+        assert!(rendered.seconds > 2.0, "rendered seconds: {}", rendered.seconds);
         let _ = fs::remove_dir_all(&dir);
     }
 

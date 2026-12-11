@@ -62,6 +62,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const [mic, setMic] = useState<string>("");
   const [output, setOutput] = useState<string>("");
   const [phase, setPhase] = useState<Phase>("setup");
+  const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<RecordingStatus | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [switchingMic, setSwitchingMic] = useState(false);
@@ -79,6 +80,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const globalSystem = devices?.systemAudioMode === "global";
 
   const changeMode = (next: Mode) => {
+    if (busy || testing) return;
     if (next === "online" && !systemAvailable) return;
     setMode(next);
     if (!nameTouched) setName(defaultTitle(next));
@@ -118,26 +120,34 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   }, []);
 
   // Keep the device lists fresh both while setting up and while recording (so plugging in or
-  // unplugging a headset shows up in the live mic switcher too).
-  const watchDevices = phase === "setup" || phase === "recording";
+  // unplugging a headset shows up in the live mic switcher too). Pause during the recording test
+  // and guard against overlapping calls so Core Audio / WASAPI queries cannot pile up.
+  const watchDevices = (phase === "setup" && !testing) || phase === "recording";
   useEffect(() => {
     if (!watchDevices) return;
     let live = true;
+    let inFlight = false;
     let last = "";
     const refresh = () => {
-      if (document.hidden) return;
-      void api.recordingDevices().then(
-        (d) => {
-          const key = JSON.stringify([d.microphones, d.outputs, d.freeBytes]);
-          if (!live || key === last) return;
-          last = key;
-          setDevices(d);
-          // A chosen device that is gone (or is now the default) falls back to automatic default.
-          setMic((m) => (m && !d.microphones.some((x) => x.id === m && !x.isDefault) ? "" : m));
-          setOutput((o) => (o && !d.outputs.some((x) => x.id === o && !x.isDefault) ? "" : o));
-        },
-        () => undefined,
-      );
+      if (document.hidden || inFlight) return;
+      inFlight = true;
+      void api
+        .recordingDevices()
+        .then(
+          (d) => {
+            const key = JSON.stringify([d.microphones, d.outputs, d.freeBytes]);
+            if (!live || key === last) return;
+            last = key;
+            setDevices(d);
+            // A chosen device that is gone (or is now the default) falls back to automatic default.
+            setMic((m) => (m && !d.microphones.some((x) => x.id === m && !x.isDefault) ? "" : m));
+            setOutput((o) => (o && !d.outputs.some((x) => x.id === o && !x.isDefault) ? "" : o));
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          inFlight = false;
+        });
     };
     refresh();
     const timer = window.setInterval(refresh, phase === "setup" ? 3000 : 4000);
@@ -283,6 +293,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   };
 
   const busy = phase === "starting" || phase === "stopping";
+  const formLocked = busy || testing;
   const recording = phase === "recording" || phase === "stopping";
   const level = (track: RecordingTrack) => status?.tracks.find((x) => x.track === track);
   const seconds = status?.seconds ?? 0;
@@ -311,7 +322,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     <Frame
       title={t("record.title")}
       subtitle={study ? t("record.inStudy", { study: study.name }) : t("record.subtitle")}
-      onBack={recording || busy ? undefined : () => go({ name: "home" })}
+      onBack={recording || formLocked ? undefined : () => go({ name: "home" })}
       actions={
         <>
           <OfflineBadge />
@@ -329,7 +340,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                   setName(e.target.value);
                   setNameTouched(true);
                 }}
-                disabled={busy}
+                disabled={formLocked}
               />
             </Field>
             {!studyId && (
@@ -364,7 +375,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
 
               <TrackRow icon={<Mic />} title={mode === "online" ? t("record.you") : t("record.micRoom")}>
                 <div className="flex flex-col gap-2">
-                  <Select value={mic} onChange={(e) => setMic(e.target.value)} disabled={busy || !devices} aria-label={t("record.microphone")}>
+                  <Select value={mic} onChange={(e) => setMic(e.target.value)} disabled={formLocked || !devices} aria-label={t("record.microphone")}>
                     {(devices?.microphones ?? []).map((d) => (
                       <option key={d.id} value={d.isDefault ? "" : d.id}>
                         {d.isDefault ? t("record.defaultDeviceAuto", { name: d.name }) : d.name}
@@ -381,7 +392,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                               size="sm"
                               variant="secondary"
                               onClick={() => setMic(builtInMic.isDefault ? "" : builtInMic.id)}
-                              disabled={busy}
+                              disabled={formLocked}
                             >
                               {t("record.useBuiltIn", { name: builtInMic.name })}
                             </Button>
@@ -402,7 +413,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
                     ) : systemAvailable ? (
                       <div className="flex flex-col gap-2">
                         {!globalSystem && (
-                          <Select value={output} onChange={(e) => setOutput(e.target.value)} disabled={busy} aria-label={t("record.output")}>
+                          <Select value={output} onChange={(e) => setOutput(e.target.value)} disabled={formLocked} aria-label={t("record.output")}>
                             {devices.outputs.map((d) => (
                               <option key={d.id} value={d.isDefault ? "" : d.id}>
                                 {d.isDefault ? t("record.defaultDeviceAuto", { name: d.name }) : d.name}
@@ -434,6 +445,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
               disabled={busy || !devices || devices.microphones.length === 0}
               globalSystem={globalSystem}
               options={{ microphone: mic || null, system, output: globalSystem ? null : output || null }}
+              onTestingChange={setTesting}
             />
 
             <Callout tone="accent" icon={system ? <Headphones /> : <Users />}>
@@ -444,7 +456,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
               <Button
                 variant="primary"
                 onClick={() => void start()}
-                disabled={busy || !devices || devices.microphones.length === 0}
+                disabled={formLocked || !devices || devices.microphones.length === 0}
                 icon={phase === "starting" ? <Spinner className="text-accent-fg" /> : <Circle className="size-3 fill-current" />}
               >
                 {phase === "starting" ? t("record.starting") : t("record.start")}
@@ -557,6 +569,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
 type Verdict = "ok" | "quiet" | "silent";
 type Test =
   | { phase: "idle" }
+  | { phase: "starting" }
   | { phase: "mic" | "system"; left: number; liveMic: number; liveSys: number; tick: number }
   | { phase: "done"; mic: Verdict; micBluetoothLowRate: number | null; system: Verdict | null; error?: string };
 
@@ -574,14 +587,16 @@ function RecordingTest({
   disabled,
   globalSystem,
   options,
+  onTestingChange,
 }: {
   disabled: boolean;
   globalSystem: boolean;
   options: { microphone: string | null; system: boolean; output: string | null };
+  onTestingChange: (testing: boolean) => void;
 }) {
   const t = useT();
   const [test, setTest] = useState<Test>({ phase: "idle" });
-  const running = test.phase === "mic" || test.phase === "system";
+  const running = test.phase === "starting" || test.phase === "mic" || test.phase === "system";
 
   const run = async () => {
     let peakMic = 0;
@@ -615,10 +630,12 @@ function RecordingTest({
     };
     const verdict = (peak: number): Verdict => (peak >= HEARD ? "ok" : peak > SILENT ? "quiet" : "silent");
     const btLow = () => (micTransport === "bluetooth" && micRate > 0 && micRate <= 16000 ? micRate : null);
+    onTestingChange(true);
     try {
-      setTest({ phase: "mic", left: MIC_SECONDS, liveMic: 0, liveSys: 0, tick: 0 });
+      setTest({ phase: "starting" });
       // `includeSelf: true` lets global system-audio capture hear our own test chime.
       await api.startRecording({ ...options, includeSelf: true, context: { name: "test", language: "nl", studyId: null } });
+      setTest({ phase: "mic", left: MIC_SECONDS, liveMic: 0, liveSys: 0, tick: 0 });
       await watch("mic", MIC_SECONDS);
       if (options.system) {
         const chime = api.playTestTone(options.output, TONE_SECONDS);
@@ -632,6 +649,7 @@ function RecordingTest({
     } finally {
       // Nothing of the test is kept.
       await api.discardRecording().catch(() => undefined);
+      onTestingChange(false);
     }
   };
 
@@ -646,7 +664,13 @@ function RecordingTest({
           {running ? t("record.testRunning") : t("record.testRun")}
         </Button>
       </div>
-      {running && (
+      {test.phase === "starting" && (
+        <div className="flex flex-col gap-1">
+          <p className="text-[13px] font-medium">{t("record.starting")}</p>
+          <p className="text-xs text-muted">{t("record.permission")}</p>
+        </div>
+      )}
+      {(test.phase === "mic" || test.phase === "system") && (
         <div className="flex flex-col gap-2">
           <p className="text-[13px] font-medium">{test.phase === "mic" ? t("record.testSpeak", { n: test.left }) : t("record.testTone", { n: test.left })}</p>
           <Meter icon={<Mic />} label={options.system ? t("record.you") : t("record.micRoom")} level={test.liveMic} tick={test.tick} />
