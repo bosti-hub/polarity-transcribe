@@ -108,7 +108,7 @@ import { backchannelSaid, createTurn, fromDoc, Timing, toDoc, turnViews, type Ti
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { participantCodes, recordingOffset } from "@/lib/interviews";
-import { isModifierOnly, keyCombo } from "@/lib/keys";
+import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
@@ -1623,26 +1623,22 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         markReviewed();
         return;
       }
-      const digitTag = mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key);
+      // By the key's place, so Ctrl+1 … Ctrl+9 also work on AZERTY.
+      const digit = mod && !e.altKey && !e.shiftKey ? digitKey(e) : 0;
       const fnTag = !mod && !e.altKey && !e.shiftKey && /^F[1-6]$/.test(e.key);
+      const arrow = audio && !inField ? altArrowAction(e, !!editorRef.current?.view.dom.contains(target)) : null;
       if (audio && e.key === "Escape" && !inField) {
         done();
         player.toggle();
       } else if (audio && mod && e.code === "Space") {
         done();
         player.toggle();
-      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowLeft") {
+      } else if (arrow === "back" || arrow === "forward") {
         done();
-        player.skip(-3);
-      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowRight") {
+        player.skip(arrow === "back" ? -3 : 3);
+      } else if (arrow === "slower" || arrow === "faster") {
         done();
-        player.skip(3);
-      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowDown") {
-        done();
-        player.setRate(player.snapshot.rate - 0.1);
-      } else if (audio && e.altKey && !mod && !inField && e.key === "ArrowUp") {
-        done();
-        player.setRate(player.snapshot.rate + 0.1);
+        player.setRate(player.snapshot.rate + (arrow === "slower" ? -0.1 : 0.1));
       } else if (!mod && !e.altKey && e.key === "F8") {
         done();
         jumpDoubt(e.shiftKey ? -1 : 1);
@@ -1652,8 +1648,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       } else if (audio && mod && !e.altKey && e.key.toLowerCase() === "l" && !inField) {
         done();
         toggleLoop();
-      } else if (!inField && (digitTag || fnTag)) {
-        const index = Number(e.key.replace("F", "")) - 1;
+      } else if (!inField && (digit > 0 || fnTag)) {
+        const index = (digit || Number(e.key.slice(1))) - 1;
         const tag = tagsRef.current[index];
         if (tag) {
           done();

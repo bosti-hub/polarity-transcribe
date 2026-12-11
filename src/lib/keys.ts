@@ -30,6 +30,36 @@ export function isTypingKey(combo: string): boolean {
 
 export const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
+/**
+ * The digit 1–9 of a key by its place on the keyboard (Digit1…Digit9), so Ctrl+1 also works on
+ * AZERTY, where that key types "&"; a numpad key by the digit it types (without Num Lock it is
+ * End, an arrow, …). 0 for any other key.
+ */
+export function digitKey(e: Pick<KeyboardEvent, "code" | "key">): number {
+  const row = /^Digit([1-9])$/.exec(e.code);
+  if (row) return Number(row[1]);
+  return /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
+}
+
+/**
+ * What Alt (⌥) with an arrow key does in the editor, or null when the key is left to the text.
+ * With Shift the arrows select text. On a Mac, ⌥↑ and ⌥↓ move the cursor to the start or end of
+ * a paragraph, so with the cursor in the transcript text they are not playback keys there.
+ */
+export function altArrowAction(
+  e: Pick<KeyboardEvent, "key" | "altKey" | "shiftKey" | "ctrlKey" | "metaKey">,
+  inText: boolean,
+  mac = isMac,
+): "back" | "forward" | "slower" | "faster" | null {
+  if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return null;
+  if (e.key === "ArrowLeft") return "back";
+  if (e.key === "ArrowRight") return "forward";
+  if (mac && inText) return null;
+  if (e.key === "ArrowDown") return "slower";
+  if (e.key === "ArrowUp") return "faster";
+  return null;
+}
+
 /** The command key: ⌘ on a Mac, Ctrl elsewhere. Shortcuts are written with it as "Mod". */
 export const MOD = isMac ? "⌘" : "Ctrl";
 

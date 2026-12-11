@@ -14,7 +14,7 @@ Tijdens het nakijken kun je het geluid bedienen zonder je handen van het toetsen
 1. Klik op een woord (of op de tijd links van een beurt) om vanaf dat moment te luisteren. Wil je liever klikken zonder dat het geluid start, zet dan {ui:editor.clickPlays} in de werkbalk uit. Staat het afspelen stil, dan zet een klik de afspeelpositie wel op dat woord, zodat Afspelen daar begint; tijdens het afspelen springt het geluid niet mee.
 2. Druk op {Esc} of {Mod+Space} om af te spelen of te pauzeren. De afspeeltoets van je toetsenbord of koptelefoon werkt ook.
 3. Spoel met {Alt+←} en {Alt+→} drie seconden terug of vooruit. De knoppen {ui:editor.back5} en {ui:editor.forward5} in de afspeelbalk springen vijf seconden.
-4. Pas de {ui:editor.speed} aan met {Alt+↓} en {Alt+↑} (stappen van 0,1, tussen 0,5× en 2×) of via het keuzemenu onderaan.
+4. Pas de {ui:editor.speed} aan met {Alt+↓} en {Alt+↑} (stappen van 0,1, tussen 0,5× en 2×) of via het keuzemenu onderaan. Op een Mac verplaatsen deze twee toetsen de cursor zolang die in de tekst staat, zoals daar gebruikelijk; buiten de tekst, bijvoorbeeld nadat je op een knop in de afspeelbalk klikte, zetten ze de snelheid.
 5. Selecteer een lastig stukje tekst en druk op {Mod+L} (of klik op {ui:editor.loop}) om het in een lus te herhalen. Klik nog een keer of klik buiten de selectie om de lus te stoppen.
 
 ## Terugspringen en voetschakelaar
