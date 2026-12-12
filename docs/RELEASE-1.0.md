@@ -40,4 +40,6 @@ your own computer.
   language model; see PRIVACY.md for what stays on your computer.
 - The Mac app is now signed and notarised by Apple. A Microsoft Store version for Windows follows.
 
-Projects from 0.1.x open as they are; the app updates itself from 0.1.3.
+Projects from 0.1.x open as they are. Version 0.1.3 shows the update on its start screen: click
+**Update now**. On a Mac, macOS may ask once more for access to the microphone and the computer's
+sound, because the app is now signed.

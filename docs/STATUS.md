@@ -7,9 +7,9 @@ measured and decided).
 ## Version
 
 Everything below is part of **1.0.0** (version in `package.json` and `Cargo.toml`; it was 0.1.4
-until 9 December 2026, when the next public release was made the first final one). It is on
-`main` on GitHub, but **not released**: no `v1.0.0` tag yet. See "Launch of 1.0" below for
-what comes first. Pushing a `v*` tag starts the
+until 9 December 2026, when the next public release was made the first final one). **Released
+on GitHub on 12 December 2026** (tag `v1.0.0`, build 181, ffc55ed); the Microsoft Store version
+is still to be submitted. See "Launch of 1.0" below for what is left. Pushing a `v*` tag starts the
 release build (`.github/workflows/release.yml`); every other push starts CI
 (`.github/workflows/ci.yml`) unless the last commit's title contains `[skip ci]`.
 Started by hand (Actions → Release → Run workflow) the release workflow is a **test build**:
@@ -25,7 +25,12 @@ Windows test builds: `scripts/build-win-local.ps1` copies the installer to `targ
 as "Polarity Transcribe 1.0.0 build N.exe" ("build N-dev" with uncommitted changes). Name the build
 number when handing over a build.
 
-## Launch of 1.0 (to do, in this order)
+## Launch of 1.0 (released on GitHub 12 December 2026)
+
+Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` of release run
+49010976557, kept 30 days), step 13 (the update from 0.1.3 on Windows and Mac) and step 14
+(backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
+by hand" was done; those stay open.
 
 The first final release goes out three ways at once: the GitHub installer (Windows, unsigned),
 the Microsoft Store (Windows, signed by the Store) and a signed and notarised Mac DMG. Nothing is
@@ -86,10 +91,15 @@ has Apple notarise it; without them it builds as before (ad hoc).
 
 **The release itself**
 
-12. Tag `v1.0.0` (the release workflow makes a draft), read the draft's text (it says the Mac
+12. **Done 12 December 2026.** The app and the DMG were checked after download (Developer ID,
+    notarised, stapled), and the update signatures in `latest.json` against the public key in
+    `tauri.conf.json`. As planned: Tag `v1.0.0` (the release workflow makes a draft), read the draft's text (it says the Mac
     app is signed and notarised: true only after steps 7–10), add what is new since 0.1.3, and
     publish.
 13. After publishing: a computer with 0.1.3 (Windows and Mac) must offer 1.0.0 and install it.
+    Test on a computer or user account without 1.0 studies, or copy the data folder first: 0.1.3
+    does not know the codebook and drops it from a study it saves. A test build that already
+    calls itself 1.0.0 is not offered the update.
     On the Mac the signature changes from ad hoc to Developer ID, so macOS asks once more for the
     microphone and system audio; expected, worth a line in the release text.
 14. Backups, if not done yet: the updater key (`~/.tauri`, without it installed apps can never
@@ -127,7 +137,7 @@ has Apple notarise it; without them it builds as before (ad hoc).
   See [HELP-AUTHORING.md](HELP-AUTHORING.md). Help can save the whole manual as one Markdown file
   for an AI assistant.
 
-## Not yet tested by hand (do before tagging v1.0.0)
+## Not yet tested by hand (still open after the release of 1.0.0)
 
 - Added 11 December 2026: the fixes of the review round (DEVLOG, "review and test round before
   1.0") have unit or Rust tests, and in the built app (build 120) deleting a code with its
