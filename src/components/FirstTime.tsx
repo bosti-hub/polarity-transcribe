@@ -43,7 +43,7 @@ export function FirstTime({
         <p className="whitespace-pre-line">{text}</p>
         {topic && <HelpLink topic={topic} onOpen={onHelp ? (t) => onHelp(t) : undefined} className="mt-1.5" />}
       </div>
-      <button onClick={close} aria-label={t("tips.dismiss")} className="-mr-1 rounded p-0.5 text-muted hover:bg-surface-3 hover:text-fg">
+      <button type="button" onClick={close} aria-label={t("tips.dismiss")} className="-mr-1 rounded p-0.5 text-muted hover:bg-surface-3 hover:text-fg">
         <X className="size-3.5" />
       </button>
     </div>

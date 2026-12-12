@@ -281,4 +281,110 @@ describe("reading a corrected version back in", () => {
       expect(back.transcript.paragraphs.map((p) => p.speaker)).toEqual(["S1", "S2", "S1", "S2"]);
     });
   });
+
+  it("keeps silence length and position across a Word round trip (start, middle, end, and next to edits)", async () => {
+    const t: Transcript = {
+      version: 1,
+      language: "en",
+      duration: 40,
+      speakers: [
+        { id: "S1", name: "Interviewer" },
+        { id: "S2", name: "Anna" },
+      ],
+      paragraphs: [
+        {
+          id: "p0",
+          speaker: "S1",
+          start: 1,
+          end: 3.4,
+          items: [
+            { k: "w", t: "How", s: 1.0, e: 1.4, c: 0.9 },
+            { k: "w", t: "are", s: 1.5, e: 1.9, c: 0.9 },
+            { k: "w", t: "you", s: 2.0, e: 2.4, c: 0.9 },
+            { k: "w", t: "feeling", s: 2.5, e: 2.9, c: 0.9 },
+            { k: "w", t: "today?", s: 3.0, e: 3.4, c: 0.9 },
+          ],
+        },
+        {
+          id: "p1",
+          speaker: "S2",
+          start: 5.0,
+          end: 17.5,
+          items: [
+            { k: "p", s: 5.0, e: 9.5 },
+            { k: "w", t: "Honestly,", s: 9.5, e: 10.0, c: 0.9 },
+            { k: "w", t: "better", s: 10.1, e: 10.6, c: 0.9 },
+            { k: "p", s: 10.6, e: 13.1 },
+            { k: "w", t: "than", s: 13.1, e: 13.5, c: 0.9 },
+            { k: "w", t: "last", s: 13.6, e: 14.0, c: 0.9 },
+            { k: "w", t: "week.", s: 14.1, e: 14.5, c: 0.9 },
+            { k: "p", s: 14.5, e: 17.5 },
+          ],
+        },
+      ],
+    };
+
+    // Unchanged Word round trip: [silence 4.5s] at the start, [silence 2.5s] in the middle, [silence 3.0s] at the end.
+    const lines = dropExportHeader(
+      docxParagraphs(await toDocx(t, { ...options, uiLanguage: "en" }), EXPORT_HEADER_STYLES),
+      t.speakers.map((s) => s.name),
+    );
+    expect(lines[1]).toContain("[silence 4.5s] Honestly,");
+    const back = resyncTranscript(lines, t);
+    const p1 = back.transcript.paragraphs[1];
+    expect(p1.items[0]).toMatchObject({ k: "p", s: 5, e: 9.5 });
+    expect(p1.start).toBe(5);
+    const mid = p1.items[3] as Extract<Item, { k: "p" }>;
+    expect(mid.k).toBe("p");
+    expect(mid.e - mid.s).toBeCloseTo(2.5, 1);
+    const end = p1.items[7] as Extract<Item, { k: "p" }>;
+    expect(end.k).toBe("p");
+    expect(end.e - end.s).toBeCloseTo(3.0, 1);
+
+    // Editing a word right before or after a silence still keeps the silence's length and position.
+    const edited = lines.map((l) => l.replace("Honestly,", "Truthfully,").replace("better", "stronger"));
+    const backEdited = resyncTranscript(edited, t);
+    const ep1 = backEdited.transcript.paragraphs[1];
+    const eLead = ep1.items[0] as Extract<Item, { k: "p" }>;
+    const eMid = ep1.items[3] as Extract<Item, { k: "p" }>;
+    expect(eLead.k).toBe("p");
+    expect(eLead.e - eLead.s).toBeCloseTo(4.5, 1);
+    expect(eLead.s).toBeGreaterThanOrEqual(4.5);
+    expect(eMid.k).toBe("p");
+    expect(eMid.e - eMid.s).toBeCloseTo(2.5, 1);
+  });
+
+  it("keeps the measured times of silences that do not fill the room between the words", async () => {
+    const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 0.9 });
+    const t: Transcript = {
+      version: 1,
+      language: "en",
+      duration: 30,
+      speakers: [{ id: "S1", name: "Anna" }],
+      paragraphs: [
+        {
+          id: "p0",
+          speaker: "S1",
+          start: 1.02,
+          end: 19,
+          items: [
+            { k: "p", s: 1.02, e: 5.628 },
+            w("Honestly,", 5.65),
+            w("better", 6.2),
+            { k: "p", s: 6.78, e: 10.076 }, // 0.18 s after the word before
+            w("than", 10.35), // and 0.274 s before the next
+            w("last", 10.9),
+            w("week.", 11.4),
+          ],
+        },
+      ],
+    };
+    const lines = dropExportHeader(docxParagraphs(await toDocx(t, { ...options, uiLanguage: "en" }), EXPORT_HEADER_STYLES), ["Anna"]);
+    const silences = (x: Transcript) => x.paragraphs.flatMap((p) => p.items.filter((it) => it.k === "p"));
+    expect(silences(resyncTranscript(lines, t).transcript)).toEqual(silences(t));
+    // A length the researcher changed stays as written.
+    const changed = resyncTranscript(lines.map((l) => l.replace("[silence 3.3s]", "[silence 3.0s]")), t);
+    const mid = silences(changed.transcript)[1] as Extract<Item, { k: "p" }>;
+    expect(mid.e - mid.s).toBeCloseTo(3.0, 2);
+  });
 });

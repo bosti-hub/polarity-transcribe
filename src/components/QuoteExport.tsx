@@ -130,6 +130,7 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
         {FORMATS.map((f) => (
           <button
             key={f.id}
+            type="button"
             role="radio"
             aria-checked={format === f.id}
             onClick={() => setFormat(f.id)}

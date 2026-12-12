@@ -223,11 +223,21 @@ export interface Span {
  * share of the time between the matched words around them, by their length; before the first
  * and after the last match they get a usual speaking pace. Where the gap is far longer than the
  * words need (a passage the typed text leaves out), they are spoken at a usual pace right after
- * the word before them, or, from the start of a turn (`turnStarts`), right before the word after.
+ * the word before them, or, from the start of a turn (`turnStarts`) or after a written silence
+ * (`pauseBefore`), right before the word after. Written silences before words (`pauseBefore`, in
+ * seconds) are reserved so unmatched words next to a silence do not swallow it.
  */
-export function timesFor(words: string[], match: Int32Array, times: Span[], pace = 0.35, turnStarts?: boolean[]): Span[] {
+export function timesFor(
+  words: string[],
+  match: Int32Array,
+  times: Span[],
+  pace = 0.35,
+  turnStarts?: boolean[],
+  pauseBefore?: number[],
+): Span[] {
   const n = words.length;
   const out: Span[] = new Array(n);
+  const pauseAt = (idx: number) => (pauseBefore && idx >= 0 && idx < n ? Math.max(0, pauseBefore[idx] ?? 0) : 0);
   let last = -1;
   for (let i = 0; i <= n; i++) {
     if (i < n && match[i] < 0) continue;
@@ -238,34 +248,81 @@ export function timesFor(words: string[], match: Int32Array, times: Span[], pace
     if (gap > 0) {
       const weights = words.slice(last + 1, i).map((w) => Math.max(1, w.length));
       const total = weights.reduce((x, y) => x + y, 0);
-      let start: number;
-      let span: number;
-      if (from !== null && to !== null && to - from > gap * pace * 4 + 2) {
-        // Too much room: keep the words together, next to the side they belong to.
+      // Written silences inside the gap: slot 0 before the first unmatched word, slot k between
+      // unmatched words k-1 and k, and slot gap (when i < n) right before matched word i.
+      const slotPauses = Array.from({ length: gap + 1 }, (_, k) => (k < gap || i < n ? pauseAt(last + 1 + k) : 0));
+      const sumPauses = (lo: number, hi: number) => {
+        let s = 0;
+        for (let k = lo; k <= hi; k++) s += slotPauses[k];
+        return s;
+      };
+      if (from !== null && to !== null) {
         const turn = turnStarts ? Array.from({ length: gap }, (_, k) => last + 1 + k).findIndex((x) => turnStarts[x]) : -1;
-        const after = turn < 0 ? gap : turn;
-        for (let k = 0; k < gap; k++) {
-          const at = k < after ? from + k * pace : to - (gap - k) * pace;
-          out[last + 1 + k] = { s: at, e: at + pace * 0.9 };
+        const pauseSplit = turn < 0 ? slotPauses.slice(0, gap).findIndex((d) => d > 0) : -1;
+        const after = turn >= 0 ? turn : pauseSplit >= 0 ? pauseSplit : gap;
+        const leftNeed = after * pace + sumPauses(1, after - 1);
+        const rightNeed = (gap - after) * pace + sumPauses(after + 1, gap);
+        if (to - from > leftNeed + rightNeed + gap * pace * 3 + 2) {
+          // Too much room: keep the words together, next to the side they belong to.
+          let fwd = from;
+          for (let k = 0; k < after; k++) {
+            if (k > 0) fwd += slotPauses[k];
+            out[last + 1 + k] = { s: fwd, e: fwd + pace * 0.9 };
+            fwd += pace;
+          }
+          let bwd = to - slotPauses[gap];
+          for (let k = gap - 1; k >= after; k--) {
+            const s = bwd - pace;
+            out[last + 1 + k] = { s, e: s + pace * 0.9 };
+            bwd = s - (k > after ? slotPauses[k] : 0);
+          }
+          if (i < n) out[i] = { s: times[match[i]].s, e: times[match[i]].e };
+          last = i;
+          continue;
         }
-        if (i < n) out[i] = { s: times[match[i]].s, e: times[match[i]].e };
-        last = i;
-        continue;
-      } else if (from !== null && to !== null) {
-        start = from;
-        span = Math.max(0, to - from);
+        const room = Math.max(0, to - from);
+        const pauseTotal = sumPauses(0, gap);
+        if (pauseTotal > 0 && room > 0) {
+          const pauseRoom = pauseTotal < room ? pauseTotal : Math.max(0, room - Math.min(room * 0.25, gap * pace));
+          const scale = pauseRoom / pauseTotal;
+          const wordSpan = Math.max(0, room - pauseRoom);
+          let at = from;
+          for (let k = 0; k < gap; k++) {
+            at += slotPauses[k] * scale;
+            const d = (wordSpan * weights[k]) / total;
+            out[last + 1 + k] = { s: at, e: at + d };
+            at += d;
+          }
+        } else {
+          let at = from;
+          for (let k = 0; k < gap; k++) {
+            const d = (room * weights[k]) / total;
+            out[last + 1 + k] = { s: at, e: at + d };
+            at += d;
+          }
+        }
       } else if (to !== null) {
-        span = Math.min(to, gap * pace);
-        start = to - span;
+        const innerPauses = sumPauses(1, gap);
+        const need = innerPauses + gap * pace;
+        const avail = Math.min(to, need);
+        const pauseRoom = innerPauses > 0 ? Math.min(innerPauses, avail * (innerPauses / need)) : 0;
+        const scale = innerPauses > 0 ? pauseRoom / innerPauses : 0;
+        const wordSpan = Math.max(0, avail - pauseRoom);
+        let at = to - avail;
+        for (let k = 0; k < gap; k++) {
+          if (k > 0) at += slotPauses[k] * scale;
+          const d = (wordSpan * weights[k]) / total;
+          out[last + 1 + k] = { s: at, e: at + d };
+          at += d;
+        }
       } else {
-        start = from ?? 0;
-        span = gap * pace;
-      }
-      let at = start;
-      for (let k = 0; k < gap; k++) {
-        const d = (span * weights[k]) / total;
-        out[last + 1 + k] = { s: at, e: at + d };
-        at += d;
+        let at = from ?? 0;
+        for (let k = 0; k < gap; k++) {
+          if (from !== null || k > 0) at += slotPauses[k];
+          const d = (gap * pace * weights[k]) / total;
+          out[last + 1 + k] = { s: at, e: at + d };
+          at += d;
+        }
       }
     }
     if (i < n) out[i] = { s: times[match[i]].s, e: times[match[i]].e };

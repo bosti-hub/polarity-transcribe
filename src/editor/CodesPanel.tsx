@@ -7,11 +7,12 @@ import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
 import { HelpLink } from "@/help/HelpLink";
+import { anonymizeText } from "@/lib/anonymize";
 import { CODE_COLORS, codeColor, codeLabel, codeTree, codingCounts, hueOf, isDoubt, normalizeName, proposalColors, reasonText } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { MergeCodesDialog } from "@/components/MergeCodes";
-import type { Code, Coding, Proposal } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, Proposal } from "@/lib/types";
 
 const AREA =
   "w-full resize-y rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -49,6 +50,7 @@ export function CodesPanel({
   coders,
   viewCoder,
   onViewCoder,
+  pseudonyms,
   onHelp,
 }: {
   /** A passage clicked in the text: its code or waiting proposal opens and scrolls into view. */
@@ -96,10 +98,17 @@ export function CodesPanel({
   /** Whose coding is shown ("" = everyone's). */
   viewCoder: string;
   onViewCoder: (coder: string) => void;
+  /** Active pseudonym rules when "Show pseudonyms in transcript" is on (display only). */
+  pseudonyms?: AnonymizeRule[];
   onHelp?: (topic: string) => void;
 }) {
   const t = useT();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => (focus?.kind === "coding" ? focus.code : null));
+  const display = useMemo(() => {
+    if (!pseudonyms?.length) return (text: string) => text;
+    const rules = pseudonyms.map((r) => (r.replace ? r : { ...r, replace: "—" }));
+    return (text: string) => anonymizeText(text, rules);
+  }, [pseudonyms]);
   // The code "Merge with…" was chosen for.
   const [mergeFrom, setMergeFrom] = useState<string | null>(null);
   // More than one coder in this interview: show who coded what.
@@ -174,8 +183,9 @@ export function CodesPanel({
           byId={byId}
           here={here}
           flash={flash}
-          passage={passage}
-          meta={meta}
+          passage={(s, e) => display(passage(s, e))}
+          meta={(speaker, s) => display(meta(speaker, s))}
+          display={display}
           onPlay={onPlay}
           onAccept={onAccept}
           onReject={onReject}
@@ -213,8 +223,9 @@ export function CodesPanel({
             }}
             onMerge={codes.length > 1 ? () => setMergeFrom(code.id) : undefined}
             codings={codings.filter((c) => c.code === code.id)}
-            passage={passage}
-            meta={meta}
+            passage={(s, e) => display(passage(s, e))}
+            meta={(speaker, s) => display(meta(speaker, s))}
+            display={display}
             onPlay={onPlay}
             onRemoveCoding={onRemoveCoding}
             onChangeCodingMemo={onChangeCodingMemo}
@@ -272,6 +283,7 @@ function CodeRow({
   codings,
   passage,
   meta,
+  display,
   onPlay,
   onRemoveCoding,
   onChangeCodingMemo,
@@ -302,6 +314,7 @@ function CodeRow({
   codings: Coding[];
   passage: (s: number, e: number) => string;
   meta: (speaker: string, s: number) => string;
+  display: (text: string) => string;
   onPlay: (s: number) => void;
   onRemoveCoding: (id: string) => void;
   onChangeCodingMemo: (id: string, memo: string) => void;
@@ -419,6 +432,7 @@ function CodeRow({
                     showCoder={showCoder}
                     text={passage(c.s, c.e)}
                     meta={meta(c.speaker, c.s)}
+                    memoText={c.memo ? display(c.memo) : ""}
                     onPlay={() => onPlay(c.s)}
                     onRemove={() => onRemoveCoding(c.id)}
                     onMemo={(m) => onChangeCodingMemo(c.id, m)}
@@ -466,6 +480,7 @@ function PassageItem({
   showCoder,
   text,
   meta,
+  memoText,
   onPlay,
   onRemove,
   onMemo,
@@ -479,6 +494,7 @@ function PassageItem({
   showCoder: boolean;
   text: string;
   meta: string;
+  memoText: string;
   onPlay: () => void;
   onRemove: () => void;
   onMemo: (memo: string) => void;
@@ -565,7 +581,7 @@ function PassageItem({
             className="rounded px-1 py-0.5 text-left text-[11px] leading-snug text-fg-2 italic hover:bg-surface-2"
             title={t("coding.passageMemo")}
           >
-            {c.memo}
+            {memoText}
           </button>
         )
       )}
@@ -581,6 +597,7 @@ function Proposals({
   flash,
   passage,
   meta,
+  display,
   onPlay,
   onAccept,
   onReject,
@@ -592,6 +609,7 @@ function Proposals({
   flash: string | null;
   passage: (s: number, e: number) => string;
   meta: (speaker: string, s: number) => string;
+  display: (text: string) => string;
   onPlay: (s: number) => void;
   onAccept: (ids: string[]) => void;
   onReject: (ids: string[]) => void;
@@ -690,7 +708,7 @@ function Proposals({
               </div>
               <button type="button" onClick={() => onPlay(p.s)} className="mt-1.5 w-full text-left">
                 <p className="line-clamp-4 text-xs leading-relaxed">{passage(p.s, p.e)}</p>
-                {p.reason && <p className="mt-1 text-[11px] leading-snug text-fg-2 italic">{reasonText(p.reason)}</p>}
+                {p.reason && <p className="mt-1 text-[11px] leading-snug text-fg-2 italic">{display(reasonText(p.reason))}</p>}
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
                   <Play className="size-2.5" />
                   {meta(p.speaker, p.s)}

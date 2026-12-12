@@ -1,0 +1,159 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/api", () => ({ api: {}, errorMessage: String }));
+vi.mock("@/lib/store", () => ({
+  useApp: (select: (state: { settings: { uiLanguage: "en" } }) => unknown) => select({ settings: { uiLanguage: "en" } }),
+}));
+
+import { TooltipProvider } from "@/components/ui";
+import { CodesPanel } from "./CodesPanel";
+import { QuotesPanel } from "./panels";
+import type { AnonymizeRule, Code, Coding, Proposal, Quote } from "@/lib/types";
+
+const noop = () => {};
+const noopAsync = async () => {};
+
+const rules: AnonymizeRule[] = [
+  { find: "Cedar Ward", replace: "[ward]" },
+  { find: "Dr. Cedar", replace: "[clinician]" },
+  { find: "Secret Clinic", replace: "" },
+];
+
+const codes: Code[] = [{ id: "c1", name: "Workload", description: "", color: 0, memo: "", createdAt: 1 }];
+const codings: Coding[] = [
+  {
+    id: "cd1",
+    code: "c1",
+    s: 10,
+    e: 15,
+    speaker: "S2",
+    memo: "Happened on Cedar Ward",
+    createdAt: 1,
+  },
+];
+const proposals: Proposal[] = [
+  {
+    id: "p1",
+    round: "r1",
+    n: 1,
+    code: "c1",
+    reason: "Mentions workload on Cedar Ward",
+    s: 20,
+    e: 25,
+    speaker: "S2",
+  },
+];
+
+function renderCodes(pseudonyms?: AnonymizeRule[]) {
+  const props = {
+    focus: { kind: "coding" as const, code: "c1", id: "cd1", n: 1 },
+    here: [] as string[],
+    codes,
+    inStudy: false,
+    codings,
+    proposals,
+    show: true,
+    onShow: noop,
+    passage: (s: number) =>
+      s === 20
+        ? "Night shifts on Cedar Ward and Secret Clinic were exhausting."
+        : "Everyone on Cedar Ward noticed the pressure.",
+    meta: (_speaker: string, s: number) => `Dr. Cedar · 0:${s}`,
+    onPlay: noop,
+    onApply: noop,
+    onAddCode: noop,
+    onChangeCode: noop,
+    onDeleteCode: noop,
+    onRemoveCoding: noop,
+    onChangeCodingMemo: noop,
+    onKeepCoding: noop,
+    onMergeCodes: noopAsync,
+    layers: [],
+    ownCount: 1,
+    hiddenLayers: new Set<string>(),
+    onToggleLayer: noop,
+    onKeepLayer: noop,
+    onUndoLayer: noop,
+    onAccept: noop,
+    onReject: noop,
+    onModel: noop,
+    coderName: "",
+    coders: [],
+    viewCoder: "",
+    onViewCoder: noop,
+    ...(pseudonyms ? { pseudonyms } : {}),
+  };
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodesPanel, props)));
+}
+
+describe("pseudonym display in CodesPanel and QuotesPanel", () => {
+  it("hides original names on proposal cards and coded passages when pseudonyms are shown", () => {
+    const html = renderCodes(rules);
+    // Proposal card passage, reason and speaker follow the pseudonym setting.
+    expect(html).toContain("Night shifts on [ward] and — were exhausting.");
+    expect(html).toContain("Mentions workload on [ward]");
+    // Coded passage card under the open code follows the same setting.
+    expect(html).toContain("Everyone on [ward] noticed the pressure.");
+    expect(html).toContain("Happened on [ward]");
+    expect(html).toContain("[clinician] · 0:20");
+    expect(html).toContain("[clinician] · 0:10");
+    expect(html).not.toContain("Cedar Ward");
+    expect(html).not.toContain("Dr. Cedar");
+    expect(html).not.toContain("Secret Clinic");
+    // Stored objects are never mutated.
+    expect(proposals[0].reason).toBe("Mentions workload on Cedar Ward");
+    expect(codings[0].memo).toBe("Happened on Cedar Ward");
+  });
+
+  it("shows original names again when pseudonyms are switched off", () => {
+    const html = renderCodes([]);
+    expect(html).toContain("Night shifts on Cedar Ward and Secret Clinic were exhausting.");
+    expect(html).toContain("Everyone on Cedar Ward noticed the pressure.");
+    expect(html).toContain("Dr. Cedar · 0:20");
+    expect(html).not.toContain("[ward]");
+  });
+
+  it("follows the same pseudonym setting in QuotesPanel without mutating stored quotes", () => {
+    const quotes: Quote[] = [{ id: "q1", text: "Back on Cedar Ward things changed.", s: 12, e: 16, speaker: "S2", note: "", createdAt: 1 }];
+    const withPseudo = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(QuotesPanel, {
+          quotes,
+          speakerName: () => "Dr. Cedar",
+          formatTime: () => "0:12",
+          onPlay: noop,
+          onChange: noop,
+          onAdd: noop,
+          onExport: noop,
+          pseudonyms: rules,
+        }),
+      ),
+    );
+    expect(withPseudo).toContain("Back on [ward] things changed.");
+    expect(withPseudo).toContain("[clinician] · 0:12");
+    expect(withPseudo).not.toContain("Cedar Ward");
+    expect(quotes[0].text).toBe("Back on Cedar Ward things changed.");
+
+    const withoutPseudo = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(QuotesPanel, {
+          quotes,
+          speakerName: () => "Dr. Cedar",
+          formatTime: () => "0:12",
+          onPlay: noop,
+          onChange: noop,
+          onAdd: noop,
+          onExport: noop,
+        }),
+      ),
+    );
+    expect(withoutPseudo).toContain("Back on Cedar Ward things changed.");
+    expect(withoutPseudo).toContain("Dr. Cedar · 0:12");
+  });
+});

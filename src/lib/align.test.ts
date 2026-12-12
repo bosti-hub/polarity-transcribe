@@ -196,4 +196,26 @@ describe("times around a passage the typed text leaves out", () => {
     const u = timesFor(["a", "x", "y", "b"], Int32Array.from([0, -1, -1, 1]), times, 0.35);
     expect(u[2].s).toBeCloseTo(10.65);
   });
+
+  it("reserves written silences so unmatched words next to them stay on the right side", () => {
+    const times = [
+      { s: 10, e: 10.4 },
+      { s: 13.4, e: 13.8 },
+    ];
+    // Short bounded gap: "a [silence 2.5s] x b" keeps x right before b instead of swallowing the silence.
+    const afterPause = timesFor(["a", "x", "b"], Int32Array.from([0, -1, 1]), times, 0.35, undefined, [0, 2.5, 0]);
+    expect(afterPause[1].s).toBeCloseTo(12.9);
+    expect(afterPause[1].e).toBeCloseTo(13.4);
+    // Symmetric: "a x [silence 2.5s] b" keeps x right after a.
+    const beforePause = timesFor(["a", "x", "b"], Int32Array.from([0, -1, 1]), times, 0.35, undefined, [0, 0, 2.5]);
+    expect(beforePause[1].s).toBeCloseTo(10.4);
+    expect(beforePause[1].e).toBeCloseTo(10.9);
+    // Long gap with a mid-turn silence: "a [silence 4.5s] x b" puts x after the silence, next to b.
+    const longTimes = [
+      { s: 10, e: 10.4 },
+      { s: 25, e: 25.4 },
+    ];
+    const longAfter = timesFor(["a", "x", "b"], Int32Array.from([0, -1, 1]), longTimes, 0.35, undefined, [0, 4.5, 0]);
+    expect(longAfter[1].s).toBeCloseTo(25 - 0.35);
+  });
 });

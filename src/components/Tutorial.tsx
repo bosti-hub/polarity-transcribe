@@ -117,7 +117,7 @@ export function Tutorial() {
               ))}
             </div>
             <RDialog.Close asChild>
-              <button aria-label={t("common.close")} className="absolute top-3 right-3 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
+              <button type="button" aria-label={t("common.close")} className="absolute top-3 right-3 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
                 <X className="size-4" />
               </button>
             </RDialog.Close>

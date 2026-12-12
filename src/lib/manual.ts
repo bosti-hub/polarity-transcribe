@@ -521,16 +521,24 @@ interface WordRef {
   e: number;
   first: boolean;
   filler: boolean;
+  /** Duration of written silences immediately preceding this word (seconds). */
+  pauseBefore: number;
 }
 
 /** Word and filler items in document order, with where they are. */
 function wordItems(t: Pick<Transcript, "paragraphs">): WordRef[] {
   const out: WordRef[] = [];
+  let pause = 0;
   t.paragraphs.forEach((para, p) => {
     let first = true;
     para.items.forEach((it, i) => {
+      if (it.k === "p") {
+        pause += Math.max(0, it.e - it.s);
+        return;
+      }
       if (it.k !== "w") return;
-      out.push({ p, i, text: it.t, s: it.s, e: it.e, first, filler: !!it.f });
+      out.push({ p, i, text: it.t, s: it.s, e: it.e, first, filler: !!it.f, pauseBefore: pause });
+      pause = 0;
       first = false;
     });
   });
@@ -560,6 +568,7 @@ function syncWords(manual: Transcript, asr: Transcript): Synced & { match: Int32
     theirs.map((w) => ({ s: w.s, e: w.e })),
     undefined,
     mine.map((w) => w.first),
+    mine.map((w) => w.pauseBefore),
   );
   const next: Paragraph[] = manual.paragraphs.map((p) => ({ ...p, items: p.items.map((it) => ({ ...it })) }));
   mine.forEach((w, k) => {
@@ -571,22 +580,58 @@ function syncWords(manual: Transcript, asr: Transcript): Synced & { match: Int32
     mine.map((w) => ({ s: w.s, e: w.e })),
     times,
   );
+  const measured = asr.paragraphs.flatMap((p) => p.items.filter((it): it is Extract<Item, { k: "p" }> => it.k === "p"));
   // Everything else sits between the words around it (or on the remapped clock for word-less turns).
   for (const p of next) {
     const mappedStart = round(remap(p.start));
+    const origDurs = p.items.map((it) => (it.k === "p" ? Math.max(0, it.e - it.s) : 0));
+    // Place silences first so annotations and backchannels next to them land on the right side.
     p.items.forEach((it, i) => {
-      if (it.k === "w") return;
+      if (it.k !== "p") return;
+      const origDur = origDurs[i];
+      const before = lastWordEnd(p.items, i);
+      const after = nextWordStart(p.items, i);
+      if (before === null && after !== null) {
+        // Leading silence(s) before the turn's first word: end at that word, preserving duration.
+        let later = 0;
+        for (let k = i + 1; k < p.items.length && p.items[k].k !== "w"; k++) later += origDurs[k];
+        const end = round(Math.max(0, after - later));
+        const start = round(Math.max(0, end - origDur));
+        it.s = start;
+        it.e = round(Math.max(end, start + origDur));
+      } else if (before !== null && after !== null) {
+        // Silence(s) between two words of the same turn: the written length, after the word before.
+        let earlier = 0;
+        for (let k = i - 1; k >= 0 && p.items[k].k !== "w"; k--) earlier += origDurs[k];
+        it.s = round(before + earlier);
+        it.e = round(it.s + origDur);
+      } else {
+        // Trailing silence(s) after the last word, or a word-less turn.
+        let earlier = 0;
+        for (let k = i - 1; k >= 0 && p.items[k].k !== "w"; k--) earlier += origDurs[k];
+        const base = before ?? mappedStart;
+        it.s = round(base + earlier);
+        it.e = round(it.s + origDur);
+      }
+      // Silences are measured on the audio, so they rarely fill the room between two words exactly:
+      // one of the same written length right here is the same silence and keeps its measured times.
+      const same = measured
+        .filter((m) => Math.abs(m.e - m.s - origDur) <= 0.051 && Math.abs(m.s - it.s) <= 1)
+        .sort((x, y) => Math.abs(x.s - it.s) - Math.abs(y.s - it.s))[0];
+      if (same) {
+        it.s = same.s;
+        it.e = same.e;
+      }
+    });
+    p.items.forEach((it, i) => {
+      if (it.k === "w" || it.k === "p") return;
       const before = lastTime(p.items, i);
       const after = nextTime(p.items, i);
       if (it.k === "n") it.s = before ?? after ?? mappedStart;
-      else if (it.k === "p") {
-        const origDur = Math.max(0, it.e - it.s);
-        it.s = before ?? after ?? mappedStart;
-        it.e = Math.max(it.s, after ?? it.s + origDur);
-      } else {
+      else {
         const at = before ?? after ?? mappedStart;
         it.s = at;
-        it.e = at + 0.3;
+        it.e = round(at + 0.3);
       }
     });
     const timedItems = p.items.filter((it): it is Extract<Item, { s: number }> => "s" in it && typeof it.s === "number");
@@ -619,7 +664,7 @@ function round(x: number): number {
   return Math.round(x * 1000) / 1000;
 }
 
-function lastTime(items: Item[], i: number): number | null {
+function lastWordEnd(items: Item[], i: number): number | null {
   for (let k = i - 1; k >= 0; k--) {
     const it = items[k];
     if (it.k === "w") return it.e;
@@ -627,10 +672,26 @@ function lastTime(items: Item[], i: number): number | null {
   return null;
 }
 
-function nextTime(items: Item[], i: number): number | null {
+function nextWordStart(items: Item[], i: number): number | null {
   for (let k = i + 1; k < items.length; k++) {
     const it = items[k];
     if (it.k === "w") return it.s;
+  }
+  return null;
+}
+
+function lastTime(items: Item[], i: number): number | null {
+  for (let k = i - 1; k >= 0; k--) {
+    const it = items[k];
+    if (it.k === "w" || it.k === "p") return it.e;
+  }
+  return null;
+}
+
+function nextTime(items: Item[], i: number): number | null {
+  for (let k = i + 1; k < items.length; k++) {
+    const it = items[k];
+    if (it.k === "w" || it.k === "p") return it.s;
   }
   return null;
 }

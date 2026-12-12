@@ -1,9 +1,10 @@
 // The editor's side panels: speakers, annotations, anonymisation and info.
 
 import { ArrowUpToLine, AudioLines, ChevronLeft, ChevronRight, Download, Play, Plus, Quote as QuoteIcon, Replace, RotateCcw, ShieldAlert, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, IconButton, Kbd, Switch, TextInput } from "@/components/ui";
 import type { TagDrag } from "@/editor/tagDrag";
+import { anonymizeText } from "@/lib/anonymize";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { formatClock, formatDuration } from "@/lib/transcript";
@@ -403,6 +404,7 @@ export function QuotesPanel({
   quotes,
   speakerName,
   formatTime,
+  pseudonyms,
   onPlay,
   onChange,
   onAdd,
@@ -412,6 +414,8 @@ export function QuotesPanel({
   quotes: Quote[];
   speakerName: (id: string) => string;
   formatTime: (seconds: number) => string;
+  /** Active pseudonym rules when "Show pseudonyms in transcript" is on (display only). */
+  pseudonyms?: AnonymizeRule[];
   onPlay: (q: Quote) => void;
   onChange: (quotes: Quote[]) => void;
   /** Save the selected text as a quote (as the shortcut does). */
@@ -420,6 +424,11 @@ export function QuotesPanel({
   onHelp?: (topic: string) => void;
 }) {
   const t = useT();
+  const display = useMemo(() => {
+    if (!pseudonyms?.length) return (text: string) => text;
+    const rules = pseudonyms.map((r) => (r.replace ? r : { ...r, replace: "—" }));
+    return (text: string) => anonymizeText(text, rules);
+  }, [pseudonyms]);
   return (
     <div>
       <PanelTitle hint={t("quotes.hint", { key: shortcutLabel(`${MOD}+U`) })} action={<HelpLink topic="quotes-make-export" onOpen={onHelp} />}>
@@ -445,7 +454,8 @@ export function QuotesPanel({
             <QuoteRow
               key={q.id}
               quote={q}
-              meta={`${speakerName(q.speaker)} · ${formatTime(q.s)}`}
+              text={display(q.text)}
+              meta={display(`${speakerName(q.speaker)} · ${formatTime(q.s)}`)}
               onPlay={() => onPlay(q)}
               onNote={(note) => onChange(quotes.map((x) => (x.id === q.id ? { ...x, note } : x)))}
               onDelete={() => onChange(quotes.filter((x) => x.id !== q.id))}
@@ -457,12 +467,12 @@ export function QuotesPanel({
   );
 }
 
-function QuoteRow({ quote, meta, onPlay, onNote, onDelete }: { quote: Quote; meta: string; onPlay: () => void; onNote: (note: string) => void; onDelete: () => void }) {
+function QuoteRow({ quote, text, meta, onPlay, onNote, onDelete }: { quote: Quote; text: string; meta: string; onPlay: () => void; onNote: (note: string) => void; onDelete: () => void }) {
   const t = useT();
   const [note, setNote] = useState(quote.note);
   return (
     <li className="group rounded-xl border border-line bg-surface-2 p-2.5">
-      <p className="line-clamp-5 text-[13px] leading-relaxed italic">“{quote.text}”</p>
+      <p className="line-clamp-5 text-[13px] leading-relaxed italic">“{text}”</p>
       <div className="mt-1.5 flex items-center gap-1">
         <button onClick={onPlay} className="flex min-w-0 flex-1 items-center gap-1 text-left text-xs text-muted hover:text-accent">
           <Play className="size-3 shrink-0" />

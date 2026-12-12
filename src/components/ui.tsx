@@ -36,12 +36,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "secondary", size = "md", icon, loading, className, children, disabled, ...rest },
+  { variant = "secondary", size = "md", icon, loading, className, children, disabled, type = "button", ...rest },
   ref,
 ) {
   return (
     <button
       ref={ref}
+      type={type}
       disabled={disabled || loading}
       className={cx(
         "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors select-none",
@@ -66,13 +67,14 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, active, size = "md", shortcut, className, children, ...rest },
+  { label, active, size = "md", shortcut, className, children, type = "button", ...rest },
   ref,
 ) {
   return (
     <Tooltip label={label} shortcut={shortcut}>
       <button
         ref={ref}
+        type={type}
         aria-label={label}
         aria-pressed={active}
         className={cx(
@@ -160,7 +162,7 @@ export function Dialog({
             </div>
             {dismissable && (
               <RDialog.Close asChild>
-                <button aria-label="Close" className="-mr-2 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
+                <button type="button" aria-label="Close" className="-mr-2 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
                   <X className="size-4" />
                 </button>
               </RDialog.Close>
@@ -328,6 +330,7 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           role="radio"
           aria-checked={o.value === value}
           title={o.title}

@@ -3,6 +3,43 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 12 December 2026 (evening): Word round-trip silences, pseudonymised side-panel cards, and form button types
+
+Three demo bugs reproduced with regression tests and fixed:
+
+1. **Silence length lost in the Word round trip (`src/lib/manual.ts`, `src/lib/align.ts`).**
+   When importing a corrected Word export (`CorrectedImportDialog` → `resyncTranscript` →
+   `syncWords`), a leading silence at the start of a turn (such as `[silence 4.5s]` placed by
+   `assemble.rs`) had `before = null` and `after = firstWord.s`. `syncWords` set
+   `it.s = before ?? after` and `it.e = Math.max(it.s, after)`, collapsing the silence to
+   `[silence 0.0s]`. Fixed `syncWords` so leading silences anchor their end at the first word
+   and preserve their duration backwards (and placed silences before annotations/backchannels so
+   adjacent notes land on the right side). Also added `pauseBefore` support to `timesFor` so
+   unmatched/edited words next to a written silence do not swallow it or cross to the wrong side
+   of it. On a real interview (82 silences) a first version still changed the shown length of 39, by
+   up to 0.3 s, because it stretched a silence to the room between the words; silences are measured
+   on the audio and rarely fill that room. A silence of the same written length in the same place now
+   keeps its measured times, and any other keeps the length as written.
+   Covered in `src/lib/resync.test.ts` and `src/lib/align.test.ts`.
+2. **Proposal cards, coded passages and quotes showing original names (`src/editor/CodesPanel.tsx`,
+   `src/editor/panels.tsx`, `src/screens/Editor.tsx`).**
+   With "Show pseudonyms in transcript" enabled, `Editor.tsx` only pseudonymised the ProseMirror
+   document decoration layer while passing raw passages and speaker labels to `CodesPanel` and
+   `QuotesPanel`. Passed `pseudonyms={showPseudonyms ? previewRules : undefined}` to both panels
+   for display-only rendering (matching the transcript's `"—"` placeholder for blank replacements)
+   across proposal passages/reasons/speakers, coded passages/memos/speakers, and saved quotes,
+   leaving stored text, memos, and passage timestamps untouched. Covered in
+   `src/editor/codesPanel.test.ts`.
+3. **Language toggle and shared buttons submitting forms (`src/components/ui.tsx`,
+   `src/components/FirstTime.tsx`, `src/components/QuoteExport.tsx`, `src/components/Tutorial.tsx`).**
+   `Segmented` buttons had no `type="button"`, so clicking Dutch/English in `NewStudyDialog` (and
+   `StudySettingsDialog`) submitted the `<form>` immediately. Audited all `<form>` elements and
+   shared buttons: added `type="button"` to `Segmented`, `Dialog`'s close button, `FirstTime`'s
+   dismiss button, `QuoteExport`'s format radio buttons, and `Tutorial`'s close button, and
+   defaulted `Button` and `IconButton` to `type = "button"` (fixing `IconButton` inside
+   `StudySettingsDialog`'s `VoiceSection` form while keeping explicit `type="submit"` intact).
+   Covered in `src/components/ui.test.ts`.
+
 ## 12 December 2026 (afternoon): inline "Said by…" sentence counting with titles/abbreviations
 
 Assigning `"Hello, Dr. Rogers."` in the Carl Rogers *Gloria* transcript via **Said by…** split the

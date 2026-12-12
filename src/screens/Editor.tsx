@@ -2081,6 +2081,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 quotes={extras.quotes ?? []}
                 speakerName={(id) => speakers.find((s) => s.id === id)?.name ?? id}
                 formatTime={(s) => formatClock(s + recordingOffset(details))}
+                pseudonyms={showPseudonyms ? previewRules : undefined}
                 onPlay={(q) => jumpAndPlay(q.s)}
                 onChange={(quotes) => saveExtras({ ...extras, quotes })}
                 onAdd={addQuote}
@@ -2106,6 +2107,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onShow={setShowCodes}
                 passage={(s, e) => passageFrom(words, s, e)}
                 meta={(speaker, s) => `${speakers.find((x) => x.id === speaker)?.name ?? speaker} · ${formatClock(s + recordingOffset(details))}`}
+                pseudonyms={showPseudonyms ? previewRules : undefined}
                 onPlay={jumpAndPlay}
                 onApply={applyCode}
                 onAddCode={addCode}
