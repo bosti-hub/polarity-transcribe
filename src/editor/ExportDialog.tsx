@@ -255,7 +255,6 @@ export function ExportDialog({
   const audioAvailable = hasAudio(project);
   const withAudio = audioWanted && audioAvailable && format !== "pdf";
   const [audioFormat, setAudioFormat] = useRemembered<AudioFormat>("pt.exportAudioFormat", "mp3");
-  const [withOriginal, setWithOriginal] = useRemembered<boolean>("pt.exportOriginal", false);
   const [busy, setBusy] = useState(false);
   const context = exportContext(project, study);
   // With the audio alongside, times count from the start of that file (it is trimmed already);
@@ -287,13 +286,7 @@ export function ExportDialog({
       const path = await pickSavePath(result.fileName, result.extension, await sourceFolderOf(project));
       if (!path) return;
       await api.writeFile(path, result.bytes);
-      if (withAudio) {
-        const stem = path.replace(/\.[^.\\/]+$/, "");
-        await api.exportRecording(project.id, `${stem}.${audioFormat}`);
-        if (withOriginal && project.hasRawPlayback) {
-          await api.exportRecording(project.id, `${stem}_original.${audioFormat}`, true);
-        }
-      }
+      if (withAudio) await api.exportRecording(project.id, `${path.replace(/\.[^.\\/]+$/, "")}.${audioFormat}`);
       onOpenChange(false);
       toast(t("export.saved", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
     } catch (e) {
@@ -381,37 +374,26 @@ export function ExportDialog({
         />
         {/* Not a <label>: that would hand clicks on the text to the format list instead of the switch. */}
         {audioAvailable && format !== "pdf" && (
-          <div className="flex flex-col gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <span className="cursor-default" onClick={() => setWithAudio(!withAudio)}>
-                {t("export.withAudio")}
-                <span className="block text-xs text-muted">{t("export.withAudioHint")}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                {withAudio && (
-                  <Select
-                    aria-label={t("quoteExport.audioFormat")}
-                    value={audioFormat}
-                    onChange={(e) => setAudioFormat(e.target.value as AudioFormat)}
-                    className="h-8 text-[13px]"
-                  >
-                    <option value="mp3">MP3</option>
-                    <option value="m4a">M4A (AAC)</option>
-                    <option value="wav">WAV</option>
-                  </Select>
-                )}
-                <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
-              </span>
-            </div>
-            {withAudio && project.hasRawPlayback && (
-              <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
-                <span className="cursor-default" onClick={() => setWithOriginal(!withOriginal)}>
-                  {t("export.withOriginalAudio")}
-                  <span className="block text-xs text-muted">{t("export.withOriginalAudioHint", { ext: audioFormat })}</span>
-                </span>
-                <Switch checked={withOriginal} onChange={setWithOriginal} label={t("export.withOriginalAudio")} />
-              </div>
-            )}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
+            <span className="cursor-default" onClick={() => setWithAudio(!withAudio)}>
+              {t("export.withAudio")}
+              <span className="block text-xs text-muted">{t("export.withAudioHint")}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {withAudio && (
+                <Select
+                  aria-label={t("quoteExport.audioFormat")}
+                  value={audioFormat}
+                  onChange={(e) => setAudioFormat(e.target.value as AudioFormat)}
+                  className="h-8 text-[13px]"
+                >
+                  <option value="mp3">MP3</option>
+                  <option value="m4a">M4A (AAC)</option>
+                  <option value="wav">WAV</option>
+                </Select>
+              )}
+              <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
+            </span>
           </div>
         )}
         {withAudio && anonymize && rules.length > 0 && (

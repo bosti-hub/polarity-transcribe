@@ -63,8 +63,6 @@ export interface Project {
   layout: Layout;
   /** The decoded recordings are here, so it can be transcribed again (not for an imported interview). */
   hasRecordings: boolean;
-  /** An unfiltered playback copy (`playback_raw.m4a`) sits next to `playback.m4a` when playback filtering ran. */
-  hasRawPlayback?: boolean;
   /** A file of a batch run: not in the library, deleted once its transcript is exported. */
   batch?: boolean;
 

@@ -5,7 +5,7 @@
 // or saved before the researcher confirms the transcript is pseudonymised and checked.
 
 import { Check, CheckCircle2, ClipboardCopy, FolderDown, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
 import { anonymizeText, anonymizeTranscript, findDetails, type OutsideText } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
@@ -18,7 +18,10 @@ import {
   codedMarks,
   earlierCodeNames,
   fragmentLabel,
+  inProgressRound,
+  isOpenRound,
   keepRounds,
+  packageFingerprint,
   packageTag,
   roundHasTag,
   partText,
@@ -163,36 +166,39 @@ export function ModelDialog({
   const modelName = t("studyCoding.modelName");
   const meName = useApp((s) => s.settings.coderName) || t("coding.me");
 
-  // The confirmation that the text is pseudonymised holds for exactly that text: once a package
-  // was shared, it stays on until the pseudonymised text (or a rule) changes.
+  // The confirmation that the text is pseudonymised holds for exactly what the package shares:
+  // open coding does not send the codebook, so codes created from part 1 must not reset the check
+  // before part 2. When coding with a codebook, code names/descriptions are included too.
   const pseudoKey = `pt.coding.pseudoOk:${project.id}`;
-  // The speakers' labels and the codebook go into the package too: a speaker renamed to a real
-  // name, or a code renamed, asks for the confirmation again.
+  const openCoding = codes.length === 0 || fresh;
   const fingerprint = useMemo(
-    () =>
-      snapshot
-        ? textHash(
-            [...snapshot.fragments.map((f) => f.text), ...snapshot.anon.speakers.map((s) => s.name), ...codes.map((c) => `${c.name}\t${c.description ?? ""}`)].join("\n"),
-          )
-        : "",
-    [snapshot, codes],
+    () => (snapshot ? packageFingerprint(snapshot.fragments, snapshot.anon.speakers, codes, openCoding) : ""),
+    [snapshot, codes, openCoding],
   );
   const [confirmedBefore, setConfirmedBefore] = useState<"same" | "changed" | null>(null);
+  const checkedFpRef = useRef<string>("");
   useEffect(() => {
-    if (!open || !snapshot) return;
+    if (!open || !snapshot) {
+      checkedFpRef.current = "";
+      return;
+    }
+    // A round still in progress keeps its way of coding (including open vs. fixed codebook), so
+    // accepting part 1 never flips part 2 into a second layer or asks to re-confirm open coding.
+    const active = inProgressRound(rounds, log);
+    const nextFresh = active ? isOpenRound(active) : localStorage.getItem(freshKey) === "1";
+    setFreshState(nextFresh);
+    const nextOpen = codes.length === 0 || nextFresh;
+    const initialFp = packageFingerprint(snapshot.fragments, snapshot.anon.speakers, codes, nextOpen);
+    checkedFpRef.current = initialFp;
     const before = localStorage.getItem(pseudoKey);
-    setConfirmedBefore(before === null ? null : before === fingerprint ? "same" : "changed");
-    setConfirmed(before === fingerprint);
+    setConfirmedBefore(before === null ? null : before === initialFp ? "same" : "changed");
+    setConfirmed(before === initialFp);
     setCopied(null);
     setContext(localStorage.getItem(contextKey) ?? "");
     const savedScope = localStorage.getItem(scopeKey);
     setScopeState(savedScope === "focused" || savedScope === "broad" ? savedScope : "normal");
-    setFreshState(localStorage.getItem(freshKey) === "1");
-    // A round still in progress keeps its way of coding, so its next parts belong to it.
-    const last = rounds[rounds.length - 1];
-    const inProgress = !!last && answeredParts(log, last).size < last.parts.length && log.some((e) => e.kind === "package" && e.round === last.id);
-    setMode(inProgress && last.open ? "open" : "all");
-    setExtra(inProgress ? (last.extra ?? "") : "");
+    setMode(active?.open ? "open" : "all");
+    setExtra(active ? (active.extra ?? "") : "");
     const all = snapshot.anon.speakers.filter((s) => snapshot.anon.paragraphs.some((p) => p.speaker === s.id));
     // Check interviewer identity against both the original and pseudonymised names so a pseudonymised
     // interviewer ("Floris" -> "[I]") is still recognised as interviewer and excluded from coding.
@@ -212,6 +218,16 @@ export function ModelDialog({
     setStep(waiting ? "answer" : "package");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshot]);
+
+  // If the researcher switches between open coding and fixed codebook while the dialog is open,
+  // re-evaluate whether the confirmation matches what will now be shared.
+  useEffect(() => {
+    if (!open || !snapshot || !fingerprint || fingerprint === checkedFpRef.current) return;
+    checkedFpRef.current = fingerprint;
+    const before = localStorage.getItem(pseudoKey);
+    setConfirmedBefore(before === null ? null : before === fingerprint ? "same" : "changed");
+    setConfirmed(before === fingerprint);
+  }, [open, snapshot, fingerprint, pseudoKey]);
 
   // Clear "Copied" badge when package contents change so the researcher knows to copy again.
   useEffect(() => {
@@ -235,7 +251,6 @@ export function ModelDialog({
   // which are open. A fill-in round already copied keeps its open fragments, so accepting the
   // answer to part 1 does not turn part 2 into another round.
   // Open coding: no codebook yet, or the researcher codes this interview openly on purpose.
-  const openCoding = codes.length === 0 || fresh;
   const fill = mode === "open" && !openCoding;
   const marks = useMemo(() => {
     if (!fill) return undefined;
@@ -244,13 +259,12 @@ export function ModelDialog({
     return named;
   }, [fill, fragments, speakers, codes, codings, proposals, rules]);
   const openNow = useMemo(() => (marks ? fragments.filter((f) => speakers.includes(f.speaker) && !marks.has(f.n)).map((f) => f.n) : []), [marks, fragments, speakers]);
+  const activeRound = useMemo(() => inProgressRound(rounds, log), [rounds, log]);
   const keptOpen = useMemo(() => {
-    const last = rounds[rounds.length - 1];
-    if (!fill || !last?.open || last.scope !== scope || !sameFragments(last, fragments, parts, speakers)) return null;
-    if ((last.extra ?? "") !== anonymizeText(extra, rules).trim()) return null;
-    if (answeredParts(log, last).size >= last.parts.length) return null;
-    return log.some((e) => e.kind === "package" && e.round === last.id) ? last.open : null;
-  }, [fill, rounds, scope, fragments, parts, speakers, extra, rules, log]);
+    if (!fill || !activeRound?.open || activeRound.scope !== scope || !sameFragments(activeRound, fragments, parts, speakers)) return null;
+    if ((activeRound.extra ?? "") !== anonymizeText(extra, rules).trim()) return null;
+    return activeRound.open;
+  }, [fill, activeRound, scope, fragments, parts, speakers, extra, rules]);
   const openList = fill ? (keptOpen ?? openNow) : undefined;
   const shownMarks = useMemo(() => {
     if (!marks || !openList) return undefined;
@@ -259,8 +273,12 @@ export function ModelDialog({
     for (const f of fragments) if (speakers.includes(f.speaker) && !isOpen.has(f.n)) out.set(f.n, marks.get(f.n) ?? []);
     return out;
   }, [marks, openList, fragments, speakers]);
+  // Mark every open-coding round with `fresh: true` even when the study started with 0 codes, so
+  // part 2 stays in the same round after accepting part 1 creates codes. Keep compatibility with
+  // an already-started pre-fix open round whose `fresh` flag was left unset.
+  const legacyOpen = Boolean(activeRound && !activeRound.fresh && !activeRound.complete && !activeRound.open);
   // A round over the whole interview with the codebook: its layer can replace the ones before it.
-  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: codes.length > 0 && fresh, complete: !openCoding && !fill };
+  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: openCoding && !legacyOpen, complete: !openCoding && !fill };
   const coderCount = fragments.filter((f) => speakers.includes(f.speaker)).length;
   const coderNames = present.filter((s) => speakers.includes(s.id)).map((s) => s.name).join(", ");
   const lastScope = [...rounds].reverse().find((r) => r.scope)?.scope;
@@ -974,14 +992,4 @@ function ModelLog({ log }: { log: ModelLogEntry[] }) {
       )}
     </div>
   );
-}
-
-/** A short fingerprint of a text (FNV-1a), to tell whether it changed; not a security measure. */
-function textHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return `${text.length}:${(h >>> 0).toString(36)}`;
 }

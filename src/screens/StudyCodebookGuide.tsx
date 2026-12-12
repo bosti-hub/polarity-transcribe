@@ -166,9 +166,10 @@ export function CodebookGuide({
   };
   const askingItem = asking ? coded.find((i) => i.project.id === asking) : undefined;
   const askingNow = askingItem ? replacing(askingItem.extras) : null;
-  // Open coding: the model dialog opens with "Open, codebook not fixed yet" when there are codes.
+  // Open coding: always remember "open, codebook not fixed yet" so part 2 stays in the same open
+  // round even after accepting part 1 adds the study's first codes.
   const openCoding = (id: string) => {
-    if (codes.length > 0) localStorage.setItem(`pt.coding.fresh:${study.id}`, "1");
+    localStorage.setItem(`pt.coding.fresh:${study.id}`, "1");
     useApp.getState().go({ name: "editor", id, model: true });
   };
   const date = built?.at ? new Date(built.at).toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long" }) : "";

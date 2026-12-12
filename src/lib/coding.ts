@@ -792,6 +792,43 @@ export function answeredParts(log: ModelLogEntry[], round: Round): Set<number> {
   return out;
 }
 
+/** The last round if at least one package was shared and not all of its parts are answered yet. */
+export function inProgressRound(rounds: Round[], log: ModelLogEntry[]): Round | null {
+  const last = rounds[rounds.length - 1];
+  if (!last) return null;
+  if (answeredParts(log, last).size >= last.parts.length) return null;
+  return log.some((e) => e.kind === "package" && e.round === last.id) ? last : null;
+}
+
+/** Whether a round was coded openly without a fixed codebook (including early rounds started when the study had no codes yet). */
+export function isOpenRound(round: Pick<Round, "fresh" | "complete" | "open">): boolean {
+  return Boolean(round.fresh || (!round.complete && !round.open));
+}
+
+/**
+ * Short FNV-1a fingerprint of what a language-model package actually shares, to know whether the
+ * researcher's pseudonymisation confirmation still holds. Open coding does not send the codebook,
+ * so newly accepted codes from part 1 must not invalidate the confirmation for part 2.
+ */
+export function packageFingerprint(
+  fragments: { text: string }[],
+  speakers: { name: string }[],
+  codes: { name: string; description?: string }[],
+  openCoding: boolean,
+): string {
+  const text = [
+    ...fragments.map((f) => f.text),
+    ...speakers.map((s) => s.name),
+    ...(openCoding ? [] : codes.map((c) => `${c.name}\t${c.description ?? ""}`)),
+  ].join("\n");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
 /** Speaker names in a package: the pseudonymised names, or the id if a name is missing. */
 export function packageNames(t: Transcript): (id: string) => string {
   return (id) => speakerName(t, id) || id;

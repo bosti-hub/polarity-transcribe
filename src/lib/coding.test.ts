@@ -4,6 +4,9 @@ import {
   metaLine,
   answeredParts,
   earlierCodeNames,
+  inProgressRound,
+  isOpenRound,
+  packageFingerprint,
   pasteText,
   codeLabel,
   codeTree,
@@ -1096,6 +1099,52 @@ describe("letting a complete round replace the earlier layers", () => {
     const half: ModelLogEntry[] = [{ id: "a2", at: 2, kind: "answer", round: two.id, n: 1, parts: [0], text: "…" }];
     expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, half).isNew).toBe(false);
     expect(roundFor(fr, [[1, 1], [2, 2]], ["S2"], [two], how, [...half, { id: "a3", at: 3, kind: "answer", round: two.id, n: 1, parts: [1], text: "…" }]).isNew).toBe(true);
+  });
+  it("keeps a multi-part open-coding round in one layer and keeps pseudonymisation confirmed after accepting part 1", () => {
+    const fr = [
+      { n: 1, s: 0, e: 1, speaker: "S2", text: "eerste stuk" },
+      { n: 2, s: 1, e: 2, speaker: "S2", text: "tweede stuk" },
+    ];
+    const speakers = [{ name: "P01" }];
+    // Part 1 starts with an empty study codebook (0 codes): open coding -> fresh: true.
+    const fpPart1 = packageFingerprint(fr, speakers, [], true);
+    const r1 = roundFor(fr, [[1, 1], [2, 2]], ["S2"], [], { scope: "normal", fresh: true, complete: false });
+    expect(r1.isNew).toBe(true);
+    expect(r1.round.fresh).toBe(true);
+    const logAfterPart1: ModelLogEntry[] = [
+      { id: "p1", at: 1, kind: "package", round: r1.round.id, part: 0, text: "…" },
+      { id: "a1", at: 2, kind: "answer", round: r1.round.id, parts: [0], n: 3, text: "…" },
+      { id: "acc1", at: 3, kind: "accepted", round: r1.round.id, n: 3 },
+    ];
+    // Accepting part 1 created new codes in the study.
+    const studyCodes = [{ name: "Werkdruk", description: "" }, { name: "Steun", description: "" }];
+
+    // Part 2 opens: round is still in progress and still recognised as open coding.
+    const active = inProgressRound([r1.round], logAfterPart1);
+    expect(active?.id).toBe(r1.round.id);
+    expect(isOpenRound(active!)).toBe(true);
+    // Open coding does not send the codebook, so the pseudonymisation fingerprint stays identical.
+    expect(packageFingerprint(fr, speakers, studyCodes, true)).toBe(fpPart1);
+    // Switching to fixed-codebook mode DOES include the codebook in the fingerprint.
+    expect(packageFingerprint(fr, speakers, studyCodes, false)).not.toBe(fpPart1);
+    // Part 2 stays in the exact same round (one coding layer, not two).
+    const r2 = roundFor(fr, [[1, 1], [2, 2]], ["S2"], [r1.round], { scope: "normal", fresh: true, complete: false }, logAfterPart1);
+    expect(r2.isNew).toBe(false);
+    expect(r2.round.id).toBe(r1.round.id);
+
+    // Pre-fix legacy in-progress open round (fresh unset, complete unset, open unset) is also
+    // recognised as open coding and reused cleanly.
+    const legacy = roundFor(fr, [[1, 1], [2, 2]], ["S2"], [], { scope: "normal" }).round;
+    const legacyLog: ModelLogEntry[] = [
+      { id: "lp1", at: 1, kind: "package", round: legacy.id, part: 0, text: "…" },
+      { id: "la1", at: 2, kind: "answer", round: legacy.id, parts: [0], n: 3, text: "…" },
+    ];
+    const legacyActive = inProgressRound([legacy], legacyLog);
+    expect(legacyActive?.id).toBe(legacy.id);
+    expect(isOpenRound(legacyActive!)).toBe(true);
+    const legacyPart2 = roundFor(fr, [[1, 1], [2, 2]], ["S2"], [legacy], { scope: "normal", fresh: false, complete: false }, legacyLog);
+    expect(legacyPart2.isNew).toBe(false);
+    expect(legacyPart2.round.id).toBe(legacy.id);
   });
 });
 

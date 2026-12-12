@@ -114,7 +114,6 @@ function project(id: string, name: string, status: Project["status"], sources: (
     dir: `C:\\mock\\${id}`,
     layout: both ? "dual_file" : sources[0]?.stereo.kind === "split_speakers" ? "split_stereo" : "single",
     hasRecordings: true,
-    hasRawPlayback: status === "ready" && (both || sources[0]?.stereo.kind === "split_speakers"),
     studyId: null,
     participantIds: [],
     interviewDate: null,

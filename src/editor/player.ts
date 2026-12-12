@@ -2,8 +2,6 @@
 // choosing which microphone to hear.
 
 export type Listen = "both" | "left" | "right";
-/** "original": untouched aligned audio; "filtered": automatic bleed/level polish; "clarity": filtered + voice boost. */
-export type AudioMode = "original" | "filtered" | "clarity";
 
 export interface PlayerState {
   playing: boolean;
@@ -12,7 +10,6 @@ export interface PlayerState {
   rate: number;
   loop: { s: number; e: number } | null;
   clarity: boolean;
-  mode: AudioMode;
   listen: Listen;
   stereo: boolean;
   ready: boolean;
@@ -39,7 +36,6 @@ export class Player {
     rate: 1,
     loop: null,
     clarity: false,
-    mode: "original",
     listen: "both",
     stereo: false,
     ready: false,
@@ -51,22 +47,14 @@ export class Player {
   /** Seconds to jump back when resuming after a pause, so the last words are heard again. */
   private rewind = 0;
   private pausedAt: number | null = null;
-  /** Target position/play state while a freshly swapped audio element waits for `loadedmetadata`. */
-  private pendingSwap: { time: number; playing: boolean } | null = null;
 
   constructor(
     private readonly url: string,
     stereo: boolean,
-    private readonly rawUrl: string | null = null,
   ) {
     this.state.stereo = stereo;
-    this.state.mode = rawUrl ? "filtered" : "original";
-    this.audio = this.createAudio(this.activeUrl());
+    this.audio = this.createAudio();
     this.bindMediaKeys();
-  }
-
-  private activeUrl(mode: AudioMode = this.state.mode): string {
-    return mode === "original" && this.rawUrl ? this.rawUrl : this.url;
   }
 
   /**
@@ -98,14 +86,14 @@ export class Player {
     }
   }
 
-  private createAudio(src = this.activeUrl()): HTMLAudioElement {
+  private createAudio(): HTMLAudioElement {
     const audio = new Audio();
-    if (!src) return audio;
+    if (!this.url) return audio;
     // Needed so the audio may pass through the Web Audio filters.
     audio.crossOrigin = "anonymous";
     audio.preload = "auto";
     audio.preservesPitch = true;
-    audio.src = src;
+    audio.src = this.url;
 
     const active = () => audio === this.audio && !this.destroyed;
     audio.addEventListener("loadedmetadata", () => {
@@ -149,12 +137,10 @@ export class Player {
     this.destroyed = false;
     this.nodes = null;
     this.ctx = null;
-    this.pendingSwap = null;
-    const mode: AudioMode = this.rawUrl ? "filtered" : "original";
-    this.state = { ...this.state, playing: false, time: 0, ready: false, clarity: false, mode, listen: "both", loop: null };
-    this.audio = this.createAudio(this.activeUrl(mode));
+    this.audio = this.createAudio();
     this.audio.playbackRate = this.state.rate;
     this.bindMediaKeys();
+    this.state = { ...this.state, playing: false, time: 0, ready: false, clarity: false, listen: "both", loop: null };
   }
 
   subscribe(fn: Subscriber): () => void {
@@ -260,7 +246,6 @@ export class Player {
 
   async play() {
     if (!this.url) return;
-    if (this.pendingSwap) this.pendingSwap.playing = true;
     if (this.ctx?.state === "suspended") await this.ctx.resume();
     const loop = this.state.loop;
     if (loop && (this.audio.currentTime < loop.s - 0.05 || this.audio.currentTime >= loop.e)) this.audio.currentTime = loop.s;
@@ -269,8 +254,7 @@ export class Player {
 
   pause() {
     if (!this.url) return;
-    if (this.pendingSwap) this.pendingSwap.playing = false;
-    this.pausedAt = this.pendingSwap?.time ?? this.audio.currentTime;
+    this.pausedAt = this.audio.currentTime;
     this.audio.pause();
     // WebKit (macOS) can keep repeating its last audio buffer through the filter graph after a
     // pause at a speed other than 1x; stop the graph until playback resumes. (Muting the element
@@ -302,19 +286,14 @@ export class Player {
     const target = Math.max(0, d > 0 ? Math.min(time, d - 0.05) : time);
     const loop = this.state.loop;
     const outside = loop !== null && (target < loop.s - 0.05 || target > loop.e);
-    if (this.pendingSwap) {
-      this.pendingSwap.time = target;
-      if (andPlay) this.pendingSwap.playing = true;
-    } else {
-      this.audio.currentTime = target;
-    }
-    this.set({ time: this.pendingSwap ? target : this.audio.currentTime, ...(outside ? { loop: null } : {}) });
-    if (andPlay && !this.pendingSwap) void this.play();
+    this.audio.currentTime = target;
+    this.set({ time: this.audio.currentTime, ...(outside ? { loop: null } : {}) });
+    if (andPlay) void this.play();
   }
 
   skip(delta: number) {
     if (!this.url) return;
-    this.seek((this.pendingSwap?.time ?? this.audio.currentTime) + delta);
+    this.seek(this.audio.currentTime + delta);
   }
 
   setRate(rate: number) {
@@ -330,22 +309,10 @@ export class Player {
     if (loop) this.seek(loop.s, true);
   }
 
-  setMode(mode: AudioMode) {
-    if (!this.url) return;
-    const next: AudioMode = !this.rawUrl && mode === "filtered" ? "original" : mode;
-    if (next === this.state.mode) return;
-    const prevSrc = this.activeUrl(this.state.mode);
-    const nextSrc = this.activeUrl(next);
-    this.set({ mode: next, clarity: next === "clarity" });
-    if (prevSrc !== nextSrc) {
-      this.swapAudio(nextSrc);
-    } else {
-      this.updateGraph();
-    }
-  }
-
   setClarity(on: boolean) {
-    this.setMode(on ? "clarity" : this.rawUrl ? "filtered" : "original");
+    if (!this.url) return;
+    this.set({ clarity: on });
+    this.updateGraph();
   }
 
   setListen(listen: Listen) {
@@ -354,39 +321,31 @@ export class Player {
     this.updateGraph();
   }
 
-  private needsGraph(): boolean {
-    return this.state.clarity || this.state.listen !== "both";
-  }
-
   /**
    * Build the Web Audio graph when a filter or channel choice needs it, and drop it again when
    * nothing does. In WebKit (macOS) audio that passes through Web Audio does not follow the
    * playback speed well (it stutters at other speeds), so plain playback must not use it.
    */
   private updateGraph() {
-    if (this.needsGraph()) {
+    const needed = this.state.clarity || this.state.listen !== "both";
+    if (needed) {
       this.graph();
       this.applyRouting();
       if (!this.audio.paused) void this.ctx?.resume();
     } else if (this.nodes) {
-      this.swapAudio();
+      this.releaseGraph();
     }
   }
 
-  /**
-   * Replace the media element — either to disconnect Web Audio (an element cannot be detached
-   * once bound) or to switch between the filtered and unfiltered playback files — while preserving
-   * playhead position, speed, channel routing and playback state.
-   */
-  private swapAudio(src = this.activeUrl()) {
+  /** A media element cannot be disconnected from Web Audio, so start a fresh one where we were. */
+  private releaseGraph() {
     const old = this.audio;
-    const time = this.pendingSwap?.time ?? old.currentTime;
-    const playing = this.pendingSwap?.playing ?? !old.paused;
-    this.pendingSwap = { time, playing };
+    const time = old.currentTime;
+    const playing = !old.paused;
     void this.ctx?.close();
     this.ctx = null;
     this.nodes = null;
-    const audio = this.createAudio(src);
+    const audio = this.createAudio();
     audio.playbackRate = this.state.rate;
     audio.defaultPlaybackRate = this.state.rate;
     // Swap `this.audio` before tearing down `old`, so stale pause/durationchange events are ignored.
@@ -394,27 +353,19 @@ export class Player {
     old.pause();
     old.removeAttribute("src");
     old.load();
-    if (this.needsGraph()) {
-      this.graph();
-      this.applyRouting();
-    }
-    const resume = () => {
-      if (audio !== this.audio || this.destroyed) return;
-      const target = this.pendingSwap;
-      this.pendingSwap = null;
-      if (!target) return;
-      const d = audio.duration || this.state.duration || 0;
-      audio.currentTime = Math.max(0, d > 0 ? Math.min(target.time, d - 0.05) : target.time);
-      this.set({ time: audio.currentTime });
-      if (target.playing) void this.play();
-    };
-    if (audio.readyState >= 1) resume();
-    else audio.addEventListener("loadedmetadata", resume, { once: true });
+    audio.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (audio !== this.audio || this.destroyed) return;
+        audio.currentTime = time;
+        if (playing) void this.play();
+      },
+      { once: true },
+    );
   }
 
   destroy() {
     this.destroyed = true;
-    this.pendingSwap = null;
     if (this.url) {
       try {
         navigator.mediaSession?.setActionHandler("play", null);

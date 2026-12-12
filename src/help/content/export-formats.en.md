@@ -37,7 +37,7 @@ From the editor you export one interview to Word, analysis software, subtitles o
 
 ::: expert Timings, pauses and including audio
 - Under {ui:export.notation} you pick {ui:export.notationPolarity}, {ui:export.notationDresing} or {ui:export.notationJefferson} (not used for {ui:export.clean}, subtitles or JSON).
-- With {ui:export.withAudio}, the app writes the trimmed and aligned audio (`MP3`, `M4A` or `WAV`) next to the transcript. Timestamps then start at `0:00`; without audio they match the original recording. When the app ducked speaker bleed or levelled volumes, {ui:export.withOriginalAudio} appears underneath so you can also save the unfiltered, aligned audio alongside as `_original`.
+- With {ui:export.withAudio}, the app writes the trimmed and aligned audio (`MP3`, `M4A` or `WAV`) next to the transcript. Timestamps then start at `0:00`; without audio they match the original recording.
 - Importing into MAXQDA, ATLAS.ti and NVivo has not yet been tested by hand in those programs themselves; the files follow their documented formats.
 :::
 

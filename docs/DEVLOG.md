@@ -3,7 +3,51 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
-## 12 December 2026: playback bleed-ducking polish, 3-mode editor audio switch and `_original` audio export
+## 12 December 2026: removing playback bleed-ducking, peak-safe online gain, and LLM multi-part coding fixes
+
+Follow-up testing of `build 171` on an imported offline two-microphone interview (`Methoden CoPilot`
+`P01`, `participant 1.mp3`) exposed two problems with running automatic playback DSP across all
+`Method::OwnMic` recordings:
+
+1. **Stacked gain clipping.** `import.rs` had already normalised `participant 1.mp3` by `4.71×`
+   (`+13.5 dB`) so `source1_r.pcm` peaked at `-0.21 dBFS` (`0.9765`, RMS `-19.77 dBFS`). Because
+   `playback_gains` looked only at high-passed RMS and did not check peak headroom, it stacked
+   another `+6.8 dB` on top, slamming `2,070` samples in one 6.5 s window above `0.80` (`130` above
+   `0.95`, RMS `-12.95 dBFS`) into the soft limiter and producing audible overmodulation.
+2. **Wrong scope for offline two-mic interviews.** Imported room recordings (`P01` `18 dB`
+   separation, `P02` `7 dB` separation) also use `Method::OwnMic`, where dynamic bleed-ducking and
+   loudness processing are a liability rather than a help.
+
+Decision: **keep `estimate_bleed_lag` for Whisper speaker attribution and the Multi-Role WASAPI +
+setup/echo-test improvements, remove dynamic playback bleed-ducking completely** (along with
+`playback_raw.m4a`, the 3-mode editor switch, and `_original` audio export — keeping the player bar
+simple with the user-controlled `Stemhelderheid` toggle and channel selector), and replace
+`playback_gains` with `activity::online_playback_gains`:
+- **Strict scope:** runs *only* on in-app online recordings (`original_path.is_empty()`, single
+  dual-track source, clean digital system track `ratio_speaker1_db >= 35 dB`) — never on imported
+  offline files.
+- **Peak-safe static linear gain:** capped by both `PEAK_CEILING = 0.50` (`-6.0 dBFS` on 99.5th
+  percentile of 100 ms bins) and `ABS_CEILING = 0.85` (`-1.4 dBFS` on the single loudest sample),
+  plus `NOISE_CEILING = 0.016` (`-36 dBFS`) and `MAX_GAIN = 4.0` (`+12 dB`). Zero dynamic envelope,
+  zero soft-limiter coloration, zero possibility of clipping.
+
+Also fixed two bugs in multi-part LLM coding (`ModelDialog.tsx`, `StudyCodebookGuide.tsx`,
+`coding.ts`):
+- **Pseudonymisation confirmation reset between parts:** `packageFingerprint` previously hashed
+  `codes` unconditionally, so accepting part 1's proposals (adding new codes to the study) reset
+  the pseudonymisation checkbox before part 2 even during open coding (where the codebook is not
+  sent). `packageFingerprint` now excludes `codes` during open coding and is evaluated after
+  restoring `fresh` for an in-progress round.
+- **Second coding layer on part 2 of the first interview:** when a study started with 0 codes, part
+  1 saved `fresh: false` (`StudyCodebookGuide` only set `pt.coding.fresh = "1"` when
+  `codes.length > 0`, and `ModelDialog` saved `fresh: codes.length > 0 && fresh`). After accepting
+  part 1 created codes, returning via Study → Coding (or staying in the editor) flipped `fresh` /
+  `complete`, causing `roundFor` to start a second round (second layer). Open-coding rounds now
+  always record `fresh: true`, `StudyCodebookGuide` always sets `pt.coding.fresh = "1"`, and
+  `ModelDialog` restores open vs. fixed mode for any in-progress round (including pre-fix legacy
+  in-progress rounds).
+
+## 12 December 2026 (earlier, superseded above): playback bleed-ducking polish, 3-mode editor audio switch and `_original` audio export
 
 Testing `build 171` on a real Windows desktop recording (`8445cefc`, Sony A7C2 USB mic + desk
 speakers, YouTube speaker saying *"Charlotte Labbé"*) turned up two artifacts in `playback.m4a`

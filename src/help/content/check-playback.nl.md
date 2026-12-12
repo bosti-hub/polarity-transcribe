@@ -25,7 +25,7 @@ In {ui:common.settings} onder {ui:settings.editorSection} pas je het afspelen aa
 - **Eigen toetsen of voetschakelaar.** Stel onder {ui:settings.keyPlayPause}, {ui:settings.keyBack} en {ui:settings.keyForward} een functietoets, een toetscombinatie met Ctrl of Alt, of de pedalen van een USB-voetschakelaar in. De standaardtoetsen blijven daarnaast altijd werken.
 
 ::: beginner Handig bij lastig verstaanbare stukken
-Onderaan rechts staat {ui:editor.clarity}. Die knop filtert laag gebrom weg en versterkt het spraakgebied, zonder het oorspronkelijke geluidsbestand te wijzigen. Bij opnames waarop de app overspraak dempt of het volume gelijktrekt (zoals online interviews met luidsprekers of een zachte USB-microfoon) zie je daar drie standen: {ui:editor.audioOriginal} (onbewerkt), {ui:editor.audioFiltered} (standaard) en {ui:editor.audioClarity} (gefilterd met extra spraakversterking). Werk je met twee microfoons of een opgenomen online interview, dan kies je daarnaast bij {ui:editor.listen} tussen {ui:editor.listenBoth}, spoor 1 of spoor 2.
+Onderaan rechts staat {ui:editor.clarity}. Die knop filtert laag gebrom weg en versterkt het spraakgebied, zonder het oorspronkelijke geluidsbestand te wijzigen. Werk je met twee microfoons of een opgenomen online interview, dan kies je daarnaast bij {ui:editor.listen} tussen {ui:editor.listenBoth}, spoor 1 of spoor 2.
 :::
 
 ::: expert Details over meescrollen en toetsen

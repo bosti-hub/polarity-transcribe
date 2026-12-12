@@ -174,10 +174,6 @@ struct Attribution {
 
 pub const REPORT_FILE: &str = "report.json";
 pub const PLAYBACK_FILE: &str = "playback.m4a";
-/// Unfiltered (raw, aligned & trimmed) playback audio written alongside `playback.m4a` whenever
-/// `own_mic` playback polish (bleed ducking or loudness leveling) is applied, so the editor and
-/// exports can switch cleanly to the untouched audio on demand.
-pub const PLAYBACK_RAW_FILE: &str = "playback_raw.m4a";
 
 #[derive(Serialize, Deserialize)]
 struct SyncFile {
@@ -572,7 +568,7 @@ fn run_inner(
         let _ = fs::remove_dir_all(&job);
         // Made for other trims or recordings.
         let _ = fs::remove_file(dir.join(PLAYBACK_FILE));
-        let _ = fs::remove_file(dir.join(PLAYBACK_RAW_FILE));
+        let _ = fs::remove_file(dir.join("playback_raw.m4a"));
     }
     fs::create_dir_all(&job)?;
     if !same {
@@ -768,50 +764,29 @@ fn run_inner(
     let stream_spans: Vec<Vec<Span>> = if own_mic { attribution.spans.clone() } else { vec![vad_spans[0].clone()] };
 
     // Playback file for the editor (speaker 1 left, speaker 2 right), encoded alongside
-    // recognition: with own_mic we softly duck single-speaker bleed (only on channels that
-    // actually have audible bleed — never touching a clean digital system-audio track) and level
-    // a quiet microphone up, while also writing `playback_raw.m4a` so the editor can switch to
-    // unfiltered playback at any time.
+    // recognition. Imported / offline recordings are never altered; for in-app online recordings
+    // (where a quiet USB mic sits next to loud digital computer audio), apply only a static,
+    // peak-safe linear gain (capped at -6 dBFS robust peak / -1.4 dBFS max sample, no ducking).
     let playback = dir.join(PLAYBACK_FILE);
-    let playback_raw = dir.join(PLAYBACK_RAW_FILE);
     let mut playback_render = PlaybackRender(None);
-    let (mix, want_raw) = if own_mic && audio.len() == 2 && stream_spans.len() == 2 {
+    let is_in_app_online = own_mic
+        && audio.len() == 2
+        && stream_spans.len() == 2
+        && project.sources.first().and_then(|s| s.as_ref()).is_some_and(|s| s.original_path.is_empty())
+        && project.sources.get(1).and_then(|s| s.as_ref()).is_none()
+        && attribution.bleed.as_ref().is_some_and(|b| b.ratio_speaker1_db >= 35.0);
+    let gains = if is_in_app_online {
         let p1 = activity::frame_power(|s, n| audio[0].read(s, n), n_samples as u64)?;
         let p2 = activity::frame_power(|s, n| audio[1].read(s, n), n_samples as u64)?;
-        let gains = activity::playback_gains([&p1, &p2], [&stream_spans[0], &stream_spans[1]]);
-        let bleed_lag_sec = attribution
-            .bleed
-            .as_ref()
-            .map(|b| b.bleed_lag_frames as f64 * VAD_FRAME_SEC)
-            .unwrap_or(0.0);
-        // Only duck a channel that genuinely hears the other speaker as bleed (> -25 dB relative).
-        // On online calls `ratio_speaker1_db` is ~+60 dB, so the remote track (channel 1) is never
-        // ducked; on headphones `ratio_speaker2_db` is < -25 dB, so the mic is not ducked either.
-        let duck = match &attribution.bleed {
-            Some(b) => [b.ratio_speaker2_db > -25.0, b.ratio_speaker1_db < 25.0],
-            None => [false, false],
-        };
-        let modified = duck[0] || duck[1] || gains[0] > 1.05 || gains[1] > 1.05;
-        if modified {
-            (
-                PlaybackMix::OwnMic {
-                    spans: [stream_spans[0].clone(), stream_spans[1].clone()],
-                    bleed_lag_sec,
-                    duck,
-                    gains,
-                },
-                true,
-            )
-        } else {
-            (PlaybackMix::Raw, false)
-        }
+        let pk1 = activity::track_peaks(|s, n| audio[0].read(s, n), n_samples as u64)?;
+        let pk2 = activity::track_peaks(|s, n| audio[1].read(s, n), n_samples as u64)?;
+        activity::online_playback_gains([&p1, &p2], [&stream_spans[0], &stream_spans[1]], [(&pk1.0, pk1.1), (&pk2.0, pk2.1)])
     } else {
-        (PlaybackMix::Raw, false)
+        [1.0, 1.0]
     };
-    if !playback.exists() || (want_raw && !playback_raw.exists()) {
+    if !playback.exists() {
         let (tracks, cancel) = (audio.clone(), cancel.clone());
-        let raw_out = want_raw.then_some(playback_raw);
-        playback_render.0 = Some(std::thread::spawn(move || render_playback(&tracks, &playback, raw_out.as_deref(), n_samples, mix, &cancel)));
+        playback_render.0 = Some(std::thread::spawn(move || render_playback(&tracks, &playback, n_samples, gains, &cancel)));
     }
     rep.at(Stage::Speakers, 1.0);
 
@@ -1177,90 +1152,22 @@ fn tail_of(words: &[SpokenWord]) -> Option<String> {
     Some(words[from..].iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "))
 }
 
-/// How [`render_playback`] treats the tracks when creating the editor's listening copy.
-enum PlaybackMix {
-    Raw,
-    OwnMic {
-        spans: [Vec<Span>; 2],
-        bleed_lag_sec: f64,
-        duck: [bool; 2],
-        gains: [f32; 2],
-    },
-}
-
-struct AacPipe {
-    child: std::process::Child,
-    stdin: Option<std::process::ChildStdin>,
-    part: PathBuf,
-    out: PathBuf,
-}
-
-impl AacPipe {
-    fn spawn(out: &Path, channels: usize) -> Result<Self> {
-        use std::process::Stdio;
-        let part = out.with_extension("part.m4a");
-        let mut cmd = ffmpeg::ffmpeg_command();
-        cmd.arg("-y");
-        cmd.args(["-f", "s16le", "-ar", &ANALYSIS_RATE.to_string(), "-ac", &channels.to_string(), "-i", "pipe:0"]);
-        // The fast coder is about five times quicker than the default one at these settings.
-        cmd.args(["-c:a", "aac", "-aac_coder", "fast", "-b:a", if channels == 2 { "112k" } else { "64k" }]);
-        cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(&part);
-        cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
-        let mut child = cmd.spawn().context("could not start FFmpeg")?;
-        let stdin = child.stdin.take();
-        Ok(Self { child, stdin, part, out: out.to_path_buf() })
-    }
-
-    fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        if let Some(stdin) = self.stdin.as_mut() {
-            stdin.write_all(bytes)?;
-        }
-        Ok(())
-    }
-
-    fn finish(mut self, ok: bool) -> Result<()> {
-        drop(self.stdin.take());
-        if !ok {
-            let _ = self.child.kill();
-        }
-        let output = self.child.wait_with_output()?;
-        if !ok {
-            let _ = fs::remove_file(&self.part);
-            return Ok(());
-        }
-        if !output.status.success() {
-            let _ = fs::remove_file(&self.part);
-            bail!("FFmpeg failed: {}", String::from_utf8_lossy(&output.stderr).lines().last().unwrap_or(""));
-        }
-        fs::rename(&self.part, &self.out)?;
-        Ok(())
-    }
-}
-
-/// Encode the aligned tracks into one AAC file (mono, or stereo with one speaker per side), and
-/// optionally a second untouched `raw_out` file in the same pass when `mix` modifies the audio.
-/// Stops cleanly without leaving partial files when `cancel` is set.
-fn render_playback(
-    tracks: &[TrackAudio],
-    out: &Path,
-    raw_out: Option<&Path>,
-    n_samples: usize,
-    mix: PlaybackMix,
-    cancel: &AtomicBool,
-) -> Result<()> {
-    let mut main_enc = AacPipe::spawn(out, tracks.len())?;
-    let mut raw_enc = match raw_out {
-        Some(p) => Some(AacPipe::spawn(p, tracks.len())?),
-        None => None,
-    };
-    let pack = |blocks: &[Vec<f32>], n: usize, buf: &mut Vec<u8>| {
-        buf.clear();
-        for i in 0..n {
-            for b in blocks {
-                buf.extend_from_slice(&crate::fsutil::f32_to_i16(b[i]).to_le_bytes());
-            }
-        }
-    };
+/// Encode the aligned tracks into one AAC file (mono, or stereo with one speaker per side),
+/// optionally applying a static, peak-safe linear gain per track (`gains`). Stops cleanly without
+/// leaving partial files when `cancel` is set.
+fn render_playback(tracks: &[TrackAudio], out: &Path, n_samples: usize, gains: [f32; 2], cancel: &AtomicBool) -> Result<()> {
+    use std::process::Stdio;
+    let channels = tracks.len();
+    let part = out.with_extension("part.m4a");
+    let mut cmd = ffmpeg::ffmpeg_command();
+    cmd.arg("-y");
+    cmd.args(["-f", "s16le", "-ar", &ANALYSIS_RATE.to_string(), "-ac", &channels.to_string(), "-i", "pipe:0"]);
+    // The fast coder is about five times quicker than the default one at these settings.
+    cmd.args(["-c:a", "aac", "-aac_coder", "fast", "-b:a", if channels == 2 { "112k" } else { "64k" }]);
+    cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(&part);
+    cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().context("could not start FFmpeg")?;
+    let mut stdin = child.stdin.take().unwrap();
     let write = (|| -> Result<bool> {
         let mut pos = 0usize;
         let mut buf: Vec<u8> = Vec::new();
@@ -1270,38 +1177,44 @@ fn render_playback(
             }
             let n = (16_000 * 20).min(n_samples - pos);
             let mut blocks: Vec<Vec<f32>> = tracks.iter().map(|t| t.read(pos as u64, n)).collect::<Result<_>>()?;
-            if let Some(enc) = raw_enc.as_mut() {
-                pack(&blocks, n, &mut buf);
-                enc.write(&buf)?;
-            }
-            if let PlaybackMix::OwnMic { spans, bleed_lag_sec, duck, gains } = &mix {
-                if blocks.len() == 2 {
-                    let block_start = pos as f64 / RATE;
-                    activity::polish_playback_track(&mut blocks[0], block_start, &spans[0], &spans[1], *bleed_lag_sec, duck[0], gains[0], ANALYSIS_RATE);
-                    activity::polish_playback_track(&mut blocks[1], block_start, &spans[1], &spans[0], -*bleed_lag_sec, duck[1], gains[1], ANALYSIS_RATE);
+            for (k, b) in blocks.iter_mut().enumerate().take(2) {
+                if (gains[k] - 1.0).abs() > 1e-4 {
+                    let g = gains[k];
+                    for s in b.iter_mut() {
+                        *s = (*s * g).clamp(-0.98, 0.98);
+                    }
                 }
             }
-            pack(&blocks, n, &mut buf);
-            main_enc.write(&buf)?;
+            buf.clear();
+            for i in 0..n {
+                for b in &blocks {
+                    buf.extend_from_slice(&crate::fsutil::f32_to_i16(b[i]).to_le_bytes());
+                }
+            }
+            stdin.write_all(&buf)?;
             pos += n;
         }
         Ok(true)
     })();
+    drop(stdin);
     let ok = matches!(write, Ok(true));
-    let main_res = main_enc.finish(ok);
-    let raw_res = match raw_enc {
-        Some(enc) => enc.finish(ok),
-        None => Ok(()),
-    };
-    match write {
-        Ok(true) => {
-            main_res?;
-            raw_res?;
-            Ok(())
-        }
-        Ok(false) => Ok(()),
-        Err(e) => Err(e),
+    if !ok {
+        let _ = child.kill();
     }
+    let output = child.wait_with_output()?;
+    if !ok {
+        let _ = fs::remove_file(&part);
+        return match write {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e),
+        };
+    }
+    if !output.status.success() {
+        let _ = fs::remove_file(&part);
+        bail!("FFmpeg failed: {}", String::from_utf8_lossy(&output.stderr).lines().last().unwrap_or(""));
+    }
+    fs::rename(&part, out)?;
+    Ok(())
 }
 
 #[cfg(test)]
