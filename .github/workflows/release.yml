@@ -48,6 +48,7 @@ jobs:
             asset: Windows
             # Where the installer lands (CARGO_TARGET_DIR is C:\t on Windows, see below).
             installers: C:/t/release/bundle/nsis/*.exe
+            updates: C:/t/release/bundle/nsis/*.sig
           - os: macos-15 # Apple Silicon
             target: aarch64-apple-darwin
             features: metal
@@ -56,6 +57,7 @@ jobs:
             # Polarity-Transcribe-1.0.0-Mac.dmg
             asset: Mac
             installers: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            updates: target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -439,7 +441,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-build-${{ matrix.asset }}
-          path: ${{ matrix.installers }}
+          # With the signed update files, so a checked test build can replace a release's files.
+          # (A draft release cannot: tauri-action writes into a published release with the same tag.)
+          path: |
+            ${{ matrix.installers }}
+            ${{ matrix.updates }}
           if-no-files-found: error
           retention-days: 14
 
