@@ -365,15 +365,69 @@ jobs:
           dmgs=(${{ matrix.installers }})
           [ ${#dmgs[@]} -eq 1 ] || { echo "::error::expected one DMG, found ${#dmgs[@]}"; exit 1; }
           dmg="${dmgs[0]}"
-          xcrun notarytool submit "$dmg" "${creds[@]}" --wait --timeout 2h | tee "$RUNNER_TEMP/notary.txt"
-          grep -q "status: Accepted" "$RUNNER_TEMP/notary.txt" || { echo "::error::the DMG was not accepted"; exit 1; }
+          notary_rc=0
+          xcrun notarytool submit "$dmg" "${creds[@]}" --wait --timeout 2h | tee "$RUNNER_TEMP/notary.txt" || notary_rc=$?
+          if [ "$notary_rc" -ne 0 ] || ! grep -q "status: Accepted" "$RUNNER_TEMP/notary.txt"; then
+            sub_id=$(sed -n 's/^[[:space:]]*id: *\([0-9a-fA-F-]*\).*/\1/p' "$RUNNER_TEMP/notary.txt" | head -n 1)
+            if [ -n "$sub_id" ]; then
+              xcrun notarytool log "$sub_id" "${creds[@]}" || true
+            fi
+            echo "::error::the DMG was not accepted (notarytool exit $notary_rc)"
+            exit 1
+          fi
           xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
           spctl -a -vv -t open --context context:primary-signature "$dmg"
           if [ "${{ steps.flavour.outputs.release }}" = "true" ]; then
-            version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
-            named="$RUNNER_TEMP/Polarity-Transcribe-$version-${{ matrix.asset }}.dmg"
-            cp "$dmg" "$named"
-            gh release upload "v$version" "$named" --clobber --repo "$GITHUB_REPOSITORY"
+            version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
+            [ -n "$version" ] || { echo "::error::could not determine workspace version from Cargo.toml"; exit 1; }
+            asset_name="Polarity-Transcribe-${version}-${{ matrix.asset }}.dmg"
+            # Resolve the release by REST API rather than `gh release upload "v$version"`, which
+            # can fail on draft releases (especially during workflow_dispatch before tag v$version
+            # exists in git) or when REST/GraphQL tag lookups lag.
+            release_json=""
+            for attempt in 1 2 3; do
+              release_json=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                | jq -c --arg tag "v$version" --arg name "$asset_name" '
+                    (add // [])
+                    | map(select(.tag_name == $tag))
+                    | (map(select(.draft == true and any(.assets[]?; .name == $name)))
+                       + map(select(.draft == true))
+                       + .)
+                    | .[0] // empty
+                  ')
+              [ -n "$release_json" ] && break
+              sleep 3
+            done
+            [ -n "$release_json" ] || { echo "::error::could not find GitHub release for tag v$version"; exit 1; }
+            release_id=$(jq -r '.id // empty' <<< "$release_json")
+            upload_url=$(jq -r '.upload_url // empty' <<< "$release_json")
+            upload_url="${upload_url%%\{*}"
+            [ -n "$release_id" ] && [ -n "$upload_url" ] || { echo "::error::release metadata missing id or upload_url"; exit 1; }
+            existing_asset_ids=$(jq -r --arg name "$asset_name" '.assets[]? | select(.name == $name) | .id' <<< "$release_json")
+            for asset_id in $existing_asset_ids; do
+              echo "Deleting unnotarised asset $asset_name (id $asset_id) from release $release_id..."
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            done
+            encoded_name=$(jq -rn --arg name "$asset_name" '$name | @uri')
+            echo "Uploading notarised DMG $asset_name to release $release_id..."
+            curl --fail-with-body --silent --show-error --retry 3 --retry-delay 5 \
+              -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@$dmg" \
+              "${upload_url}?name=${encoded_name}" \
+              > "$RUNNER_TEMP/upload.json"
+            uploaded_state=$(jq -r '.state // empty' "$RUNNER_TEMP/upload.json")
+            uploaded_size=$(jq -r '.size // 0' "$RUNNER_TEMP/upload.json")
+            local_size=$(stat -f%z "$dmg")
+            if [ "$uploaded_state" != "uploaded" ] || [ "$uploaded_size" != "$local_size" ]; then
+              echo "::error::notarised DMG upload verification failed (state=$uploaded_state, uploaded=$uploaded_size, local=$local_size)"
+              exit 1
+            fi
+            echo "Uploaded notarised $asset_name ($uploaded_size bytes) to release $release_id."
           fi
 
       - name: Keep the test installers

@@ -40,14 +40,24 @@ use objc2_core_foundation::{
     CFString,
 };
 use objc2_foundation::{NSArray, NSNumber, NSString};
+use std::collections::HashMap;
 use std::ffi::{c_void, CStr};
 use std::mem::{self, MaybeUninit};
 use std::ptr::{self, NonNull};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, OnceLock, RwLock};
 use std::time::Instant;
 
 static TAP_COUNTER: AtomicU32 = AtomicU32::new(0);
+
+fn next_handle_id(counter: &AtomicUsize) -> usize {
+    loop {
+        let id = counter.fetch_add(1, Ordering::Relaxed);
+        if id != 0 {
+            return id;
+        }
+    }
+}
 
 fn os_err(status: i32, ctx: &str) -> anyhow::Error {
     anyhow::anyhow!("{ctx} (Core Audio error {status})")
@@ -70,7 +80,7 @@ fn get_object_id_list(object_id: AudioObjectID, selector: u32) -> Vec<AudioObjec
             NonNull::from(&mut size),
         )
     };
-    if status != kAudioHardwareNoError as i32 || size == 0 {
+    if status != kAudioHardwareNoError || size == 0 {
         return Vec::new();
     }
     let count = size as usize / mem::size_of::<AudioObjectID>();
@@ -78,20 +88,21 @@ fn get_object_id_list(object_id: AudioObjectID, selector: u32) -> Vec<AudioObjec
         return Vec::new();
     }
     let mut ids = vec![0 as AudioObjectID; count];
+    let mut out_size = (count * mem::size_of::<AudioObjectID>()) as u32;
     let status = unsafe {
         AudioObjectGetPropertyData(
             object_id,
             NonNull::from(&addr),
             0,
             ptr::null(),
-            NonNull::from(&mut size),
+            NonNull::from(&mut out_size),
             NonNull::new(ids.as_mut_ptr()).unwrap().cast(),
         )
     };
-    if status != kAudioHardwareNoError as i32 {
+    if status != kAudioHardwareNoError {
         return Vec::new();
     }
-    ids.truncate(size as usize / mem::size_of::<AudioObjectID>());
+    ids.truncate(out_size as usize / mem::size_of::<AudioObjectID>());
     ids
 }
 
@@ -114,7 +125,7 @@ fn get_cfstring_property(object_id: AudioObjectID, selector: u32) -> Option<Stri
             NonNull::from(&mut value).cast(),
         )
     };
-    if status != kAudioHardwareNoError as i32 || value.is_null() {
+    if status != kAudioHardwareNoError || value.is_null() {
         return None;
     }
     let retained = unsafe { CFRetained::from_raw(NonNull::new(value).unwrap()) };
@@ -146,7 +157,7 @@ fn device_has_output_streams(dev_id: AudioDeviceID) -> bool {
             NonNull::from(&mut size),
         )
     };
-    status == kAudioHardwareNoError as i32 && size >= mem::size_of::<AudioObjectID>() as u32
+    status == kAudioHardwareNoError && size >= mem::size_of::<AudioObjectID>() as u32
 }
 
 fn find_device_by_uid(target_uid: &str) -> Option<AudioDeviceID> {
@@ -178,7 +189,7 @@ pub(super) fn device_transport(device: &cpal::Device) -> DeviceTransport {
             NonNull::from(&mut transport).cast(),
         )
     };
-    if status != kAudioHardwareNoError as i32 {
+    if status != kAudioHardwareNoError {
         return DeviceTransport::Other;
     }
     #[allow(non_upper_case_globals)]
@@ -320,7 +331,7 @@ fn own_process_object() -> Option<AudioObjectID> {
             NonNull::from(&mut proc_obj).cast(),
         )
     };
-    if status == kAudioHardwareNoError as i32 && proc_obj != 0 {
+    if status == kAudioHardwareNoError && proc_obj != 0 {
         Some(proc_obj)
     } else {
         None
@@ -422,30 +433,22 @@ struct TapCallbackCtx {
     bits_per_channel: u32,
 }
 
-unsafe extern "C-unwind" fn tap_io_proc(
-    _device: AudioObjectID,
-    _now: NonNull<AudioTimeStamp>,
-    in_input_data: NonNull<AudioBufferList>,
-    _in_input_time: NonNull<AudioTimeStamp>,
-    _out_output_data: NonNull<AudioBufferList>,
-    _in_output_time: NonNull<AudioTimeStamp>,
-    in_client_data: *mut c_void,
-) -> i32 {
-    if in_client_data.is_null() {
-        return 0;
-    }
-    let ctx = &*(in_client_data as *const TapCallbackCtx);
-    if !ctx.running.load(Ordering::Relaxed) {
-        return 0;
-    }
+static NEXT_TAP_CALLBACK_ID: AtomicUsize = AtomicUsize::new(1);
+
+fn tap_registry() -> &'static RwLock<HashMap<usize, Arc<TapCallbackCtx>>> {
+    static REGISTRY: OnceLock<RwLock<HashMap<usize, Arc<TapCallbackCtx>>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+unsafe fn process_tap_buffers(ctx: &TapCallbackCtx, in_input_data: NonNull<AudioBufferList>) {
     let Some(t0) = ctx.started.get() else {
-        return 0;
+        return;
     };
     let wall = t0.elapsed().as_secs_f64();
     let abl = in_input_data.as_ptr();
     let n_buffers = ptr::read_unaligned(ptr::addr_of!((*abl).mNumberBuffers)) as usize;
     if n_buffers == 0 {
-        return 0;
+        return;
     }
     let first_buf = ptr::addr_of!((*abl).mBuffers) as *const AudioBuffer;
 
@@ -458,13 +461,16 @@ unsafe extern "C-unwind" fn tap_io_proc(
             if !buf.mData.is_null() && buf.mDataByteSize > 0 {
                 let ch = buf.mNumberChannels.max(1) as usize;
                 let total = buf.mDataByteSize as usize / mem::size_of::<f32>();
-                let data = std::slice::from_raw_parts(buf.mData as *const f32, total);
-                let scale = 1.0 / ch as f32;
-                samples.reserve(total / ch);
-                for frame in data.chunks_exact(ch) {
-                    let v = frame.iter().copied().sum::<f32>() * scale;
-                    peak = peak.max(v.abs());
-                    samples.push(f32_to_i16(v));
+                let ptr = buf.mData as *const f32;
+                if total >= ch && ptr.is_aligned() {
+                    let data = std::slice::from_raw_parts(ptr, total);
+                    let scale = 1.0 / ch as f32;
+                    samples.reserve(total / ch);
+                    for frame in data.chunks_exact(ch) {
+                        let v = frame.iter().copied().sum::<f32>() * scale;
+                        peak = peak.max(v.abs());
+                        samples.push(f32_to_i16(v));
+                    }
                 }
             }
         } else {
@@ -480,7 +486,7 @@ unsafe extern "C-unwind" fn tap_io_proc(
                         let buf = ptr::read_unaligned(first_buf.add(b));
                         let len = buf.mDataByteSize as usize / mem::size_of::<f32>();
                         if !buf.mData.is_null() && i < len {
-                            sum += *(buf.mData as *const f32).add(i);
+                            sum += ptr::read_unaligned((buf.mData as *const f32).add(i));
                         }
                     }
                     let v = sum * scale;
@@ -490,17 +496,42 @@ unsafe extern "C-unwind" fn tap_io_proc(
             }
         }
     } else if !ctx.is_float && ctx.bits_per_channel == 16 {
-        let buf = ptr::read_unaligned(first_buf);
-        if !buf.mData.is_null() && buf.mDataByteSize > 0 {
-            let ch = buf.mNumberChannels.max(1) as usize;
-            let total = buf.mDataByteSize as usize / mem::size_of::<i16>();
-            let data = std::slice::from_raw_parts(buf.mData as *const i16, total);
-            samples.reserve(total / ch);
-            for frame in data.chunks_exact(ch) {
-                let sum: i32 = frame.iter().map(|&x| x as i32).sum();
-                let avg = (sum / ch as i32) as i16;
-                peak = peak.max((avg as f32 / 32768.0).abs());
-                samples.push(avg);
+        if n_buffers == 1 {
+            let buf = ptr::read_unaligned(first_buf);
+            if !buf.mData.is_null() && buf.mDataByteSize > 0 {
+                let ch = buf.mNumberChannels.max(1) as usize;
+                let total = buf.mDataByteSize as usize / mem::size_of::<i16>();
+                let ptr = buf.mData as *const i16;
+                if total >= ch && ptr.is_aligned() {
+                    let data = std::slice::from_raw_parts(ptr, total);
+                    samples.reserve(total / ch);
+                    for frame in data.chunks_exact(ch) {
+                        let sum: i32 = frame.iter().map(|&x| x as i32).sum();
+                        let avg = (sum / ch as i32) as i16;
+                        peak = peak.max((avg as f32 / 32768.0).abs());
+                        samples.push(avg);
+                    }
+                }
+            }
+        } else {
+            // Non-interleaved: one i16 buffer per channel.
+            let b0 = ptr::read_unaligned(first_buf);
+            let frames = if !b0.mData.is_null() { b0.mDataByteSize as usize / mem::size_of::<i16>() } else { 0 };
+            if frames > 0 {
+                samples.reserve(frames);
+                for i in 0..frames {
+                    let mut sum = 0i32;
+                    for b in 0..n_buffers {
+                        let buf = ptr::read_unaligned(first_buf.add(b));
+                        let len = buf.mDataByteSize as usize / mem::size_of::<i16>();
+                        if !buf.mData.is_null() && i < len {
+                            sum += ptr::read_unaligned((buf.mData as *const i16).add(i)) as i32;
+                        }
+                    }
+                    let avg = (sum / n_buffers as i32) as i16;
+                    peak = peak.max((avg as f32 / 32768.0).abs());
+                    samples.push(avg);
+                }
             }
         }
     }
@@ -511,6 +542,34 @@ unsafe extern "C-unwind" fn tap_io_proc(
         ctx.last_audio_ms.store((wall * 1000.0) as u64, Ordering::Relaxed);
         let _ = ctx.tx.send(Chunk { wall, samples });
     }
+}
+
+unsafe extern "C-unwind" fn tap_io_proc(
+    _device: AudioObjectID,
+    _now: NonNull<AudioTimeStamp>,
+    in_input_data: NonNull<AudioBufferList>,
+    _in_input_time: NonNull<AudioTimeStamp>,
+    _out_output_data: NonNull<AudioBufferList>,
+    _in_output_time: NonNull<AudioTimeStamp>,
+    in_client_data: *mut c_void,
+) -> i32 {
+    let id = in_client_data.addr();
+    if id == 0 {
+        return 0;
+    }
+    let ctx = {
+        let map = tap_registry().read().unwrap_or_else(|e| e.into_inner());
+        map.get(&id).cloned()
+    };
+    let Some(ctx) = ctx else {
+        return 0;
+    };
+    if !ctx.running.load(Ordering::Acquire) {
+        return 0;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        unsafe { process_tap_buffers(&ctx, in_input_data) };
+    }));
     0
 }
 
@@ -522,7 +581,8 @@ pub(super) struct GlobalTap {
     tap_id: AudioObjectID,
     aggregate_id: AudioObjectID,
     proc_id: AudioDeviceIOProcID,
-    ctx_ptr: *mut TapCallbackCtx,
+    callback_id: usize,
+    ctx: Arc<TapCallbackCtx>,
     rate: u32,
     device_started: AtomicBool,
     excluded_routers: Vec<AudioObjectID>,
@@ -569,7 +629,7 @@ impl GlobalTap {
         let mut tap_id_uninit = MaybeUninit::<AudioObjectID>::uninit();
         let tap_id = unsafe {
             let status = AudioHardwareCreateProcessTap(Some(tap_desc.as_ref()), tap_id_uninit.as_mut_ptr());
-            if status != kAudioHardwareNoError as i32 {
+            if status != kAudioHardwareNoError {
                 return Err(os_err(status, "could not create Core Audio process tap"));
             }
             tap_id_uninit.assume_init()
@@ -593,7 +653,7 @@ impl GlobalTap {
                 NonNull::from(&mut asbd).cast(),
             )
         };
-        if fmt_status != kAudioHardwareNoError as i32 {
+        if fmt_status != kAudioHardwareNoError {
             unsafe {
                 let _ = AudioHardwareDestroyProcessTap(tap_id);
             }
@@ -619,14 +679,14 @@ impl GlobalTap {
         let agg_status = unsafe {
             AudioHardwareCreateAggregateDevice(agg_props.as_ref(), NonNull::from(&mut aggregate_id))
         };
-        if agg_status != kAudioHardwareNoError as i32 {
+        if agg_status != kAudioHardwareNoError {
             unsafe {
                 let _ = AudioHardwareDestroyProcessTap(tap_id);
             }
             return Err(os_err(agg_status, "could not create Core Audio aggregate device"));
         }
 
-        let ctx_ptr = Box::into_raw(Box::new(TapCallbackCtx {
+        let ctx = Arc::new(TapCallbackCtx {
             tx,
             shared,
             started,
@@ -634,22 +694,31 @@ impl GlobalTap {
             running: AtomicBool::new(false),
             is_float,
             bits_per_channel,
-        }));
+        });
+        let callback_id = next_handle_id(&NEXT_TAP_CALLBACK_ID);
+        {
+            let mut map = tap_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.insert(callback_id, Arc::clone(&ctx));
+        }
 
         let mut proc_id: AudioDeviceIOProcID = None;
         let io_status = unsafe {
             AudioDeviceCreateIOProcID(
                 aggregate_id,
                 Some(tap_io_proc),
-                ctx_ptr.cast::<c_void>(),
+                ptr::without_provenance_mut(callback_id),
                 NonNull::from(&mut proc_id),
             )
         };
-        if io_status != kAudioHardwareNoError as i32 {
+        if io_status != kAudioHardwareNoError {
+            let removed = {
+                let mut map = tap_registry().write().unwrap_or_else(|e| e.into_inner());
+                map.remove(&callback_id)
+            };
+            drop(removed);
             unsafe {
                 let _ = AudioHardwareDestroyAggregateDevice(aggregate_id);
                 let _ = AudioHardwareDestroyProcessTap(tap_id);
-                drop(Box::from_raw(ctx_ptr));
             }
             return Err(os_err(io_status, "could not register Core Audio tap IOProc"));
         }
@@ -660,7 +729,8 @@ impl GlobalTap {
             tap_id,
             aggregate_id,
             proc_id,
-            ctx_ptr,
+            callback_id,
+            ctx,
             rate,
             device_started: AtomicBool::new(false),
             excluded_routers,
@@ -678,13 +748,14 @@ impl GlobalTap {
     }
 
     pub(super) fn start(&self) -> Result<()> {
-        unsafe {
-            (*self.ctx_ptr).running.store(true, Ordering::Release);
-            let start_status = AudioDeviceStart(self.aggregate_id, self.proc_id);
-            if start_status != kAudioHardwareNoError as i32 {
-                (*self.ctx_ptr).running.store(false, Ordering::Release);
-                return Err(os_err(start_status, "could not start Core Audio tap"));
-            }
+        if self.device_started.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        self.ctx.running.store(true, Ordering::Release);
+        let start_status = unsafe { AudioDeviceStart(self.aggregate_id, self.proc_id) };
+        if start_status != kAudioHardwareNoError {
+            self.ctx.running.store(false, Ordering::Release);
+            return Err(os_err(start_status, "could not start Core Audio tap"));
         }
         self.device_started.store(true, Ordering::Release);
         Ok(())
@@ -693,24 +764,46 @@ impl GlobalTap {
 
 impl Drop for GlobalTap {
     fn drop(&mut self) {
+        self.ctx.running.store(false, Ordering::Release);
+        let removed = {
+            let mut map = tap_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.remove(&self.callback_id)
+        };
+        drop(removed);
         unsafe {
-            (*self.ctx_ptr).running.store(false, Ordering::Release);
-            if self.device_started.load(Ordering::Acquire) {
+            if self.device_started.swap(false, Ordering::AcqRel) {
                 let _ = AudioDeviceStop(self.aggregate_id, self.proc_id);
             }
             let _ = AudioDeviceDestroyIOProcID(self.aggregate_id, self.proc_id);
             let _ = AudioHardwareDestroyAggregateDevice(self.aggregate_id);
             let _ = AudioHardwareDestroyProcessTap(self.tap_id);
-            drop(Box::from_raw(self.ctx_ptr));
         }
     }
 }
 
-/// Property listener wrapper (identical pattern to cpal's AudioObjectPropertyListener).
+struct PropListenerEntry {
+    active: AtomicBool,
+    callback: Arc<dyn Fn() + Send + Sync>,
+}
+
+static NEXT_LISTENER_ID: AtomicUsize = AtomicUsize::new(1);
+
+fn listener_registry() -> &'static RwLock<HashMap<usize, Arc<PropListenerEntry>>> {
+    static REGISTRY: OnceLock<RwLock<HashMap<usize, Arc<PropListenerEntry>>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Thread-safe Core Audio property listener wrapper.
+///
+/// Core Audio HAL may invoke property listeners concurrently on internal notification queues and
+/// may still have a callback queued or in flight while `AudioObjectRemovePropertyListener` runs.
+/// Passing an opaque handle ID (never a dereferenced raw pointer) backed by a shared registry of
+/// `Arc<PropListenerEntry>` avoids both `&mut` aliasing UB and drop-time use-after-free.
 struct PropListener {
     object_id: AudioObjectID,
     address: AudioObjectPropertyAddress,
-    callback: Box<Box<dyn FnMut() + Send>>,
+    id: usize,
+    entry: Arc<PropListenerEntry>,
 }
 
 unsafe extern "C-unwind" fn listener_shim(
@@ -719,32 +812,55 @@ unsafe extern "C-unwind" fn listener_shim(
     _: NonNull<AudioObjectPropertyAddress>,
     client_data: *mut c_void,
 ) -> i32 {
-    if !client_data.is_null() {
-        let cb = &mut *(client_data as *mut Box<dyn FnMut() + Send>);
-        cb();
+    let id = client_data.addr();
+    if id == 0 {
+        return 0;
+    }
+    let entry = {
+        let map = listener_registry().read().unwrap_or_else(|e| e.into_inner());
+        map.get(&id).cloned()
+    };
+    if let Some(entry) = entry {
+        if entry.active.load(Ordering::Acquire) {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (entry.callback)()));
+        }
     }
     0
 }
 
 impl PropListener {
-    fn new(object_id: AudioObjectID, selector: u32, on_change: impl FnMut() + Send + 'static) -> Option<Self> {
+    fn new(object_id: AudioObjectID, selector: u32, callback: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
         let address = AudioObjectPropertyAddress {
             mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain,
         };
-        let callback: Box<Box<dyn FnMut() + Send>> = Box::new(Box::new(on_change));
+        let id = next_handle_id(&NEXT_LISTENER_ID);
+        let entry = Arc::new(PropListenerEntry {
+            active: AtomicBool::new(true),
+            callback,
+        });
+        {
+            let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.insert(id, Arc::clone(&entry));
+        }
         let status = unsafe {
             AudioObjectAddPropertyListener(
                 object_id,
                 NonNull::from(&address),
                 Some(listener_shim),
-                (&*callback as *const Box<dyn FnMut() + Send>) as *mut c_void,
+                ptr::without_provenance_mut(id),
             )
         };
-        if status == kAudioHardwareNoError as i32 {
-            Some(Self { object_id, address, callback })
+        if status == kAudioHardwareNoError {
+            Some(Self { object_id, address, id, entry })
         } else {
+            entry.active.store(false, Ordering::Release);
+            let removed = {
+                let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+                map.remove(&id)
+            };
+            drop(removed);
             None
         }
     }
@@ -752,12 +868,18 @@ impl PropListener {
 
 impl Drop for PropListener {
     fn drop(&mut self) {
+        self.entry.active.store(false, Ordering::Release);
+        let removed = {
+            let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.remove(&self.id)
+        };
+        drop(removed);
         unsafe {
             let _ = AudioObjectRemovePropertyListener(
                 self.object_id,
                 NonNull::from(&self.address),
                 Some(listener_shim),
-                (&*self.callback as *const Box<dyn FnMut() + Send>) as *mut c_void,
+                ptr::without_provenance_mut(self.id),
             );
         }
     }
@@ -770,11 +892,10 @@ pub(super) struct TopologyWatcher {
 
 impl TopologyWatcher {
     pub(super) fn new(on_change: impl Fn() + Send + Sync + 'static) -> Option<Self> {
-        let cb = Arc::new(on_change);
+        let cb: Arc<dyn Fn() + Send + Sync> = Arc::new(on_change);
         let mut listeners = Vec::new();
         for selector in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice] {
-            let cb = cb.clone();
-            if let Some(l) = PropListener::new(kAudioObjectSystemObject as AudioObjectID, selector, move || cb()) {
+            if let Some(l) = PropListener::new(kAudioObjectSystemObject as AudioObjectID, selector, Arc::clone(&cb)) {
                 listeners.push(l);
             }
         }
@@ -790,11 +911,10 @@ pub(super) struct DeviceWatcher {
 impl DeviceWatcher {
     pub(super) fn new(raw_uid: &str, on_change: impl Fn() + Send + Sync + 'static) -> Option<Self> {
         let dev_id = find_device_by_uid(raw_uid)?;
-        let cb = Arc::new(on_change);
+        let cb: Arc<dyn Fn() + Send + Sync> = Arc::new(on_change);
         let mut listeners = Vec::new();
         for selector in [kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyDeviceIsAlive] {
-            let cb = cb.clone();
-            if let Some(l) = PropListener::new(dev_id, selector, move || cb()) {
+            if let Some(l) = PropListener::new(dev_id, selector, Arc::clone(&cb)) {
                 listeners.push(l);
             }
         }
@@ -862,5 +982,106 @@ mod tests {
         ] {
             assert!(!is_audio_router_bundle(normal_app, &dynamic), "must not exclude normal app: {normal_app}");
         }
+    }
+
+    #[test]
+    fn listener_shim_is_concurrent_and_drop_safe() {
+        let addr = AudioObjectPropertyAddress {
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_cb = Arc::clone(&hits);
+        let id = next_handle_id(&NEXT_LISTENER_ID);
+        let entry = Arc::new(PropListenerEntry {
+            active: AtomicBool::new(true),
+            callback: Arc::new(move || {
+                hits_cb.fetch_add(1, Ordering::Relaxed);
+            }),
+        });
+        {
+            let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.insert(id, Arc::clone(&entry));
+        }
+
+        // Fire concurrently from multiple threads with the same handle ID.
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..250 {
+                        let status = unsafe {
+                            listener_shim(0, 1, NonNull::from(&addr), ptr::without_provenance_mut(id))
+                        };
+                        assert_eq!(status, 0);
+                    }
+                });
+            }
+        });
+        assert_eq!(hits.load(Ordering::Relaxed), 8 * 250);
+
+        // Simulate Drop teardown: deactivate + remove from registry, then deliver late callbacks.
+        entry.active.store(false, Ordering::Release);
+        {
+            let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.remove(&id);
+        }
+        let late_status = unsafe { listener_shim(0, 1, NonNull::from(&addr), ptr::without_provenance_mut(id)) };
+        let null_status = unsafe { listener_shim(0, 1, NonNull::from(&addr), ptr::null_mut()) };
+        assert_eq!(late_status, 0);
+        assert_eq!(null_status, 0);
+        assert_eq!(hits.load(Ordering::Relaxed), 8 * 250);
+    }
+
+    #[test]
+    fn listener_shim_contains_panics() {
+        let addr = AudioObjectPropertyAddress {
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let id = next_handle_id(&NEXT_LISTENER_ID);
+        let entry = Arc::new(PropListenerEntry {
+            active: AtomicBool::new(true),
+            callback: Arc::new(|| panic!("boom inside listener")),
+        });
+        {
+            let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+            map.insert(id, entry);
+        }
+        let status = unsafe { listener_shim(0, 1, NonNull::from(&addr), ptr::without_provenance_mut(id)) };
+        assert_eq!(status, 0);
+        let mut map = listener_registry().write().unwrap_or_else(|e| e.into_inner());
+        map.remove(&id);
+    }
+
+    #[test]
+    fn tap_io_proc_ignores_null_and_stale_handles() {
+        let ts: AudioTimeStamp = unsafe { mem::zeroed() };
+        let abl: AudioBufferList = unsafe { mem::zeroed() };
+        let null_status = unsafe {
+            tap_io_proc(
+                0,
+                NonNull::from(&ts),
+                NonNull::from(&abl),
+                NonNull::from(&ts),
+                NonNull::from(&abl),
+                NonNull::from(&ts),
+                ptr::null_mut(),
+            )
+        };
+        let stale_status = unsafe {
+            tap_io_proc(
+                0,
+                NonNull::from(&ts),
+                NonNull::from(&abl),
+                NonNull::from(&ts),
+                NonNull::from(&abl),
+                NonNull::from(&ts),
+                ptr::without_provenance_mut(usize::MAX),
+            )
+        };
+        assert_eq!(null_status, 0);
+        assert_eq!(stale_status, 0);
     }
 }
