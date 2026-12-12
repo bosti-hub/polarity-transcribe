@@ -3,7 +3,11 @@
 import { sanitizeFileName } from "@/export/common";
 import { isTauri } from "./api";
 
-export const AUDIO_EXTENSIONS = ["m4a", "mp3", "wav", "aac", "ogg", "oga", "opus", "flac", "wma", "aiff", "aif", "amr", "caf", "mp4", "mov", "mkv", "webm", "m4v", "3gp"];
+export const AUDIO_EXTENSIONS = [
+  "m4a", "m4b", "mp3", "mp2", "wav", "w64", "aac", "ogg", "oga", "opus", "spx", "flac", "wma",
+  "aiff", "aif", "aifc", "amr", "awb", "3ga", "caf", "dss", "gsm", "mka", "weba",
+  "mp4", "mov", "mkv", "webm", "m4v", "3gp", "3g2", "wmv", "avi", "ts", "mts", "m2ts", "mpg", "mpeg", "flv", "mxf",
+];
 
 export function isAudioPath(path: string): boolean {
   const ext = path.split(".").pop()?.toLowerCase() ?? "";

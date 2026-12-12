@@ -149,6 +149,12 @@ has Apple notarise it; without them it builds as before (ad hoc).
   re-transcribing an interview while a batch runs (the progress screen should say it is
   waiting), "Run the rest again" after an output file could not be written, and a model-built
   codebook with a code named like an existing one.
+- Added 12 December 2026 (afternoon): expanded supported import formats to 40 audio/video
+  extensions (`3ga`, `w64`, `dss`, `spx`, `wmv`, `avi`, `mts`/`m2ts`/`ts`, `mxf`, etc.) and
+  corresponding pure-LGPL FFmpeg demuxers/decoders (`dss_sp`, `wmav1`, `wmavoice`, `adpcm_ima_qt`,
+  `speex`, `gsm`/`gsm_ms`, `avi`, `mpegts`, `mpegps`, `flv`, `mxf` — Windows FFmpeg sidecar rebuilt
+  at `3.9 MiB`, CI cache invalidates automatically on `scripts/build-ffmpeg.sh`). Multi-track video
+  (`-map 0:a:0`) and 4+ ch poly-WAV noted in DEVLOG for later.
 - Added 12 December 2026 (afternoon): fixed silent Setup audio preview for stream-copied quiet
   `.mp4`/`.m4a` files (`a.crossOrigin = "anonymous"` in `TrimPanel.tsx`), and switched Setup
   timeline playback follow to edge-crossing paging + 3 s manual scroll/zoom grace so panning/zooming

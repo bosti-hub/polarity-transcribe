@@ -151,11 +151,12 @@ mkdir -p "$BUILD_DIR"
 # ---------------------------------------------------------------------------------------------
 PROTOCOLS="file,pipe"
 # pcm_s16le: the app pipes raw aligned audio in when it renders the playback file.
-DEMUXERS="mov,mp3,wav,w64,flac,ogg,aac,matroska,amr,aiff,caf,asf,pcm_s16le,pcm_f32le"
-DECODERS="aac,aac_latm,mp3,mp3float,mp2,mp2float,flac,vorbis,opus,alac,amrnb,amrwb,wmav2,wmapro,ac3,eac3"
-DECODERS="$DECODERS,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be"
-DECODERS="$DECODERS,pcm_alaw,pcm_mulaw,adpcm_ima_wav,adpcm_ms"
-PARSERS="aac,aac_latm,mpegaudio,flac,vorbis,opus,ac3"
+# dss/gsm: Olympus/Philips dictaphones and telephony; avi/mpegts/mpegps/flv/mxf: lab cameras, AVCHD camcorders, OBS .ts, studio cameras.
+DEMUXERS="mov,mp3,wav,w64,flac,ogg,aac,matroska,amr,aiff,caf,asf,dss,gsm,avi,mpegts,mpegps,flv,mxf,pcm_s16le,pcm_f32le"
+DECODERS="aac,aac_latm,mp3,mp3float,mp2,mp2float,flac,vorbis,opus,speex,alac,amrnb,amrwb,dss_sp,wmav1,wmav2,wmapro,wmavoice,ac3,eac3,gsm,gsm_ms,nellymoser"
+DECODERS="$DECODERS,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be,pcm_s32be,pcm_f32be,pcm_dvd"
+DECODERS="$DECODERS,pcm_alaw,pcm_mulaw,adpcm_ima_wav,adpcm_ima_qt,adpcm_ima_oki,adpcm_ms,adpcm_g722,adpcm_g726,adpcm_g726le"
+PARSERS="aac,aac_latm,mpegaudio,flac,vorbis,opus,ac3,gsm"
 # libmp3lame: MP3 quote fragments.
 ENCODERS="aac,pcm_f32le,pcm_s16le,libmp3lame"
 # Raw PCM muxers are called pcm_* in configure (on the command line: -f f32le / -f s16le).

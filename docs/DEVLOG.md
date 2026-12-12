@@ -3,6 +3,38 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 12 December 2026 (afternoon): expanded audio/video import formats (dictaphones, cameras, phones)
+
+Audited real-world recording formats used by students and qualitative researchers against both
+`AUDIO_EXTENSIONS` (`src/lib/platform.ts`) and our minimal LGPL-only FFmpeg sidecar
+(`scripts/build-ffmpeg.sh`):
+
+- **Expanded UI / picker / drop / batch / watch extensions** from 19 to 40: added `m4b`, `mp2`,
+  `w64`, `spx`, `aifc`, `awb`, `3ga`, `dss`, `gsm`, `mka`, `weba` (audio) and `3g2`, `wmv`, `avi`,
+  `ts`, `mts`, `m2ts`, `mpg`, `mpeg`, `flv`, `mxf` (video).
+- **Expanded bundled FFmpeg 7.1.5 sidecar** (still 100% pure LGPL 2.1+, zero external libraries
+  besides LAME, static Windows build `4,130,816 bytes` / `3.9 MiB`, self-test passed):
+  - Demuxers added: `dss` (Olympus/Philips PocketMemo dictaphones), `gsm`, `avi` (classroom/lab
+    observation cameras), `mpegts` (AVCHD camcorders `.mts`/`.m2ts` and OBS crash-safe `.ts`),
+    `mpegps` (`.mpg`/`.mpeg`), `flv`, `mxf` (journalism/studio cameras).
+  - Decoders & parser added: `dss_sp`, `wmav1`, `wmavoice` (fixes Olympus/Philips/Windows voice-mode
+    `.wma` files that previously failed despite `.wma` being listed), `speex`, `gsm`, `gsm_ms`,
+    `nellymoser`, `pcm_s32be`, `pcm_f32be`, `pcm_dvd`, `adpcm_ima_qt` (Apple QuickTime/iOS `.caf`
+    and `.mov` IMA4), `adpcm_ima_oki`, `adpcm_g722`, `adpcm_g726`, `adpcm_g726le`, plus `gsm`
+    parser.
+  - Proprietary/encrypted formats that FFmpeg cannot read (`.ds2` DSS Pro, legacy Sony `.dvf`/`.msv`,
+    DRM `.m4p`) are documented in `record-import.{nl,en}.md` so users know to convert them to WAV/MP3
+    in the recorder's software.
+- **Noted for later (deliberately deferred for now):**
+  - **Multi-track video recordings** (e.g. OBS Studio `.mkv`/`.mp4` or camera files with separate
+    Track 1 = mic and Track 2 = system audio / second mic): `import.rs` currently reads only the
+    first audio stream (`-map 0:a:0`), silently ignoring stream 2. A future improvement should detect
+    multiple audio streams in `ffmpeg::probe` and offer to import them as separate speaker tracks
+    (or mix them).
+  - **4+ channel poly-WAV** (Zoom H6, PodTrak P4, RØDEcaster, Tascam DR-40X): imports cleanly via
+    stereo downmix (`aformat=channel_layouts=stereo`), without separating channels 3+ into their own
+    speaker tracks.
+
 ## 12 December 2026 (afternoon): Setup preview CORS silence fix and non-fighting timeline scroll
 
 Testing with the Carl Rogers demo videos caught two bugs in the Prepare / Setup panel:

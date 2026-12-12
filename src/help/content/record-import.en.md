@@ -28,8 +28,9 @@ The app opens your original recording read-only. It never changes, moves or dele
 :::
 
 ::: expert Formats, warnings and shortcuts
-- **Audio:** `m4a`, `mp3`, `wav`, `aac`, `ogg`, `oga`, `opus`, `flac`, `wma`, `aiff`, `aif`, `amr`, `caf`.
-- **Video:** `mp4`, `mov`, `mkv`, `webm`, `m4v`, `3gp` (sound track only).
+- **Audio:** `m4a`, `m4b`, `mp3`, `mp2`, `wav`, `w64`, `aac`, `ogg`, `oga`, `opus`, `spx`, `flac`, `wma` (including WMA Voice), `aiff`, `aif`, `aifc`, `amr`, `awb`, `3ga`, `caf`, `dss` (Olympus/Philips dictaphones), `gsm`, `mka`, `weba`.
+- **Video:** `mp4`, `mov`, `mkv`, `webm`, `m4v`, `3gp`, `3g2`, `wmv`, `avi`, `ts`, `mts`, `m2ts`, `mpg`, `mpeg`, `flv`, `mxf` (sound track only).
+- **Proprietary formats:** encrypted or closed formats such as `.ds2` (DSS Pro), legacy Sony `.dvf`/`.msv` and DRM-protected `.m4p` cannot be read directly; convert them to WAV or MP3 in the recorder's own software first.
 - **Clipping:** if a recording is distorted in many places, a warning appears on the recording card.
 - **Replace or remove:** use the `…` menu on a recording card in {ui:setup.title} to choose {ui:setup.replace} or {ui:setup.removeFile}.
 - **Waveform shortcuts:** {Space} (play/pause), {I} (start), {O} (end), {+} and {-} (zoom in/out).

@@ -28,8 +28,9 @@ De app opent je oorspronkelijke opname alleen om te lezen. Het bestand wordt noo
 :::
 
 ::: expert Formaten, waarschuwingen en sneltoetsen
-- **Audio:** `m4a`, `mp3`, `wav`, `aac`, `ogg`, `oga`, `opus`, `flac`, `wma`, `aiff`, `aif`, `amr`, `caf`.
-- **Video:** `mp4`, `mov`, `mkv`, `webm`, `m4v`, `3gp` (alleen het geluid wordt uitgelezen).
+- **Audio:** `m4a`, `m4b`, `mp3`, `mp2`, `wav`, `w64`, `aac`, `ogg`, `oga`, `opus`, `spx`, `flac`, `wma` (ook WMA Voice), `aiff`, `aif`, `aifc`, `amr`, `awb`, `3ga`, `caf`, `dss` (Olympus/Philips dictafoons), `gsm`, `mka`, `weba`.
+- **Video:** `mp4`, `mov`, `mkv`, `webm`, `m4v`, `3gp`, `3g2`, `wmv`, `avi`, `ts`, `mts`, `m2ts`, `mpg`, `mpeg`, `flv`, `mxf` (alleen het geluid wordt uitgelezen).
+- **Propriëtaire formaten:** versleutelde of gesloten formaten zoals `.ds2` (DSS Pro), oude Sony `.dvf`/`.msv` en DRM-beveiligde `.m4p` kunnen niet direct worden gelezen; zet ze eerst in de software van de recorder om naar WAV of MP3.
 - **Oversturing:** is de opname op veel plekken te hard opgenomen, dan toont de app een waarschuwing op de opnamekaart.
 - **Vervangen of verwijderen:** via het `…`-menu op de opnamekaart in {ui:setup.title} kies je {ui:setup.replace} of {ui:setup.removeFile}.
 - **Sneltoetsen op de waveform:** {Space} (afspelen/pauzeren), {I} (begin), {O} (einde), {+} en {-} (in- en uitzoomen).
