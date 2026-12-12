@@ -3,6 +3,17 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 12 December 2026 (afternoon): inline "Said by…" sentence counting with titles/abbreviations
+
+Assigning `"Hello, Dr. Rogers."` in the Carl Rogers *Gloria* transcript via **Said by…** split the
+paragraph into a new speaker turn instead of turning it into an inline reply (`[P01: Hello, Dr.
+Rogers.]`). `sentenceCount` (`src/editor/plugins.ts`) split naively on `/(?<=[.!?…])\s+/`, so the
+period in `Dr.` made it count 2 sentences. Updated `sentenceCount` to ignore non-sentence-ending
+periods in titles (`Dr.`, `Mr.`, `Mrs.`, `Ms.`, `Prof.`, `dhr.`, `mevr.`, `mw.`, `ir.`, `drs.`,
+`Ph.D.`, …), multi-letter dotted abbreviations (`o.a.`, `d.w.z.`, `e.g.`, `i.e.`, `z.B.`), common
+abbreviations (`bijv.`, `bv.`, `ca.`, `nr.`, `etc.`/`enz.`/`usw.` before lowercase), and initials
+(`C. R. Rogers`, excluding English `"I."`), covered in `src/editor/selection.test.ts`.
+
 ## 12 December 2026 (afternoon): expanded audio/video import formats (dictaphones, cameras, phones)
 
 Audited real-world recording formats used by students and qualitative researchers against both

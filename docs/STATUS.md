@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 11 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 12 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -149,12 +149,22 @@ has Apple notarise it; without them it builds as before (ad hoc).
   re-transcribing an interview while a batch runs (the progress screen should say it is
   waiting), "Run the rest again" after an output file could not be written, and a model-built
   codebook with a code named like an existing one.
-- Added 12 December 2026 (afternoon): expanded supported import formats to 40 audio/video
-  extensions (`3ga`, `w64`, `dss`, `spx`, `wmv`, `avi`, `mts`/`m2ts`/`ts`, `mxf`, etc.) and
-  corresponding pure-LGPL FFmpeg demuxers/decoders (`dss_sp`, `wmav1`, `wmavoice`, `adpcm_ima_qt`,
-  `speex`, `gsm`/`gsm_ms`, `avi`, `mpegts`, `mpegps`, `flv`, `mxf` — Windows FFmpeg sidecar rebuilt
-  at `3.9 MiB`, CI cache invalidates automatically on `scripts/build-ffmpeg.sh`). Multi-track video
-  (`-map 0:a:0`) and 4+ ch poly-WAV noted in DEVLOG for later.
+- Added 12 December 2026 (afternoon, builds 175–176): expanded supported import formats to 40
+  audio/video extensions (`3ga`, `w64`, `dss`, `spx`, `wmv`, `avi`, `mts`/`m2ts`/`ts`, `mxf`, etc.)
+  and corresponding pure-LGPL FFmpeg demuxers/decoders (`dss_sp`, `wmav1`, `wmavoice`,
+  `adpcm_ima_qt`, `speex`, `gsm`/`gsm_ms`, `avi`, `mpegts`, `mpegps`, `flv`, `mxf` — Windows FFmpeg
+  sidecar rebuilt at `3.9 MiB`, CI cache invalidates automatically on `scripts/build-ffmpeg.sh`).
+  Multi-track video (`-map 0:a:0`) and 4+ ch poly-WAV noted in DEVLOG for later. Also fixed
+  `sentenceCount` (`src/editor/plugins.ts`) so periods in titles/abbreviations (`Dr.`, `Prof.`,
+  `o.a.`, `bijv.`, initials) do not split a single sentence into a separate speaker turn when using
+  "Said by…" (caught on `"Hello, Dr. Rogers."` in the Carl Rogers *Gloria* demo).
+- Local demo material & build notes (12 December 2026): a local A–Z demo outline based on the two
+  Carl Rogers interviews sits in `docs/tutorial/demo-outline-rogers.md` (gitignored); `demo/carlrogers/`
+  is excluded in `.git/info/exclude`. Both Carl Rogers films (1965 *Gloria* and 1977 *Hurt and
+  Anger*) are **not** public domain (95-year US copyright, actively licensed via Alexander Street)
+  and must not replace the bundled ElevenLabs demo study. Latest local Windows Vulkan installer
+  built: `Polarity Transcribe 1.0.0 build 176.exe` (`6a4c8bf`, `27.9 MB`, with the rebuilt `3.9 MiB`
+  FFmpeg sidecar).
 - Added 12 December 2026 (afternoon): fixed silent Setup audio preview for stream-copied quiet
   `.mp4`/`.m4a` files (`a.crossOrigin = "anonymous"` in `TrimPanel.tsx`), and switched Setup
   timeline playback follow to edge-crossing paging + 3 s manual scroll/zoom grace so panning/zooming
