@@ -521,6 +521,7 @@ fn merge_study(here: &mut Study, theirs: &Study) -> (HashMap<String, String>, Ha
     add(&mut here.keep_terms, &theirs.keep_terms);
     add(&mut here.attributes, &theirs.attributes);
     add(&mut here.glossary, &theirs.glossary);
+    add(&mut here.custom_tags, &theirs.custom_tags);
     // Merge codes added by the colleague (main codes first so subcode parents resolve cleanly).
     let before_codes = here.codes.clone();
     let mut remapped_codes: HashMap<String, String> = HashMap::new();

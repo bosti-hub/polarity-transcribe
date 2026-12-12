@@ -342,7 +342,11 @@ export function StudyCodebookBuild({
             <Callout>{t("build.what")}</Callout>
             {interviews.length < 2 && <Callout tone="warn">{t("build.fewInterviews")}</Callout>}
             <p className="text-sm text-fg-2">
-              {t("build.counts", { codes: codes.length, n: interviews.length, list: interviews.map((iv) => `${iv.label} (${iv.codings.length})`).join(", ") })}
+              {t("build.counts", {
+                codes: codes.length,
+                n: interviews.length,
+                list: interviews.map((iv) => t("build.interviewCount", { label: iv.label, n: iv.codings.length })).join(", "),
+              })}
             </p>
             <Field label={t("model.context")} hint={t("build.contextHint")}>
               <textarea value={context} rows={2} spellCheck onChange={(e) => setContext(e.target.value)} placeholder={t("model.contextPlaceholder")} className={AREA} />

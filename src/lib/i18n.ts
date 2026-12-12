@@ -485,7 +485,8 @@ const nl = {
     description: "Eén codeboek voor de hele studie, zodat niet het interview dat het eerst gecodeerd werd de codes bepaalt.",
     what: "Het model krijgt geen transcripttekst: alleen de codes met hun beschrijving, hoe vaak elk interview ze gebruikt en een paar redenen bij coderingen, met de vervangingsregels van de studie toegepast. Het stelt een gezamenlijk codeboek voor, met neutrale namen en beschrijvingen, en zegt waar elke bestaande code in opgaat.",
     fewInterviews: "Maar één interview heeft coderingen. Samenstellen helpt vooral als meer interviews gecodeerd zijn, liefst eerst elk open.",
-    counts: "{codes} {codes:code|codes}, gebruikt in {n} {n:interview|interviews}: {list}.",
+    counts: "{codes} {codes:code|codes} in het codeboek, gebruikt in {n} {n:interview|interviews}: {list}.",
+    interviewCount: "{label} ({n} {n:codering|coderingen})",
     interview: "Interview",
     copy: "Pakket kopiëren",
     copyHint: "Plak het in een nieuwe chat bij een model dat je instelling toestaat.",
@@ -1130,6 +1131,7 @@ const nl = {
     tags: "Notaties",
     tagsHint: "Klik om in te voegen bij de cursor, of sleep een notatie naar een plek in de tekst.",
     tagsEmpty: "Nog geen notaties. Voeg hieronder je eigen notatie toe.",
+    tagsStudy: "Wijzigingen gelden voor alle interviews in {study}.",
     applied: "{n} {n:vervanging|vervangingen} uitgevoerd",
     restoreTags: "Standaardlabels terugzetten",
     addTag: "Eigen notatie toevoegen",
@@ -2100,7 +2102,8 @@ const en: Dict = {
     description: "One codebook for the whole study, so the interview coded first does not decide the codes.",
     what: "The model gets no transcript text: only the codes with their descriptions, how often each interview uses them and a few reasons given with codings, with the study's replacement rules applied. It proposes a shared codebook, with neutral names and descriptions, and says where each existing code goes.",
     fewInterviews: "Only one interview has codings. Building helps most when more interviews are coded, preferably each one openly first.",
-    counts: "{codes} {codes:code|codes}, used in {n} {n:interview|interviews}: {list}.",
+    counts: "{codes} {codes:code|codes} in the codebook, used in {n} {n:interview|interviews}: {list}.",
+    interviewCount: "{label} ({n} {n:coding|codings})",
     interview: "Interview",
     copy: "Copy package",
     copyHint: "Paste it in a new chat with a model your institution allows.",
@@ -2745,6 +2748,7 @@ const en: Dict = {
     tags: "Annotations",
     tagsHint: "Click to insert at the cursor, or drag an annotation to a place in the text.",
     tagsEmpty: "No annotations yet. Add your own below.",
+    tagsStudy: "Changes apply to all interviews in {study}.",
     applied: "{n} {n:replacement|replacements} made",
     restoreTags: "Restore default labels",
     addTag: "Add custom annotation",
@@ -3283,7 +3287,7 @@ export function useT(): TFn {
   return useCallback((key, params) => translate(lang, key, params), [lang]);
 }
 
-/** Default behavioural tags per transcript language (shortcut order). */
+/** Default behavioural tags per app interface language (shortcut order). */
 export const DEFAULT_TAGS: Record<Language, string[]> = {
   nl: ["[lacht]", "[zucht]", "[emotioneel]", "[stilte]", "[onverstaanbaar]"],
   en: ["[laughs]", "[sighs]", "[emotional]", "[silence]", "[inaudible]"],

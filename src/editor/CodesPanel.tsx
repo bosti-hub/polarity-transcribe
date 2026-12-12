@@ -51,8 +51,8 @@ export function CodesPanel({
   onViewCoder,
   onHelp,
 }: {
-  /** A passage clicked in the text: its code opens and the passage is shown. */
-  focus: { code: string; coding: string; n: number } | null;
+  /** A passage clicked in the text: its code or waiting proposal opens and scrolls into view. */
+  focus: (({ kind: "coding"; code: string; id: string } | { kind: "proposal"; id: string }) & { n: number }) | null;
   /** Ids of the codings and proposals at the text cursor. */
   here: string[];
   codes: Code[];
@@ -111,11 +111,14 @@ export function CodesPanel({
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!focus) return;
-    setOpen(focus.code);
-    setFlash(focus.coding);
-    // After the row has opened: show the passage (or the row, for a long list of passages).
+    if (focus.kind === "coding") setOpen(focus.code);
+    setFlash(focus.id);
+    // After any code row has opened: show the passage or proposal in view.
     const id = window.setTimeout(() => {
-      const el = document.querySelector(`[data-coding="${focus.coding}"]`) ?? document.querySelector(`[data-code-row="${focus.code}"]`);
+      const el =
+        focus.kind === "proposal"
+          ? document.querySelector(`[data-proposal="${focus.id}"]`)
+          : (document.querySelector(`[data-coding="${focus.id}"]`) ?? document.querySelector(`[data-code-row="${focus.code}"]`));
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 60);
     return () => window.clearTimeout(id);
@@ -165,7 +168,18 @@ export function CodesPanel({
       </div>
 
       {proposals.length > 0 && (
-        <Proposals proposals={proposals} codes={codes} byId={byId} passage={passage} meta={meta} onPlay={onPlay} onAccept={onAccept} onReject={onReject} />
+        <Proposals
+          proposals={proposals}
+          codes={codes}
+          byId={byId}
+          here={here}
+          flash={flash}
+          passage={passage}
+          meta={meta}
+          onPlay={onPlay}
+          onAccept={onAccept}
+          onReject={onReject}
+        />
       )}
       {(layers.length > 0 || hiddenLayers.has("own")) && (
         <Layers layers={layers} own={ownCount} hidden={hiddenLayers} inStudy={inStudy} onToggle={onToggleLayer} onKeep={onKeepLayer} onUndo={onUndoLayer} />
@@ -563,6 +577,8 @@ function Proposals({
   proposals,
   codes,
   byId,
+  here,
+  flash,
   passage,
   meta,
   onPlay,
@@ -572,6 +588,8 @@ function Proposals({
   proposals: Proposal[];
   codes: Code[];
   byId: Map<string, Code>;
+  here: string[];
+  flash: string | null;
   passage: (s: number, e: number) => string;
   meta: (speaker: string, s: number) => string;
   onPlay: (s: number) => void;
@@ -623,17 +641,32 @@ function Proposals({
           </Button>
         </div>
       )}
-      <ul className="mt-2.5 flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+      <ul className="mt-2.5 flex max-h-[60vh] flex-col gap-2 overflow-y-auto p-0.5">
         {sorted.map((p) => {
           const code = p.code ? byId.get(p.code) : undefined;
           const fresh = !code && p.newCode ? colors.get(normalizeName(p.newCode)) : undefined;
           const color = code ? codeColor(code) : fresh !== undefined ? codeColor({ color: fresh }) : undefined;
+          const ring = color ?? "var(--accent)";
+          const active = here.includes(p.id);
+          const flashed = flash === p.id;
           // A subcode is shown with its main code, so the whole name can be read.
           const label = code ? codeLabel(code, codes) : (p.newCode ?? t("coding.deleted"));
           return (
-            <li key={p.id} className="rounded-lg border border-line bg-surface p-2" style={color ? { borderLeft: `3px solid ${color}` } : undefined}>
+            <li
+              key={p.id}
+              data-proposal={p.id}
+              className={cx("rounded-lg border border-line bg-surface p-2 transition-shadow", flashed && "anim-pop")}
+              style={{
+                ...(color ? { borderLeft: `3px solid ${color}` } : {}),
+                ...(flashed ? { boxShadow: `0 0 0 2.5px ${ring}` } : active ? { boxShadow: `0 0 0 1px ${ring}` } : {}),
+              }}
+            >
               <div className="flex items-start gap-1.5">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onPlay(p.s)}
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5 text-left"
+                >
                   <span
                     className="inline-flex min-w-0 max-w-full items-start gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] leading-snug font-medium"
                     style={color ? { background: `color-mix(in srgb, ${color} 14%, transparent)` } : undefined}
@@ -647,7 +680,7 @@ function Proposals({
                       {t("coding.doubt")}
                     </span>
                   )}
-                </div>
+                </button>
                 <IconButton label={t("coding.accept")} size="sm" onClick={() => onAccept([p.id])}>
                   <Check className="size-3.5" />
                 </IconButton>
@@ -655,7 +688,7 @@ function Proposals({
                   <X className="size-3.5" />
                 </IconButton>
               </div>
-              <button onClick={() => onPlay(p.s)} className="mt-1.5 w-full text-left">
+              <button type="button" onClick={() => onPlay(p.s)} className="mt-1.5 w-full text-left">
                 <p className="line-clamp-4 text-xs leading-relaxed">{passage(p.s, p.e)}</p>
                 {p.reason && <p className="mt-1 text-[11px] leading-snug text-fg-2 italic">{reasonText(p.reason)}</p>}
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">

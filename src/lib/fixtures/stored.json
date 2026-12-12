@@ -33,7 +33,9 @@
         "before": 40,
         "n": 24
       }
-    ]
+    ],
+    "customTags": ["[kucht]"],
+    "hiddenTags": ["[zucht]"]
   },
   "extras": {
     "anonymize": [{ "find": "Anna", "replace": "[P01]" }],

@@ -144,6 +144,7 @@ function SpeakerRow({ speaker, index, onRename }: { speaker: Speaker; index: num
 export function TagsPanel({
   defaults,
   custom,
+  studyName,
   onInsert,
   drag,
   onAdd,
@@ -153,6 +154,8 @@ export function TagsPanel({
   /** Built-in labels still in the list. */
   defaults: string[];
   custom: string[];
+  /** Study name when the interview belongs to a study (changes apply study-wide). */
+  studyName?: string | null;
   onInsert: (tag: string) => void;
   /** Dragging an annotation into the text. */
   drag?: TagDrag;
@@ -174,7 +177,10 @@ export function TagsPanel({
   return (
     <div>
       <PanelTitle>{t("editor.tags")}</PanelTitle>
-      <p className="-mt-1 mb-2 text-xs leading-relaxed text-muted">{all.length ? t("editor.tagsHint") : t("editor.tagsEmpty")}</p>
+      <p className="-mt-1 mb-2 text-xs leading-relaxed text-muted">
+        {all.length ? t("editor.tagsHint") : t("editor.tagsEmpty")}
+        {studyName ? ` ${t("editor.tagsStudy", { study: studyName })}` : ""}
+      </p>
       <div className="flex flex-col gap-1">
         {all.map((tag, i) => (
           <div key={tag} className="group flex items-center gap-1">

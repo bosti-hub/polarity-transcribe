@@ -147,6 +147,10 @@ export interface Study {
   codes?: Code[];
   /** What happened to the codebook, oldest first (missing when nothing was logged yet). */
   codebookLog?: CodebookEvent[];
+  /** Custom annotation tags shared across interviews of the study (e.g. "[kucht]"). */
+  customTags?: string[];
+  /** Built-in annotation tags hidden for interviews of the study. */
+  hiddenTags?: string[];
 }
 
 /**
@@ -188,6 +192,8 @@ export interface StudyPatch {
   codes?: Code[];
   /** What the change to the codes is when the app makes it as one step (logged instead of the changes code by code). */
   codebookEvent?: Omit<CodebookEvent, "at">;
+  customTags?: string[];
+  hiddenTags?: string[];
 }
 
 // ---------------------------------------------------------------- voice recognition (proof of concept)

@@ -90,6 +90,8 @@ pub struct StudyPatch {
     /// What the change to the codes is, when the app makes it as one step (a merge, building the
     /// codebook, an undo): logged instead of the changes code by code.
     codebook_event: Option<CodebookEvent>,
+    custom_tags: Option<Vec<String>>,
+    hidden_tags: Option<Vec<String>>,
 }
 
 /// Codes with a name and an id, one per id, at most 500. A subcode's main code must exist and be
@@ -167,6 +169,12 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         }
         if let Some(on) = patch.voice_recognition {
             s.voice_recognition = on;
+        }
+        if let Some(list) = patch.custom_tags {
+            s.custom_tags = clean_list(list, 50);
+        }
+        if let Some(list) = patch.hidden_tags {
+            s.hidden_tags = Some(clean_list(list, 20));
         }
         let now = pt_core::fsutil::now_ms();
         let stamped = patch.codebook_event.map(|e| CodebookEvent { at: now, ..e });

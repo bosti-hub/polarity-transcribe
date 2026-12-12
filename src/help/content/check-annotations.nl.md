@@ -22,17 +22,17 @@ Met notaties tussen vierkante haken leg je vast wat er naast de woorden gebeurt,
 
 - **Eigen notatie toevoegen.** Open het zijpaneel {ui:editor.tags}, typ onderaan een woord of korte beschrijving (haakjes zet de app er zelf omheen) en klik op {ui:editor.addTag} of druk op {Enter}.
 - **Verwijderen en terugzetten.** Klik naast een notatie op {ui:common.remove} om hem uit de lijst te halen. Heb je standaardnotaties verwijderd, dan verschijnt onderaan {ui:editor.restoreTags}.
-- **Taal van notaties.** Bij een Nederlands interview zijn de standaardnotaties Nederlands (`[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]`, `[onverstaanbaar]`). Bij een Engels interview zijn ze Engels (`[laughs]`, `[sighs]`, `[emotional]`, `[silence]`, `[inaudible]`). Bij interviews in een van de andere 28 talen volgen ze de taal van de app die gekozen was bij het opzetten.
+- **Taal van notaties.** Standaard volgen de notatieknoppen de taal van de app-interface (`[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]`, `[onverstaanbaar]` in het Nederlands; `[laughs]`, `[sighs]`, `[emotional]`, `[silence]`, `[inaudible]` in het Engels), ongeacht de spreektaal van het interview. Pas je de lijst zelf aan, dan bewaart de app jouw eigen keuzes.
 
 ::: beginner Waarom notaties tussen haken staan
-In kwalitatief onderzoek kan een zucht, lach of lange stilte de betekenis van een uitspraak veranderen. Doordat notaties tussen vierkante haken staan, blijven ze duidelijk gescheiden van de gesproken woorden. Bij een REFI-QDA-export worden notaties zelfs als aparte codes meegenomen.
+In kwalitatief onderzoek kan een zucht, lach of lange stilte de betekenis van een uitspraak veranderen. Doordat notaties tussen vierkante haken staan, blijven ze duidelijk gescheiden van de gesproken woorden.
 :::
 
 ::: expert Bijzondere regels voor [onverstaanbaar] en hoorcolleges
 - Alle gewone notaties worden *achter* een eventuele selectie gezet, zodat je tekst niet per ongeluk verdwijnt. Alleen `[onverstaanbaar]` (of `[inaudible]`) vervangt de geselecteerde tekst en voegt automatisch de tijd in de opname toe, bijvoorbeeld `[onverstaanbaar 12:31]`. Dat gaat alleen binnen één beurt: een selectie over een sprekerwissel heen weigert de app, omdat de beurten dan zouden samenvoegen.
 - Een woord tussen haken dat herkend of geïmporteerd is, of dat met zoeken en vervangen in de plaats van een woord kwam (zoals `[naam 1]`), blijft een woord met zijn plek in de opname. Alleen haken die je zelf typt worden een notatie.
 - Bij een hoorcollege of een niet-woordelijk transcript staan de standaardnotaties eerst verborgen; met {ui:editor.restoreTags} zet je ze zo nodig terug.
-- Eigen notaties worden per interview bewaard.
+- Eigen notaties en verborgen standaardlabels worden per studie bewaard (en voor losse interviews buiten een studie per interview).
 :::
 
 ::: tip Schone leesversie bij exporteren

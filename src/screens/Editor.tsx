@@ -120,7 +120,7 @@ import { safeGetItem, safeSetItem } from "@/lib/localData";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
-import type { AnonymizeRule, Code, Coding, ModelLogEntry, Project, ProjectExtras, Proposal, Round, Speaker, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Code, Coding, ModelLogEntry, Project, ProjectExtras, Proposal, Round, Speaker, StudyPatch, Transcript } from "@/lib/types";
 import { bcp47, tagLanguage } from "@/lib/languages";
 
 interface Loaded {
@@ -645,12 +645,24 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // the built-in labels ([lacht], [stilte], ...); "Restore" in the panel brings them back.
   const lecture = project.speakerCount === 1 || project.verbatim === false;
   const tagLang = tagLanguage(transcript);
-  const hiddenTags = useMemo(
-    () => extras.hiddenTags ?? (lecture ? DEFAULT_TAGS[tagLang] : []),
-    [extras.hiddenTags, lecture, tagLang],
-  );
-  const defaultTags = useMemo(() => DEFAULT_TAGS[tagLang].filter((tag) => !hiddenTags.includes(tag)), [tagLang, hiddenTags]);
-  const tags = useMemo(() => [...defaultTags, ...extras.customTags], [defaultTags, extras.customTags]);
+  // Built-in annotation buttons follow the app's interface language unless customised (saved per
+  // study, or per interview outside a study).
+  const uiTagLang = settings.uiLanguage;
+  const customTags = useMemo(() => {
+    const studyCustom = study?.customTags ?? [];
+    if (!study) return extras.customTags;
+    return [...studyCustom, ...extras.customTags.filter((x) => !studyCustom.includes(x))];
+  }, [study, extras.customTags]);
+  const hiddenTags = useMemo(() => {
+    if (study) {
+      if (study.hiddenTags !== undefined) return study.hiddenTags;
+      if (extras.hiddenTags && extras.hiddenTags.length > 0) return extras.hiddenTags;
+      return lecture ? DEFAULT_TAGS[uiTagLang] : [];
+    }
+    return extras.hiddenTags ?? (lecture ? DEFAULT_TAGS[uiTagLang] : []);
+  }, [study, extras.hiddenTags, lecture, uiTagLang]);
+  const defaultTags = useMemo(() => DEFAULT_TAGS[uiTagLang].filter((tag) => !hiddenTags.includes(tag)), [uiTagLang, hiddenTags]);
+  const tags = useMemo(() => [...defaultTags, ...customTags], [defaultTags, customTags]);
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
 
@@ -661,6 +673,66 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     },
     [project.id, toast],
   );
+
+  const saveStudyTags = useCallback(
+    (patch: Pick<StudyPatch, "customTags" | "hiddenTags">) => {
+      const current = study && useApp.getState().studies.find((x) => x.id === study.id);
+      if (!current) return;
+      useApp.getState().putStudy({ ...current, ...patch });
+      api.updateStudy(current.id, patch).catch((e) => toast(errorMessage(e), "error"));
+    },
+    [study, toast],
+  );
+
+  const addAnnotationTag = useCallback(
+    (tag: string) => {
+      if (DEFAULT_TAGS[uiTagLang].includes(tag)) {
+        const nextHidden = hiddenTags.filter((x) => x !== tag);
+        if (study) {
+          saveStudyTags({ hiddenTags: nextHidden });
+          if (extras.hiddenTags?.includes(tag)) saveExtras({ ...extras, hiddenTags: extras.hiddenTags.filter((x) => x !== tag) });
+        } else {
+          saveExtras({ ...extras, hiddenTags: nextHidden });
+        }
+        return;
+      }
+      if (study) {
+        saveStudyTags({ customTags: [...customTags, tag] });
+      } else {
+        saveExtras({ ...extras, customTags: [...extras.customTags, tag] });
+      }
+    },
+    [uiTagLang, hiddenTags, study, saveStudyTags, extras, saveExtras, customTags],
+  );
+
+  const removeAnnotationTag = useCallback(
+    (tag: string) => {
+      if (study) {
+        if (customTags.includes(tag)) {
+          saveStudyTags({ customTags: customTags.filter((x) => x !== tag) });
+          if (extras.customTags.includes(tag)) saveExtras({ ...extras, customTags: extras.customTags.filter((x) => x !== tag) });
+        } else {
+          saveStudyTags({ hiddenTags: [...new Set([...hiddenTags, tag])] });
+        }
+        return;
+      }
+      saveExtras(
+        extras.customTags.includes(tag)
+          ? { ...extras, customTags: extras.customTags.filter((x) => x !== tag) }
+          : { ...extras, hiddenTags: [...new Set([...hiddenTags, tag])] },
+      );
+    },
+    [study, customTags, saveStudyTags, extras, saveExtras, hiddenTags],
+  );
+
+  const restoreDefaultTags = useCallback(() => {
+    if (study) {
+      saveStudyTags({ hiddenTags: [] });
+      if (extras.hiddenTags && extras.hiddenTags.length > 0) saveExtras({ ...extras, hiddenTags: [] });
+    } else {
+      saveExtras({ ...extras, hiddenTags: [] });
+    }
+  }, [study, saveStudyTags, extras, saveExtras]);
 
   const renameSpeaker = useCallback(
     (id: string, name: string) => {
@@ -1413,8 +1485,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   drawnRef.current = drawn;
   // The passages at the text cursor, drawn stronger and marked in the Codes panel.
   const [cursorSpans, setCursorSpans] = useState<string[]>([]);
-  // A passage clicked in the text: its code opens in the Codes panel.
-  const [codeFocus, setCodeFocus] = useState<{ code: string; coding: string; n: number } | null>(null);
+  // A passage clicked in the text: its code (or waiting proposal) opens and scrolls into view.
+  const [codeFocus, setCodeFocus] = useState<({ kind: "coding"; code: string; id: string } | { kind: "proposal"; id: string }) & { n: number } | null>(null);
   useEffect(() => {
     const ed = editorRef.current;
     if (!ed || ed.isDestroyed) return;
@@ -1440,8 +1512,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     if (panel !== "codes") setCursorSpans([]);
   }, [panel]);
   /**
-   * After a click in the text: with the Codes panel open, the code of the passage there opens in
-   * it. Where several codes lie on the text, each further click there opens the next one.
+   * After a click in the text: with the Codes panel open, the code (or waiting proposal) of the
+   * passage there opens and scrolls into view. Where several lie on the text, each further click
+   * cycles to the next one.
    */
   const cycleRef = useRef({ key: "", i: 0 });
   const focusCodeAtCursor = useCallback(() => {
@@ -1449,10 +1522,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     if (!ed || panelRef.current !== "codes" || !ed.state.selection.empty) return;
     const at = timeAt(ed.state.doc, ed.state.selection.from);
     if (at === null) return;
-    // Shortest passage first: with codings inside codings, the one clicked most precisely.
+    // Shortest passage first: with overlapping codings or proposals, the one clicked most precisely.
     const hits = spansAt(drawnRef.current, at)
-      .filter((x) => !x.proposed && x.code)
-      .sort((a, b) => a.e - a.s - (b.e - b.s) || a.s - b.s);
+      .filter((x) => x.proposed || x.code)
+      .sort((a, b) => a.e - a.s - (b.e - b.s) || a.s - b.s || Number(!!a.proposed) - Number(!!b.proposed));
     if (!hits.length) {
       cycleRef.current = { key: "", i: 0 };
       return;
@@ -1461,7 +1534,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     const i = cycleRef.current.key === key ? (cycleRef.current.i + 1) % hits.length : 0;
     cycleRef.current = { key, i };
     const hit = hits[i];
-    setCodeFocus({ code: hit.code!, coding: hit.id, n: Date.now() });
+    setCodeFocus(hit.proposed ? { kind: "proposal", id: hit.id, n: Date.now() } : { kind: "coding", code: hit.code!, id: hit.id, n: Date.now() });
   }, []);
   // The codes of the passage under the mouse, as a label next to it.
   const [codeHover, setCodeHover] = useState<{ x: number; y: number; w: number; items: DrawnSpan[] } | null>(null);
@@ -1887,7 +1960,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 {panel !== "codes" ? (
                   <span className="text-xs text-muted">{t("coding.hoverOpen")}</span>
                 ) : (
-                  codeHover.items.filter((x) => !x.proposed).length > 1 && <span className="text-xs text-muted">{t("coding.hoverCycle")}</span>
+                  codeHover.items.length > 1 && <span className="text-xs text-muted">{t("coding.hoverCycle")}</span>
                 )}
               </div>
             )}
@@ -1961,18 +2034,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
             {panel === "tags" && (
               <TagsPanel
                 defaults={defaultTags}
-                custom={extras.customTags}
+                custom={customTags}
+                studyName={study?.name}
                 onInsert={insertTag}
                 drag={tagDrag}
-                onAdd={(tag) => saveExtras({ ...extras, customTags: [...extras.customTags, tag] })}
-                onRemove={(tag) =>
-                  saveExtras(
-                    extras.customTags.includes(tag)
-                      ? { ...extras, customTags: extras.customTags.filter((x) => x !== tag) }
-                      : { ...extras, hiddenTags: [...hiddenTags, tag] },
-                  )
-                }
-                onRestoreDefaults={hiddenTags.length > 0 ? () => saveExtras({ ...extras, hiddenTags: [] }) : undefined}
+                onAdd={addAnnotationTag}
+                onRemove={removeAnnotationTag}
+                onRestoreDefaults={defaultTags.length < DEFAULT_TAGS[uiTagLang].length ? restoreDefaultTags : undefined}
               />
             )}
             {panel === "anonymize" && (

@@ -53,6 +53,12 @@ pub struct Study {
     /// What happened to the codebook, oldest first (see [`log_codebook`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub codebook_log: Vec<CodebookEvent>,
+    /// Custom annotation tags (e.g. `"[kucht]"`) shared across interviews of the study.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_tags: Vec<String>,
+    /// Built-in annotation tags hidden for interviews of the study (`None` = default behaviour).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden_tags: Option<Vec<String>>,
 }
 
 /// One change to the codebook, kept in the study's log. Which fields are set depends on `kind`:
@@ -230,6 +236,8 @@ impl Default for Study {
             voice_recognition: false,
             codes: Vec::new(),
             codebook_log: Vec::new(),
+            custom_tags: Vec::new(),
+            hidden_tags: None,
         }
     }
 }

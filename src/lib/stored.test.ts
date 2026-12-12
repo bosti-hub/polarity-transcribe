@@ -33,6 +33,8 @@ const study: Full<Study> = {
   voiceRecognition: true,
   codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p", createdAt: 5 }],
   codebookLog: [{ at: 9, kind: "built", code: "c", names: ["A"], from: "x", to: "y", model: "M", text: "antwoord", package: "pakket", before: 40, n: 24 }],
+  customTags: ["[kucht]"],
+  hiddenTags: ["[zucht]"],
 };
 
 const extras: Full<ProjectExtras> = {

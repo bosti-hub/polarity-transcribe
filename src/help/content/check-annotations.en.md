@@ -22,17 +22,17 @@ Bracketed annotations let you record what happens alongside the words, such as `
 
 - **Add a custom annotation.** Open the {ui:editor.tags} panel, type a word or short phrase at the bottom (the app adds the brackets for you) and click {ui:editor.addTag} or press {Enter}.
 - **Remove or restore.** Click {ui:common.remove} next to an annotation to take it off the list. If you removed any built-in annotations, {ui:editor.restoreTags} appears at the bottom.
-- **Annotation language.** For a Dutch interview the default annotations are Dutch (`[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]`, `[onverstaanbaar]`). For an English interview they are English (`[laughs]`, `[sighs]`, `[emotional]`, `[silence]`, `[inaudible]`). For the other 28 interview languages they follow the app language that was active when the interview was set up.
+- **Annotation language.** By default the annotation buttons follow the app interface language (`[laughs]`, `[sighs]`, `[emotional]`, `[silence]`, `[inaudible]` in English; `[lacht]`, `[zucht]`, `[emotioneel]`, `[stilte]`, `[onverstaanbaar]` in Dutch), regardless of the spoken interview language. Once you customise the list, the app keeps your choices.
 
 ::: beginner Why annotations are placed in brackets
-In qualitative research, a sigh, laugh or long silence can change what an utterance means. Putting annotations in square brackets keeps them visibly separate from spoken words. In a REFI-QDA export, annotations are even exported as codes.
+In qualitative research, a sigh, laugh or long silence can change what an utterance means. Putting annotations in square brackets keeps them visibly separate from spoken words.
 :::
 
 ::: expert Special behaviour of [inaudible] and lectures
 - Ordinary annotations are inserted *after* any selected text so you never overwrite words by accident. Only `[inaudible]` (or `[onverstaanbaar]`) replaces the selected text and automatically records the time in the recording, for example `[inaudible 12:31]`. It replaces text within one turn only: a selection across a change of speaker is refused, because it would merge the turns.
 - A word in brackets that was recognised or imported, or that replaced a word through find and replace (such as `[name 1]`), stays a word with its place in the audio. Only brackets you type yourself become an annotation.
 - For a lecture or a non-verbatim transcript, built-in annotations start hidden; click {ui:editor.restoreTags} if you want them back.
-- Custom annotations are saved per interview.
+- Custom annotations and hidden defaults are saved per study (and per interview for standalone interviews outside a study).
 :::
 
 ::: tip A clean reading version on export
