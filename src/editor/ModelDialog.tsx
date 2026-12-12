@@ -8,6 +8,7 @@ import { Check, CheckCircle2, ClipboardCopy, FolderDown, ShieldCheck } from "luc
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Segmented, TextInput } from "@/components/ui";
 import { anonymizeText, anonymizeTranscript, findDetails, type OutsideText } from "@/lib/anonymize";
+import { safeGetItem, safeSetItem } from "@/lib/localData";
 import { coderOf } from "@/lib/agreement";
 import {
   answeredParts,
@@ -133,7 +134,7 @@ export function ModelDialog({
   const [scope, setScopeState] = useState<CodingScope>("normal");
   const setScope = (v: CodingScope) => {
     setScopeState(v);
-    localStorage.setItem(scopeKey, v);
+    safeSetItem(scopeKey, v);
   };
   // With a codebook: use it, or code openly as if there were none yet (one choice per study, so
   // every interview of a first phase is coded the same way).
@@ -141,7 +142,7 @@ export function ModelDialog({
   const [fresh, setFreshState] = useState(false);
   const setFresh = (v: boolean) => {
     setFreshState(v);
-    localStorage.setItem(freshKey, v ? "1" : "0");
+    safeSetItem(freshKey, v ? "1" : "0");
   };
   // Code the whole interview, or only the fragments that have no code yet.
   const [mode, setMode] = useState<"all" | "open">("all");
@@ -151,7 +152,7 @@ export function ModelDialog({
   // Open coding: let the model group its codes under main codes.
   const [groups, setGroups] = useState(true);
   const usedModelKey = "pt.coding.usedModel";
-  const [usedModel, setUsedModel] = useState(() => localStorage.getItem(usedModelKey) ?? "");
+  const [usedModel, setUsedModel] = useState(() => safeGetItem(usedModelKey) ?? "");
   const [how, setHow] = useState<"paste" | "attach">("paste");
   const [confirmed, setConfirmed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
@@ -185,17 +186,17 @@ export function ModelDialog({
     // A round still in progress keeps its way of coding (including open vs. fixed codebook), so
     // accepting part 1 never flips part 2 into a second layer or asks to re-confirm open coding.
     const active = inProgressRound(rounds, log);
-    const nextFresh = active ? isOpenRound(active) : localStorage.getItem(freshKey) === "1";
+    const nextFresh = active ? isOpenRound(active) : safeGetItem(freshKey) === "1";
     setFreshState(nextFresh);
     const nextOpen = codes.length === 0 || nextFresh;
     const initialFp = packageFingerprint(snapshot.fragments, snapshot.anon.speakers, codes, nextOpen);
     checkedFpRef.current = initialFp;
-    const before = localStorage.getItem(pseudoKey);
+    const before = safeGetItem(pseudoKey);
     setConfirmedBefore(before === null ? null : before === initialFp ? "same" : "changed");
     setConfirmed(before === initialFp);
     setCopied(null);
-    setContext(localStorage.getItem(contextKey) ?? "");
-    const savedScope = localStorage.getItem(scopeKey);
+    setContext(safeGetItem(contextKey) ?? "");
+    const savedScope = safeGetItem(scopeKey);
     setScopeState(savedScope === "focused" || savedScope === "broad" ? savedScope : "normal");
     setMode(active?.open ? "open" : "all");
     setExtra(active ? (active.extra ?? "") : "");
@@ -224,7 +225,7 @@ export function ModelDialog({
   useEffect(() => {
     if (!open || !snapshot || !fingerprint || fingerprint === checkedFpRef.current) return;
     checkedFpRef.current = fingerprint;
-    const before = localStorage.getItem(pseudoKey);
+    const before = safeGetItem(pseudoKey);
     setConfirmedBefore(before === null ? null : before === fingerprint ? "same" : "changed");
     setConfirmed(before === fingerprint);
   }, [open, snapshot, fingerprint, pseudoKey]);
@@ -318,8 +319,8 @@ export function ModelDialog({
   const remember = (shared: string, part?: number) => {
     const { round, isNew } = planned;
     if (isNew) onRounds(keepRounds([...rounds, round], codings, proposals));
-    localStorage.setItem(contextKey, context);
-    localStorage.setItem(pseudoKey, fingerprint);
+    safeSetItem(contextKey, context);
+    safeSetItem(pseudoKey, fingerprint);
     const detail = [
       t("model.logHow", { level: scopeName(scope) }),
       ...(openList ? [t("model.logFill", { n: openList.length })] : []),
@@ -443,7 +444,7 @@ export function ModelDialog({
 
   const add = () => {
     if (!read || addableCount === 0) return;
-    localStorage.setItem(usedModelKey, usedModel.trim());
+    safeSetItem(usedModelKey, usedModel.trim());
     onLog({
       kind: "answer",
       round: read.round.id,

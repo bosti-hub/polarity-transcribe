@@ -461,7 +461,9 @@ export function findDetails(
   // it is never said; and the title, notes, memos and codes go out with the rules applied as well.
   const outside: (OutsideText & { whole?: boolean })[] = [
     ...(opts.speakerWhere && t.speakers
-      ? t.speakers.filter((s) => t.paragraphs.some((p) => p.speaker === s.id)).map((s) => ({ text: s.name, where: opts.speakerWhere!, whole: true }))
+      ? t.speakers
+          .filter((s) => t.paragraphs.some((p) => p.speaker === s.id || p.items.some((it) => it.k === "b" && it.sp === s.id)))
+          .map((s) => ({ text: s.name, where: opts.speakerWhere!, whole: true }))
       : []),
     ...(opts.outside ?? []),
   ].filter((o) => o.text.trim());

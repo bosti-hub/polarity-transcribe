@@ -22,7 +22,7 @@ Met {ui:studyExport.title} schrijf je alle getranscribeerde interviews van een s
 - **Eén transcript per interview**, gesorteerd op datum, met de deelnemercode vooraan als die is ingevuld. Met {ui:studyExport.onlyChecked} worden interviews met status {ui:interview.review_todo} overgeslagen.
 - **{ui:studyExport.qdpx}** (optioneel): één bestand met alle interviews als tekst, deelnemers met kenmerken als cases, labels als groepen, en het codeboek met gecodeerde fragmenten (zie [[coding-qdpx]]).
 - **{ui:studyExport.csv}** (optioneel): deelnemers en kenmerken voor Excel of analysesoftware.
-- **Map {ui:studyExport.audioFolder}** (optioneel): kopieën van de oorspronkelijke opnames (bij een online interview dat in de app is opgenomen: die opname); tijdcodes in de export lopen gelijk met deze bestanden.
+- **Map {ui:studyExport.audioFolder}** (optioneel): kopieën van de oorspronkelijke opnames (bij een interview dat in de app is opgenomen: die opname); tijdcodes in de export lopen gelijk met deze bestanden.
 
 ::: beginner Welke combinatie kies ik?
 Voor MAXQDA, ATLAS.ti of NVivo kun je de standaardopties laten staan: je krijgt losse Word-bestanden met tijdstempels, het `.qdpx`-project en de deelnemerstabel. Zet {ui:studyExport.onlyChecked} aan als je alleen nagekeken interviews wilt meenemen.

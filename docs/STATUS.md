@@ -332,9 +332,11 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
 - Everything to paste into Partner Center (descriptions in English and Dutch, features, search
   terms, the `runFullTrust` justification, notes for certification, age rating answers, the
   screenshot list) is in [STORE-LISTING.md](STORE-LISTING.md).
-- Not yet done: the screenshots and the first submission.
-- macOS signing and notarisation: the workflow is ready, the certificate and secrets are not
-  there yet ("Launch of 1.0", steps 7–10).
+- Store screenshots are in `docs/store/screenshots/` (note: retake `en-05-record.png` and
+  `nl-05-record.png` for the new Online / In-room recording UI before submitting). First submission
+  still to do.
+- macOS signing and notarisation: certificate and secrets are set in GitHub Actions; still to
+  verify on real macOS hardware with a dry-run notarised DMG (see "Launch of 1.0").
 
 ## Testing on Windows (next session, on the Windows PC)
 

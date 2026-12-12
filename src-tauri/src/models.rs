@@ -3,14 +3,14 @@
 //! This is the only place in the application that talks to the network, and only when the
 //! user asks for a model.
 
-use crate::state::AppState;
+use crate::state::{AppState, DownloadControl};
 use pt_core::models::{self, ModelSpec, Tier, CATALOG};
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -67,14 +67,16 @@ pub fn list_models(state: State<'_, AppState>) -> Vec<ModelInfo> {
 pub fn download_model(app: AppHandle, state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let spec = models::spec(&id).ok_or("unknown model")?;
     let cancel = Arc::new(AtomicBool::new(false));
+    let delete_on_exit = Arc::new(AtomicBool::new(false));
     {
-        let mut downloads = state.downloads.lock().unwrap();
+        let mut downloads = state.downloads.lock().unwrap_or_else(|e| e.into_inner());
         if downloads.contains_key(&id) {
             return Ok(()); // already running
         }
-        downloads.insert(id.clone(), cancel.clone());
+        downloads.insert(id.clone(), DownloadControl { cancel: cancel.clone(), delete_on_exit: delete_on_exit.clone() });
     }
     let models_dir = state.models_dir.clone();
+    let voice_lock = state.voice_download_lock.clone();
     std::thread::spawn(move || {
         let emit = |received: u64, speed: f64, st: &'static str, error: Option<String>| {
             let _ = app.emit(
@@ -82,8 +84,17 @@ pub fn download_model(app: AppHandle, state: State<'_, AppState>, id: String) ->
                 DownloadProgress { id: id.clone(), received_bytes: received, total_bytes: spec.size, speed, state: st, error },
             );
         };
-        let result = download(spec, &models_dir, &cancel, &emit);
-        app.state::<AppState>().downloads.lock().unwrap().remove(&id);
+        let result = download(spec, &models_dir, &cancel, &voice_lock, &emit);
+        let should_delete = delete_on_exit.load(Ordering::Relaxed);
+        if should_delete {
+            let _ = fs::remove_file(spec.part_path(&models_dir));
+            let _ = fs::remove_file(spec.path(&models_dir));
+        }
+        app.state::<AppState>().downloads.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+        if should_delete {
+            emit(0, 0.0, "paused", None);
+            return;
+        }
         match result {
             Ok(true) => emit(spec.size, 0.0, "done", None),
             Ok(false) => emit(spec.partial_bytes(&models_dir), 0.0, "paused", None),
@@ -98,6 +109,7 @@ fn download(
     spec: &'static ModelSpec,
     models_dir: &Path,
     cancel: &AtomicBool,
+    voice_lock: &Mutex<()>,
     emit: &dyn Fn(u64, f64, &'static str, Option<String>),
 ) -> anyhow::Result<bool> {
     fs::create_dir_all(models_dir)?;
@@ -111,11 +123,18 @@ fn download(
         }
     }
     // The small voice model (for telling speakers apart on single-microphone recordings)
-    // comes along with the first speech model.
+    // comes along with the first speech model. Serialise across concurrent speech downloads so two
+    // threads never write to the same `.part` file simultaneously.
     let voice = &models::VOICE_MODEL;
     if !voice.is_installed(models_dir) {
         emit(spec.size, 0.0, "verifying", None);
-        if !fetch(voice, models_dir, cancel, &|_, _| {})? || !verify(voice, models_dir, cancel)? {
+        let _guard = voice_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        if !voice.is_installed(models_dir)
+            && (!fetch(voice, models_dir, cancel, &|_, _| {})? || !verify(voice, models_dir, cancel)?)
+        {
             return Ok(false);
         }
     }
@@ -149,75 +168,101 @@ fn fetch(spec: &'static ModelSpec, models_dir: &Path, cancel: &AtomicBool, progr
     if have == spec.size {
         return Ok(true);
     }
-    let client = reqwest::blocking::Client::builder()
-        .user_agent(concat!("PolarityTranscribe/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(None)
-        .build()?;
-    let mut req = client.get(spec.url);
-    if have > 0 {
-        req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(false);
     }
-    let mut resp = req.send().context("could not reach the download server (is there an internet connection?)")?;
-    let status = resp.status();
-    if have > 0 && status == reqwest::StatusCode::OK {
-        // The server ignored the range request: start over.
-        have = 0;
-    } else if !(status == reqwest::StatusCode::OK || status == reqwest::StatusCode::PARTIAL_CONTENT) {
-        bail!("the download server answered with {status}");
-    }
-    let mut file = OpenOptions::new().create(true).write(true).truncate(have == 0).append(have > 0).open(&part)?;
-    let mut buf = vec![0u8; 256 * 1024];
-    let mut last_emit = Instant::now();
-    let mut window_start = Instant::now();
-    let mut window_bytes = 0u64;
-    let mut speed = 0f64;
-    progress(have, 0.0);
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            file.flush()?;
-            return Ok(false);
+    tauri::async_runtime::block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("PolarityTranscribe/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(20))
+            // Per-read timeout so a silent Wi-Fi drop or laptop sleep never freezes the download forever,
+            // while healthy slow connections can take as long as they need overall.
+            .read_timeout(Duration::from_secs(30))
+            .tcp_keepalive(Duration::from_secs(30))
+            .build()?;
+        let mut req = client.get(spec.url);
+        if have > 0 {
+            req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
         }
-        let n = resp.read(&mut buf).context("the connection was interrupted; the download can be resumed")?;
-        if n == 0 {
-            break;
+        let mut resp = match req.send().await {
+            Ok(r) => r,
+            Err(_) if cancel.load(Ordering::Relaxed) => return Ok(false),
+            Err(e) => return Err(e).context("could not reach the download server (is there an internet connection?)"),
+        };
+        let status = resp.status();
+        if have > 0 && status == reqwest::StatusCode::OK {
+            // The server ignored the range request: start over.
+            have = 0;
+        } else if !(status == reqwest::StatusCode::OK || status == reqwest::StatusCode::PARTIAL_CONTENT) {
+            bail!("the download server answered with {status}");
         }
-        file.write_all(&buf[..n]).context("could not write the model file (disk full?)")?;
-        have += n as u64;
-        window_bytes += n as u64;
-        if last_emit.elapsed() >= Duration::from_millis(250) {
-            let dt = window_start.elapsed().as_secs_f64();
-            if dt >= 1.0 {
-                let inst = window_bytes as f64 / dt;
-                speed = if speed == 0.0 { inst } else { 0.6 * speed + 0.4 * inst };
-                window_start = Instant::now();
-                window_bytes = 0;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(have == 0).append(have > 0).open(&part)?;
+        let mut last_emit = Instant::now();
+        let mut window_start = Instant::now();
+        let mut window_bytes = 0u64;
+        let mut speed = 0f64;
+        progress(have, 0.0);
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                file.flush()?;
+                return Ok(false);
             }
-            progress(have, speed);
-            last_emit = Instant::now();
+            let chunk = match resp.chunk().await {
+                Ok(Some(c)) => c,
+                Ok(None) => break,
+                Err(_) if cancel.load(Ordering::Relaxed) => {
+                    let _ = file.flush();
+                    return Ok(false);
+                }
+                Err(e) => return Err(e).context("the connection was interrupted; the download can be resumed"),
+            };
+            file.write_all(&chunk).context("could not write the model file (disk full?)")?;
+            have += chunk.len() as u64;
+            window_bytes += chunk.len() as u64;
+            if last_emit.elapsed() >= Duration::from_millis(250) {
+                let dt = window_start.elapsed().as_secs_f64();
+                if dt >= 1.0 {
+                    let inst = window_bytes as f64 / dt;
+                    speed = if speed == 0.0 { inst } else { 0.6 * speed + 0.4 * inst };
+                    window_start = Instant::now();
+                    window_bytes = 0;
+                }
+                progress(have, speed);
+                last_emit = Instant::now();
+            }
         }
-    }
-    file.sync_all()?;
-    if have < spec.size {
-        bail!("the connection was interrupted; the download can be resumed");
-    }
-    Ok(true)
+        file.sync_all()?;
+        if have < spec.size {
+            bail!("the connection was interrupted; the download can be resumed");
+        }
+        Ok(true)
+    })
 }
 
 #[tauri::command]
 pub fn cancel_download(state: State<'_, AppState>, id: String) {
-    if let Some(flag) = state.downloads.lock().unwrap().get(&id) {
-        flag.store(true, Ordering::Relaxed);
+    if let Some(ctrl) = state.downloads.lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
+        ctrl.cancel.store(true, Ordering::Relaxed);
     }
 }
 
 #[tauri::command]
 pub fn delete_model(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let spec = models::spec(&id).ok_or("unknown model")?;
-    if let Some(flag) = state.downloads.lock().unwrap().get(&id) {
-        flag.store(true, Ordering::Relaxed);
+    let active = {
+        let downloads = state.downloads.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ctrl) = downloads.get(&id) {
+            // Let the download thread remove `.part` once it has dropped its file handle.
+            ctrl.delete_on_exit.store(true, Ordering::Relaxed);
+            ctrl.cancel.store(true, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
+    };
+    if !active {
+        let _ = fs::remove_file(spec.part_path(&state.models_dir));
     }
-    let _ = fs::remove_file(spec.part_path(&state.models_dir));
     match fs::remove_file(spec.path(&state.models_dir)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

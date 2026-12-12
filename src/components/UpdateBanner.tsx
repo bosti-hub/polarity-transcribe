@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { Button, Callout, Progress } from "@/components/ui";
+import { useBatch } from "@/lib/batch";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { useUpdates } from "@/lib/updates";
@@ -9,8 +10,15 @@ import { useUpdates } from "@/lib/updates";
 export function UpdateBanner() {
   const t = useT();
   const { phase, version, progress, error, dismissed, install, dismiss } = useUpdates();
-  // Installing closes the app: wait until no transcription is running.
-  const busy = useApp((s) => Object.values(s.jobs).some((j) => j.state === "running"));
+  // Installing closes the app: wait until no transcription, recording, batch run or import is active.
+  const appBusy = useApp(
+    (s) =>
+      s.recordingActive ||
+      Object.values(s.jobs).some((j) => j.state === "running") ||
+      Object.keys(s.importing).length > 0,
+  );
+  const batchBusy = useBatch((s) => s.phase === "running");
+  const busy = appBusy || batchBusy;
 
   if (phase === "error") {
     return (

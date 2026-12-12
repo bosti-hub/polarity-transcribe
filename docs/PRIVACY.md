@@ -47,15 +47,18 @@ The folder contains:
   resampled working copies used for playback, waveform display and transcription), the transcript
   including edits and annotations, and intermediate state that allows an interrupted transcription
   to resume.
-- **Recordings in progress.** While an online interview is being recorded, its two tracks
-  (microphone and computer sound) in the `recordings` folder. They are removed as soon as the
-  recording has become an interview; see [Recording online interviews](#recording-online-interviews).
+- **Recordings in progress.** While an interview is being recorded in the app, its track(s)
+  (microphone, and computer sound for online interviews) in the `recordings` folder. They are
+  removed as soon as the recording has become an interview; see
+  [Recording interviews](#recording-interviews).
 - **Application settings**, such as interface language and preferences.
-- **Interface state** in the web view's own storage on this computer (on Windows the `EBWebView`
-  folder inside the folder above): small choices per study, such as the research context typed
-  for a language model and the last model name, and the numbering of the last few packages made
-  for a language model (code ids, interview ids and times; no transcript text), so an answer is
-  read with the numbering of the package it answers.
+- **Interface state** in the web view's own storage (`localStorage`, on Windows inside the
+  `EBWebView` folder in the folder above): small preferences (chosen notation, pseudonym preview,
+  last language/model name), per-study and per-interview coding state (research context typed for a
+  language model, scope/open-coding toggle, package references and numbering, and third-opinion
+  verdicts on coder differences), and the last batch configuration (output folder path and batch
+  word list). Per-study and per-interview entries are removed when that study or interview is
+  deleted.
 - **Voice prints**, only for a study where the optional "Recognise the interviewer by voice" is
   switched on (see [Voice prints](#voice-prints)), in the `voices` folder.
 
@@ -71,15 +74,18 @@ files are copied only on request: the study export's option "Copy the original r
 copy of each exported interview's recording in the folder the user picks for the export (see
 [Exports](#exports)).
 
-## Recording online interviews
+## Recording interviews
 
-The application can record an online interview (Teams, Zoom, Meet and similar) on the user's own
-computer. It records only while the user has started a recording and the recording screen shows
-that it is running. Nothing joins the call: there is no meeting bot, and nothing is sent anywhere.
+The application can record an interview on the user's own computer, either **online** (Teams, Zoom,
+Meet and similar: microphone and computer sound on two separate tracks) or **in the same room**
+(microphone only). It records only while the user has started a recording and the recording screen
+shows that it is running. Nothing joins the call: there is no meeting bot, and nothing is sent
+anywhere.
 
-- **What is recorded:** the chosen microphone and, if the user leaves it switched on, the sound the
-  computer plays through the chosen output device. That is everything played on that device during
-  the recording, not only the call: notification sounds and other applications are included.
+- **What is recorded:** the chosen microphone and, in online mode, the computer's system audio
+  (captured automatically from the active output on Windows 10/11 and macOS 14.6+). That includes
+  everything the computer plays during the recording, not only the call: notification sounds and
+  other applications are included.
 - **Permission:** the operating system asks the user once whether the application may use the
   microphone and (on macOS) record system audio. On macOS the computer's sound can only be
   recorded on version 14.6 and newer.
@@ -285,9 +291,11 @@ project is deleted.
 
 ## Deleting a project
 
-Deleting a project from within the application removes the project's folder: the derived audio,
-the transcript and all project data. The original recordings and any exported files are not
-affected.
+Deleting a project from within the application removes the project's folder (the derived audio,
+the transcript and all project data) and clears its per-interview interface state in `localStorage`.
+Deleting a study removes the study file, its voice prints (if any), and its per-study interface
+state in `localStorage` (plus those of its interviews when the user chooses to delete them too).
+The original recordings and any exported files are not affected.
 
 **Limitation:** deletion uses the operating system's normal file deletion. It is not forensic
 erasure. On solid-state drives in particular, deleted data may remain physically recoverable with

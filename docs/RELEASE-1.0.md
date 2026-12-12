@@ -24,8 +24,9 @@ your own computer.
 - **ATLAS.ti, MAXQDA and NVivo.** Export a whole study as a REFI-QDA project (.qdpx), with
   interviews, participants and their attributes, codebook and coding; or only the codebook (.qdc).
   Projects from those programs can be read back in.
-- **Record an online interview** (Teams, Zoom, Meet): your microphone and the computer sound on two
-  tracks, so the app knows for sure who says what. Test your set-up before you start.
+- **Record an interview** — either **online** (Teams, Zoom, Meet: your microphone and the computer
+  sound on two tracks, so the app knows for sure who says what) or **in the same room** (microphone
+  only). Test your set-up before you start, and switch microphones mid-call without stopping.
 - **Focus groups** with up to eight speakers, and interviews in 30 languages.
 - **Batch transcription** of a whole folder, and a **watched folder** where new recordings become
   interviews by themselves.

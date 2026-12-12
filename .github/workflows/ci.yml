@@ -91,5 +91,5 @@ jobs:
         shell: bash
         run: mkdir -p dist
 
-      - name: Check app crate
-        run: cargo check -p polarity-transcribe --locked
+      - name: Test app crate
+        run: cargo test -p polarity-transcribe --locked

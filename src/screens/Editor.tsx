@@ -116,6 +116,7 @@ import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
 import { hasAudio, type Resync } from "@/lib/manual";
 import { linkedMessage, linkPending } from "@/lib/link";
+import { safeGetItem, safeSetItem } from "@/lib/localData";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
@@ -1278,7 +1279,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     (code: Code, name?: string) => {
       const ed = editorRef.current;
       if (!ed) return;
-      if (name === undefined && !settingsRef.current.coderName && localStorage.getItem("pt.coderAsked") !== "1") {
+      if (name === undefined && !settingsRef.current.coderName && safeGetItem("pt.coderAsked") !== "1") {
         setAskCoder(code);
         return;
       }
@@ -2132,7 +2133,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         onDone={(name) => {
           const code = askCoder;
           setAskCoder(null);
-          localStorage.setItem("pt.coderAsked", "1");
+          safeSetItem("pt.coderAsked", "1");
           if (name) updateSettings({ coderName: name });
           if (code) applyCode(code, name);
         }}

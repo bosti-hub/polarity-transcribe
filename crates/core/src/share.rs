@@ -21,7 +21,7 @@
 use crate::fsutil::now_ms;
 use crate::pipeline::{PLAYBACK_FILE, REPORT_FILE};
 use crate::project::{files, Project, Status, Store};
-use crate::study::{new_id, Pseudonym, Study, StudyStore};
+use crate::study::{codebook_changes, log_codebook, new_id, stamp_codes, Pseudonym, Study, StudyStore};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -244,9 +244,9 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
             let existing = studies.load(&s.id).ok();
             match (m.kind, existing) {
                 (Kind::Interviews, Some(mut here)) => {
-                    let study = merge_study(&mut here, &s);
+                    let (study, codes) = merge_study(&mut here, &s);
                     studies.save(&mut here)?;
-                    fit = Some(Fit { study, here: here.pseudonyms.clone() });
+                    fit = Some(Fit { study, here: here.pseudonyms.clone(), codes });
                     (Some(here.id), false)
                 }
                 (_, existing) => {
@@ -405,43 +405,94 @@ fn renumbering(here: &[Pseudonym], incoming: &[Pseudonym]) -> HashMap<String, St
     out
 }
 
-/// How the own pseudonym rules of interviews that join a study here are made to fit it.
+/// How the own pseudonym rules and code ids of interviews that join a study here are made to fit it.
 struct Fit {
     /// What the colleague's study placeholders became here (see `renumbering`).
     study: HashMap<String, String>,
     /// The rules here: the study's, and those of the interviews joined so far.
     here: Vec<Pseudonym>,
+    /// Colleague code ids that matched an existing code here by name + parent (old id -> existing id).
+    codes: HashMap<String, String>,
 }
 
-/// An interview's extras.json with its own pseudonym rules fitted to the study here: a
-/// placeholder of the colleague's study takes what it became here, and one that stands for
-/// someone else here gets the next free number. The rest of the file is left as it is.
+/// An interview's extras.json with its own pseudonym rules and code references fitted to the study
+/// here: placeholders follow `renumbering`, and codes merged by name point at the existing code id.
 fn fit_extras(bytes: Vec<u8>, fit: &mut Fit) -> Vec<u8> {
     let Ok(mut extras) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return bytes };
-    let Some(list) = extras.get_mut("anonymize").and_then(|v| v.as_array_mut()) else { return bytes };
-    let rules: Vec<Pseudonym> = list.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect();
-    let own = renumbering(&fit.here, &rules);
     let mut changed = false;
-    for r in list.iter_mut() {
-        let Some(replace) = r.get("replace").and_then(|v| v.as_str()) else { continue };
-        let key = placeholder_key(replace);
-        if let Some(to) = fit.study.get(&key).or_else(|| own.get(&key)) {
-            r["replace"] = to.clone().into();
-            changed = true;
+    if let Some(list) = extras.get_mut("anonymize").and_then(|v| v.as_array_mut()) {
+        let rules: Vec<Pseudonym> = list.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect();
+        let own = renumbering(&fit.here, &rules);
+        for r in list.iter_mut() {
+            let Some(replace) = r.get("replace").and_then(|v| v.as_str()) else { continue };
+            let key = placeholder_key(replace);
+            if let Some(to) = fit.study.get(&key).or_else(|| own.get(&key)) {
+                r["replace"] = to.clone().into();
+                changed = true;
+            }
+        }
+        fit.here.extend(list.iter().filter_map(|r| serde_json::from_value::<Pseudonym>(r.clone()).ok()));
+    }
+    if !fit.codes.is_empty() {
+        for field in ["codings", "proposals"] {
+            if let Some(list) = extras.get_mut(field).and_then(|v| v.as_array_mut()) {
+                for item in list.iter_mut() {
+                    if let Some(to) = item.get("code").and_then(|v| v.as_str()).and_then(|id| fit.codes.get(id)) {
+                        item["code"] = to.clone().into();
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if let Some(rounds) = extras.get_mut("rounds").and_then(|v| v.as_array_mut()) {
+            for round in rounds.iter_mut() {
+                if let Some(created) = round.get_mut("createdCodes").and_then(|v| v.as_array_mut()) {
+                    for entry in created.iter_mut() {
+                        if let Some(to) = entry.as_str().and_then(|id| fit.codes.get(id)) {
+                            *entry = to.clone().into();
+                            changed = true;
+                        }
+                    }
+                }
+            }
         }
     }
-    fit.here.extend(list.iter().filter_map(|r| serde_json::from_value::<Pseudonym>(r.clone()).ok()));
     if !changed {
         return bytes;
     }
     serde_json::to_vec_pretty(&extras).unwrap_or(bytes)
 }
 
+/// Loose code-name key for avoiding duplicate names under the same parent when merging a colleague's
+/// codebook: lowercase, punctuation collapsed to single spaces.
+fn code_name_key(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut sep = false;
+    for ch in name.chars() {
+        if ch.is_alphanumeric() {
+            if sep && !out.is_empty() {
+                out.push(' ');
+            }
+            for lc in ch.to_lowercase() {
+                out.push(lc);
+            }
+            sep = false;
+        } else {
+            sep = true;
+        }
+    }
+    out
+}
+
+/// Maximum number of codes kept in a study codebook (matches `studies::clean_codes`).
+const MAX_CODES: usize = 500;
+
 /// Add to `here` what an interview from `theirs` (the same study elsewhere) needs: its
-/// participants, and pseudonym rules, tags, terms and attributes not known here yet. Nothing
-/// that is already here is changed; a numbered pseudonym that stands for someone else here is
-/// renumbered (see `renumbering`), and the map of what changed is returned.
-fn merge_study(here: &mut Study, theirs: &Study) -> HashMap<String, String> {
+/// participants, and pseudonym rules, tags, terms, attributes and codes not known here yet.
+/// Nothing that is already here is changed; a numbered pseudonym that stands for someone else here
+/// is renumbered (see `renumbering`), and codes with the same name & parent reuse the existing id
+/// so the "one name per place" invariant holds. Returns `(renumbered_pseudonyms, remapped_codes)`.
+fn merge_study(here: &mut Study, theirs: &Study) -> (HashMap<String, String>, HashMap<String, String>) {
     for p in &theirs.participants {
         if !here.participants.iter().any(|x| x.id == p.id) {
             here.participants.push(p.clone());
@@ -471,21 +522,45 @@ fn merge_study(here: &mut Study, theirs: &Study) -> HashMap<String, String> {
     add(&mut here.attributes, &theirs.attributes);
     add(&mut here.glossary, &theirs.glossary);
     // Merge codes added by the colleague (main codes first so subcode parents resolve cleanly).
+    let before_codes = here.codes.clone();
+    let mut remapped_codes: HashMap<String, String> = HashMap::new();
     for c in theirs.codes.iter().filter(|c| c.parent.is_empty()) {
-        if !c.id.is_empty() && !here.codes.iter().any(|x| x.id == c.id) {
+        let key = code_name_key(&c.name);
+        if c.id.is_empty() || key.is_empty() || here.codes.iter().any(|x| x.id == c.id) {
+            continue;
+        }
+        if let Some(same) = here.codes.iter().find(|x| x.parent.is_empty() && code_name_key(&x.name) == key) {
+            remapped_codes.insert(c.id.clone(), same.id.clone());
+            continue;
+        }
+        if here.codes.len() < MAX_CODES {
             here.codes.push(c.clone());
         }
     }
     for c in theirs.codes.iter().filter(|c| !c.parent.is_empty()) {
-        if !c.id.is_empty() && !here.codes.iter().any(|x| x.id == c.id) {
-            let mut copy = c.clone();
-            if !here.codes.iter().any(|x| x.id == copy.parent && x.parent.is_empty()) {
-                copy.parent.clear();
-            }
+        let key = code_name_key(&c.name);
+        if c.id.is_empty() || key.is_empty() || here.codes.iter().any(|x| x.id == c.id) {
+            continue;
+        }
+        let mut copy = c.clone();
+        if let Some(mapped_parent) = remapped_codes.get(&copy.parent) {
+            copy.parent.clone_from(mapped_parent);
+        }
+        if !here.codes.iter().any(|x| x.id == copy.parent && x.parent.is_empty()) {
+            copy.parent.clear();
+        }
+        if let Some(same) = here.codes.iter().find(|x| x.parent == copy.parent && code_name_key(&x.name) == key) {
+            remapped_codes.insert(c.id.clone(), same.id.clone());
+            continue;
+        }
+        if here.codes.len() < MAX_CODES {
             here.codes.push(copy);
         }
     }
-    renumbered
+    let now = now_ms();
+    stamp_codes(&before_codes, &mut here.codes, now);
+    log_codebook(&mut here.codebook_log, codebook_changes(&before_codes, &here.codes, now));
+    (renumbered, remapped_codes)
 }
 
 #[cfg(test)]
@@ -898,5 +973,62 @@ mod tests {
         let dir = a.store.dir(&p.id).unwrap();
         assert!(dir.join(files::TRANSCRIPT).is_file() && dir.join(PLAYBACK_FILE).is_file());
         let _ = fs::remove_dir_all(&a.root);
+    }
+
+    #[test]
+    fn merging_colleague_interview_deduplicates_codes_by_name_and_remaps_codings() {
+        use crate::study::Code;
+        let (a, b) = (place(), place());
+        let mut s_a = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        s_a.add_participant();
+        s_a.codes.push(Code { id: "c-main-a".into(), name: "Werkdruk".into(), ..Default::default() });
+        s_a.codes.push(Code { id: "c-sub-a".into(), name: "Tijdgebrek".into(), parent: "c-main-a".into(), ..Default::default() });
+        a.studies.save(&mut s_a).unwrap();
+
+        // Colleague has the same study id, same code names under different UUIDs, plus one genuinely new subcode.
+        let mut s_b = s_a.clone();
+        s_b.codes = vec![
+            Code { id: "c-main-b".into(), name: "werkdruk".into(), ..Default::default() },
+            Code { id: "c-sub-b".into(), name: "Tijdgebrek".into(), parent: "c-main-b".into(), ..Default::default() },
+            Code { id: "c-extra-b".into(), name: "Steun".into(), parent: "c-main-b".into(), ..Default::default() },
+        ];
+        b.studies.save(&mut s_b).unwrap();
+        let iv_b = interview(&b, "Interview 2", Some(&s_b));
+        let extras = serde_json::json!({
+            "codings": [
+                { "id": "x1", "code": "c-sub-b", "s": 1.0, "e": 4.0, "speaker": "S1", "memo": "", "createdAt": 1 },
+                { "id": "x2", "code": "c-extra-b", "s": 5.0, "e": 8.0, "speaker": "S1", "memo": "", "createdAt": 2 }
+            ],
+            "proposals": [
+                { "id": "p1", "round": "r1", "n": 1, "code": "c-main-b", "reason": "ok", "s": 1.0, "e": 2.0, "speaker": "S1" }
+            ],
+            "rounds": [
+                { "id": "r1", "createdAt": 1, "fragments": [], "parts": [], "speakers": [], "createdCodes": ["c-sub-b", "c-extra-b"] }
+            ]
+        });
+        fs::write(b.store.dir(&iv_b.id).unwrap().join(files::EXTRAS), serde_json::to_vec(&extras).unwrap()).unwrap();
+
+        let zip = b.root.join("iv2.zip");
+        export(&b.store, Kind::Interviews, Some(&s_b), &[iv_b.clone()], &zip).unwrap();
+        import(&a.store, &a.studies, &zip, " (copy)", &LOCK).unwrap();
+
+        let merged = a.studies.load(&s_a.id).unwrap();
+        // No duplicate main code or duplicate "Tijdgebrek" subcode; only "Steun" was added under "c-main-a".
+        assert_eq!(merged.codes.len(), 3);
+        let steun = merged.codes.iter().find(|c| c.id == "c-extra-b").unwrap();
+        assert_eq!(steun.parent, "c-main-a");
+        assert!(steun.created_at > 0);
+        assert!(merged.codebook_log.iter().any(|e| e.kind == "added" && e.names.iter().any(|n| n.contains("Steun"))));
+
+        // Imported interview's codings, proposals and round createdCodes were remapped to A's existing ids.
+        let imported_extras: serde_json::Value =
+            serde_json::from_slice(&fs::read(a.store.dir(&iv_b.id).unwrap().join(files::EXTRAS)).unwrap()).unwrap();
+        assert_eq!(imported_extras["codings"][0]["code"], "c-sub-a");
+        assert_eq!(imported_extras["codings"][1]["code"], "c-extra-b");
+        assert_eq!(imported_extras["proposals"][0]["code"], "c-main-a");
+        assert_eq!(imported_extras["rounds"][0]["createdCodes"][0], "c-sub-a");
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
     }
 }

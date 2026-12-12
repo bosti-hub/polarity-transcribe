@@ -42,6 +42,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import type { TFn, TKey } from "@/lib/i18n";
 import { canQueue, interviewDate, participantCodes, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
+import { forgetProjectStorage } from "@/lib/localData";
 import { onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { exportShare, importShare } from "@/lib/share";
 import { activeModel, useApp } from "@/lib/store";
@@ -1236,6 +1237,7 @@ function DeleteDialog({ project, onClose, onDone }: { project: Project | null; o
     setBusy(true);
     try {
       await api.deleteProject(project.id);
+      forgetProjectStorage(project.id);
       if (project.studyId) await useApp.getState().refreshStudies();
       onDone();
       onClose();

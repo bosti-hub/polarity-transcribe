@@ -366,6 +366,11 @@ export function Setup({ projectId }: { projectId: string }) {
                   </Button>
                 </div>
               </Callout>
+            ) : importing && step === "options" ? (
+              <div className="flex items-center gap-2 text-[13px] text-fg-2">
+                <Spinner className="size-4 shrink-0" />
+                <span className="truncate">{t("setup.importingWait")}</span>
+              </div>
             ) : hasSource ? (
               <div className="flex items-center gap-2 text-[13px] text-fg-2">
                 <Clock className="size-4 shrink-0 text-muted" />

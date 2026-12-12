@@ -10,6 +10,7 @@ import { exportShare } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import { InterviewLanguagePicker as LanguagePicker } from "@/components/InterviewLanguagePicker";
 import { isInterviewLanguage } from "@/lib/languages";
+import { forgetStudyStorage } from "@/lib/localData";
 import type { InterviewLanguage, Study, StudyPatch, VoiceOverview } from "@/lib/types";
 import { appliedText, formatScore, learnText } from "@/lib/voices";
 
@@ -409,7 +410,11 @@ export function DeleteStudyDialog({ study, interviews, onClose, onDone }: { stud
     if (!study) return;
     setBusy(deleteInterviews ? "all" : "study");
     try {
+      const deletedProjects = deleteInterviews
+        ? (await api.listProjects().catch(() => [])).filter((p) => p.studyId === study.id).map((p) => p.id)
+        : [];
       await api.deleteStudy(study.id, deleteInterviews);
+      forgetStudyStorage(study.id, deletedProjects);
       const { refreshStudies, showLibrary, library } = useApp.getState();
       await refreshStudies();
       if (library === study.id) showLibrary("all");

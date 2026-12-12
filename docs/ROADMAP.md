@@ -494,8 +494,9 @@ What a small study cannot do without, kept small:
   share" shows the part last copied (or picked), not always part 1.
 - The transcript follows the playhead when it is moved with the player bar (the time bar, ±5 s),
   also while paused; before, the text only followed while playing.
-- Not yet: macOS signing and notarisation (the Apple Developer membership is there), and a
-  signed installer for GitHub downloads (SignPath, later).
+- macOS signing and notarisation workflow and secrets are in place (final hardware verification on
+  Apple Silicon still pending before 1.0); a signed Windows installer for GitHub downloads
+  (SignPath) is planned after 1.0.
 - The manual for an AI assistant: Help saves the whole manual as one Markdown file (about 170 kB,
   in the interface language, with the app's version and a link to that version's source on
   top, and a few facts for the assistant rather than rules), made from the same topic files, so Claude, ChatGPT, Copilot or Gemini can guide a user

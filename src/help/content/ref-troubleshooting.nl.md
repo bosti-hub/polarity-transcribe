@@ -20,7 +20,7 @@ Kom je ergens niet uit? Hieronder staan de meest voorkomende problemen met direc
 Gebruik vóór elk gesprek {ui:record.testRun} op het opnamescherm (zie [[record-online]]).
 
 - **Microfoon blijft stil:** controleer of de juiste microfoon is gekozen en niet gedempt is, en geef de app toestemming. Op een Mac: **Systeeminstellingen > Privacy en beveiliging > Microfoon**. Op Windows: **Instellingen > Privacy en beveiliging > Microfoon** (zet toegang voor desktop-apps aan).
-- **Geen computergeluid:** controleer of het volume aan staat en kies bij {ui:record.output} het apparaat waarop je de ander hoort. Op een Mac heb je **macOS 14.6 of nieuwer** nodig én toestemming onder **Systeeminstellingen > Privacy en beveiliging > Schermopname en systeemaudio**. Gebruik altijd oortjes of een koptelefoon zodat je microfoon de ander niet opvangt.
+- **Geen computergeluid:** controleer of het volume aan staat en of je de ander hoort op je actieve koptelefoon of luidsprekers (op Windows 10/11 en macOS 14.6+ neemt de app het actieve computergeluid automatisch op; zie je toch een keuzemenu bij {ui:record.output}, kies dan het apparaat waarop je de ander hoort). Op een Mac heb je **macOS 14.6 of nieuwer** nodig én toestemming onder **Systeeminstellingen > Privacy en beveiliging > Schermopname en systeemaudio**. Gebruik altijd oortjes of een koptelefoon zodat je microfoon de ander niet opvangt.
 
 ## Spraakmodel ontbreekt of download mislukt
 

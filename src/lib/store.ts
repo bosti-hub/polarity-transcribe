@@ -65,6 +65,8 @@ interface AppState {
   queue: string[];
   /** Background imports started from the library: fraction per interview id. */
   importing: Record<string, number>;
+  /** A live recording or recording test is active on the Record screen. */
+  recordingActive: boolean;
   /** The tour (a few slides on how to work) is showing. */
   tutorialOpen: boolean;
   /** Raised when interviews appeared outside the library's view (a recovered recording). */
@@ -93,6 +95,7 @@ interface AppState {
   /** `after` runs when an import succeeded; `failed`, when given, takes the error instead of a message. */
   importInBackground: (jobs: { projectId: string; path: string; after?: () => void; failed?: (e: unknown) => void }[]) => void;
   setTutorialOpen: (open: boolean) => void;
+  setRecordingActive: (active: boolean) => void;
 }
 
 const LIBRARY_KEY = "pt.library";
@@ -124,6 +127,7 @@ export const useApp = create<AppState>((set, get) => ({
   studies: [],
   queue: [],
   importing: {},
+  recordingActive: false,
   tutorialOpen: false,
   libraryVersion: 0,
   bumpLibrary: () => set((s) => ({ libraryVersion: s.libraryVersion + 1 })),
@@ -216,6 +220,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   setTutorialOpen: (open) => set({ tutorialOpen: open }),
+  setRecordingActive: (active) => set({ recordingActive: active }),
 
   showLibrary: (view) => {
     try {

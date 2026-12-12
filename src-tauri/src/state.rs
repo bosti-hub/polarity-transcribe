@@ -105,10 +105,17 @@ pub struct JobHandle {
     pub last: Arc<Mutex<Option<JobProgress>>>,
 }
 
+/// Why a recording still opening devices (`RecorderSlot::Starting`) was cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartAbort {
+    Discard,
+    Exit,
+}
+
 pub enum RecorderSlot {
     Idle,
     /// Opening audio devices / waiting for OS permission prompts into this folder.
-    Starting(PathBuf),
+    Starting { dir: PathBuf, abort: Option<StartAbort> },
     /// Running recorder alongside an OS sleep-prevention guard (released automatically on stop/drop).
     Running(pt_core::record::Recorder, Option<keepawake::KeepAwake>),
 }
@@ -117,11 +124,23 @@ impl RecorderSlot {
     pub fn active_dir(&self) -> Option<&std::path::Path> {
         match self {
             RecorderSlot::Idle => None,
-            RecorderSlot::Starting(dir) => Some(dir.as_path()),
+            RecorderSlot::Starting { dir, .. } => Some(dir.as_path()),
             RecorderSlot::Running(r, _) => Some(r.dir()),
         }
     }
 }
+
+/// Control flags for an in-flight model download.
+#[derive(Clone)]
+pub struct DownloadControl {
+    pub cancel: Arc<AtomicBool>,
+    /// Set by `delete_model` while a download is running so the download thread deletes `.part`
+    /// once its file handle is closed (avoiding Windows sharing violations).
+    pub delete_on_exit: Arc<AtomicBool>,
+}
+
+/// Per-(project, slot) lock table serialising audio imports and removals on the same slot.
+type SlotLocks = HashMap<(String, usize), Arc<Mutex<()>>>;
 
 pub struct AppState {
     pub data_dir: PathBuf,
@@ -137,8 +156,12 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     /// Cancel flags of running imports, keyed by (project id, slot).
     pub imports: Mutex<HashMap<(String, usize), Arc<AtomicBool>>>,
-    /// Cancel flags of running model downloads, keyed by model id.
-    pub downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Per-(project, slot) locks serialising audio import/removal so two imports never race on `.part` files.
+    pub import_locks: Mutex<SlotLocks>,
+    /// Control flags of running model downloads, keyed by model id.
+    pub downloads: Mutex<HashMap<String, DownloadControl>>,
+    /// Serialises downloading/verifying the shared speaker voice model across concurrent speech downloads.
+    pub voice_download_lock: Arc<Mutex<()>>,
     /// The transcription job, if one is running. Only one runs at a time: it uses every core.
     pub job: Mutex<Option<JobHandle>>,
     /// Interviews waiting to be transcribed after the running one, in order.
@@ -166,11 +189,23 @@ impl AppState {
             voice_lock: Mutex::new(()),
             settings: Mutex::new(settings),
             imports: Mutex::new(HashMap::new()),
+            import_locks: Mutex::new(HashMap::new()),
             downloads: Mutex::new(HashMap::new()),
+            voice_download_lock: Arc::new(Mutex::new(())),
             job: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
             recorder: Mutex::new(RecorderSlot::Idle),
         })
+    }
+
+    /// Per-(project, slot) mutex serialising audio imports and removals on the same slot.
+    pub fn import_slot_lock(&self, id: &str, slot: usize) -> Arc<Mutex<()>> {
+        self.import_locks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((id.to_string(), slot))
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
     }
 
     /// Where recordings wait until they are an interview.

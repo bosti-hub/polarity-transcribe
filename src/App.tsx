@@ -124,8 +124,8 @@ export function App() {
   // The macOS menu bar: Help > Manual and the app menu's Settings.
   useEffect(() => {
     const un = events.menu((id) => {
-      const { go, route, settings } = useApp.getState();
-      if (!settings.onboarded) return;
+      const { go, route, settings, recordingActive } = useApp.getState();
+      if (!settings.onboarded || recordingActive) return;
       if (id === "help") go({ name: "help", topic: topicForRoute(route) });
       else if (id === "settings") go({ name: "settings" });
     });

@@ -2,7 +2,7 @@
 //! computer sound as two tracks) or in the same room (microphone only).
 
 use crate::commands::{err, new_project, view, CmdResult, ProjectView};
-use crate::state::{AppState, RecorderSlot};
+use crate::state::{AppState, RecorderSlot, StartAbort};
 use pt_core::asr::Language;
 use pt_core::import;
 use pt_core::record::{self, Recorder};
@@ -70,7 +70,7 @@ pub async fn start_recording(
         }
         // Claim the folder before spawn_blocking so recover_recordings cannot touch it and
         // concurrent start_recording calls are rejected immediately.
-        *slot = RecorderSlot::Starting(dir.clone());
+        *slot = RecorderSlot::Starting { dir: dir.clone(), abort: None };
     }
     let opts = record::Options {
         microphone,
@@ -85,27 +85,53 @@ pub async fn start_recording(
         .await
         .map_err(|e| e.to_string())
         .and_then(|r| r.map_err(err));
-    let mut slot = state.recorder.lock().unwrap();
-    match started {
-        Ok(recorder) => {
-            // Keep the laptop awake while recording; released automatically on stop, discard or exit.
-            let awake = keepawake::Builder::default()
-                .idle(true)
-                .sleep(true)
-                .reason("Recording an interview")
-                .app_name("Polarity Transcribe")
-                .create()
-                .ok();
-            *slot = RecorderSlot::Running(recorder, awake);
-            Ok(())
-        }
-        Err(e) => {
-            if matches!(&*slot, RecorderSlot::Starting(p) if p == &dir) {
-                *slot = RecorderSlot::Idle;
+    // Check whether discard_recording or stop_on_exit aborted startup while devices were opening.
+    let aborted = {
+        let mut slot = state.recorder.lock().unwrap_or_else(|e| e.into_inner());
+        let pending_abort = match &*slot {
+            RecorderSlot::Starting { dir: p, abort } if p == &dir => *abort,
+            _ => Some(StartAbort::Discard),
+        };
+        match (started, pending_abort) {
+            (Ok(recorder), None) => {
+                // Keep the laptop awake while recording; released automatically on stop, discard or exit.
+                let awake = keepawake::Builder::default()
+                    .idle(true)
+                    .sleep(true)
+                    .reason("Recording an interview")
+                    .app_name("Polarity Transcribe")
+                    .create()
+                    .ok();
+                *slot = RecorderSlot::Running(recorder, awake);
+                return Ok(());
             }
-            Err(e)
+            (Ok(recorder), Some(reason)) => {
+                if matches!(&*slot, RecorderSlot::Starting { dir: p, .. } if p == &dir) {
+                    *slot = RecorderSlot::Idle;
+                }
+                Some((Some(recorder), reason))
+            }
+            (Err(e), _) => {
+                if matches!(&*slot, RecorderSlot::Starting { dir: p, .. } if p == &dir) {
+                    *slot = RecorderSlot::Idle;
+                }
+                drop(slot);
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(e);
+            }
         }
+    };
+    if let Some((Some(recorder), reason)) = aborted {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let rec_dir = recorder.dir().to_path_buf();
+            let _ = recorder.stop();
+            if reason == StartAbort::Discard {
+                let _ = std::fs::remove_dir_all(&rec_dir);
+            }
+        })
+        .await;
     }
+    Err("recording cancelled".into())
 }
 
 /// Switch the microphone while a recording is running (`None` = follow the system default).
@@ -169,14 +195,8 @@ pub async fn stop_recording(app: AppHandle) -> CmdResult<ProjectView> {
 pub async fn discard_recording(app: AppHandle) -> CmdResult<()> {
     let running = {
         let state = app.state::<AppState>();
-        let mut slot = state.recorder.lock().unwrap();
-        match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
-            RecorderSlot::Running(r, a) => Some((r, a)),
-            other => {
-                *slot = other;
-                None
-            }
-        }
+        let mut slot = state.recorder.lock().unwrap_or_else(|e| e.into_inner());
+        discard_slot(&mut slot)
     };
     if let Some((recorder, awake)) = running {
         tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
@@ -189,6 +209,18 @@ pub async fn discard_recording(app: AppHandle) -> CmdResult<()> {
         .map_err(|e| e.to_string())??;
     }
     Ok(())
+}
+
+fn discard_slot(slot: &mut RecorderSlot) -> Option<(Recorder, Option<keepawake::KeepAwake>)> {
+    match std::mem::replace(slot, RecorderSlot::Idle) {
+        RecorderSlot::Running(r, a) => Some((r, a)),
+        RecorderSlot::Starting { dir, .. } => {
+            // Keep the slot claimed until start_recording finishes opening devices, then it sees Discard.
+            *slot = RecorderSlot::Starting { dir, abort: Some(StartAbort::Discard) };
+            None
+        }
+        RecorderSlot::Idle => None,
+    }
 }
 
 /// Recordings that were cut short (the app closed or crashed while recording) become
@@ -288,9 +320,15 @@ fn discard_project(state: &AppState, p: &pt_core::project::Project) {
 /// Stop a recording when the app quits; it is made into an interview at the next start.
 pub fn stop_on_exit(state: &AppState) {
     let mut slot = state.recorder.lock().unwrap_or_else(|e| e.into_inner());
-    if let RecorderSlot::Running(recorder, awake) = std::mem::replace(&mut *slot, RecorderSlot::Idle) {
-        let _ = recorder.stop();
-        drop(awake);
+    match std::mem::replace(&mut *slot, RecorderSlot::Idle) {
+        RecorderSlot::Running(recorder, awake) => {
+            let _ = recorder.stop();
+            drop(awake);
+        }
+        RecorderSlot::Starting { dir, .. } => {
+            *slot = RecorderSlot::Starting { dir, abort: Some(StartAbort::Exit) };
+        }
+        RecorderSlot::Idle => {}
     }
 }
 
@@ -340,5 +378,20 @@ mod tests {
         assert!(should_split_stereo(&two_live));
         assert!(!should_split_stereo(&silent_sys));
         assert!(!should_split_stereo(&mono));
+    }
+
+    #[test]
+    fn discard_and_stop_on_exit_mark_starting_slot_aborted() {
+        let dir = std::path::PathBuf::from("rec-starting");
+        let mut slot = RecorderSlot::Starting { dir: dir.clone(), abort: None };
+        assert!(discard_slot(&mut slot).is_none());
+        assert!(matches!(slot, RecorderSlot::Starting { dir: ref p, abort: Some(StartAbort::Discard) } if p == &dir));
+
+        let root = std::env::temp_dir().join(format!("pt-rec-exit-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        *state.recorder.lock().unwrap() = RecorderSlot::Starting { dir: dir.clone(), abort: None };
+        stop_on_exit(&state);
+        assert!(matches!(&*state.recorder.lock().unwrap(), RecorderSlot::Starting { dir: p, abort: Some(StartAbort::Exit) } if p == &dir));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

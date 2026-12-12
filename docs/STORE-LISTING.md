@@ -59,9 +59,10 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 > No account or sign-in is needed. On first start a short tour opens; its last slide adds an
 > example study (a generated interview with transcript, codes and quotes) so every screen can be
 > tried without your own recording. To transcribe a new recording the app first downloads the
-> speech-recognition model once (about 0.9 GB from huggingface.co, started by the user in the
-> app); after that everything works offline. Recording an online interview asks for microphone
-> permission. The app has no own updater in the Store build.
+> speech-recognition model (about 0.9 GB from huggingface.co) and the small speaker-separation
+> model (about 27 MB from github.com), started by the user in the app; after that everything works
+> offline. Recording an interview (online or in-room) asks for microphone permission. The app has
+> no own updater in the Store build.
 
 ## Store listing: English (en-US)
 

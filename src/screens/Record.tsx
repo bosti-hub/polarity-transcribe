@@ -295,6 +295,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
   const busy = phase === "starting" || phase === "stopping";
   const formLocked = busy || testing;
   const recording = phase === "recording" || phase === "stopping";
+  const locked = recording || formLocked;
+  useEffect(() => {
+    useApp.getState().setRecordingActive(locked);
+  }, [locked]);
+  useEffect(() => () => useApp.getState().setRecordingActive(false), []);
   const level = (track: RecordingTrack) => status?.tracks.find((x) => x.track === track);
   const seconds = status?.seconds ?? 0;
   const systemTrack = level("system");
@@ -326,11 +331,11 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     <Frame
       title={t("record.title")}
       subtitle={study ? t("record.inStudy", { study: study.name }) : t("record.subtitle")}
-      onBack={recording || formLocked ? undefined : () => go({ name: "home" })}
+      onBack={locked ? undefined : () => go({ name: "home" })}
       actions={
         <>
           <OfflineBadge />
-          <HelpButton topic="record-online" />
+          {!locked && <HelpButton topic="record-online" />}
         </>
       }
     >
@@ -615,8 +620,20 @@ function RecordingTest({
   const t = useT();
   const [test, setTest] = useState<Test>({ phase: "idle" });
   const running = test.phase === "starting" || test.phase === "mic" || test.phase === "system";
+  const cancelledRef = useRef(false);
+  const runningRef = useRef(false);
+
+  useEffect(() => {
+    cancelledRef.current = false;
+    return () => {
+      cancelledRef.current = true;
+      if (runningRef.current) void api.discardRecording().catch(() => undefined);
+    };
+  }, []);
 
   const run = async () => {
+    cancelledRef.current = false;
+    runningRef.current = true;
     let peakMic = 0;
     let peakSys = 0;
     const toneMicSamples: number[] = [];
@@ -626,8 +643,9 @@ function RecordingTest({
     const watch = async (phase: "mic" | "system", seconds: number) => {
       const end = Date.now() + seconds * 1000;
       let phaseTick = 0;
-      while (Date.now() < end) {
+      while (Date.now() < end && !cancelledRef.current) {
         const s = await api.recordingStatus().catch(() => null);
+        if (cancelledRef.current) return;
         if (!s) throw new Error(t("record.testStopped"));
         let liveMic = 0;
         let liveSys = 0;
@@ -663,34 +681,42 @@ function RecordingTest({
       setTest({ phase: "starting" });
       // `includeSelf: true` lets global system-audio capture hear our own test chime.
       await api.startRecording({ ...options, includeSelf: true, context: { name: "test", language: "nl", studyId: null } });
+      if (cancelledRef.current) return;
       setTest({ phase: "mic", left: MIC_SECONDS, liveMic: 0, liveSys: 0, tick: 0 });
       await watch("mic", MIC_SECONDS);
+      if (cancelledRef.current) return;
       if (options.system) {
         const chime = api.playTestTone(options.output, TONE_SECONDS);
         chime.catch(() => undefined);
         await watch("system", TONE_SECONDS);
+        if (cancelledRef.current) return;
         await chime;
       }
-      setTest({
-        phase: "done",
-        mic: micVerdict(peakMic),
-        micBluetoothLowRate: btLow(),
-        system: options.system ? sysVerdict(peakSys) : null,
-        speakerBleed: options.system && detectSpeakerBleed(peakSys, toneMicSamples),
-      });
+      if (!cancelledRef.current) {
+        setTest({
+          phase: "done",
+          mic: micVerdict(peakMic),
+          micBluetoothLowRate: btLow(),
+          system: options.system ? sysVerdict(peakSys) : null,
+          speakerBleed: options.system && detectSpeakerBleed(peakSys, toneMicSamples),
+        });
+      }
     } catch (e) {
-      setTest({
-        phase: "done",
-        mic: micVerdict(peakMic),
-        micBluetoothLowRate: btLow(),
-        system: options.system ? sysVerdict(peakSys) : null,
-        speakerBleed: false,
-        error: errorMessage(e),
-      });
+      if (!cancelledRef.current) {
+        setTest({
+          phase: "done",
+          mic: micVerdict(peakMic),
+          micBluetoothLowRate: btLow(),
+          system: options.system ? sysVerdict(peakSys) : null,
+          speakerBleed: false,
+          error: errorMessage(e),
+        });
+      }
     } finally {
+      runningRef.current = false;
       // Nothing of the test is kept.
       await api.discardRecording().catch(() => undefined);
-      onTestingChange(false);
+      if (!cancelledRef.current) onTestingChange(false);
     }
   };
 

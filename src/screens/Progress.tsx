@@ -61,18 +61,25 @@ export function ProgressScreen({ projectId }: { projectId: string }) {
     if (done) go({ name: "editor", id: projectId });
   }, [done, go, projectId]);
 
-  // "Stopping…" and "resuming" last until the backend reports a new state.
+  // "Stopping…" and "resuming" last until the backend reports a new state (including leaving or
+  // re-entering the queue, where `job` stays null).
   useEffect(() => {
-    if (state !== "running") setStopping(false);
-    if (state === "running" || state === "error") setResuming(false);
-  }, [state, job]);
+    if (!running && !queued) setStopping(false);
+    if (running || queued || failed || done) setResuming(false);
+  }, [running, queued, failed, done]);
 
   const stop = () => {
+    const wasRunning = running;
     setStopping(true);
-    api.cancelJob(projectId).catch((e) => {
-      setStopping(false);
-      toastError(e);
-    });
+    api.cancelJob(projectId).then(
+      () => {
+        if (!wasRunning) setStopping(false);
+      },
+      (e) => {
+        setStopping(false);
+        toastError(e);
+      },
+    );
   };
 
   const resume = () => {

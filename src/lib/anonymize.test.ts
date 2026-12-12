@@ -365,4 +365,25 @@ describe("fillers", () => {
     expect(pseudonymSpans(t, rules, 0, 5)).toEqual([[2, 2.4]]);
     expect(findDetails(t, { glossary: ["Jan"], rules: [], keep: [] }).map((d) => d.term)).toContain("Jan");
   });
+
+  it("checks names of speakers who appear only in inline backchannels", () => {
+    const t: Transcript = {
+      ...transcript("Ik vertel mijn verhaal."),
+      speakers: [
+        { id: "S1", name: "Interviewer" },
+        { id: "S2", name: "Hendrik" },
+      ],
+      paragraphs: [
+        {
+          id: "p1",
+          speaker: "S1",
+          start: 0,
+          end: 4,
+          items: [w("Ik", 0), w("vertel", 1), { k: "b", sp: "S2", t: "ja", s: 2, e: 2.3 }, w("verder.", 3)],
+        },
+      ],
+    };
+    const found = findDetails(t, { glossary: [], rules: [], keep: [], speakerWhere: "Spreker" });
+    expect(found.map((d) => d.term)).toContain("Hendrik");
+  });
 });

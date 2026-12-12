@@ -20,7 +20,7 @@ Stuck on something? Below are the most common problems and how to fix them. When
 Run {ui:record.testRun} on the recording screen before every interview (see [[record-online]]).
 
 - **Microphone stays silent:** check that the right microphone is selected and not muted, and grant permission. On a Mac: **System Settings > Privacy & Security > Microphone**. On Windows: **Settings > Privacy & security > Microphone** (allow desktop apps).
-- **No computer sound:** check that volume is up and choose the device you hear the other person on under {ui:record.output}. On a Mac you need **macOS 14.6 or newer** and permission under **System Settings > Privacy & Security > Screen & System Audio Recording**. Always wear headphones or earphones so your microphone does not pick up the other person.
+- **No computer sound:** check that system volume is up and that the other person is audible on your active speakers or headphones (on Windows 10/11 and macOS 14.6+ the app captures the computer's active sound output automatically; if an output picker is shown, choose the device you hear the other person on under {ui:record.output}). On a Mac you need **macOS 14.6 or newer** and permission under **System Settings > Privacy & Security > Screen & System Audio Recording**. Always wear headphones or earphones so your microphone does not pick up the other person.
 
 ## Speech model missing or download failed
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub(crate) type CmdResult<T> = Result<T, String>;
 
@@ -429,9 +429,15 @@ pub async fn import_audio(
     if let Some(old) = state.imports.lock().unwrap().insert((id.clone(), slot), cancel.clone()) {
         old.store(true, Ordering::Relaxed);
     }
+    let slot_lock = state.import_slot_lock(&id, slot);
 
     let (pid, flag) = (id.clone(), cancel.clone());
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // Wait for any previous import on this slot to finish cancelling and close its `.part` handles.
+        let _slot_guard = slot_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if flag.load(Ordering::Relaxed) {
+            anyhow::bail!("import cancelled");
+        }
         import::import_source(&dir, slot, &PathBuf::from(path), &flag, |fraction| {
             let _ = app.emit("import-progress", ImportProgress { project_id: pid.clone(), slot, fraction });
         })
@@ -473,11 +479,43 @@ pub fn cancel_import(state: State<'_, AppState>, id: String, slot: usize) {
 }
 
 #[tauri::command]
-pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdResult<ProjectView> {
-    let lock = state.store.lock(&id);
+pub async fn remove_audio(app: AppHandle, id: String, slot: usize) -> CmdResult<ProjectView> {
+    if slot > 1 {
+        return Err("invalid slot".into());
+    }
+    let app_for_task = app.clone();
+    let (p, queue_changed) = tauri::async_runtime::spawn_blocking(move || {
+        let state = app_for_task.state::<AppState>();
+        remove_audio_inner(&state, &id, slot)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let state = app.state::<AppState>();
+    if queue_changed {
+        crate::jobs::emit_queue(&app, &state);
+    }
+    view(&state, p)
+}
+
+fn remove_audio_inner(state: &AppState, id: &str, slot: usize) -> CmdResult<(Project, bool)> {
+    if state.job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().is_some_and(|j| j.project_id == id) {
+        return Err("cannot remove a recording while it is being transcribed".into());
+    }
+    let queue_changed = {
+        let mut queue = state.queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = queue.len();
+        queue.retain(|q| q != id);
+        queue.len() != before
+    };
+    if let Some(flag) = state.imports.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(id.to_string(), slot)) {
+        flag.store(true, Ordering::Relaxed);
+    }
+    let slot_lock = state.import_slot_lock(id, slot);
+    let _slot_guard = slot_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let lock = state.store.lock(id);
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut p = state.store.load(&id).map_err(err)?;
-    let dir = state.store.dir(&id).map_err(err)?;
+    let mut p = state.store.load(id).map_err(err)?;
+    let dir = state.store.dir(id).map_err(err)?;
     if let Some(s) = p.sources.get_mut(slot) {
         *s = None;
     }
@@ -496,9 +534,9 @@ pub fn remove_audio(state: State<'_, AppState>, id: String, slot: usize) -> CmdR
     }
     state.store.save(&mut p).map_err(err)?;
     if let Some(study) = &p.study_id {
-        crate::voices::forget_project(&state, study, &p.id);
+        crate::voices::forget_project(state, study, &p.id);
     }
-    view(&state, p)
+    Ok((p, queue_changed))
 }
 
 /// Waveform peaks of one channel as raw bytes (one byte per 20 ms, square-root companded).
@@ -704,8 +742,18 @@ pub fn load_extras(state: State<'_, AppState>, id: String) -> CmdResult<ProjectE
 
 #[tauri::command]
 pub fn save_extras(state: State<'_, AppState>, id: String, extras: ProjectExtras) -> CmdResult<()> {
-    let dir = state.store.dir(&id).map_err(err)?;
-    pt_core::fsutil::write_json(&dir.join(files::EXTRAS), &extras).map_err(err)
+    save_extras_inner(&state, &id, &extras)
+}
+
+fn save_extras_inner(state: &AppState, id: &str, extras: &ProjectExtras) -> CmdResult<()> {
+    let lock = state.store.lock(id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = state.store.dir(id).map_err(err)?;
+    // Never recreate files in an interview that was deleted while the editor was flushing.
+    if !dir.join(files::PROJECT).exists() {
+        return Ok(());
+    }
+    pt_core::fsutil::write_json(&dir.join(files::EXTRAS), extras).map_err(err)
 }
 
 /// Diagnostics of the last transcription (sync and speaker-separation quality).
@@ -1064,6 +1112,44 @@ mod tests {
             let guard = chain.find(super::VIBRATO_GUARD).unwrap();
             assert!(vibrato < guard && guard < chain.find("highpass=").unwrap(), "{chain}");
         }
+    }
+
+    #[test]
+    fn save_extras_does_not_recreate_a_deleted_project() {
+        use crate::state::AppState;
+        let root = std::env::temp_dir().join(format!("pt-extras-deleted-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Temp", pt_core::asr::Language::Nl).unwrap();
+        let dir = state.store.dir(&p.id).unwrap();
+        state.store.delete(&p.id).unwrap();
+        assert!(super::save_extras_inner(&state, &p.id, &ProjectExtras::default()).is_ok());
+        assert!(!dir.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remove_audio_refuses_active_job_and_unqueues_waiting_project() {
+        use crate::state::{AppState, JobHandle};
+        use std::sync::{atomic::AtomicBool, Arc, Mutex};
+        let root = std::env::temp_dir().join(format!("pt-remove-audio-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Queued", pt_core::asr::Language::Nl).unwrap();
+
+        // While actively transcribing this interview, removing its audio is rejected.
+        *state.job.lock().unwrap() = Some(JobHandle {
+            project_id: p.id.clone(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            last: Arc::new(Mutex::new(None)),
+        });
+        assert!(super::remove_audio_inner(&state, &p.id, 0).is_err());
+        *state.job.lock().unwrap() = None;
+
+        // While queued, removing audio takes the project out of the queue cleanly.
+        state.queue.lock().unwrap().push_back(p.id.clone());
+        let (_, queue_changed) = super::remove_audio_inner(&state, &p.id, 0).unwrap();
+        assert!(queue_changed);
+        assert!(state.queue.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

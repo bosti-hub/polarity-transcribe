@@ -15,15 +15,14 @@ they can check, correct, anonymise and export for qualitative analysis.
 > naam geven, gegevens anonimiseren en exporteren naar onder andere Word (DOCX). De interface is
 > beschikbaar in het Nederlands en het Engels.
 >
-> **Installeren.** Download de installer van de [Releases-pagina](../../releases). De installers
-> zijn niet ondertekend met een betaald certificaat, dus je computer waarschuwt de eerste keer:
+> **Installeren.** Download de installer van de [Releases-pagina](../../releases):
 >
-> - **Windows:** bij "Windows heeft uw pc beschermd" klik je op **Meer informatie** en dan op
->   **Toch uitvoeren**. Je hebt geen beheerdersrechten nodig.
-> - **Mac:** sleep de app naar Programma's en open hem. Zegt macOS dat de app niet gecontroleerd
->   kan worden, ga dan naar **Systeeminstellingen > Privacy en beveiliging**, scrol naar beneden
->   en kies daar om de app toch te openen. Daarna onthoudt macOS je keuze. Meer opties staan
->   hieronder bij [Installing](#installing).
+> - **Mac (Apple Silicon):** vanaf versie 1.0 is de Mac-app ondertekend en door Apple gecontroleerd
+>   (genotariseerd). Sleep hem naar Programma's en open hem gewoon.
+> - **Windows:** de installer van GitHub is niet ondertekend met een betaald certificaat, dus
+>   Windows waarschuwt de eerste keer. Bij "Windows heeft uw pc beschermd" klik je op **Meer
+>   informatie** en dan op **Toch uitvoeren**. Je hebt geen beheerdersrechten nodig. Meer opties
+>   staan hieronder bij [Installing](#installing).
 >
 > **Hulp nodig?** In de app: **Instellingen > Over > Systeeminformatie**. Kopieer die tekst en
 > stuur hem mee met je vraag; er staan geen opnames, transcripten of namen in.
@@ -119,16 +118,17 @@ For a precise statement you can give to an ethics committee or supervisor, see
   documents can become interviews without a recording. Annotation codes such as `[laughs]` that
   this app exported are not taken back as codes.
 
-**Recording online interviews**
-- **Record an online interview** (in **New transcription**) records a Teams, Zoom or Meet call on
-  your own computer: your microphone on one track and the computer's sound (the other person) on
-  another. The app then knows who said what from the track, as with a microphone per speaker,
-  instead of guessing from voices. No meeting bot joins the call and nothing leaves the computer.
-- Level meters for both tracks while recording, with a warning when the microphone stays silent.
-- When you stop, the two tracks become one recording in a new interview, ready to trim and
-  transcribe. A recording cut short by a crash is recovered at the next start.
-- Use earphones or headphones, so your microphone does not pick up the other person. Ask for
-  consent before you record.
+**Recording interviews**
+- **Record an interview** (in **New transcription**) supports both **online interviews** (Teams,
+  Zoom or Meet: your microphone on one track and the computer's sound on another, so the app knows
+  who said what instead of guessing from voices) and **in-room interviews** (microphone only). No
+  meeting bot joins the call and nothing leaves the computer.
+- Run a short recording test beforehand, watch live level meters while recording, and switch
+  microphones mid-call without stopping.
+- When you stop, the recording becomes a new interview, ready to trim and transcribe. A recording
+  cut short by a crash is recovered at the next start.
+- For online interviews, use earphones or headphones so your microphone does not pick up the other
+  person. Always ask for consent before you record.
 - macOS 14.6 or newer is needed to record the computer's sound; on older versions the app records
   only the microphone and tells the speakers apart by voice.
 
@@ -231,8 +231,9 @@ The app chooses the most reliable method the recording allows, and tells you whi
   transcript; the times then match that file.
 - A whole study at once: one file per interview, the participants table, copies of the original
   recordings and a REFI-QDA project (`.qdpx`) that opens the study in ATLAS.ti, MAXQDA, NVivo and
-  other programs (interviews, participants with attributes, tags as groups, annotations as codes,
-  and the codebook with its coded passages).
+  other programs (interviews, participants with attributes, tags as groups, and the codebook with
+  its coded passages), plus standalone codebook export (`.qdc`, Word or Markdown) and a code matrix
+  as Excel (`.xlsx`), Word, Markdown or CSV.
 - Print or save as PDF (**Print / PDF** opens the system's print dialog, where you choose "Save as
   PDF" or "Microsoft Print to PDF"), with the same header, timestamps and numbering as Word.
 - Subtitles (SRT, WebVTT) that follow common broadcast rules: at most two lines of 42 characters,
@@ -385,9 +386,9 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 - The pause threshold is applied while transcribing; changing it afterwards means transcribing
   again.
 - One transcription runs at a time.
-- Recording an online interview records everything the chosen output plays, notification sounds
-  included. Several people on the other side of the call share one track: they are not told apart
-  yet. Recording the computer's sound has not been tested on Windows yet.
+- Recording an online interview records all audio the computer plays (system audio), notification
+  sounds included. Several people on the other side of the call share one track: they are not told
+  apart yet.
 - Linking a typed transcript to its recording needs a transcription of the recording first (as
   long as a normal one). Where the typed text and the recording differ a lot, times are estimates.
   A REFI-QDA import reads text documents only (no PDF, audio or picture coding), and memos other

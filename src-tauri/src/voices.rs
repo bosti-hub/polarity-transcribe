@@ -294,9 +294,7 @@ pub fn learn_later(app: &AppHandle, project_id: String) {
             return;
         }
         let learned = learn_one(&state, &project, &study, None);
-        if learned.outcome == "learned" {
-            let _ = app.emit("voices-changed", VoicesChanged { study_id: study.id.clone(), learned: vec![learned] });
-        } else if still_learnable(&state, &study.id, &project.id) {
+        if learned.outcome == "learned" || still_learnable(&state, &study.id, &project.id) {
             let _ = app.emit("voices-changed", VoicesChanged { study_id: study.id.clone(), learned: vec![learned] });
         }
     });

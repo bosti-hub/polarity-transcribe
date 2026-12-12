@@ -29,7 +29,34 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
-    if let Err(e) = fs::rename(&tmp, path) {
+    #[cfg(windows)]
+    let rename_res = {
+        let mut last = Ok(());
+        for attempt in 0..5u32 {
+            match fs::rename(&tmp, path) {
+                Ok(()) => {
+                    last = Ok(());
+                    break;
+                }
+                Err(e)
+                    if attempt < 4
+                        && (e.kind() == std::io::ErrorKind::PermissionDenied
+                            || matches!(e.raw_os_error(), Some(5 | 32))) =>
+                {
+                    last = Err(e);
+                    std::thread::sleep(std::time::Duration::from_millis(15 * (attempt as u64 + 1)));
+                }
+                Err(e) => {
+                    last = Err(e);
+                    break;
+                }
+            }
+        }
+        last
+    };
+    #[cfg(not(windows))]
+    let rename_res = fs::rename(&tmp, path);
+    if let Err(e) = rename_res {
         let _ = fs::remove_file(&tmp);
         return Err(e).with_context(|| format!("could not replace {}", path.display()));
     }
@@ -93,4 +120,26 @@ pub fn now_ms() -> u64 {
 /// Sixteen random bytes from the OS CSPRNG (via uuid v4), avoiding extra dependencies.
 pub fn random_bytes() -> [u8; 16] {
     *uuid::Uuid::new_v4().as_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_replaces_existing_file_without_leaving_temp_files() {
+        let dir = std::env::temp_dir().join(format!("pt-fsutil-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("extras.json");
+        write_atomic(&target, b"{\"v\":1}").unwrap();
+        write_atomic(&target, b"{\"v\":2}").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "{\"v\":2}");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
