@@ -377,11 +377,20 @@ export function wholeWords(doc: PMNode, from: number, to: number): Range {
 }
 
 /** Number of sentences in a piece of text: "Ja, klopt." is one, "Ja. Dat klopt." two. */
+/** Titles, initials and common abbreviations whose period does not end a sentence. */
+const NON_BREAKING_DOTS = [
+  /\b(?:dr|mr|mrs|ms|prof|st|sr|jr|rev|dhr|mevr|mw|ir|ing|drs|ds|hr|fr|ph\.d)\.(?=\s+\S)/gi,
+  /(?:\b\p{L}\.){2,}(?=\s+\S)/gu,
+  /\b(?:bijv|bv|ca|nr|no|vs|fig|vol|nl|bzw)\.(?=\s+\S)/gi,
+  /\b(?:[Ee]tc|[Ee]nz|[Uu]sw)\.(?=\s+\p{Ll})/gu,
+  /\b(?!I\.)\p{Lu}\.(?=\s+\p{Lu})/gu,
+];
+
+/** Number of sentences in a selection (used to tell a short inline reply apart from a full turn). */
 export function sentenceCount(text: string): number {
-  return text
-    .trim()
-    .split(/(?<=[.!?…])\s+/)
-    .filter((s) => /[\p{L}\p{N}]/u.test(s)).length;
+  let clean = text.trim();
+  for (const re of NON_BREAKING_DOTS) clean = clean.replace(re, (m) => m.replace(/\./g, ""));
+  return clean.split(/(?<=[.!?…])\s+/).filter((s) => /[\p{L}\p{N}]/u.test(s)).length;
 }
 
 /**

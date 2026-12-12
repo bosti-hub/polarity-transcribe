@@ -39,6 +39,12 @@ describe("selections in the transcript", () => {
   it("counts sentences, so only a single one becomes an inline reply", () => {
     expect(sentenceCount("Ja, klopt.")).toBe(1);
     expect(sentenceCount("ja klopt")).toBe(1);
+    expect(sentenceCount("Hello, Dr. Rogers.")).toBe(1);
+    expect(sentenceCount("Dag prof. de Vries!")).toBe(1);
+    expect(sentenceCount("Ja, o.a. werkdruk bij C. R. Rogers.")).toBe(1);
+    expect(sentenceCount("Ja, bijv. morgen etc. en zo.")).toBe(1);
+    expect(sentenceCount("Hello, Dr. Rogers. How are you?")).toBe(2);
+    expect(sentenceCount("Dat doen we etc. En toen gingen we.")).toBe(2);
     expect(sentenceCount("Ja. Dat klopt helemaal.")).toBe(2);
     expect(sentenceCount("Echt? Ja! Zeker weten…  Goed.")).toBe(4);
     expect(sentenceCount("[eh]. Ja.")).toBe(2);
