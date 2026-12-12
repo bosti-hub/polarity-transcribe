@@ -26,6 +26,9 @@ pub struct ProjectView {
     /// The decoded recordings are here, so the interview can be transcribed again. False for an
     /// interview imported from a colleague's export, which holds only the playback audio.
     has_recordings: bool,
+    /// An unfiltered playback copy (`playback_raw.m4a`) sits next to `playback.m4a` because
+    /// playback polish (bleed ducking or loudness leveling) was applied.
+    has_raw_playback: bool,
 }
 
 pub(crate) fn view(state: &AppState, project: Project) -> CmdResult<ProjectView> {
@@ -35,9 +38,10 @@ pub(crate) fn view(state: &AppState, project: Project) -> CmdResult<ProjectView>
         .iter()
         .enumerate()
         .all(|(slot, s)| s.is_none() || path.join(files::pcm(slot, false)).is_file());
+    let has_raw_playback = path.join(pt_core::pipeline::PLAYBACK_RAW_FILE).is_file();
     let dir = path.to_string_lossy().into_owned();
     let layout = project.layout();
-    Ok(ProjectView { project, dir, layout, has_recordings })
+    Ok(ProjectView { project, dir, layout, has_recordings, has_raw_playback })
 }
 
 #[derive(Serialize)]
@@ -872,9 +876,14 @@ const BLEEP_END_EARLY: f64 = 0.02;
 /// ATLAS.ti or NVivo. Two microphones are mixed into one channel (in the app each speaker has
 /// a side, which sounds odd in other programs). `dest` ends in .mp3, .m4a (AAC) or .wav.
 #[tauri::command]
-pub async fn export_recording(state: State<'_, AppState>, id: String, dest: String) -> CmdResult<()> {
+pub async fn export_recording(state: State<'_, AppState>, id: String, dest: String, raw: Option<bool>) -> CmdResult<()> {
     let dir = state.store.dir(&id).map_err(err)?;
-    let source = dir.join(pt_core::pipeline::PLAYBACK_FILE);
+    let raw_file = dir.join(pt_core::pipeline::PLAYBACK_RAW_FILE);
+    let source = if raw.unwrap_or(false) && raw_file.is_file() {
+        raw_file
+    } else {
+        dir.join(pt_core::pipeline::PLAYBACK_FILE)
+    };
     if !source.is_file() {
         return Err("this interview has no playback audio".into());
     }

@@ -37,7 +37,7 @@ Vanuit de editor exporteer je één interview naar Word, analysesoftware, ondert
 
 ::: expert Tijden, stiltes en audio meeleveren
 - Bij {ui:export.notation} kies je {ui:export.notationPolarity}, {ui:export.notationDresing} of {ui:export.notationJefferson} (niet bij {ui:export.clean}, ondertitels of JSON).
-- Met {ui:export.withAudio} schrijft de app de bijgesneden en uitgelijnde audio (`MP3`, `M4A` of `WAV`) naast het transcript. De tijden beginnen dan bij `0:00`; zonder audio volgen ze de oorspronkelijke opname.
+- Met {ui:export.withAudio} schrijft de app de bijgesneden en uitgelijnde audio (`MP3`, `M4A` of `WAV`) naast het transcript. De tijden beginnen dan bij `0:00`; zonder audio volgen ze de oorspronkelijke opname. Als de app overspraak heeft gedempt of het volume gelijkgetrokken, verschijnt daaronder ook {ui:export.withOriginalAudio}, waarmee de onbewerkte, uitgelijnde versie ernaast wordt opgeslagen als `_original`.
 - Het importeren in MAXQDA, ATLAS.ti en NVivo is nog niet met de hand in die programma's zelf getest; de bestanden volgen hun gedocumenteerde indeling.
 :::
 

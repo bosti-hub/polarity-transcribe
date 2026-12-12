@@ -84,7 +84,7 @@ import {
 } from "@/lib/coding";
 import { mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
 import { coderOf, codersIn } from "@/lib/agreement";
-import { Player, type Listen, type PlayerState } from "@/editor/player";
+import { Player, type AudioMode, type Listen, type PlayerState } from "@/editor/player";
 import {
   doubts as findDoubts,
   highlightKey,
@@ -220,7 +220,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // ---------------------------------------------------------------- player
   const audio = hasAudio(project);
   const stereo = project.layout !== "single";
-  const player = useMemo(() => new Player(audio ? projectFileUrl(project, "playback.m4a", project.updatedAt) : "", stereo), [project, stereo, audio]);
+  const hasRawPlayback = Boolean(audio && project.hasRawPlayback);
+  const player = useMemo(
+    () =>
+      new Player(
+        audio ? projectFileUrl(project, "playback.m4a", project.updatedAt) : "",
+        stereo,
+        hasRawPlayback ? projectFileUrl(project, "playback_raw.m4a", project.updatedAt) : null,
+      ),
+    [project, stereo, audio, hasRawPlayback],
+  );
   const [ps, setPs] = useState<PlayerState>(player.snapshot);
   useEffect(() => {
     player.attach();
@@ -2074,7 +2083,18 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         </aside>
       </div>
 
-      {audio && <PlayerBar player={player} state={ps} stereo={stereo} speakers={speakers} onToggleLoop={toggleLoop} onScrub={scrubbed} duration={ps.duration || transcript.duration} />}
+      {audio && (
+        <PlayerBar
+          player={player}
+          state={ps}
+          stereo={stereo}
+          hasRawPlayback={hasRawPlayback}
+          speakers={speakers}
+          onToggleLoop={toggleLoop}
+          onScrub={scrubbed}
+          duration={ps.duration || transcript.duration}
+        />
+      )}
 
       {picker && (
         <CodePicker
@@ -2367,6 +2387,7 @@ function PlayerBar({
   player,
   state,
   stereo,
+  hasRawPlayback,
   speakers,
   duration,
   onToggleLoop,
@@ -2375,6 +2396,7 @@ function PlayerBar({
   player: Player;
   state: PlayerState;
   stereo: boolean;
+  hasRawPlayback: boolean;
   speakers: Speaker[];
   duration: number;
   onToggleLoop: () => void;
@@ -2443,9 +2465,27 @@ function PlayerBar({
       <IconButton label={t("editor.loop")} shortcut={`${MOD}+L`} active={state.loop !== null} onClick={onToggleLoop}>
         <Repeat className="size-[18px]" />
       </IconButton>
-      <IconButton label={`${t("editor.clarity")} — ${t("editor.clarityHint")}`} active={state.clarity} onClick={() => player.setClarity(!state.clarity)}>
-        <Sparkles className="size-[18px]" />
-      </IconButton>
+      {hasRawPlayback ? (
+        <Tooltip label={t("editor.audioMode")}>
+          <span className="flex items-center gap-1.5">
+            <Sparkles className={cx("size-4", state.mode === "clarity" ? "text-accent" : "text-muted")} />
+            <Segmented<AudioMode>
+              size="sm"
+              value={state.mode}
+              onChange={(m) => player.setMode(m)}
+              options={[
+                { value: "original", label: t("editor.audioOriginal"), title: t("editor.audioOriginalHint") },
+                { value: "filtered", label: t("editor.audioFiltered"), title: t("editor.audioFilteredHint") },
+                { value: "clarity", label: t("editor.audioClarity"), title: t("editor.audioClarityHint") },
+              ]}
+            />
+          </span>
+        </Tooltip>
+      ) : (
+        <IconButton label={`${t("editor.clarity")} — ${t("editor.clarityHint")}`} active={state.clarity} onClick={() => player.setClarity(!state.clarity)}>
+          <Sparkles className="size-[18px]" />
+        </IconButton>
+      )}
       {stereo && (
         <Tooltip label={t("editor.listen")}>
           <span className="flex items-center gap-1.5">

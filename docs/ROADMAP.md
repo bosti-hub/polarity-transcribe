@@ -189,6 +189,11 @@ are told apart by track instead of by voice) or an in-person interview in the sa
   file, correcting clock drift and gaps. If the computer-sound track stayed silent, the interview
   automatically falls back to single-channel speaker diarisation instead of splitting an empty
   channel.
+- Playback bleed-ducking & loudness leveling for two-track interviews (`Method::OwnMic`): ducks
+  speaker bleed only on tracks with audible bleed (never touching clean digital system audio),
+  bridges mid-sentence breath pauses, levels quiet microphones, and saves `playback_raw.m4a`
+  alongside so the editor offers an `Original | Filtered | Clarity` switch and the export dialog
+  offers an optional unfiltered `_original` audio copy alongside the filtered audio.
 - Still open: macOS Global Process Tap hand testing on real Mac hardware, several people on one
   side of an online call (not yet split by voice), and a pause button.
 

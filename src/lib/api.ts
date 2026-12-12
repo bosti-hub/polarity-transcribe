@@ -143,8 +143,8 @@ export const api = {
   systemInfo: () => invoke<string>("system_info"),
   /** Copy an interview's original recording to `dest`; false when the original no longer exists. */
   copyOriginal: (id: string, dest: string) => invoke<boolean>("copy_original", { id, dest }),
-  /** Save the interview's playback audio (trimmed, aligned, mono) at `dest` (.mp3, .m4a or .wav). */
-  exportRecording: (id: string, dest: string) => invoke<void>("export_recording", { id, dest }),
+  /** Save the interview's playback audio (trimmed, aligned, mono) at `dest` (.mp3, .m4a or .wav). With `raw`, exports the unfiltered version when present. */
+  exportRecording: (id: string, dest: string, raw = false) => invoke<void>("export_recording", { id, dest, raw }),
   /**
    * Write a whole study (`studyId`) or the interviews `ids` to a ZIP file for a colleague.
    * Returns how many interviews went in (ones not transcribed yet are left out).

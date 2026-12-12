@@ -513,31 +513,35 @@ pub fn duck_outside(samples: &mut [f32], piece_start: f64, own: &[Span], rate: u
 }
 
 /// Smoothly ducks a playback track during spans where *only* the other speaker is talking
-/// (keeping room ambience untouched during the speaker's own pauses, and keeping full volume
-/// during genuine overlap), then applies `gain` and a transparent soft limiter.
-/// `other_lag_sec` shifts `other` forward onto this track's bleed time (e.g. +0.32 s when a USB
-/// camera mic hears desk speakers late). The ducked bleed floor is `-28 dB` relative to the raw
-/// signal (not boosted by `gain`).
+/// (when `duck_bleed` is true), keeping room ambience untouched during the speaker's own pauses
+/// and keeping full volume during genuine overlap, then applies `gain` and a transparent soft
+/// limiter. `other_lag_sec` shifts `other` forward onto this track's bleed time (e.g. +0.32 s when
+/// a USB camera mic hears desk speakers late). Short pauses (<= 0.85 s) inside `other` are bridged
+/// so mid-sentence breaths do not pop the bleed channel open and slam it shut; `own` still
+/// overrides immediately whenever this speaker speaks.
+#[allow(clippy::too_many_arguments)]
 pub fn polish_playback_track(
     samples: &mut [f32],
     block_start: f64,
     own: &[Span],
     other: &[Span],
     other_lag_sec: f64,
+    duck_bleed: bool,
     gain: f32,
     rate: u32,
 ) {
     const RAW_BLEED_FLOOR: f32 = 0.04; // about -28 dB relative to raw bleed
-    const OWN_GUARD: f64 = 0.15;
+    const OWN_GUARD: f64 = 0.20;
     const OTHER_PRE: f64 = 0.06;
     const OTHER_POST: f64 = 0.16;
-    const PAD_SEC: f64 = 0.10; // extra context on both sides so 20 s block edges stay seamless
+    const OTHER_BRIDGE_GAP: f64 = 0.85; // keep bleed ducked across short mid-sentence breath pauses
+    const PAD_SEC: f64 = 0.12; // extra context on both sides so 20 s block edges stay seamless
     let n = samples.len();
     if n == 0 {
         return;
     }
     let gain = gain.max(1.0);
-    if other.is_empty() {
+    if !duck_bleed || other.is_empty() {
         if (gain - 1.0).abs() > 1e-4 {
             for s in samples.iter_mut() {
                 *s = soft_limit(*s * gain);
@@ -552,9 +556,18 @@ pub fn polish_playback_track(
     let win_end = win_start + total as f64 / rate as f64;
     let mut env = vec![gain; total];
 
+    // Bridge short gaps inside `other` so brief pauses mid-turn never pop the bleed channel open.
+    let mut bridged: Vec<Span> = Vec::with_capacity(other.len());
+    for &s in other {
+        match bridged.last_mut() {
+            Some(last) if s.start - last.end <= OTHER_BRIDGE_GAP => last.end = last.end.max(s.end),
+            _ => bridged.push(s),
+        }
+    }
+
     // Duck wherever the other speaker's shifted bleed window falls.
-    let first_other = other.partition_point(|s| s.end + other_lag_sec + OTHER_POST <= win_start);
-    for s in other[first_other..].iter().take_while(|s| s.start + other_lag_sec - OTHER_PRE < win_end) {
+    let first_other = bridged.partition_point(|s| s.end + other_lag_sec + OTHER_POST <= win_start);
+    for s in bridged[first_other..].iter().take_while(|s| s.start + other_lag_sec - OTHER_PRE < win_end) {
         let a = (((s.start + other_lag_sec - OTHER_PRE - win_start) * rate as f64).round().max(0.0) as usize).min(total);
         let b = (((s.end + other_lag_sec + OTHER_POST - win_start) * rate as f64).round().max(0.0) as usize).min(total);
         for g in &mut env[a..b] {
@@ -572,8 +585,8 @@ pub fn polish_playback_track(
         }
     }
 
-    // Smooth steps with a 50 ms slew limit (forward then backward) for click-free transitions.
-    let ramp = (rate as f64 * 0.050) as usize;
+    // Smooth steps with a 60 ms slew limit (forward then backward) for click-free transitions.
+    let ramp = (rate as f64 * 0.060) as usize;
     let step = (gain - floor) / ramp.max(1) as f32;
     for i in 1..total {
         if env[i] > env[i - 1] + step {
@@ -599,9 +612,10 @@ pub fn polish_playback_track(
 /// at a comfortable volume next to louder system audio (-15 dBFS), without amplifying background
 /// noise above -36 dBFS. Never attenuates (always >= 1.0).
 pub fn playback_gains(power: [&[f32]; 2], spans: [&[Span]; 2]) -> [f32; 2] {
-    // High-pass `frame_power` removes fundamentals below 130 Hz, so 0.075 here lands full-band
-    // speech cleanly around -18 to -20 dBFS with comfortable headroom.
-    const TARGET_RMS: f32 = 0.075;
+    // High-pass `frame_power` removes fundamentals below 130 Hz, so 0.048 here lands full-band
+    // speech cleanly around -20 to -22 dBFS with generous headroom (avoiding harsh +10 dB boosts
+    // on normal mics while still lifting quiet USB mics cleanly).
+    const TARGET_RMS: f32 = 0.048;
     const MAX_GAIN: f32 = 4.5; // +13 dB ceiling
     const NOISE_CEILING: f32 = 0.016; // -36 dBFS max background noise after boost
     let mut gains = [1.0f32; 2];
@@ -800,37 +814,54 @@ mod tests {
 
     #[test]
     fn playback_bleed_ducking_attenuates_only_other_speaker_and_preserves_overlap() {
-        let mut s = vec![0.2f32; 48_000]; // 3 seconds at 16 kHz
-        // S1 speaks 0.2..0.7 and overlaps at 1.8..2.2; S2 speaks 1.0..2.4 (bleed lagged +0.2 s -> 1.2..2.6).
-        polish_playback_track(&mut s, 0.0, &[Span::new(0.2, 0.7), Span::new(1.8, 2.2)], &[Span::new(1.0, 2.4)], 0.2, 2.0, 16_000);
+        let mut s = vec![0.2f32; 64_000]; // 4 seconds at 16 kHz
+        // S1 speaks 0.2..0.7 and overlaps at 2.6..3.0; S2 speaks 1.0..1.5 and 1.9..3.2 (with a
+        // 0.4 s breath pause between 1.5 and 1.9; bleed lagged +0.2 s).
+        polish_playback_track(
+            &mut s,
+            0.0,
+            &[Span::new(0.2, 0.7), Span::new(2.6, 3.0)],
+            &[Span::new(1.0, 1.5), Span::new(1.9, 3.2)],
+            0.2,
+            true,
+            2.0,
+            16_000,
+        );
         // During S1 speech (0.4 s): boosted 2x (0.2 -> 0.4).
         assert!((s[6_400] - 0.4).abs() < 1e-5);
         // During S1's own quiet pause before S2 (0.85 s): still boosted, no noise-gate pumping.
         assert!((s[13_600] - 0.4).abs() < 1e-5);
-        // During S2-only delayed bleed (1.45 s): ducked to 0.04 raw (0.2 * 0.04 = 0.008), NOT boosted by 2x!
+        // During S2-only delayed bleed (1.45 s): ducked to 0.04 raw (0.2 * 0.04 = 0.008).
         assert!(s[23_200] < 0.01, "expected ducked bleed, got {}", s[23_200]);
-        // During overlap (2.0 s): preserved at boosted level.
-        assert!((s[32_000] - 0.4).abs() < 1e-5);
-        // During S2's 200 ms delayed bleed tail (2.5 s): still ducked.
-        assert!(s[40_000] < 0.01, "expected ducked bleed tail, got {}", s[40_000]);
+        // Across S2's 0.4 s mid-sentence breath pause (1.9 s): stays smoothly ducked (no pop!).
+        assert!(s[30_400] < 0.01, "expected bridged breath pause to stay ducked, got {}", s[30_400]);
+        // During overlap (2.8 s): preserved at boosted level.
+        assert!((s[44_800] - 0.4).abs() < 1e-5);
+        // During S2's 200 ms delayed bleed tail (3.3 s): still ducked.
+        assert!(s[52_800] < 0.01, "expected ducked bleed tail, got {}", s[52_800]);
+
+        // Clean track (duck_bleed = false, e.g. computer sound on an online call): NEVER ducked!
+        let mut clean = vec![0.2f32; 32_000];
+        polish_playback_track(&mut clean, 0.0, &[Span::new(1.0, 1.5)], &[Span::new(0.0, 2.0)], 0.0, false, 1.0, 16_000);
+        assert!(clean.iter().all(|&v| (v - 0.2).abs() < 1e-6));
     }
 
     #[test]
     fn playback_gains_boost_quiet_clean_mic_without_boosting_noisy_or_loud_track() {
         let n = 200;
         let spans = [vec![Span::new(0.0, 3.0)], vec![Span::new(3.2, 6.2)]];
-        // Track 0: quiet clean mic (-35 dBFS speech ~ 0.018 rms, -55 dBFS noise ~ 0.0018 rms).
+        // Track 0: quiet clean mic (-35 dBFS speech ~ 0.014 rms, -55 dBFS noise ~ 0.0018 rms).
         // Track 1: loud system audio (-15 dBFS speech ~ 0.18 rms).
         let mut p1 = vec![0.0018f32 * 0.0018; n];
         let mut p2 = vec![1e-10f32; n];
         for i in 0..95 {
-            p1[i] = 0.018 * 0.018;
+            p1[i] = 0.014 * 0.014;
         }
         for i in 100..195 {
             p2[i] = 0.18 * 0.18;
         }
         let g = playback_gains([&p1, &p2], [&spans[0], &spans[1]]);
-        assert!(g[0] > 3.5 && g[0] <= 4.5, "expected strong clean boost, got {:?}", g);
+        assert!(g[0] > 2.5 && g[0] <= 4.5, "expected clean boost, got {:?}", g);
         assert!((g[1] - 1.0).abs() < 1e-5, "loud track must not be attenuated: {:?}", g);
         // Soft limiter is linear below 0.80 and smoothly caps huge spikes below 0.96.
         assert_eq!(soft_limit(0.5), 0.5);

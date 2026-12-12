@@ -3,6 +3,51 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 12 December 2026: playback bleed-ducking polish, 3-mode editor audio switch and `_original` audio export
+
+Testing `build 171` on a real Windows desktop recording (`8445cefc`, Sony A7C2 USB mic + desk
+speakers, YouTube speaker saying *"Charlotte Labbé"*) turned up two artifacts in `playback.m4a`
+(while Whisper transcribed every word cleanly from raw PCM):
+
+1. **Unconditional ducking of clean tracks.** `polish_playback_track` ran bleed-ducking on both
+   channels, so during a turn handoff (`20.1–20.2 s`) the clean digital system-audio track (`R`,
+   `ratioSpeaker1Db = +59.5 dB`, zero mic bleed) was attenuated by `-28.0 dB` and `-19.6 dB`
+   (`-29.8 → -57.8 dB`, `-19.4 → -39.0 dB`). **Fix:** per-channel ducking is now gated on actual
+   audible bleed (`duck = [b.ratio_speaker2_db > -25.0, b.ratio_speaker1_db < 25.0]`), so digital
+   system audio on online calls and headphone/close-mic tracks are never ducked.
+2. **Breath-pause pop and aggressive boost.** A 300 ms mid-sentence pause right before *"Charlotte
+   Labbé"* (`11.2–11.4 s`) split `spans[1]` (`MAX_GAP = 288 ms`), letting channel `L` pop open to
+   `+10.8 dB` at `11.6–11.8 s` and slam back to `-42.9 dB` right on *"Char-"*. **Fix:**
+   `polish_playback_track` now bridges short `<= 0.85 s` gaps inside `other` before computing the
+   ducking envelope (while `own` with `0.20 s` guard still overrides immediately), smooths ramps
+   to `60 ms`, and `playback_gains` targets `TARGET_RMS = 0.048` (high-passed `frame_power`,
+   landing full-band speech calmly around `-20..-22 dBFS` instead of `+10.8 dB` on normal mics).
+
+Measured on copies of the real desktop recordings (`pt-cli`):
+- **`8445cefc` (Sony A7C2 + speakers):** channel `R` max attenuation across the full recording
+  dropped from `-28.0 dB` to `0.30 dB` (AAC quantization floor, `0.0 dB` at `20.1–20.2 s`); channel
+  `L` bleed across *"Charlotte Labbé"* (`10.6–12.7 s`, including the 300 ms breath pause) stays
+  flat at `-28.0 dB` with zero popping; S1 boost calmed from `+10.8 dB` to `+6.95 dB`.
+- **`a2b3c123` (Fifine USB + speakers, `ratioSpeaker2Db = -32.5 dB`):** channel `R` max drop
+  `0.25 dB`, no unnecessary ducking on `L`, quiet mic cleanly lifted by `+13.05 dB`.
+- **`playback_raw.m4a` fidelity:** median abs diff vs. raw PCM is `0.01–0.02 dB` (`L`) and
+  `0.06 dB` (`R`).
+
+User-facing controls added alongside the fix:
+- **Dual playback rendering (`pipeline.rs`, `commands.rs`).** Whenever `Method::OwnMic` modifies
+  playback audio (`duck` or `gain > 1.05`), `render_playback` writes both `playback.m4a` (filtered)
+  and `playback_raw.m4a` (untouched aligned/trimmed stereo) in a single PCM pass, exposed as
+  `hasRawPlayback` on `ProjectView`. Mono / untouched recordings write only `playback.m4a`.
+- **3-mode audio switch in the Editor (`player.ts`, `Editor.tsx`).** When `hasRawPlayback` is true,
+  the player bar's single Voice clarity toggle becomes a compact `Origineel | Gefilterd | Helder`
+  (`Original | Filtered | Clarity`) segmented switch (defaulting to `Gefilterd`), seamlessly
+  swapping `playback_raw.m4a` ↔ `playback.m4a` while preserving playhead position, speed, channel
+  choice and play state.
+- **Optional unfiltered `_original` export (`ExportDialog.tsx`, `commands.rs`).** Under "Include
+  audio", when `hasRawPlayback` is true, a progressive-disclosure sub-switch (`pt.exportOriginal`,
+  off by default) also writes `<name>_original.<ext>` from `playback_raw.m4a` in the chosen format
+  so timestamps remain 0:00-aligned with the transcript.
+
 ## 11 December 2026 (late evening): resilient (online) recording and About build number
 
 Following the Bluetooth probe below (Nothing Ear (3a) on macOS), we built the two longer-term

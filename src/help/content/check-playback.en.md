@@ -25,7 +25,7 @@ In {ui:common.settings} under {ui:settings.editorSection}, you can tailor playba
 - **Custom keys or a foot pedal.** Under {ui:settings.keyPlayPause}, {ui:settings.keyBack} and {ui:settings.keyForward}, assign a function key, a combination with Ctrl or Alt, or the pedals of a USB foot switch. The built-in shortcuts keep working as well.
 
 ::: beginner Helpful for hard-to-hear passages
-At the bottom right is {ui:editor.clarity}. It filters out low rumble and boosts the speech range without changing your recording. When an interview has two microphones or two tracks from an online call, {ui:editor.listen} also lets you switch between {ui:editor.listenBoth}, track 1 and track 2.
+At the bottom right is {ui:editor.clarity}. It filters out low rumble and boosts the speech range without changing your recording. For recordings where the app ducks speaker bleed or evens out levels (such as online interviews on speakers or with a quiet USB microphone), you see three modes instead: {ui:editor.audioOriginal} (unfiltered), {ui:editor.audioFiltered} (default) and {ui:editor.audioClarity} (filtered plus extra speech boost). When an interview has two microphones or two tracks from an online call, {ui:editor.listen} also lets you switch between {ui:editor.listenBoth}, track 1 and track 2.
 :::
 
 ::: expert Auto-scrolling and key rules

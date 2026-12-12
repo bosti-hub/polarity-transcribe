@@ -149,6 +149,12 @@ has Apple notarise it; without them it builds as before (ad hoc).
   re-transcribing an interview while a batch runs (the progress screen should say it is
   waiting), "Run the rest again" after an output file could not be written, and a model-built
   codebook with a code named like an existing one.
+- Added 12 December 2026: fixed playback bleed-ducking cutoffs (per-channel bleed gating so clean
+  digital system audio is never ducked, 0.85 s breath-pause bridging, calmer `TARGET_RMS = 0.048`),
+  single-pass `playback_raw.m4a` generation, 3-mode `Original | Filtered | Clarity` editor audio
+  switch, and optional unfiltered `_original` audio export (`ExportDialog`). Verified with Rust +
+  Vitest suites and real desktop recordings (`8445cefc` channel `R` max drop `0.30 dB`, zero pop
+  across *"Charlotte Labbé"*).
 - Added 11 December 2026 (late evening): resilient (online) recording overhaul and macOS About
   build number (see DEVLOG, superseding the earlier evening warn-only/resample step). Verified on
   Windows 11 build 26300 with unit tests + all four live hardware tests over Multi-Role WASAPI
