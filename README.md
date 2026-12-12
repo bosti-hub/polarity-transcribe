@@ -1,19 +1,34 @@
 # Polarity Transcribe
 
-Polarity Transcribe is a free, open-source desktop app that turns recorded research interviews
-into verbatim transcripts, entirely on your own computer. It is made for students and researchers
-who interview people in Dutch, English or one of 28 other languages and need a careful transcript
-they can check, correct, anonymise and export for qualitative analysis.
+Polarity Transcribe is a free, open-source desktop app for light qualitative research: it takes an
+interview from recording to coded analysis on your own computer. It is made for students and
+researchers who interview people in Dutch, English or one of 28 other languages.
+
+- **Transcribe.** Record an interview or import one, and get a verbatim transcript that you check,
+  correct and pseudonymise next to the audio. This works completely offline.
+- **Code and analyse.** Build a codebook per study, code passages, compare two coders, and look at
+  the results per code, interview or participant attribute. Export to Word or Excel, or continue in
+  ATLAS.ti, MAXQDA or NVivo.
+- **Use a language model (AI), only if you want to.** The app never connects to one. You copy a
+  pseudonymised package to a model of your own choice and paste the answer back; every code it
+  suggests is a proposal that you accept or reject. Everything else works without it.
 
 > **Nederlands.** Polarity Transcribe is een gratis, open-source programma voor Windows en macOS
-> dat opgenomen onderzoeksinterviews in het Nederlands, Engels of een van 28 andere talen letterlijk
-> (verbatim) uitschrijft.
-> Alles gebeurt op je eigen computer: de opnames en transcripten verlaten je apparaat nooit.
-> Internet wordt alleen gebruikt om eenmalig het spraakherkenningsmodel te downloaden en om bij het
-> opstarten op updates te controleren (uit te zetten in Instellingen); transcriberen werkt volledig
-> offline. Je kunt het transcript naast de audio nakijken en verbeteren, sprekers een
-> naam geven, gegevens anonimiseren en exporteren naar onder andere Word (DOCX). De interface is
-> beschikbaar in het Nederlands en het Engels.
+> voor licht kwalitatief onderzoek: van opname tot gecodeerde analyse, op je eigen computer.
+>
+> - **Transcriberen.** Neem een interview op of importeer het, in het Nederlands, Engels of een van
+>   28 andere talen. Je krijgt een letterlijk (verbatim) transcript dat je naast de audio nakijkt,
+>   verbetert en pseudonimiseert. Dit werkt volledig offline.
+> - **Coderen en analyseren.** Maak per studie een codeboek, codeer fragmenten, vergelijk twee
+>   codeurs en bekijk de resultaten per code, interview of kenmerk van de deelnemers. Exporteer naar
+>   Word of Excel, of werk verder in ATLAS.ti, MAXQDA of NVivo.
+> - **Een taalmodel (AI) gebruiken, alleen als jij dat wilt.** De app maakt er zelf nooit verbinding
+>   mee. Je kopieert een gepseudonimiseerd pakket naar een model naar keuze en plakt het antwoord
+>   terug; elke code is een voorstel dat je aanvaardt of afwijst. Al het andere werkt ook zonder.
+>
+> De app verstuurt nooit opnames of transcripten. Internet wordt alleen gebruikt om eenmalig de
+> spraakherkenningsmodellen te downloaden en om bij het opstarten op updates te controleren (uit te
+> zetten in Instellingen). De interface is beschikbaar in het Nederlands en het Engels.
 >
 > **Installeren.** Download de installer van de [Releases-pagina](../../releases):
 >
@@ -35,13 +50,17 @@ they can check, correct, anonymise and export for qualitative analysis.
 ## Privacy
 
 Interview recordings are personal data, often sensitive. The app is built so that nothing leaves
-your computer:
+your computer unless you take it out yourself:
 
-- All processing (decoding, speech recognition, editing, export) happens on your device.
+- All processing (decoding, speech recognition, editing, coding, analysis, export) happens on your
+  device.
 - The only network use is the one-time download of the speech recognition models, which you
   start yourself, and a check for a newer version at startup, which you can turn off in Settings.
-  No audio, text or other user data is ever sent anywhere by the app. (Coding with a language
-  model works by copying a pseudonymised package yourself; the app does not connect to it.)
+  No audio, text or other user data is ever sent anywhere by the app.
+- Coding with a language model is optional and stays in your hands: the app makes a pseudonymised
+  package, you check it and copy it to a service you choose, and you paste the answer back. The app
+  does not connect to that service. What happens to the text there depends on the service, so use
+  one your institution allows.
 - No telemetry, analytics or crash reporting. Updates are only installed when you click
   "Update now", and only if they carry the project's digital signature.
 - Projects are stored in the local, non-roaming application data folder, so they do not sync to a
@@ -319,7 +338,10 @@ projects and settings are kept. You can turn the automatic check off in Settings
 4. **Edit.** Read through the transcript while listening. Click any word to hear it, use loop mode
    and slower playback for difficult passages, and jump through highlighted uncertain words.
    Rename speakers, add annotations and anonymise names.
-5. **Export.** Export to DOCX, TXT, Markdown, JSON or SRT.
+5. **Code (optional).** Put your interviews in a study, make a codebook and code passages by hand,
+   or let a language model of your choice propose codes. See the results under **Analysis**.
+6. **Export.** Export transcripts to Word, text, Markdown, subtitles or JSON, and a study with its
+   codebook and coding to ATLAS.ti, MAXQDA or NVivo (REFI-QDA).
 
 ## Recording tips for the best accuracy
 

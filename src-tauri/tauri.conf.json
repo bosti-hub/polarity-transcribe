@@ -48,8 +48,8 @@
     },
     "category": "Productivity",
     "copyright": "© 2026 Floris Bos, OnPolarity.com",
-    "shortDescription": "Offline interview transcription",
-    "longDescription": "Verbatim, fully offline transcription of research interviews in Dutch, English and 28 other languages.",
+    "shortDescription": "Transcription and light coding of research interviews",
+    "longDescription": "Verbatim, offline transcription of research interviews in Dutch, English and 28 other languages, with a codebook, coding and analysis per study. Using a language model is optional and works by copy and paste; the app never connects to one.",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

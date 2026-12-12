@@ -313,6 +313,9 @@ jobs:
           # files are the automatic updates; latest.json links them under these same names.
           assetNamePattern: Polarity-Transcribe-[version]-${{ matrix.asset }}[setup][ext]
           releaseBody: |
+            Transcribe, code and analyse research interviews on your own computer. Using a language
+            model is optional and always under your control.
+
             **Quick overview on YouTube:** https://youtu.be/h4KIzsuSZTc
 
             **Download**
@@ -324,7 +327,8 @@ jobs:
             The Mac app is signed and notarised by Apple. The Windows installer is not code-signed,
             so SmartScreen warns on first launch (More info → Run anyway); see the README.
 
-            AI models are not included; the app downloads them on first run and then works offline.
+            The speech recognition models are not included; the app downloads them on first run and
+            then works offline.
           # The text above assumes the Mac signing secrets are set: the draft is checked by hand.
           # latest.json tells installed apps about this version. It only takes effect once the
           # draft is published: the app reads releases/latest, which ignores drafts.

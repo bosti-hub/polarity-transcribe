@@ -1,6 +1,6 @@
 [package]
 name = "polarity-transcribe"
-description = "Offline verbatim interview transcription for qualitative research"
+description = "Offline transcription and light coding of interviews for qualitative research"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
