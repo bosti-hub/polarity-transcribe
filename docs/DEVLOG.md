@@ -3,6 +3,28 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 12 December 2026 (afternoon): Setup preview CORS silence fix and non-fighting timeline scroll
+
+Testing with the Carl Rogers demo videos caught two bugs in the Prepare / Setup panel:
+
+1. **Silent preview for copied AAC files with `previewGain !== 1` (`TrimPanel.tsx`).**
+   `Carl Rogers Counsels An Individual On Anger.mkv` (Opus) was re-encoded on import with its gain
+   baked in (`previewGain = 1.0`), so `<audio>` played directly. `Carl Rogers And Gloria.mp4`
+   (127 kb/s AAC) was stream-copied to `source1.m4a` and applied its `1.93×` lift via Web Audio
+   (`createMediaElementSource`), but `TrimPanel.tsx` omitted `a.crossOrigin = "anonymous"`. In
+   WebView2/Chromium (`tauri.localhost` loading `asset.localhost`), CORS-tainted media routed
+   through `MediaElementAudioSourceNode` silently outputs zeroes. Setting
+   `a.crossOrigin = "anonymous"` before `a.src = url` (matching `src/editor/player.ts`) fixes
+   preview playback for every quiet stream-copied `.mp4`/`.m4a` file.
+2. **Timeline snapping back on scroll/zoom during playback (`timelineModel.ts`, `TrimPanel.tsx`).**
+   `setPlayhead(t, true)` checked `playhead < viewStart || playhead > end` on every animation frame,
+   so panning or dragging the overview viewport away from the playhead immediately snapped back
+   16 ms later. Replaced with DAW-style edge-crossing follow + a 3 s manual pan/zoom grace period
+   (`MANUAL_VIEW_GRACE_MS`): the view only pages forward when the playhead itself crosses past the
+   right edge, stays steady indefinitely once the user navigates elsewhere, resumes auto-paging
+   automatically when the user clicks to seek in the new region, and reveals an off-screen playhead
+   once when pressing Play (`revealPlayhead`).
+
 ## 12 December 2026: removing playback bleed-ducking, peak-safe online gain, and LLM multi-part coding fixes
 
 Follow-up testing of `build 171` on an imported offline two-microphone interview (`Methoden CoPilot`

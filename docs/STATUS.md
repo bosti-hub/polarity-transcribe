@@ -149,6 +149,10 @@ has Apple notarise it; without them it builds as before (ad hoc).
   re-transcribing an interview while a batch runs (the progress screen should say it is
   waiting), "Run the rest again" after an output file could not be written, and a model-built
   codebook with a code named like an existing one.
+- Added 12 December 2026 (afternoon): fixed silent Setup audio preview for stream-copied quiet
+  `.mp4`/`.m4a` files (`a.crossOrigin = "anonymous"` in `TrimPanel.tsx`), and switched Setup
+  timeline playback follow to edge-crossing paging + 3 s manual scroll/zoom grace so panning/zooming
+  during playback no longer snaps back (`timelineModel.ts`, `timelineModel.test.ts`).
 - Added 12 December 2026: removed dynamic playback bleed-ducking (`playback_raw.m4a`, 3-mode editor
   switch, `_original` audio export) after overmodulation was caught on an imported offline two-mic
   interview (`P01`); replaced with a static, peak-safe linear gain strictly for in-app online

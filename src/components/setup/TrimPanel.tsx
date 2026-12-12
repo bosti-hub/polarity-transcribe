@@ -258,6 +258,9 @@ export function TrimPanel({ project, model }: { project: Project; model: Timelin
   useEffect(() => {
     const list = urlKey.split("|").map((url) => {
       const a = new Audio();
+      // Needed so copied AAC previews routed through Web Audio (`previewGain !== 1`) are not
+      // silenced by WebView2/Chromium CORS restrictions on `asset.localhost`.
+      a.crossOrigin = "anonymous";
       a.preload = "auto";
       if (url && url !== "null") a.src = url;
       return a;
@@ -337,7 +340,8 @@ export function TrimPanel({ project, model }: { project: Project; model: Timelin
     const clock = audios.current[i];
     if (!clock || !trim || !track || !clock.src) return;
     const f = model.fileTime(i, model.playhead);
-    if (f >= trim.end - 0.05 || f < 0 || f > track.duration) model.setPlayhead(model.timelineTime(i, trim.start), true);
+    if (f >= trim.end - 0.05 || f < 0 || f > track.duration) model.setPlayhead(model.timelineTime(i, trim.start));
+    model.revealPlayhead();
     alignAll();
     // Created outside a click, the audio context starts suspended; Play is that click.
     if (audioCtx.current?.state === "suspended") void audioCtx.current.resume();

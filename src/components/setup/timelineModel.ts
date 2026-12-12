@@ -10,6 +10,8 @@ export const PEAKS_PER_SECOND = 50;
 export const MIN_SPAN = 5;
 /** In and out are kept at least this far apart. */
 export const MIN_SELECTION = 0.5;
+/** Grace period (ms) after manual scroll/zoom during which playback will not page the view. */
+export const MANUAL_VIEW_GRACE_MS = 3000;
 
 export interface LaneSpec {
   peaks: Uint8Array | null;
@@ -57,6 +59,9 @@ export class TimelineModel {
   playhead = 0;
   viewStart = 0;
   viewSpan = 60;
+  /** Clock used for manual-view grace timing (overridable in tests). */
+  now: () => number = () => Date.now();
+  private manualUntil = 0;
 
   private listeners = new Set<(e: ModelEvent) => void>();
 
@@ -205,7 +210,8 @@ export class TimelineModel {
     this.viewStart = clamp(this.viewStart, ext.start, ext.end - this.viewSpan);
   }
 
-  setView(start: number, span: number) {
+  setView(start: number, span: number, manual = true) {
+    if (manual) this.manualUntil = this.now() + MANUAL_VIEW_GRACE_MS;
     this.viewStart = start;
     this.viewSpan = span;
     this.clampView();
@@ -237,13 +243,18 @@ export class TimelineModel {
 
   // ------------------------------------------------------------- playhead
 
-  /** Move the playhead (timeline seconds). With `follow`, the view pages along with it. */
+  /**
+   * Move the playhead (timeline seconds). With `follow`, the view pages forward only when the
+   * playhead itself crosses past the right edge of the current view — never snapping back after
+   * the user panned or zoomed elsewhere — and waits briefly after manual scroll/zoom.
+   */
   setPlayhead(t: number, follow = false) {
     const ext = this.extent;
+    const prev = this.playhead;
     this.playhead = clamp(t, ext.start, ext.end);
-    if (follow) {
+    if (follow && this.now() >= this.manualUntil) {
       const end = this.viewStart + this.viewSpan;
-      if (this.playhead > end || this.playhead < this.viewStart) {
+      if (prev >= this.viewStart && prev <= end && this.playhead > end) {
         this.viewStart = this.playhead - this.viewSpan * 0.05;
         this.clampView();
         this.emit("view");
@@ -252,8 +263,20 @@ export class TimelineModel {
     this.emit("playhead");
   }
 
+  /** Bring the playhead into the current view if it is off-screen (e.g. when pressing Play). */
+  revealPlayhead() {
+    const end = this.viewStart + this.viewSpan;
+    if (this.playhead < this.viewStart || this.playhead > end) {
+      this.viewStart = this.playhead - this.viewSpan * 0.05;
+      this.clampView();
+      this.emit("view");
+    }
+    this.manualUntil = 0;
+  }
+
   /** A playhead move made by the user: playback should jump there too. */
   seek(t: number) {
+    this.manualUntil = 0;
     this.setPlayhead(t);
     this.emit("seek");
   }
