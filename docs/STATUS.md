@@ -8,7 +8,8 @@ measured and decided).
 
 Everything below is part of **1.0.0** (version in `package.json` and `Cargo.toml`; it was 0.1.4
 until 9 December 2026, when the next public release was made the first final one). **Released
-on GitHub on 12 December 2026** (tag `v1.0.0`, build 181, ffc55ed); the Microsoft Store version
+on GitHub on 12 December 2026** (tag `v1.0.0`; first build 181, ffc55ed, and the same evening
+its files were replaced by build 185, 138a494, with three fixes, see DEVLOG); the Microsoft Store version
 is still to be submitted. See "Launch of 1.0" below for what is left. Pushing a `v*` tag starts the
 release build (`.github/workflows/release.yml`); every other push starts CI
 (`.github/workflows/ci.yml`) unless the last commit's title contains `[skip ci]`.
@@ -28,9 +29,16 @@ number when handing over a build.
 ## Launch of 1.0 (released on GitHub 12 December 2026)
 
 Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` of release run
-49010976557, kept 30 days), step 13 (the update from 0.1.3 on Windows and Mac) and step 14
+49029888312, build 185, kept 30 days; not the one of run 49010976557), step 13 (the update from 0.1.3 on Windows and Mac) and step 14
 (backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
 by hand" was done; those stay open.
+
+**Replacing the files of a published release** (done for build 185): do not push the tag and do not
+start the workflow with "draft release": tauri-action finds the published release by its tag and
+writes into it while building. Start a test build (its artifacts hold the installers, the update
+package and the signatures), check the signatures, upload under temporary names, then delete and
+rename, with `latest.json` carrying the new signatures. The version stays the same, so someone who
+already has 1.0.0 is not offered the new build; a fix everyone must get needs a new version number.
 
 The first final release goes out three ways at once: the GitHub installer (Windows, unsigned),
 the Microsoft Store (Windows, signed by the Store) and a signed and notarised Mac DMG. Nothing is
