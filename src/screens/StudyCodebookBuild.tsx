@@ -14,10 +14,10 @@
 import { AlertTriangle, Check, ClipboardCopy, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, TextInput } from "@/components/ui";
-import { remapInStudy, restoreInterviews } from "@/components/MergeCodes";
+import { remapInStudy, changeCoding } from "@/lib/codingEdit";
 import { anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf } from "@/lib/agreement";
-import { api, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import {
   appliedBefore,
@@ -189,29 +189,23 @@ export function StudyCodebookBuild({
   const apply = async () => {
     if (!plan || plan.items.length === 0 || blockers.length > 0) return;
     setBusy(true);
-    const { putStudy, toast, bumpLibrary } = useApp.getState();
-    const before = codes;
+    const { toast } = useApp.getState();
     const model = usedModel.trim();
-    finish();
     const date = new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
     try {
       const { codes: next, merges } = applyCodebookPlan(codes, plan, (names) =>
         t(model ? "build.noteModel" : "build.note", { date, model, names: names.join(", ") }),
       );
-      putStudy({ ...study, codes: next });
-      putStudy(
-        await api.updateStudy(study.id, { codes: next, codebookEvent: { kind: "built", model, text: answer.trim(), package: text, before: codes.length, n: next.length } }),
-      );
-      const { before: changed, moved } = await remapInStudy(study.id, merges);
-      bumpLibrary();
+      const { moved, undo } = await remapInStudy(study, next, {
+        kind: "built", model, text: answer.trim(), package: text, before: codes.length, n: next.length,
+      }, merges);
+      finish();
       onClose();
       toast(t("build.done", { n: next.length, m: moved }), "ok", {
         label: t("merge.undo"),
         run: () =>
           void (async () => {
-            putStudy(await api.updateStudy(study.id, { codes: before, codebookEvent: { kind: "undone", from: "built" } }));
-            await restoreInterviews(changed);
-            useApp.getState().bumpLibrary();
+            await undo();
             useApp.getState().toast(t("build.undone"), "info");
           })().catch((e) => useApp.getState().toast(errorMessage(e), "error")),
       });
@@ -227,26 +221,22 @@ export function StudyCodebookBuild({
     const list = replace ? [...toFill, ...toReplace] : toFill;
     if (list.length === 0) return;
     setBusy(true);
-    const { putStudy, toast } = useApp.getState();
-    const before = codes;
-    finish();
+    const { toast } = useApp.getState();
     try {
       const next = codes.map((c) => {
         const m = list.find((x) => x.code.id === c.id);
         return m ? { ...c, description: m.description } : c;
       });
-      putStudy({ ...study, codes: next });
-      putStudy(await api.updateStudy(study.id, { codes: next, codebookEvent: { kind: "descriptions", model: usedModel.trim(), text: answer.trim(), n: list.length } }));
+      const undo = await changeCoding(study, next, {
+        kind: "descriptions", model: usedModel.trim(), text: answer.trim(), n: list.length,
+      }, () => undefined);
+      finish();
       onClose();
       toast(t("build.descriptionsDone", { n: list.length }), "ok", {
         label: t("merge.undo"),
         run: () =>
-          void api
-            .updateStudy(study.id, { codes: before, codebookEvent: { kind: "undone", from: "descriptions" } })
-            .then((s) => {
-              putStudy(s);
-              useApp.getState().toast(t("build.undone"), "info");
-            })
+          void undo()
+            .then(() => useApp.getState().toast(t("build.undone"), "info"))
             .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
       });
     } catch (e) {

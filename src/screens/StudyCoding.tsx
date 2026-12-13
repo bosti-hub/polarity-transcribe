@@ -3,6 +3,7 @@
 // is used, and comparing and merging the work of two coders (one of them may be a language
 // model, which can also be asked for a third opinion on the differences).
 
+import { changeCoding } from "@/lib/codingEdit";
 import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, History, ListChecks, Merge, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, MenuSeparator, Segmented, Select, Switch, TextInput } from "@/components/ui";
@@ -1163,11 +1164,13 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
     try {
       // Merge across every interview where either coder has codings (not only double-coded ones),
       // so the study is not left split between the merged name and the old individual coder names.
-      for (const item of items) {
-        await write(item.project.id, (list) => (list.some((c) => coderOf(c, me) === a || coderOf(c, me) === b) ? mergeCoders(list, a, b, into, me) : null));
-      }
-      useApp.getState().bumpLibrary();
-      useApp.getState().toast(t("studyCoding.merged", { name: into }), "ok");
+      const undo = await changeCoding(study, study.codes ?? [], undefined, (ex) => {
+        if (!ex.codings.some((c) => coderOf(c, me) === a || coderOf(c, me) === b)) return;
+        return { ...ex, codings: mergeCoders(ex.codings, a, b, into, me) };
+      });
+      useApp.getState().toast(t("studyCoding.merged", { name: into }), "ok", {
+        label: t("merge.undo"), run: () => void undo().catch(fail),
+      });
       setMergeOpen(false);
     } catch (e) {
       fail(e);

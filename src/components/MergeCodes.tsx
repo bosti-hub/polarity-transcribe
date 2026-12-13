@@ -6,87 +6,12 @@
 import { GitMerge, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog, Field, Select, TextInput } from "@/components/ui";
-import { api } from "@/lib/api";
-import { codeColor, codeLabel, codeTree, mergeCodebook, mergeCodings, mergeProposals, nameTaken, withoutCodings } from "@/lib/coding";
+import { errorMessage } from "@/lib/api";
+import { remapInStudy, removeInStudy } from "@/lib/codingEdit";
+import { codeColor, codeLabel, codeTree, mergeCodebook, nameTaken, withoutCode } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
-import type { Code, CodebookEvent, Coding, Language, Proposal, Study } from "@/lib/types";
-
-/** An interview's codings and proposals before a merge, to put back. */
-export interface MergeBefore {
-  id: string;
-  codings: Coding[];
-  proposals: Proposal[];
-}
-
-/**
- * Merge in every interview of a study but `skip` (the open one, which its editor changes itself).
- * Returns what each changed interview held before, and how many passages moved.
- */
-export async function mergeInStudy(studyId: string, sources: string[], target: string, skip?: string): Promise<{ before: MergeBefore[]; moved: number }> {
-  return remapInStudy(studyId, [{ sources, target }], skip);
-}
-
-/**
- * Several merges at once (building a codebook for the study), each interview read and saved once.
- * Returns what each changed interview held before, and how many passages moved.
- */
-export async function remapInStudy(studyId: string, merges: { sources: string[]; target: string }[], skip?: string): Promise<{ before: MergeBefore[]; moved: number }> {
-  const list = (await api.listProjects()).filter((p) => p.studyId === studyId && p.id !== skip);
-  const ids = new Set(merges.flatMap((m) => m.sources.filter((id) => id !== m.target)));
-  const before: MergeBefore[] = [];
-  let moved = 0;
-  if (ids.size === 0) return { before, moved };
-  for (const p of list) {
-    const ex = await api.loadExtras(p.id).catch(() => null);
-    if (!ex) continue;
-    const codings = ex.codings ?? [];
-    const proposals = ex.proposals ?? [];
-    const hits = codings.filter((c) => ids.has(c.code)).length;
-    if (hits === 0 && !proposals.some((x) => ids.has(x.code))) continue;
-    moved += hits;
-    before.push({ id: p.id, codings, proposals });
-    let nextCodings = codings;
-    let nextProposals = proposals;
-    for (const m of merges) {
-      nextCodings = mergeCodings(nextCodings, m.sources, m.target);
-      nextProposals = mergeProposals(nextProposals, m.sources, m.target);
-    }
-    await api.saveExtras(p.id, { ...ex, codings: nextCodings, proposals: nextProposals });
-  }
-  return { before, moved };
-}
-
-/**
- * Deleted codes out of every interview of a study but `skip`: their codings and waiting proposals
- * go. Returns what each changed interview held before (to undo), and how many passages went.
- */
-export async function removeInStudy(studyId: string, ids: string[], skip?: string): Promise<{ before: MergeBefore[]; removed: number }> {
-  const list = (await api.listProjects()).filter((p) => p.studyId === studyId && p.id !== skip);
-  const gone = new Set(ids);
-  const before: MergeBefore[] = [];
-  let removed = 0;
-  for (const p of list) {
-    const ex = await api.loadExtras(p.id).catch(() => null);
-    if (!ex) continue;
-    const codings = ex.codings ?? [];
-    const proposals = ex.proposals ?? [];
-    const next = withoutCodings({ codings, proposals }, gone);
-    if (next.removed === 0 && next.proposals.length === proposals.length) continue;
-    removed += next.removed;
-    before.push({ id: p.id, codings, proposals });
-    await api.saveExtras(p.id, { ...ex, codings: next.codings, proposals: next.proposals });
-  }
-  return { before, removed };
-}
-
-/** Put interviews back as they were before a merge. */
-export async function restoreInterviews(before: MergeBefore[]): Promise<void> {
-  for (const b of before) {
-    const ex = await api.loadExtras(b.id).catch(() => null);
-    if (ex) await api.saveExtras(b.id, { ...ex, codings: b.codings, proposals: b.proposals });
-  }
-}
+import type { Code, Language, Study } from "@/lib/types";
 
 /** The dated line added to the kept code's memo. */
 export function mergeNote(t: ReturnType<typeof useT>, lang: Language, names: string[]): string {
@@ -240,13 +165,6 @@ export function MergeCodesDialog({
 }
 
 /** Shows the result with "Undo"; `undo` puts everything back. */
-/** Save a study's codebook, shown at once and then as the backend has it. */
-export async function saveStudyCodes(study: Study, next: Code[], codebookEvent?: Omit<CodebookEvent, "at">): Promise<void> {
-  const { putStudy } = useApp.getState();
-  putStudy({ ...study, codes: next });
-  putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) }));
-}
-
 /**
  * Merge codes of a study, in its codebook (logged) and in every interview; the toast can undo it.
  * `sources` are all the codes merged, the target among them; `name` is the merged code's name.
@@ -256,14 +174,10 @@ export async function mergeStudyCodes(study: Study, sources: string[], target: s
   const names = sources.filter((id) => id !== target).map((id) => before.find((c) => c.id === id)?.name ?? "");
   const next = mergeCodebook(before, sources, target, { name, note: mergeNote(t, lang, names) });
   const into = next.find((c) => c.id === target)?.name ?? "";
-  await saveStudyCodes(study, next, { kind: "merged", names: sources.map((id) => codeLabel(before.find((c) => c.id === id) as Code, before)), to: into });
-  const { before: interviews, moved } = await mergeInStudy(study.id, sources, target);
-  useApp.getState().bumpLibrary();
-  toastMerged(t, moved, into, async () => {
-    await saveStudyCodes(study, before, { kind: "undone", from: "merged" });
-    await restoreInterviews(interviews);
-    useApp.getState().bumpLibrary();
-  });
+  const { moved, undo } = await remapInStudy(study, next, {
+    kind: "merged", names: sources.map((id) => codeLabel(before.find((c) => c.id === id) as Code, before)), to: into,
+  }, [{ sources, target }]);
+  toastMerged(t, moved, into, undo);
 }
 
 export function toastMerged(t: ReturnType<typeof useT>, n: number, name: string, undo: () => Promise<void>) {
@@ -274,4 +188,21 @@ export function toastMerged(t: ReturnType<typeof useT>, n: number, name: string,
         .then(() => useApp.getState().toast(t("merge.undone"), "info"))
         .catch((e) => useApp.getState().toast(String(e), "error")),
   });
+}
+
+export async function deleteStudyCode(study: Study, code: Code, t: ReturnType<typeof useT>) {
+  const codes = study.codes ?? [];
+  const { toast } = useApp.getState();
+  try {
+    const { removed, undo } = await removeInStudy(study, withoutCode(codes, code.id), code.id);
+    toast(t("codebook.deleted", { name: code.name, n: removed }), "ok", {
+      label: t("merge.undo"),
+      run: () =>
+        void undo()
+          .then(() => useApp.getState().toast(t("codebook.deleteUndone"), "info"))
+          .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
+    });
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  }
 }

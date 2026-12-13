@@ -10,6 +10,7 @@ import { Check, ChevronDown, ChevronRight, GitMerge, Sparkles, X } from "lucide-
 import { useState } from "react";
 import { Button, cx, Select } from "@/components/ui";
 import { mergeStudyCodes } from "@/components/MergeCodes";
+import { changeCoding } from "@/lib/codingEdit";
 import { api, errorMessage } from "@/lib/api";
 import { appendLog, codeLabel, codeTree, completeRound, laterCodes, olderLayers, roundUndone, withoutLayers } from "@/lib/coding";
 import { lastBuilt } from "@/lib/codebookLog";
@@ -129,34 +130,26 @@ export function CodebookGuide({
 
   /** Take the older model layers of an interview away, read fresh from disk; the toast can undo it. */
   const replace = async (project: Project) => {
-    const { toast, bumpLibrary } = useApp.getState();
+    const { toast } = useApp.getState();
     setBusy(true);
     try {
-      const ex = await api.loadExtras(project.id);
-      const now = replacing(ex);
-      if (now.state !== "replace" || !now.complete) {
-        toast(t("guide.s5Changed"), "error");
-        return;
-      }
-      const before = { codings: ex.codings ?? [], proposals: ex.proposals ?? [], modelLog: ex.modelLog ?? [] };
-      const next = withoutLayers({ codings: before.codings, proposals: before.proposals }, now.older.map((l) => l.round));
-      const when = new Date(now.complete.round.createdAt).toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-      let modelLog = before.modelLog;
-      for (const l of now.older) modelLog = appendLog(modelLog, { kind: "undone", round: l.round, n: l.codings, detail: t("guide.s5Log", { when }) });
-      await api.saveExtras(project.id, { ...ex, codings: next.codings, proposals: next.proposals, modelLog });
-      bumpLibrary();
+      let removed = 0;
+      const undo = await changeCoding(study, codes, undefined, (before, id, ex) => {
+        if (id !== project.id) return;
+        const now = replacing(ex);
+        if (now.state !== "replace" || !now.complete) throw new Error(t("guide.s5Changed"));
+        const next = withoutLayers(before, now.older.map((l) => l.round));
+        removed = next.removed;
+        const when = new Date(now.complete.round.createdAt).toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+        let modelLog = before.modelLog;
+        for (const l of now.older) modelLog = appendLog(modelLog, { kind: "undone", round: l.round, n: l.codings, detail: t("guide.s5Log", { when }) });
+        return { codings: next.codings, proposals: next.proposals, modelLog };
+      });
+      if (!removed) throw new Error(t("guide.s5Changed"));
       setAsking(null);
-      toast(t("guide.s5Done", { name: label(project), n: next.removed }), "ok", {
+      toast(t("guide.s5Done", { name: label(project), n: removed }), "ok", {
         label: t("merge.undo"),
-        run: async () => {
-          try {
-            const latest = await api.loadExtras(project.id);
-            await api.saveExtras(project.id, { ...latest, ...before });
-            useApp.getState().bumpLibrary();
-          } catch (e) {
-            useApp.getState().toast(errorMessage(e), "error");
-          }
-        },
+        run: () => void undo().catch((e) => toast(errorMessage(e), "error")),
       });
     } catch (e) {
       toast(errorMessage(e), "error");

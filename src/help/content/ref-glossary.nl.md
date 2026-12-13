@@ -18,7 +18,7 @@ Hieronder staan de begrippen die je in Polarity Transcribe en bij het uitwerken 
 | **Beurt (alinea)** | Eén aaneengesloten stuk tekst van dezelfde spreker in het transcript. Met {Enter} splits je een beurt en met {Backspace} aan het begin voeg je hem samen met de vorige. |
 | **Code** | Een label dat je tijdens kwalitatieve analyse aan een tekstfragment koppelt om een thema of onderwerp terug te vinden (zie [[coding-what-is]]). |
 | **Codeboek** | De gedeelde lijst van alle codes (met beschrijving, kleur, subcodes en memo) binnen een studie, beheerd op het tabblad {ui:library.tabCodes}. |
-| **Cohens kappa** | Maat voor de overeenstemming tussen twee codeurs, gecorrigeerd voor toeval, te zien op het tabblad {ui:library.tabCoders}. Vanaf ongeveer `0,6` geldt dat vaak als voldoende (zie [[coding-two-coders]]). |
+| **Cohens kappa** | Maat voor de overeenstemming tussen twee codeurs, gecorrigeerd voor toeval, te zien op het tabblad {ui:library.tabCoders}. Bekijk ook hoe vaak de code voorkomt (zie [[coding-two-coders]]). |
 | **Deelnemercode** | Pseudonieme code voor een geïnterviewde, zoals `R01`, `R02`. Het voorvoegsel stel je per studie in via {ui:library.studySettings}. |
 | **Dresing & Pehl** | Veelgebruikte transcriptieconventie voor stiltes bij export: `(.)` voor ongeveer 1 seconde, `(..)` voor 2, `(...)` voor 3 en `(5)` voor langere pauzes in hele seconden. |
 | **Focusgroep** | Groepsgesprek met meerdere deelnemers. In {ui:setup.title} kies je hiervoor {ui:setup.group} en het aantal personen (4 tot 8, inclusief gespreksleider). |

@@ -17,10 +17,6 @@ on:
         description: "Also make a draft GitHub release (otherwise a test build: artifacts only)"
         type: boolean
         default: false
-      windows_cpu_only:
-        description: "Windows: build without Vulkan GPU support (fallback if the Vulkan build breaks)"
-        type: boolean
-        default: false
 
 # Least privilege: nothing by default; the build job only needs to create/upload the release.
 permissions: {}
@@ -30,7 +26,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: checks
     name: build (${{ matrix.target }})
     permissions:
       contents: write # create the draft release and upload assets
@@ -104,7 +106,6 @@ jobs:
         shell: bash
         run: |
           features="${{ matrix.features }}"
-          if [ "$RUNNER_OS" = "Windows" ] && [ "${{ inputs.windows_cpu_only }}" = "true" ]; then features=""; fi
           args="--bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json"
           # No --target on Windows: the runner already is x86_64-pc-windows-msvc, and the extra
           # "x86_64-pc-windows-msvc\" folder pushes the Vulkan shader build past MSBuild's
@@ -297,6 +298,12 @@ jobs:
       # identity (ad hoc, or the Developer ID from the step above), the update packages and, on
       # Windows, the runtime DLLs. The Windows installer is not code-signed (the Store signs the
       # Store package).
+      - name: Check release version and refuse published tags
+        if: steps.flavour.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-release.mjs
+
       - name: Build and upload installers
         if: steps.flavour.outputs.release == 'true'
         uses: tauri-apps/tauri-action@v0
@@ -396,9 +403,8 @@ jobs:
               release_json=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
                 | jq -c --arg tag "v$version" --arg name "$asset_name" '
                     (add // [])
-                    | map(select(.tag_name == $tag))
+                    | map(select(.tag_name == $tag and .draft == true))
                     | (map(select(.draft == true and any(.assets[]?; .name == $name)))
-                       + map(select(.draft == true))
                        + .)
                     | .[0] // empty
                   ')
@@ -441,8 +447,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-build-${{ matrix.asset }}
-          # With the signed update files, so a checked test build can replace a release's files.
-          # (A draft release cannot: tauri-action writes into a published release with the same tag.)
+          # Include signed updates for testing. Published assets are immutable.
           path: |
             ${{ matrix.installers }}
             ${{ matrix.updates }}

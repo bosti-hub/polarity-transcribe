@@ -225,6 +225,7 @@ export function StudyExportDialog({
             />
             {!onQuotes && !onZip && <span className="text-xs text-muted">{t("studyExport.count", { n: selected.length, total: projects.length })}</span>}
           </div>
+          {onZip && <span className="text-xs font-medium text-danger">{t("export.zipWarning")}</span>}
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </Button>

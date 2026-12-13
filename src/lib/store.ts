@@ -1,5 +1,6 @@
 // Application-wide state: navigation, settings, models, running jobs and toasts.
 
+import { afterEditorSave } from "./editorSaves";
 import { create } from "zustand";
 import { api, errorMessage, events } from "./api";
 import type { AppInfo, DownloadProgress, JobProgress, ModelInfo, Settings, Study } from "./types";
@@ -193,13 +194,13 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   go: (route) =>
-    set((s) => ({
+    afterEditorSave(() => set((s) => ({
       route,
       // Settings and the manual are side trips: remember where they were opened from.
       backRoute: route.name === "settings" || route.name === "help" ? (s.route.name === "settings" || s.route.name === "help" ? s.backRoute : s.route) : s.backRoute,
-    })),
+    }))),
   backRoute: { name: "home" },
-  goBack: () => set((s) => ({ route: s.backRoute })),
+  goBack: () => afterEditorSave(() => set((s) => ({ route: s.backRoute }))),
 
   updateSettings: (patch) => {
     const settings = { ...get().settings, ...patch };
@@ -228,7 +229,7 @@ export const useApp = create<AppState>((set, get) => ({
     } catch {
       // Remembering the view is a convenience only.
     }
-    set({ library: view, route: { name: "home" } });
+    afterEditorSave(() => set({ library: view, route: { name: "home" } }));
   },
 
   refreshStudies: async () => {

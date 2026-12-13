@@ -179,7 +179,7 @@ impl AppState {
         let studies = StudyStore::new(data_dir.join("studies"))?;
         let voices = VoiceStore::new(data_dir.join("voices"));
         let settings = read_json(&data_dir.join("settings.json")).unwrap_or_default();
-        Ok(Self {
+        let state = Self {
             data_dir,
             models_dir,
             store,
@@ -195,7 +195,9 @@ impl AppState {
             job: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
             recorder: Mutex::new(RecorderSlot::Idle),
-        })
+        };
+        crate::coding_edit::recover(&state)?;
+        Ok(state)
     }
 
     /// Per-(project, slot) mutex serialising audio imports and removals on the same slot.

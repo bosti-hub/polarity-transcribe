@@ -297,7 +297,8 @@ function buildTranscript(): Transcript {
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
 let transcript = buildTranscript();
-let extras: ProjectExtras = {
+const mockExtras = new Map<string, ProjectExtras>();
+const extras: ProjectExtras = {
   anonymize: [{ find: "Alex", replace: "[Respondent 1]" }],
   customTags: [],
   codings: [
@@ -432,6 +433,12 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       const s: Study = { ...studies[1], id: `s-${Date.now()}`, name: args.name as string, language: args.language as Study["language"], participants: [], attributes: [], tags: [], glossary: [], interviewer: "", interviewerLabel: "Interviewer", participantPrefix: "R", voiceRecognition: false, createdAt: Date.now(), updatedAt: Date.now() };
       studies.push(s);
       return s;
+    }
+    case "apply_coding_edit": {
+      const edit = args.edit as import("./codingEdit").CodingEdit;
+      const saved = await mockInvoke("update_study", { id: edit.id, patch: { codes: edit.codes, codebookEvent: edit.event } });
+      for (const row of edit.interviews) if (row.after) mockExtras.set(row.id, { ...(mockExtras.get(row.id) ?? extras), ...row.after });
+      return saved;
     }
     case "update_study": {
       const s = findStudy(id);
@@ -619,9 +626,9 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       transcript = args.transcript as Transcript;
       return;
     case "load_extras":
-      return extras;
+      return mockExtras.get(id) ?? extras;
     case "save_extras":
-      extras = args.extras as ProjectExtras;
+      mockExtras.set(id, args.extras as ProjectExtras);
       return;
     case "load_report":
       return {
@@ -831,7 +838,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       const studyId = args.studyId as string | null;
       if (studyId) Object.assign(p, { studyId, participantIds: [] });
       transcript = t;
-      extras = { anonymize: [], customTags: [] };
+      mockExtras.set(p.id, { anonymize: [], customTags: [] });
       projects.push(p);
       return p;
     }

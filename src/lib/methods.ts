@@ -12,6 +12,9 @@ export interface MethodsFacts {
   methods: string[];
   pause: number;
   pseudonyms: boolean;
+  confirmedReplacement?: boolean;
+  confirmedKey?: boolean;
+  unknownModels?: number;
   /** Number of ready interviews imported as manual transcripts (without automatic speech recognition). */
   manual?: number;
 }
@@ -25,11 +28,12 @@ const MODEL_NAMES: Record<string, string> = {
 
 /** The methods paragraph in Dutch or English, from what the app knows about the study. */
 export function methodsText(f: MethodsFacts, lang: Language): string {
-  const models = f.models.map((m) => MODEL_NAMES[m] ?? m.replace(/^ggml-|\.bin$/g, "")).join(", ") || "large-v3-turbo";
+  if (!f.n) return "";
+  const models = f.models.map((m) => MODEL_NAMES[m] ?? m.replace(/^ggml-|\.bin$/g, "")).join(", ");
   const nl = lang === "nl";
   const manual = f.manual ?? 0;
   const allManual = f.n > 0 && manual >= f.n && f.models.length === 0;
-  const someManual = !allManual && manual > 0;
+
   const speakerSentences: Record<string, [string, string]> = {
     own_mic: ["Sprekers zijn toegewezen op basis van een eigen microfoon per spreker.", "Speakers were attributed using a separate microphone per speaker."],
     delay: ["Sprekers zijn onderscheiden op basis van het tijdsverschil waarmee hun stem twee microfoons bereikte.", "Speakers were distinguished by the time difference with which their voice reached two microphones."],
@@ -37,54 +41,35 @@ export function methodsText(f: MethodsFacts, lang: Language): string {
   };
   const speakers = f.methods.filter((m) => m in speakerSentences).map((m) => speakerSentences[m][nl ? 0 : 1]).join(" ");
   const duration = formatDuration(f.seconds);
-  const review =
-    f.checked === f.n
-      ? ""
-      : nl
-        ? ` (${f.checked} van de ${f.n} transcripten zijn in de app als gecontroleerd gemarkeerd)`
-        : ` (${f.checked} of the ${f.n} transcripts are marked as checked in the app)`;
-  if (nl) {
-    if (allManual) {
-      return [
-        `De interviews (n = ${f.n}) zijn als bestaande transcripten verwerkt in Polarity Transcribe ${f.version}, open-sourcesoftware die volledig op de eigen computer werkt: de transcripten zijn niet naar externe diensten verstuurd.`,
-        `De transcripten zijn door de onderzoeker in de app nagekeken${review}.`,
-        f.pseudonyms ? "Namen en andere herleidbare gegevens zijn vervangen door pseudoniemen; de sleutel daarvan is apart van de transcripten bewaard." : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }
-    return [
-      `De interviews (n = ${f.n}, samen ${duration}) zijn letterlijk getranscribeerd met Polarity Transcribe ${f.version}, open-sourcesoftware die volledig op de eigen computer werkt: de opnames zijn niet naar externe diensten verstuurd.`,
-      someManual
-        ? `Voor de spraakherkenning van ${f.n - manual} interview(s) is het Whisper-model ${models} (OpenAI) gebruikt, uitgevoerd met whisper.cpp; ${manual} interview(s) zijn als bestaand transcript geïmporteerd.`
-        : `Voor de spraakherkenning is het Whisper-model ${models} (OpenAI) gebruikt, uitgevoerd met whisper.cpp.`,
-      `Opvulwoorden zoals ‘eh’ en ‘uhm’ zijn behouden, stiltes van ${f.pause.toLocaleString("nl-NL")} seconden of langer zijn met hun duur gemarkeerd en korte reacties van de luisteraar zijn binnen de beurt van de spreker weergegeven.`,
-      speakers,
-      `De automatisch gemaakte transcripten zijn daarna door de onderzoeker aan de hand van de audio gecontroleerd en gecorrigeerd${review}.`,
-      f.pseudonyms ? "Namen en andere herleidbare gegevens zijn vervangen door pseudoniemen; de sleutel daarvan is apart van de transcripten bewaard." : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  }
-  if (allManual) {
-    return [
-      `The interviews (n = ${f.n}) were processed as existing transcripts in Polarity Transcribe ${f.version}, open-source software that runs entirely on the researcher's computer: no transcripts were sent to external services.`,
-      `The transcripts were reviewed in the app by the researcher${review}.`,
-      f.pseudonyms ? "Names and other identifying details were replaced by pseudonyms; the key was stored separately from the transcripts." : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  }
+  const replaced = f.pseudonyms && f.confirmedReplacement;
+  const unknown = f.unknownModels ?? (models ? 0 : f.n - manual);
+  const known = f.n - manual - unknown;
+  const interviews = (n: number) => `${n} interview${n === 1 ? "" : "s"}`;
   return [
-    `The interviews (n = ${f.n}, ${duration} in total) were transcribed verbatim with Polarity Transcribe ${f.version}, open-source software that runs entirely on the researcher's computer: no recordings were sent to external services.`,
-    someManual
-      ? `Speech recognition for ${f.n - manual} interview(s) used the Whisper model ${models} (OpenAI), run with whisper.cpp; ${manual} interview(s) were imported as existing transcripts.`
-      : `Speech recognition used the Whisper model ${models} (OpenAI), run with whisper.cpp.`,
-    `Filler words such as ‘uh’ and ‘um’ were kept, silences of ${f.pause} seconds or longer were marked with their duration, and the listener's short responses were shown within the speaker's turn.`,
+    nl
+      ? `De interviews (n = ${f.n}${allManual ? "" : ", samen " + duration}) zijn verwerkt met Polarity Transcribe ${f.version}, open-sourcesoftware die lokaal werkt.`
+      : `The interviews (n = ${f.n}${allManual ? "" : ", " + duration + " in total"}) were processed with Polarity Transcribe ${f.version}, open-source software that runs locally.`,
+    manual > 0 && (nl
+      ? `${interviews(manual)} ${manual === 1 ? "is als bestaand transcript" : "zijn als bestaande transcripten"} geïmporteerd.`
+      : `${interviews(manual)} ${manual === 1 ? "was imported as an existing transcript" : "were imported as existing transcripts"}.`),
+    models && (nl
+      ? `Voor ${interviews(known)} vermeldt de app ${f.models.length > 1 ? "de Whisper-modellen" : "het Whisper-model"} ${models} (via whisper.cpp).`
+      : `For ${interviews(known)} the app records ${models} as the Whisper ${f.models.length > 1 ? "models" : "model"} used via whisper.cpp.`),
+    unknown > 0 && (nl
+      ? `Voor ${interviews(unknown)} is het spraakmodel onbekend.`
+      : `For ${interviews(unknown)} the speech recognition model is unknown.`),
+    !allManual && (nl
+      ? `De ingestelde stiltedrempel van de studie is ${f.pause.toLocaleString("nl-NL")} seconden.`
+      : `The study pause threshold is set to ${f.pause} seconds.`),
     speakers,
-    `The automatic transcripts were then checked and corrected against the audio by the researcher${review}.`,
-    f.pseudonyms ? "Names and other identifying details were replaced by pseudonyms; the key was stored separately from the transcripts." : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    nl
+      ? `De app vermeldt voor ${f.checked} van de ${f.n} ${f.n === 1 ? "transcript" : "transcripten"} de status gecontroleerd of een volgende status.`
+      : `The app lists ${f.checked} of ${f.n} ${f.n === 1 ? "transcript" : "transcripts"} as checked or at a later stage.`,
+    replaced && (nl
+      ? "Herleidbare gegevens zijn vervangen door pseudoniemen."
+      : "Identifying details were replaced with pseudonyms."),
+    replaced && f.confirmedKey && (nl
+      ? "De sleutel is apart van de transcripten bewaard."
+      : "The key was stored separately from the transcripts."),
+  ].filter(Boolean).join(" ");
 }

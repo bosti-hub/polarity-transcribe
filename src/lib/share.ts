@@ -3,7 +3,7 @@
 // hundreds of megabytes for a study).
 
 import { shareFileName } from "@/export/common";
-import { api, errorMessage } from "./api";
+import { api, errorMessage, isTauri } from "./api";
 import type { TFn } from "./i18n";
 import { pickFile, pickSavePath } from "./platform";
 import { useApp } from "./store";
@@ -16,6 +16,11 @@ const toast = (...args: Parameters<ReturnType<typeof useApp.getState>["toast"]>)
  * to a ZIP file. `inStudy` is how many interviews the study has, to say how many were left out.
  */
 export async function exportShare(t: TFn, what: { study: Study; inStudy: number } | { project: Project }): Promise<void> {
+  const warning = [t("export.zipPrivacy"), t("export.zipExcluded"), t("export.zipConfirm")].join("\n\n");
+  const agreed = isTauri
+    ? await (await import("@tauri-apps/plugin-dialog")).ask(warning, { title: t("export.zip"), kind: "warning", okLabel: t("export.zipSave"), cancelLabel: t("common.cancel") })
+    : window.confirm(warning);
+  if (!agreed) return;
   const name = "study" in what ? what.study.name : what.project.name;
   const path = await pickSavePath(shareFileName(name, new Date()), "zip");
   if (!path) return;

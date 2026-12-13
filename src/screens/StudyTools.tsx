@@ -268,7 +268,9 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   const [lang, setLang] = useState<Language>(dutchOrEnglish(study?.language ?? uiLanguage, uiLanguage));
   const [facts, setFacts] = useState<MethodsFacts | null>(null);
   const [text, setText] = useState("");
-  const editedRef = useRef(false);
+  const [edited, setEdited] = useState(false);
+  const [replacement, setReplacement] = useState(false);
+  const [keySeparate, setKeySeparate] = useState(false);
 
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
   // Stable key so frequent transcription progress ticks for unrelated projects never wipe user edits.
@@ -280,11 +282,14 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   useEffect(() => {
     if (!study) {
       setFacts(null);
-      editedRef.current = false;
+      setText("");
+      setEdited(false);
       return;
     }
+    setReplacement(false);
+    setKeySeparate(false);
     setLang(dutchOrEnglish(study.language, uiLanguage));
-    editedRef.current = false;
+    setEdited(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [study?.id]);
 
@@ -303,6 +308,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         seconds: ready.reduce((sum, p) => sum + p.duration, 0),
         checked: ready.filter((p) => p.review !== "todo").length,
         version,
+        unknownModels: reports.filter((r) => !r?.model).length - manual,
         models: uniq(reports.map((r) => r?.model as string | undefined)),
         methods: uniq(reports.map((r) => r?.method as string | undefined)),
         pause: study.pauseThreshold,
@@ -317,8 +323,8 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   }, [readyKey, version]);
 
   useEffect(() => {
-    if (facts && !editedRef.current) setText(methodsText(facts, lang));
-  }, [facts, lang]);
+    if (facts && !edited) setText(methodsText({ ...facts, confirmedReplacement: replacement, confirmedKey: keySeparate }, lang));
+  }, [facts, lang, edited, replacement, keySeparate]);
 
   const copy = async () => {
     try {
@@ -343,7 +349,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
               size="sm"
               value={lang}
               onChange={(nextLang) => {
-                editedRef.current = false;
+                setEdited(false);
                 setLang(nextLang);
               }}
               options={[
@@ -355,17 +361,26 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
           <Button variant="ghost" onClick={onClose}>
             {t("common.close")}
           </Button>
-          <Button variant="primary" icon={<Copy className="size-4" />} disabled={!text} onClick={() => void copy()}>
+          <Button variant="primary" icon={<Copy className="size-4" />} disabled={!facts?.n || !text} onClick={() => void copy()}>
             {t("methods.copy")}
           </Button>
         </>
       }
     >
-      {facts ? (
+      {facts?.pseudonyms && facts.n > 0 && !edited && (
+        <div className="mb-3 grid gap-2 text-sm">
+          <label><input type="checkbox" checked={replacement} onChange={(e) => {
+            setReplacement(e.target.checked);
+            setKeySeparate(false);
+          }} /> {t("methods.confirmReplacement")}</label>
+          <label><input type="checkbox" disabled={!replacement} checked={keySeparate} onChange={(e) => setKeySeparate(e.target.checked)} /> {t("methods.confirmKey")}</label>
+        </div>
+      )}
+      {facts?.n === 0 ? <p>{t("studyExport.none")}</p> : facts ? (
         <textarea
           value={text}
           onChange={(e) => {
-            editedRef.current = true;
+            setEdited(true);
             setText(e.target.value);
           }}
           rows={11}

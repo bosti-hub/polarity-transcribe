@@ -59,7 +59,9 @@ export function eventText(e: CodebookEvent, t: TFn): string {
                   ? "codebookLog.what.later"
                   : e.from === "removed"
                     ? "codebookLog.what.removed"
-                    : "codebookLog.what.other",
+                    : e.from === "cleared"
+                      ? "codebookLog.what.cleared"
+                      : "codebookLog.what.other",
         ),
       });
     default:

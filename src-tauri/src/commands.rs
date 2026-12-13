@@ -236,6 +236,7 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
     let lock = state.store.lock(&id);
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut p = state.store.load(&id).map_err(err)?;
+    crate::coding_edit::check_pending(&state)?;
     let was_unchecked = p.review == Review::Todo;
     if let Some(name) = patch.name {
         let name = name.trim();
@@ -290,7 +291,7 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
             }
             if let Some(old) = p.study_id.take() {
                 if let Ok(old_study) = state.studies.load(&old) {
-                    crate::studies::preserve_study_codes(&state, &old_study.codes, &p.id);
+                    crate::studies::preserve_study_codes(&state, &old_study.codes, &p.id)?;
                 }
                 let released = std::mem::take(&mut p.participant_ids);
                 crate::studies::release_participants(&state, &old, &released, &p.id);
@@ -401,6 +402,9 @@ pub fn delete_project_files(state: &AppState, id: &str) -> CmdResult<()> {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
+    let lock = state.store.lock(&id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::coding_edit::check_pending(state)?;
     state.store.delete(&id).map_err(err)
 }
 
@@ -629,11 +633,11 @@ pub struct ProjectExtras {
     rounds: Vec<Round>,
     /// What was shared with a language model and what came back of it (oldest first). Only the
     /// interface reads it, so it is kept as it comes.
-    model_log: Vec<serde_json::Value>,
+    pub(crate) model_log: Vec<serde_json::Value>,
 }
 
 /// A passage coded with a code, anchored in transcript time so it survives editing.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Coding {
     id: String,
@@ -656,7 +660,7 @@ pub struct Coding {
 }
 
 /// A code a language model suggested for a fragment.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Proposal {
     id: String,
@@ -737,7 +741,19 @@ pub struct Quote {
 #[tauri::command]
 pub fn load_extras(state: State<'_, AppState>, id: String) -> CmdResult<ProjectExtras> {
     let dir = state.store.dir(&id).map_err(err)?;
-    Ok(pt_core::fsutil::read_json(&dir.join(files::EXTRAS)).unwrap_or_default())
+    read_extras(&dir.join(files::EXTRAS))
+}
+
+pub(crate) fn read_extras(path: &std::path::Path) -> CmdResult<ProjectExtras> {
+    match std::fs::read(path) {
+        // Serde also accepts positional arrays for structs. The on-disk format is an object.
+        Ok(bytes) if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') => {
+            serde_json::from_slice(&bytes).map_err(|e| format!("extras.json: {e}"))
+        }
+        Ok(_) => Err("extras.json: expected a JSON object".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectExtras::default()),
+        Err(e) => Err(format!("extras.json: {e}")),
+    }
 }
 
 #[tauri::command]
@@ -753,7 +769,11 @@ fn save_extras_inner(state: &AppState, id: &str, extras: &ProjectExtras) -> CmdR
     if !dir.join(files::PROJECT).exists() {
         return Ok(());
     }
-    pt_core::fsutil::write_json(&dir.join(files::EXTRAS), extras).map_err(err)
+    let path = dir.join(files::EXTRAS);
+    crate::coding_edit::check_pending(state)?;
+    // Also protect a file that became unreadable after the editor opened.
+    read_extras(&path)?;
+    pt_core::fsutil::write_json(&path, extras).map_err(err)
 }
 
 /// Diagnostics of the last transcription (sync and speaker-separation quality).
@@ -1112,6 +1132,27 @@ mod tests {
             let guard = chain.find(super::VIBRATO_GUARD).unwrap();
             assert!(vibrato < guard && guard < chain.find("highpass=").unwrap(), "{chain}");
         }
+    }
+
+    #[test]
+    fn only_missing_extras_default_and_corrupt_data_survives_save() {
+        let root = std::env::temp_dir().join(format!("pt-extras-{}", pt_core::study::new_id()));
+        let state = crate::state::AppState::new(root.clone()).unwrap();
+        let p = state.store.create("Temp", pt_core::asr::Language::Nl).unwrap();
+        let path = state.store.dir(&p.id).unwrap().join(super::files::EXTRAS);
+        let empty = super::read_extras(&path).unwrap();
+        super::save_extras_inner(&state, &p.id, &empty).unwrap();
+        assert!(super::read_extras(&path).is_ok());
+        for broken in ["", "{", "null", "[]", r#"{"codings":false}"#] {
+            std::fs::write(&path, broken).unwrap();
+            assert!(super::read_extras(&path).is_err());
+            assert!(super::save_extras_inner(&state, &p.id, &empty).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+        }
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(super::read_extras(&path).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

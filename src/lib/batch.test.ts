@@ -46,7 +46,7 @@ vi.mock("./api", () => ({
     getProject: async () => backend.project,
     loadTranscript: async () => backend.transcript,
     loadExtras: async () => ({ anonymize: [] }),
-    filesExist: async (paths: string[]) => paths.map(() => false),
+    filesExist: async (paths: string[]) => paths.map((path) => backend.written.has(path)),
     writeFile: async (path: string, bytes: Uint8Array) => {
       if (backend.failWrite) throw new Error("The disk is full.");
       backend.written.set(path, new TextDecoder().decode(bytes));
@@ -137,6 +137,33 @@ async function runBatch() {
 
 describe("batch run", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("checks all 16 combinations of two files and two formats independently", async () => {
+    for (let mask = 0; mask < 16; mask++) {
+      setUp(false, null);
+      const item = useBatch.getState().items[0];
+      useBatch.setState({ items: ["a.wav", "b.wav"].map((path) => ({ ...item, path })) });
+      ["a.txt", "a.docx", "b.txt", "b.docx"].forEach((path, i) => {
+        if (mask & (1 << i)) backend.written.set(path, "old");
+      });
+      useBatch.getState().setConfig({ formats: ["txt", "docx"] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(useBatch.getState().items.map((i) => i.existing)).toEqual([(mask & 3) === 3, (mask & 12) === 12]);
+    }
+  });
+
+  it("resumes a collision without skipping the second recording or taking a real numbered name", async () => {
+    setUp(false, null);
+    const item = useBatch.getState().items[0];
+    useBatch.setState({ items: ["x.mp4", "x (2).wav", "x.m4a"].map((path) => ({ ...item, path })) });
+    backend.written.set("x.txt", "old");
+    backend.written.set("x (2).txt", "other");
+    useBatch.getState().setConfig({ formats: ["txt"], onExists: "skip" });
+    await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.existing)).toEqual([false, true, true]));
+    expect((await runBatch()).outputs).toEqual(["x (3).txt"]);
+    expect(backend.written.get("x.txt")).toBe("old");
+    expect(backend.queued).toBe(1);
+  });
 
   it("writes the text and deletes the temporary project", async () => {
     setUp(false, null);

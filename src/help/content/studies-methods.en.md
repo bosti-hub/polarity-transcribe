@@ -21,13 +21,10 @@ For the methods section of your thesis, report or paper, the app can automatical
 
 The paragraph is generated from the study's transcribed interviews and states:
 
-- The number of interviews (`n`) and their total duration.
-- That the interviews were transcribed verbatim with Polarity Transcribe (including the version number), open-source software running entirely on the researcher's computer without sending recordings or transcripts to external services.
-- Which Whisper speech model(s) were used (via `whisper.cpp`) — and if some or all interviews were imported as existing transcripts, it states that accurately.
-- The transcription conventions: filler words kept, silences from the study's pause threshold marked with their duration, and short listener responses shown inline.
-- How speakers were attributed: separate microphone per speaker, time difference between two microphones and/or voice characteristics (WeSpeaker embeddings).
-- That the transcripts were checked and corrected against the audio. If not all interviews are marked {ui:interview.review_checked} or further, the app notes in brackets how many of the transcripts are marked as checked in the app.
-- Whether pseudonymisation rules were used, with a sentence that names and identifying details were replaced by pseudonyms and the key stored separately.
+- Interview count, available duration, app version and the study pause threshold.
+- Recorded models and speaker attribution methods, imported transcripts and missing model information.
+- The number with status {ui:interview.review_checked} or later. Describe your own review process.
+- When rules exist, confirm replacement and separate key storage individually before editing. Only confirmed statements are included.
 
 ::: beginner Remember to add your analysis
 The generated text describes transcription and pseudonymisation — not your coding or analysis. Add how you coded the transcripts, whether you consulted a language model ([[coding-llm]]) and whether a second coder took part ([[coding-two-coders]]).
@@ -35,6 +32,5 @@ The generated text describes transcription and pseudonymisation — not your cod
 
 ::: expert Good to know
 - **Editing:** you can edit the text straight in the box. Note that switching the language at the bottom left ({ui:common.dutch} / {ui:common.english}) regenerates the paragraph in that language and clears your edits.
-- **Non-verbatim interviews:** if you switched off verbatim mode for an interview, adjust that sentence yourself.
 - **Ethics committees:** if you also need a full statement on how the app handles data, see [[privacy-overview]].
 :::

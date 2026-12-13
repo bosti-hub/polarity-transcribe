@@ -37,3 +37,5 @@ While a batch runs, you can click {ui:batch.stopAfter} or {ui:batch.stopNow}. Wi
 - **When a file cannot be written** (a full disk, a folder that is gone or read-only): the transcription is not lost. The recording stays as an interview in the library, where you can export it again. Retrying the failed files when the run ends writes it from that interview: it is not transcribed a second time.
 - **Pseudonyms:** when you keep the recordings in a study ({ui:batch.keep} with {ui:batch.keepStudy}), the files get that study's [[privacy-pseudonyms|pseudonyms]], in the header too (title, study, interviewer). The file name stays that of the recording.
 :::
+
+When output names collide, the app assigns numbers before processing. Resume with the same input list and destination. An existing recording is skipped only if all selected formats are present.

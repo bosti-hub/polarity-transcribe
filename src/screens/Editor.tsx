@@ -82,7 +82,7 @@ import {
   mergeCodings,
   mergeProposals,
 } from "@/lib/coding";
-import { mergeInStudy, mergeNote, restoreInterviews, toastMerged } from "@/components/MergeCodes";
+import { deleteStudyCode, mergeStudyCodes, mergeNote, toastMerged } from "@/components/MergeCodes";
 import { coderOf, codersIn } from "@/lib/agreement";
 import { Player, type Listen, type PlayerState } from "@/editor/player";
 import {
@@ -111,6 +111,7 @@ import { anonymizeText, mergeRules, pseudonymSpans, wholeWord, type OutsideText 
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
+import { EditorSaves, protectEditor } from "@/lib/editorSaves";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
@@ -136,6 +137,8 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
   const go = useApp((s) => s.go);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const t = useT();
 
   useEffect(() => {
     let alive = true;
@@ -164,12 +167,15 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
     return () => {
       alive = false;
     };
-  }, [projectId, at]);
+  }, [projectId, at, retry]);
 
   if (error) {
     return (
       <Frame title="" onBack={() => go({ name: "home" })}>
-        <div className="selectable mx-auto mt-24 max-w-md text-center text-sm text-danger">{error}</div>
+        <div className="selectable mx-auto mt-24 max-w-md text-center text-sm text-danger">
+          {error}
+          <div className="mt-4"><Button onClick={() => { setError(null); setRetry((n) => n + 1); }}>{t("common.retry")}</Button></div>
+        </div>
       </Frame>
     );
   }
@@ -196,6 +202,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   const [speakers, setSpeakers] = useState<Speaker[]>(transcript.speakers);
   const speakersRef = useRef(speakers);
   speakersRef.current = speakers;
+  const extrasRef = useRef(initialExtras);
   const [extras, setExtras] = useState<ProjectExtras>(initialExtras);
   // Interview details edited in the side panel (the player keeps using the loaded project).
   const [details, setDetails] = useState<Project>(project);
@@ -264,40 +271,38 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   // Saving: shortly after the last change, and immediately when leaving.
   const saveTimer = useRef<number | undefined>(undefined);
-  const dirty = useRef(false);
-  const savingRef = useRef<Promise<void> | null>(null);
-  const flush = useCallback(async () => {
+  const saveError = useRef<number | null>(null);
+  const [saves] = useState(() => new EditorSaves((e) => {
+    setSaveState("error");
+    if (saveError.current !== null) useApp.getState().dismissToast(saveError.current);
+    saveError.current = toast(errorMessage(e), "error");
+  }));
+  const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(saveTimer.current);
-    if (savingRef.current) await savingRef.current;
-    const ed = editorRef.current;
-    if (!ed || !dirty.current) return;
-    dirty.current = false;
-    let ok = false;
-    const task = (async () => {
-      try {
-        await api.saveTranscript(project.id, fromDoc(ed.state.doc, transcript, speakersRef.current));
-        ok = true;
-        if (!dirty.current) {
-          setSaveState("saved");
-          setSavedAt(new Date());
-        }
-      } catch (e) {
-        dirty.current = true;
-        setSaveState("error");
-        toast(errorMessage(e), "error");
-      }
-    })();
-    savingRef.current = task;
-    await task;
-    if (savingRef.current === task) savingRef.current = null;
-    if (ok && dirty.current) await flush();
-  }, [project.id, transcript, toast]);
-  const scheduleSave = useCallback(() => {
-    dirty.current = true;
+    if (!saves.dirty) return true;
+    if (!(await saves.flush())) return false;
+    if (saves.dirty) return flush();
+    if (saveError.current !== null) {
+      useApp.getState().dismissToast(saveError.current);
+      saveError.current = null;
+    }
+    setSaveState("saved");
+    setSavedAt(new Date());
+    return true;
+  }, [saves]);
+  const queueSave = useCallback((key: string, write: () => Promise<unknown>, delay = false) => {
+    saves.put(key, write);
     setSaveState("saving");
     window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => void flush(), 500);
-  }, [flush]);
+    if (delay) saveTimer.current = window.setTimeout(() => void flush(), 500);
+    else void flush();
+  }, [flush, saves]);
+  const scheduleSave = useCallback(() => {
+    queueSave("transcript", () => {
+      const ed = editorRef.current!;
+      return api.saveTranscript(project.id, fromDoc(ed.state.doc, transcript, speakersRef.current));
+    }, true);
+  }, [queueSave, project.id, transcript]);
 
   const ranges = useRef<TimedRange[]>([]);
   const rangesStale = useRef(true);
@@ -398,15 +403,26 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   // Leaving the screen or closing the window must not lose the last keystrokes.
   useEffect(() => {
+    const unguard = protectEditor(flush, (id, fields) => {
+      if (id !== project.id) return;
+      extrasRef.current = { ...extrasRef.current, ...fields };
+      setExtras(extrasRef.current);
+    });
     const onHide = () => void flush();
-    window.addEventListener("blur", onHide);
-    window.addEventListener("beforeunload", onHide);
-    return () => {
-      window.removeEventListener("blur", onHide);
-      window.removeEventListener("beforeunload", onHide);
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!saves.dirty) return;
+      event.preventDefault();
+      event.returnValue = true;
       void flush();
     };
-  }, [flush]);
+    window.addEventListener("blur", onHide);
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => {
+      unguard();
+      window.removeEventListener("blur", onHide);
+      window.removeEventListener("beforeunload", beforeUnload);
+    };
+  }, [flush, saves, project.id]);
 
   const setHighlights = useCallback((meta: HighlightMeta) => {
     const ed = editorRef.current;
@@ -667,11 +683,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   tagsRef.current = tags;
 
   const saveExtras = useCallback(
-    (next: ProjectExtras) => {
+    (change: ProjectExtras | ((previous: ProjectExtras) => ProjectExtras)) => {
+      const next = typeof change === "function" ? change(extrasRef.current) : change;
+      extrasRef.current = next;
       setExtras(next);
-      api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
+      queueSave("extras", () => api.saveExtras(project.id, next));
     },
-    [project.id, toast],
+    [project.id, queueSave],
   );
 
   const saveStudyTags = useCallback(
@@ -679,9 +697,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const current = study && useApp.getState().studies.find((x) => x.id === study.id);
       if (!current) return;
       useApp.getState().putStudy({ ...current, ...patch });
-      api.updateStudy(current.id, patch).catch((e) => toast(errorMessage(e), "error"));
+      const tags = { customTags: current.customTags, hiddenTags: current.hiddenTags, ...patch };
+      queueSave("tags:" + current.id, () => api.updateStudy(current.id, tags));
     },
-    [study, toast],
+    [study, queueSave],
   );
 
   const addAnnotationTag = useCallback(
@@ -929,13 +948,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     }
     const speaker = (state.doc.resolve(from).node(1)?.attrs.speaker as string | undefined) ?? "";
     const quote = { id: crypto.randomUUID(), text, s: span.s, e: span.e, speaker, note: "", createdAt: Date.now() };
-    setExtras((current) => {
+    saveExtras((current) => {
       const next = { ...current, quotes: [...(current.quotes ?? []), quote].sort((a, b) => a.s - b.s) };
-      api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
       return next;
     });
     toast(t("quotes.saved"), "ok");
-  }, [project.id, toast, t]);
+  }, [saveExtras, toast, t]);
 
   // Opened from search or the quote list: go to that moment.
   useEffect(() => {
@@ -1036,9 +1054,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     });
     const finalEnd = docLastEnd || stats.lastEnd;
     setReviewedUntil(end);
-    setExtras((current) => {
+    saveExtras((current) => {
       const next = { ...current, reviewedUntil: end };
-      api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
       return next;
     });
     if (end >= finalEnd - 0.05 && detailsRef.current.review === "todo") {
@@ -1047,45 +1064,19 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         run: () => void api.updateProject(project.id, { review: "checked" }).then(setDetails, (e) => toast(errorMessage(e), "error")),
       });
     }
-  }, [audio, player, project.id, stats.lastEnd, toast, t]);
+  }, [audio, player, project.id, stats.lastEnd, toast, t, saveExtras]);
 
   // Study rules are saved after a short pause, since they are typed character by character.
-  const studySaveTimer = useRef<number | undefined>(undefined);
-  const pendingStudyRules = useRef<{ studyId: string; rules: AnonymizeRule[] } | null>(null);
-  const flushStudyRules = useCallback(async () => {
-    window.clearTimeout(studySaveTimer.current);
-    studySaveTimer.current = undefined;
-    const pending = pendingStudyRules.current;
-    if (!pending) return;
-    pendingStudyRules.current = null;
-    try {
-      await api.updateStudy(pending.studyId, { pseudonyms: pending.rules });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  }, [toast]);
   const saveStudyRules = useCallback(
     (rules: AnonymizeRule[]) => {
       const studyId = detailsRef.current.studyId;
       if (!studyId) return;
       const current = useApp.getState().studies.find((x) => x.id === studyId);
       if (current) useApp.getState().putStudy({ ...current, pseudonyms: rules });
-      pendingStudyRules.current = { studyId, rules };
-      window.clearTimeout(studySaveTimer.current);
-      studySaveTimer.current = window.setTimeout(() => void flushStudyRules(), 500);
+      queueSave("rules:" + studyId, () => api.updateStudy(studyId, { pseudonyms: rules }), true);
     },
-    [flushStudyRules],
+    [queueSave],
   );
-  useEffect(() => {
-    const onHide = () => void flushStudyRules();
-    window.addEventListener("blur", onHide);
-    window.addEventListener("beforeunload", onHide);
-    return () => {
-      window.removeEventListener("blur", onHide);
-      window.removeEventListener("beforeunload", onHide);
-      void flushStudyRules();
-    };
-  }, [flushStudyRules]);
 
   // ---------------------------------------------------------------- a transcript without audio
   /** Link a recording to an imported transcript: transcribe it, then give the words its times. */
@@ -1093,7 +1084,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     const [path] = await pickAudioFiles(false);
     if (!path) return;
     try {
-      await flush();
+      if (!(await flush())) return;
       const current = fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current);
       await api.saveManual(project.id, { transcript: current, pending: true });
       useApp.getState().queueImports(project.id, [path]);
@@ -1114,12 +1105,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     api.hasBeforeImport(project.id).then(setCanUndoImport, () => setCanUndoImport(false));
   }, [project.id]);
   const openCorrected = useCallback(async () => {
-    await flush();
+    if (!(await flush())) return;
     setCorrected(fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current));
   }, [flush, transcript]);
   const applyCorrected = useCallback(
     async (result: Resync) => {
-      await flush();
+      if (!(await flush())) return;
       await api.saveBeforeImport(project.id);
       await api.saveTranscript(project.id, result.transcript);
       // The corrected text is the researcher's own: transcribing again links it again instead of replacing it.
@@ -1167,8 +1158,6 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   const codebookRef = useRef(codebook);
   codebookRef.current = codebook;
-  const extrasRef = useRef(extras);
-  extrasRef.current = extras;
   // Opened from the library's "Code with a language model": the dialog opens with the editor.
   const [modelOpen, setModelOpen] = useState(!!openModel);
   // The other interviews' pseudonymisation rules, for the study's codebook and context in a
@@ -1184,12 +1173,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       .then((list) => Promise.all(list.filter((p) => p.studyId === study.id && p.id !== project.id).map((p) => api.loadExtras(p.id).then((e) => e.anonymize ?? []))))
       .then(
         (all) => alive && setOtherRules(all.flat()),
-        () => alive && setOtherRules([]),
+        (error) => {
+          if (!alive) return;
+          setModelOpen(false);
+          toast(errorMessage(error), "error");
+        },
       );
     return () => {
       alive = false;
     };
-  }, [modelOpen, study, project.id]);
+  }, [modelOpen, study, project.id, toast]);
   const [showCodes, setShowCodes] = useState(true);
   // With more than one coder: whose coding is shown ("" = everyone's).
   const [viewCoder, setViewCoder] = useState("");
@@ -1215,9 +1208,9 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const current = study && useApp.getState().studies.find((x) => x.id === study.id);
       if (!current) return;
       useApp.getState().putStudy({ ...current, codes });
-      api.updateStudy(current.id, { codes }).catch((e) => toast(errorMessage(e), "error"));
+      queueSave("codes:" + current.id, () => api.updateStudy(current.id, { codes }));
     },
-    [study, toast],
+    [study, queueSave],
   );
   /** Save a change to the codebook, codings, proposals or packages where each belongs. */
   const commitCoding = useCallback(
@@ -1231,14 +1224,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     }) => {
       const { codes, log, ...rest } = change;
       if (codes && study) saveStudyCodes(codes);
-      setExtras((current) => {
+      saveExtras((current) => {
         const entries = log ? [log].flat() : [];
         const next = { ...current, ...rest, ...(codes && !study ? { codes } : {}), ...(entries.length ? { modelLog: entries.reduce((l, e) => appendLog(l, e), current.modelLog ?? []) } : {}) };
-        api.saveExtras(project.id, next).catch((e) => toast(errorMessage(e), "error"));
         return next;
       });
     },
-    [study, saveStudyCodes, project.id, toast],
+    [study, saveStudyCodes, saveExtras],
   );
   // Subcodes made before their colour followed the main code get its hue (once, when opened).
   useEffect(() => {
@@ -1293,40 +1285,31 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   const deleteCode = useCallback(
     (id: string) => {
+      if (study) {
+        const code = codebook.find((c) => c.id === id);
+        if (code) void deleteStudyCode(study, code, t);
+        return;
+      }
       commitCoding({
         // Its subcodes become main codes.
         codes: withoutCode(codebook, id),
         codings: (extrasRef.current.codings ?? []).filter((c) => c.code !== id),
         proposals: (extrasRef.current.proposals ?? []).filter((p) => p.code !== id),
       });
-      // Inside a study, also remove codings and proposals of this code from the other interviews.
-      const studyId = detailsRef.current.studyId;
-      if (studyId) {
-        void api
-          .listProjects()
-          .then((list) =>
-            Promise.all(
-              list
-                .filter((p) => p.studyId === studyId && p.id !== project.id)
-                .map(async (p) => {
-                  const ex = await api.loadExtras(p.id).catch(() => null);
-                  if (!ex) return;
-                  const nextCodings = (ex.codings ?? []).filter((c) => c.code !== id);
-                  const nextProposals = (ex.proposals ?? []).filter((x) => x.code !== id);
-                  if (nextCodings.length !== (ex.codings?.length ?? 0) || nextProposals.length !== (ex.proposals?.length ?? 0)) {
-                    await api.saveExtras(p.id, { ...ex, codings: nextCodings, proposals: nextProposals });
-                  }
-                }),
-            ),
-          )
-          .catch(() => {});
-      }
     },
-    [codebook, commitCoding, project.id],
+    [codebook, commitCoding, study, t],
   );
   /** Merge codes: the codebook, this interview, and in a study every other interview; undone from the toast. */
   const mergeCodes = useCallback(
     async (sources: string[], target: string, name: string) => {
+      if (study) {
+        try {
+          await mergeStudyCodes(study, sources, target, name, t, settingsRef.current.uiLanguage);
+        } catch (e) {
+          toast(errorMessage(e), "error");
+        }
+        return;
+      }
       const beforeCodes = codebook;
       const beforeHere = { codings: extrasRef.current.codings ?? [], proposals: extrasRef.current.proposals ?? [] };
       const names = sources.filter((id) => id !== target).map((id) => codebook.find((c) => c.id === id)?.name ?? "");
@@ -1334,14 +1317,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const gone = new Set(sources.filter((id) => id !== target));
       const movedHere = beforeHere.codings.filter((c) => gone.has(c.code)).length;
       commitCoding({ codes: next, codings: mergeCodings(beforeHere.codings, sources, target), proposals: mergeProposals(beforeHere.proposals, sources, target) });
-      const studyId = detailsRef.current.studyId;
-      const elsewhere = studyId ? await mergeInStudy(studyId, sources, target, project.id).catch(() => ({ before: [], moved: 0 })) : { before: [], moved: 0 };
-      toastMerged(t, movedHere + elsewhere.moved, next.find((c) => c.id === target)?.name ?? "", async () => {
+      toastMerged(t, movedHere, next.find((c) => c.id === target)?.name ?? "", async () => {
         commitCoding({ codes: beforeCodes, codings: beforeHere.codings, proposals: beforeHere.proposals });
-        await restoreInterviews(elsewhere.before);
       });
     },
-    [codebook, commitCoding, project.id, t],
+    [codebook, commitCoding, study, t, toast],
   );
   // The first time someone codes without a coder's name: ask once (it can be skipped).
   const [askCoder, setAskCoder] = useState<Code | null>(null);
@@ -1588,12 +1568,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       if (studyWide && study) {
         const list = [...study.keepTerms, term];
         useApp.getState().putStudy({ ...study, keepTerms: list });
-        api.updateStudy(study.id, { keepTerms: list }).catch((e) => toast(errorMessage(e), "error"));
+        queueSave("terms:" + study.id, () => api.updateStudy(study.id, { keepTerms: list }));
       } else {
         saveExtras({ ...extras, keepTerms: [...(extras.keepTerms ?? []), term] });
       }
     },
-    [study, extras, saveExtras, toast],
+    [study, extras, saveExtras, queueSave],
   );
   /** Play from just before the occurrence the check (or the panel's arrows) highlighted. */
   const listenAtHighlight = useCallback(() => {
@@ -1735,18 +1715,13 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       } else if (mod && !e.altKey && e.key.toLowerCase() === "s") {
         done();
         void flush();
-        void flushStudyRules();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [audio, player, jumpDoubt, confirmWord, toggleLoop, insertTag, flush, flushStudyRules, markReviewed, addQuote]);
+  }, [audio, player, jumpDoubt, confirmWord, toggleLoop, insertTag, flush, markReviewed, addQuote]);
 
   // ---------------------------------------------------------------- render
-  const leave = async (route: Parameters<typeof go>[0]) => {
-    await Promise.all([flush(), flushStudyRules()]);
-    go(route);
-  };
   const getTranscript = useCallback(() => fromDoc(editorRef.current!.state.doc, transcript, speakersRef.current), [transcript]);
 
   const panels: { id: PanelId; label: string; icon: React.ReactNode }[] = [
@@ -1767,16 +1742,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           onSave={(name) => void api.updateProject(project.id, { name }).then(setDetails, (e) => toast(errorMessage(e), "error"))}
         />
       }
-      subtitle={<SaveStatus state={saveState} at={savedAt} />}
-      onBack={() => void leave({ name: "home" })}
+      subtitle={<SaveStatus state={saveState} at={savedAt} retry={() => void flush()} />}
+      onBack={() => go({ name: "home" })}
       bodyClassName="flex min-h-0 flex-1 flex-col"
       actions={
         <>
           <OfflineBadge />
-          <IconButton label={t("help.title")} onClick={() => void leave({ name: "help", topic: "check-editor" })}>
+          <IconButton label={t("help.title")} onClick={() => go({ name: "help", topic: "check-editor" })}>
             <CircleHelp className="size-[18px]" />
           </IconButton>
-          <IconButton label={t("common.settings")} onClick={() => void leave({ name: "settings" })}>
+          <IconButton label={t("common.settings")} onClick={() => go({ name: "settings" })}>
             <SettingsIcon className="size-[18px]" />
           </IconButton>
           <Menu
@@ -1786,25 +1761,26 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
               </IconButton>
             }
           >
-            <MenuItem icon={<RotateCcw />} disabled={!project.hasRecordings} onSelect={() => void leave({ name: "setup", id: project.id })}>
+            <MenuItem icon={<RotateCcw />} disabled={!project.hasRecordings} onSelect={() => go({ name: "setup", id: project.id })}>
               {t(project.hasRecordings ? "editor.retranscribe" : "editor.retranscribeNoRecordings")}
             </MenuItem>
-            <MenuItem icon={<Sparkles />} onSelect={() => void flush().then(() => setModelOpen(true))}>
+            <MenuItem icon={<Sparkles />} onSelect={() => void flush().then((ok) => ok && setModelOpen(true))}>
               {t("coding.withModel")}
             </MenuItem>
             <MenuItem icon={<FileInput />} onSelect={() => void openCorrected()}>
               {t("corrected.menu")}
             </MenuItem>
             {canUndoImport && (
-              <MenuItem icon={<History />} onSelect={() => void flush().then(() => setAskUndoImport(true))}>
+              <MenuItem icon={<History />} onSelect={() => void flush().then((ok) => ok && setAskUndoImport(true))}>
                 {t("corrected.undoMenu")}
               </MenuItem>
             )}
-            <MenuItem icon={<Share2 />} onSelect={() => void flush().then(() => exportShare(t, { project }))}>
+            <MenuItem icon={<Share2 />} onSelect={() => void flush().then((ok) => { if (ok) void exportShare(t, { project }); })}>
               {t("share.export")}
             </MenuItem>
           </Menu>
-          <Button variant="primary" icon={<Download className="size-4" />} onClick={() => void flush().then(() => {
+          <Button variant="primary" icon={<Download className="size-4" />} onClick={() => void flush().then((ok) => {
+            if (!ok) return;
               setExportTab("transcript");
               setExportOpen(true);
             })}>
@@ -2056,7 +2032,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onShowInText={setShowPseudonyms}
                 onJump={jumpToTerm}
                 selection={() => (editorRef.current ? selectedPhrase(editorRef.current.state) : "")}
-                onHelp={(topic) => void leave({ name: "help", topic })}
+                onHelp={(topic) => go({ name: "help", topic })}
                 check={
                   <DetailCheck
                     session={check}
@@ -2085,11 +2061,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onPlay={(q) => jumpAndPlay(q.s)}
                 onChange={(quotes) => saveExtras({ ...extras, quotes })}
                 onAdd={addQuote}
-                onExport={() => void flush().then(() => {
+                onExport={() => void flush().then((ok) => {
+                  if (!ok) return;
                   setExportTab("quotes");
                   setExportOpen(true);
                 })}
-                onHelp={(topic) => void leave({ name: "help", topic })}
+                onHelp={(topic) => go({ name: "help", topic })}
               />
             )}
             {panel === "codes" && (
@@ -2135,8 +2112,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onUndoLayer={(round) => decideLayer(round, false)}
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
-                onModel={() => void flush().then(() => setModelOpen(true))}
-                onHelp={(topic) => void leave({ name: "help", topic })}
+                onModel={() => void flush().then((ok) => ok && setModelOpen(true))}
+                onHelp={(topic) => go({ name: "help", topic })}
               />
             )}
             {panel === "details" && <InterviewDetails project={details} onChange={setDetails} compact />}
@@ -2196,7 +2173,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         quotes={quoteSource}
         tab={exportTab}
         onTab={setExportTab}
-        onHelp={(topic) => void leave({ name: "help", topic })}
+        onHelp={(topic) => go({ name: "help", topic })}
       />
       <CoderDialog
         code={askCoder}
@@ -2271,7 +2248,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           setModelOpen(false);
           setPanel("anonymize");
         }}
-        onHelp={(topic) => void leave({ name: "help", topic })}
+        onHelp={(topic) => go({ name: "help", topic })}
       />
     </Frame>
   );
@@ -2329,7 +2306,7 @@ function EditableTitle({ value, onSave }: { value: string; onSave: (name: string
 type SaveState = "saved" | "saving" | "error";
 
 /** Save status under the title, like document apps show it: everything is saved automatically. */
-function SaveStatus({ state, at }: { state: SaveState; at: Date | null }) {
+function SaveStatus({ state, at, retry }: { state: SaveState; at: Date | null; retry: () => void }) {
   const t = useT();
   const time = at ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
   const tip = state === "error" ? t("editor.saveFailedHint") : time ? t("editor.savedAt", { time }) : t("editor.autoSaveHint");
@@ -2343,7 +2320,9 @@ function SaveStatus({ state, at }: { state: SaveState; at: Date | null }) {
         ) : (
           <CircleCheck className="size-3" aria-hidden />
         )}
-        {state === "saving" ? t("editor.saving") : state === "error" ? t("editor.saveFailed") : t("editor.autoSaved")}
+        {state === "saving" ? t("editor.saving") : state === "error" ? (
+          <button className="underline" onClick={retry}>{t("editor.saveFailed")} · {t("common.retry")}</button>
+        ) : t("editor.autoSaved")}
       </span>
     </Tooltip>
   );

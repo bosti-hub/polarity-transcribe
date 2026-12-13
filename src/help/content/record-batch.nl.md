@@ -37,3 +37,5 @@ Tijdens een batch kun je klikken op {ui:batch.stopAfter} of {ui:batch.stopNow}. 
 - **Als wegschrijven mislukt** (een volle schijf, een map die weg is of alleen-lezen): het transcript gaat niet verloren. De opname blijft als interview in de bibliotheek staan, waar je haar opnieuw exporteert. Probeer je de mislukte bestanden aan het eind van de run opnieuw, dan schrijft de app haar vanuit dat interview weg: ze wordt niet nog eens uitgeschreven.
 - **Pseudoniemen:** bewaar je de opnames in een studie ({ui:batch.keep} met {ui:batch.keepStudy}), dan krijgen de bestanden de [[privacy-pseudonyms|pseudoniemen]] van die studie, ook in de kop (titel, studie, interviewer). De bestandsnaam blijft die van de opname.
 :::
+
+Bij gelijke uitvoernamen krijgt elke opname vooraf een eigen volgnummer waar nodig. Gebruik bij hervatten dezelfde bestanden en uitvoermap. De app slaat een opname pas over als alle gekozen formaten aanwezig zijn.

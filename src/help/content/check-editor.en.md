@@ -19,7 +19,7 @@ In the editor you check the transcript alongside the recording. Every recognised
 
 ## Saving and undoing
 
-The app saves every change automatically on your computer shortly after you stop typing, and again when you leave the editor or close the app. Press {Mod+S} to save immediately.
+The app saves automatically. If you see {ui:editor.saveFailed}, the editor stays open. Check free disk space and retry with {Mod+S}. If extras.json cannot be read, the original stays intact. Restore a valid copy and choose {ui:common.retry}.
 
 Press {Mod+Z} (or {ui:common.undo}) to undo up to 300 steps; press {Mod+Shift+Z} (or {ui:common.redo}) to redo them.
 

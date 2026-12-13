@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches: ["**"]
   pull_request:
@@ -18,7 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15] # macos-15 = Apple Silicon (arm64)
+        include:
+          - os: windows-latest
+            features: vulkan
+          - os: macos-15
+            features: metal
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -39,6 +44,7 @@ jobs:
         shell: bash
         run: |
           {
+            echo "CARGO_TARGET_DIR=C:\\t"
             echo "CL=/O2 /Ob2 /DNDEBUG"
             echo "GGML_NATIVE=OFF"
             echo "GGML_AVX=ON"
@@ -82,8 +88,21 @@ jobs:
       - name: Frontend tests
         run: npm test
 
+      - name: Release guard tests
+        run: node --test scripts/check-release.test.mjs
+
+      - name: Install Vulkan SDK
+        if: matrix.features == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.363.1
+          optional_components: com.lunarg.vulkan.vma
+          install_runtime: false
+          cache: true
+          stripdown: true
+
       - name: Engine tests
-        run: cargo test -p pt-core --locked
+        run: cargo test -p pt-core --locked --features ${{ matrix.features }}
 
       # tauri::generate_context! requires frontendDist (../dist) to exist at compile time.
       # An empty directory is enough for a check; the real frontend build happens in release.yml.
@@ -92,4 +111,4 @@ jobs:
         run: mkdir -p dist
 
       - name: Test app crate
-        run: cargo test -p polarity-transcribe --locked
+        run: cargo test -p polarity-transcribe --locked --features ${{ matrix.features }}

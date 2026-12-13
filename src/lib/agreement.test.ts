@@ -215,3 +215,11 @@ describe("which fragments the agreement counts", () => {
     expect(withQuestion.fragments).toBe(4);
   });
 });
+
+it("reproduces both prevalence examples in the manual", () => {
+  for (const [both, kappa] of [[45, 0.8], [5, 0.44]]) {
+    const result = measures({ both, onlyA: 5, onlyB: 5, neither: 90 - both });
+    expect(result.agreement).toBeCloseTo(0.9);
+    expect(result.kappa).toBeCloseTo(kappa, 2);
+  }
+});

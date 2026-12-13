@@ -99,6 +99,7 @@ export const api = {
 
   loadTranscript: (id: string) => invoke<Transcript>("load_transcript", { id }),
   saveTranscript: (id: string, transcript: Transcript) => invoke<void>("save_transcript", { id, transcript }),
+  applyCodingEdit: (edit: import("./codingEdit").CodingEdit) => invoke<Study>("apply_coding_edit", { edit }),
   loadExtras: (id: string) => invoke<ProjectExtras>("load_extras", { id }),
   saveExtras: (id: string, extras: ProjectExtras) => invoke<void>("save_extras", { id, extras }),
   loadReport: (id: string) => invoke<Record<string, unknown> | null>("load_report", { id }),

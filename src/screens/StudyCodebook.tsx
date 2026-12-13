@@ -9,8 +9,9 @@ import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, normalizeName, updateCode, withoutCode } from "@/lib/coding";
-import { MergeCodesDialog, mergeStudyCodes, removeInStudy, restoreInterviews, saveStudyCodes } from "@/components/MergeCodes";
+import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, normalizeName, updateCode } from "@/lib/coding";
+import { changeCoding } from "@/lib/codingEdit";
+import { MergeCodesDialog, mergeStudyCodes, deleteStudyCode } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Code, CodebookEvent, Study } from "@/lib/types";
@@ -61,11 +62,12 @@ export function StudyCodebook({
 
   const save = async (next: Code[], codebookEvent?: Omit<CodebookEvent, "at">) => {
     const { putStudy, toast } = useApp.getState();
-    putStudy({ ...study, codes: next });
     try {
       putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) }));
+      return true;
     } catch (e) {
       toast(errorMessage(e), "error");
+      return false;
     }
   };
 
@@ -81,8 +83,7 @@ export function StudyCodebook({
   };
 
   /** Ticked codes under another main code (or made main codes); a main code with subcodes stays, and so does a name taken there. */
-  const move = (to: string) => {
-    const before = codes;
+  const move = async (to: string) => {
     const { codes: next, moved, taken } = moveCodes(
       codes,
       tree.map((x) => x.code.id).filter((id) => selected.includes(id)),
@@ -90,10 +91,16 @@ export function StudyCodebook({
     );
     if (taken.length) useApp.getState().toast(t("codebook.taken", { list: taken.join(", ") }), "info");
     if (moved === 0) return;
-    void save(next);
-    setSelected([]);
-    const where = to ? (codes.find((c) => c.id === to)?.name ?? "") : t("codebook.mainCodes");
-    useApp.getState().toast(t(moved === 1 ? "codebook.moved1" : "codebook.moved", { n: moved, to: where }), "ok", { label: t("merge.undo"), run: () => void save(before) });
+    try {
+      const undo = await changeCoding(study, next, undefined, () => undefined);
+      setSelected([]);
+      const where = to ? (codes.find((c) => c.id === to)?.name ?? "") : t("codebook.mainCodes");
+      useApp.getState().toast(t(moved === 1 ? "codebook.moved1" : "codebook.moved", { n: moved, to: where }), "ok", {
+        label: t("merge.undo"), run: () => void undo().catch((e) => useApp.getState().toast(errorMessage(e), "error")),
+      });
+    } catch (e) {
+      useApp.getState().toast(errorMessage(e), "error");
+    }
   };
 
   /** A code changed on the right; a new name or place is refused when a code there has that name already. */
@@ -112,28 +119,7 @@ export function StudyCodebook({
    * Delete a code from the codebook and its codings and waiting proposals from every interview of
    * the study (its subcodes become main codes and keep theirs); the toast can undo it.
    */
-  const remove = async (code: Code) => {
-    const { toast, bumpLibrary } = useApp.getState();
-    const before = codes;
-    try {
-      await saveStudyCodes(study, withoutCode(codes, code.id));
-      const { before: interviews, removed } = await removeInStudy(study.id, [code.id]);
-      bumpLibrary();
-      toast(t("codebook.deleted", { name: code.name, n: removed }), "ok", {
-        label: t("merge.undo"),
-        run: () =>
-          void (async () => {
-            await saveStudyCodes(study, before, { kind: "undone", from: "removed" });
-            await restoreInterviews(interviews);
-            useApp.getState().bumpLibrary();
-          })()
-            .then(() => useApp.getState().toast(t("codebook.deleteUndone"), "info"))
-            .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
-      });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
+  const remove = (code: Code) => deleteStudyCode(study, code, t);
 
   /** A new code by name ("Main / Sub" makes a subcode, and its main code when there is none). */
   const add = (name: string, parent?: string) => {
@@ -144,8 +130,7 @@ export function StudyCodebook({
       if (got) setActive(got.code.id);
       return false;
     }
-    void save(got.codes);
-    setActive(got.code.id);
+    void save(got.codes).then((ok) => { if (ok) setActive(got.code.id); });
     return true;
   };
 

@@ -319,6 +319,7 @@ export function ExportDialog({
               else useApp.getState().go({ name: "help", topic });
             }}
           />
+          {onZip && <span className="text-xs font-medium text-danger">{t("export.zipWarning")}</span>}
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={anyBusy}>
             {t("common.cancel")}
           </Button>
@@ -474,7 +475,7 @@ export function ZipPanel({ study }: { study: boolean }) {
     <div className="flex flex-col gap-3">
       <p className="text-sm text-fg-2">{t(study ? "export.zipStudy" : "export.zipInterview")}</p>
       <Callout tone="warn" icon={<ShieldAlert />}>
-        {t("export.zipPrivacy")}
+        {t("export.zipPrivacy")} {t("export.zipExcluded")}
       </Callout>
     </div>
   );

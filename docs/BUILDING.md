@@ -261,7 +261,7 @@ dependencies): unoptimised inference is unusably slow.
   collects the Windows runtime DLLs, builds the NSIS installer (Windows) and DMG (macOS) and
   attaches them to a draft GitHub Release. The version lives in one place, `version` under
   `[workspace.package]` in the root `Cargo.toml`, and the tag must match it, for example
-  `v0.1.0`. Running it manually with "windows_cpu_only" ticked builds Windows without Vulkan.
+  `v0.1.0`. Windows builds always include Vulkan with CPU fallback.
 
 Neither workflow has run on GitHub yet. The FFmpeg source tarball is pinned by SHA-256 in
 `scripts/build-ffmpeg.sh`; when changing the version, check the new tarball's signature first

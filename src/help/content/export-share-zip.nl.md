@@ -13,7 +13,7 @@ Met {ui:share.export} bundel je een getranscribeerd interview of een hele studie
 
 1. **Hele studie:** kies {ui:studyExport.title} en onder {ui:export.groupAnalysis} {ui:export.zip}, of ga in de zijbalk op de studie staan, open {ui:home.more} en kies {ui:share.export}.
 2. **Eén interview:** kies in de editor {ui:editor.export} en onder {ui:export.groupAnalysis} {ui:export.zip}, of open {ui:home.more} naast het interview op het startscherm (of rechtsboven in de editor) en kies {ui:share.export}.
-3. Kies waar je het ZIP-bestand bewaart. De bestandsnaam bevat automatisch de naam, datum en tijd.
+3. Bekijk de waarschuwing en bevestig voordat je een locatie kiest. De werkkopie kan echte namen en het modellogboek bevatten. Bewaar originele opnamen apart.
 
 ## Stappen: importeren
 

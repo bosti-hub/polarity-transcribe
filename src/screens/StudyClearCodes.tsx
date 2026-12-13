@@ -4,7 +4,8 @@
 import { FileOutput, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, Dialog } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api";
+import { changeCoding } from "@/lib/codingEdit";
+import { errorMessage } from "@/lib/api";
 import { appendLog } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
@@ -38,24 +39,22 @@ export function ClearCodesDialog({
   };
 
   const clear = async () => {
-    const { putStudy, toast, bumpLibrary } = useApp.getState();
+    const { toast } = useApp.getState();
     setBusy(true);
     try {
-      // Every interview of the study, also those not transcribed yet (an import may have coded them).
-      const list = (await api.listProjects()).filter((p) => p.studyId === study.id);
       let removed = 0;
-      for (const p of list) {
-        const ex = await api.loadExtras(p.id).catch(() => null);
-        if (!ex || (!ex.codings?.length && !ex.proposals?.length && !ex.modelLog?.length)) continue;
-        const n = ex.codings?.length ?? 0;
+      const undo = await changeCoding(study, [], { kind: "cleared", n: counts.codes }, (ex) => {
+        if (!ex.codings.length && !ex.proposals.length && !ex.modelLog.length) return;
+        const n = ex.codings.length;
         removed += n;
         // Noted in the interview's language model log, so the log tells what happened to its coding.
         const modelLog = appendLog(ex.modelLog ?? [], { kind: "cleared", n, detail: t("model.logClearedDetail", { c: counts.codes, n, p: ex.proposals?.length ?? 0 }) });
-        await api.saveExtras(p.id, { ...ex, codings: [], proposals: [], modelLog });
-      }
-      putStudy(await api.updateStudy(study.id, { codes: [], codebookEvent: { kind: "cleared", n: counts.codes } }));
-      bumpLibrary();
-      toast(t("studyCoding.clearDone", { c: counts.codes, n: removed }), "ok");
+        return { codings: [], proposals: [], modelLog };
+      });
+      toast(t("studyCoding.clearDone", { c: counts.codes, n: removed }), "ok", {
+        label: t("merge.undo"),
+        run: () => void undo().catch((e) => toast(errorMessage(e), "error")),
+      });
       close();
     } catch (e) {
       toast(errorMessage(e), "error");

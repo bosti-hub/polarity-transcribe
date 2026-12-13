@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { exportTranscript } from "../export";
 import { mergeRules } from "./anonymize";
 import { api, errorMessage, events, type MediaFile } from "./api";
-import { BATCH_FORMATS, comparePaths, numbered, outputPath, stemOf, type BatchFormat } from "./batchPaths";
+import { BATCH_FORMATS, comparePaths, numbered, planOutputs, stemOf, type BatchFormat } from "./batchPaths";
 import { translate } from "./i18n";
 import { exportContext } from "./interviews";
 import { AUDIO_EXTENSIONS } from "./platform";
@@ -170,27 +170,32 @@ async function measure(paths: string[]) {
   await Promise.all([worker(), worker(), worker()]);
 }
 
+let lookup = 0;
+
 /** Look up which files have all their outputs already. */
 async function refreshExisting() {
+  const request = ++lookup;
   const { items, config } = useBatch.getState();
   if (items.length === 0 || config.formats.length === 0) {
     useBatch.setState((s) => ({ items: s.items.map((i) => ({ ...i, existing: false })) }));
     return;
   }
-  const wanted = items.map((i) => config.formats.map((f) => outputPath(i, f, config)));
+  useBatch.setState({ items: items.map((i) => ({ ...i, existing: false })) });
+  const { planned } = planOutputs(items, config.formats, config);
+  const wanted = items.map((i) => planned.get(i.path)!);
   const exists = await api.filesExist(wanted.flat()).catch(() => wanted.flat().map(() => false));
   const done = new Map<string, boolean>();
-  let k = 0;
   for (const [n, item] of items.entries()) {
-    done.set(item.path, wanted[n].every(() => exists[k++]));
+    done.set(item.path, wanted[n].every((_, k) => exists[n * config.formats.length + k]));
   }
   // Only before a run: during a run, files written by it must not turn into "done before".
-  if (useBatch.getState().phase !== "setup") return;
+  if (request !== lookup || useBatch.getState().phase !== "setup") return;
   useBatch.setState((s) => ({ items: s.items.map((i) => (done.has(i.path) ? { ...i, existing: done.get(i.path)! } : i)) }));
 }
 
 /** Output files written by the current run (lower case), to tell them from older ones. */
 const written = new Set<string>();
+let plan: ReturnType<typeof planOutputs>;
 /** Serializes target-check + writeFile across concurrent `finish()` calls so two files never pick the same name. */
 let writeChain: Promise<unknown> = Promise.resolve();
 function serializedWrite<T>(fn: () => Promise<T>): Promise<T> {
@@ -216,7 +221,7 @@ async function target(path: string, onExists: OnExists): Promise<string | null> 
   }
   const candidates = Array.from({ length: 98 }, (_, i) => numbered(path, i + 2));
   const taken = await api.filesExist(candidates);
-  const free = candidates.find((_, i) => !taken[i]);
+  const free = candidates.find((name, i) => !taken[i] && !plan.reserved.has(name.toLowerCase()));
   if (!free) throw new Error(`no free file name for ${path}`);
   return free;
 }
@@ -292,7 +297,7 @@ async function finish(item: BatchItem, projectId: string, own = true) {
     const extras = await api.loadExtras(projectId);
     const anonymize = mergeRules(extras.anonymize ?? [], study?.pseudonyms ?? []);
     const outputs: string[] = [];
-    for (const format of config.formats) {
+    for (const [index, format] of config.formats.entries()) {
       const result = await exportTranscript(transcript, {
         ...context,
         format,
@@ -302,7 +307,7 @@ async function finish(item: BatchItem, projectId: string, own = true) {
         anonymize,
       });
       const path = await serializedWrite(async () => {
-        const dest = await target(outputPath(item, format, config), config.onExists);
+        const dest = await target(plan.planned.get(item.path)![index], config.onExists);
         if (!dest) return null;
         await api.writeFile(dest, result.bytes);
         written.add(dest.toLowerCase());
@@ -355,6 +360,8 @@ function onJob(p: JobProgress) {
 }
 
 async function run() {
+  const setup = useBatch.getState();
+  plan = planOutputs(setup.items, setup.config.formats, setup.config);
   written.clear();
   for (const item of useBatch.getState().items) {
     if (item.state === "done") {
@@ -450,7 +457,10 @@ export const useBatch = create<BatchState>((set, get) => ({
     }
   },
 
-  remove: (path) => set((s) => ({ items: s.items.filter((i) => i.path !== path) })),
+  remove: (path) => {
+    set((s) => ({ items: s.items.filter((i) => i.path !== path) }));
+    void refreshExisting();
+  },
   clear: () => {
     written.clear();
     set({ items: [] });

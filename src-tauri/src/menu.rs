@@ -5,7 +5,7 @@
 //! Menu choices that belong to the web UI are sent to it as a "menu" event ("help", "settings").
 
 use tauri::menu::{AboutMetadataBuilder, Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 const COPYRIGHT: &str = "© 2026 Floris Bos · OnPolarity.com";
 
@@ -37,7 +37,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, dutch: bool) -> tauri::Result<Menu<
         .hide_others()
         .show_all()
         .separator()
-        .quit()
+        // Follow the same save guard as closing the main window.
+        .item(&MenuItemBuilder::with_id("quit-app", format!("{} {name}", l("Stop", "Quit"))).accelerator("Cmd+Q").build(app)?)
         .build()?;
     let edit = SubmenuBuilder::new(app, l("Wijzig", "Edit")).undo().redo().separator().cut().copy().paste().select_all().build()?;
     let view = SubmenuBuilder::new(app, l("Weergave", "View")).fullscreen().build()?;
@@ -52,7 +53,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, dutch: bool) -> tauri::Result<Menu<
 
 /// What a menu choice does: open a project page, or tell the web UI.
 pub fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    if let Some(page) = id.strip_prefix("page:") {
+    if id == "quit-app" {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.close();
+        }
+    } else if let Some(page) = id.strip_prefix("page:") {
         let _ = crate::commands::open_project_page(page.to_string());
     } else if id == "help" || id == "settings" {
         let _ = app.emit("menu", id);

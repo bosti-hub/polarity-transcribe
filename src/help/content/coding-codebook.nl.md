@@ -79,3 +79,9 @@ Eerst open coderen op een deel van de interviews, dan een codeboek samenstellen 
 - **Ruimte genoeg.** Een studie kan tot 500 codes bevatten. In het codeboek kun je bovenaan ook direct {ui:qdpxImport.button} of {ui:studyCoding.exportWork} kiezen ([[coding-qdpx]]).
 - **Verwijderen in een studie.** Verwijder je een code uit het codeboek, dan verdwijnt die code voor de hele studie, ook bij alle al gecodeerde fragmenten en de wachtende voorstellen ervoor, in elk interview. {ui:merge.undo} in de melding zet ze terug.
 :::
+
+## Herstel bij een onderbreking
+
+Bij het samenvoegen, herverdelen of verwijderen van codes controleert de app eerst de interviews. Ze bewaart tijdelijk het oude codeboek en de gegevens van de betrokken interviews op je computer. Als de app tijdens het opslaan stopt, zet ze deze gegevens bij de volgende start terug. Bij een volle schijf maak je eerst ruimte vrij. Laat het herstelbestand staan.
+
+Gebruik {ui:merge.undo} in de melding om de bewerking terug te draaien. Zijn het codeboek of de coderingen inmiddels gewijzigd, dan beschermt de app het nieuwere werk en kan ze de eerdere bewerking niet meer terugdraaien.

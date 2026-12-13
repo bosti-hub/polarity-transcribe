@@ -72,3 +72,29 @@ export function numbered(path: string, n: number): string {
 export function comparePaths(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 }
+
+/** Assign names before any disk checks. Include unchecked rows and reserve real numbered stems. */
+export function planOutputs(files: SourceFile[], formats: BatchFormat[], place: OutputPlace) {
+  const planned = new Map<string, string[]>();
+  const reserved = new Set<string>();
+  const used = new Set<string>();
+  const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  for (const file of sorted) {
+    for (const format of formats) reserved.add(outputPath(file, format, place).toLowerCase());
+  }
+  for (const file of sorted) {
+    planned.set(file.path, formats.map((format) => {
+      const base = outputPath(file, format, place);
+      let path = base;
+      if (used.has(base.toLowerCase())) {
+        let n = 2;
+        do path = numbered(base, n++);
+        while (reserved.has(path.toLowerCase()));
+        reserved.add(path.toLowerCase());
+      }
+      used.add(path.toLowerCase());
+      return path;
+    }));
+  }
+  return { planned, reserved };
+}

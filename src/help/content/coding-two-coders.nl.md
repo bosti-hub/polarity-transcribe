@@ -21,12 +21,13 @@ Als twee onderzoekers dezelfde interviews apart coderen, zie je of jullie het co
 
 ::: beginner Wat betekenen de drie cijfers?
 - **{ui:studyCoding.agreement}:** het aandeel fragmenten met dezelfde keuze (wel of niet gecodeerd).
-- **{ui:studyCoding.kappa}:** overeenstemming gecorrigeerd voor toeval. Vanaf ongeveer 0,6 geldt meestal als voldoende.
+- **{ui:studyCoding.kappa}** corrigeert voor toeval. Er is geen vaste voldoende. Bekijk ook de aantallen en de positieve overeenstemming. Bij 100 fragmenten en 5 keuzes van alleen A en 5 van alleen B is de overeenstemming 90%. Bij 45 keer allebei en 45 keer geen van beiden is kappa 0,80. Bij 5 keer allebei en 85 keer geen van beiden is kappa ongeveer 0,44.
 - **{ui:studyCoding.positive}:** hoe vaak een fragment dat de één codeerde ook door de ander is gecodeerd. Bij zeldzame codes geeft dit een eerlijker beeld dan gewone overeenstemming.
 :::
 
 ::: expert Fragmenten, taalmodel en samenvoegen
-- **Per fragment:** de app vergelijkt per beurt (of stukken van ongeveer 60 woorden bij lange beurten), zodat kleine verschillen in selectieranden niet als onenigheid tellen. Alleen interviews door beiden gecodeerd tellen mee, en daarin alleen de fragmenten van sprekers die een van jullie ergens in dat interview codeerde: de vragen van de interviewer die niemand codeert, zouden anders allemaal als overeenstemming tellen en overeenstemming en kappa mooier maken dan ze zijn.
+- **Per fragment** vergelijkt de app alleen interviews die beiden codeerden en daarin sprekers die minstens één van beiden codeerde. Een beurt van meer dan 40 woorden kan worden gesplitst aan een zinseinde vanaf 25 woorden, bij een komma, dubbele punt of puntkomma vanaf 40, of na 60 woorden. Een rest van minder dan 10 woorden blijft erbij.
+- **Tijdsoverlap** telt als die minstens 30% van de fragmentduur of 50% van de coderingsduur beslaat. Twee codeurs kunnen dus verschillende woorden binnen hetzelfde fragment kiezen en toch overeenstemmen.
 - **Derde mening:** klik op {ui:studyCoding.askModel} om hoogstens 150 verschillen als gepseudonimiseerd pakket aan een taalmodel voor te leggen. Je krijgt per verschil een JA/NEE-oordeel met korte reden; jullie beslissen. Het pakket heeft een kenmerk; zijn de verschillen veranderd voordat je het antwoord plakt, dan leest de app het met de volgorde van het pakket, en een oordeel over een andere code dan het verschil met dat nummer slaat ze over.
 - **Taalmodel als tweede codeur:** lees in {ui:coding.withModel} het antwoord in als codeur ([[coding-llm]]) om hier te vergelijken.
 - **Samenvoegen:** overlappende fragmenten met dezelfde code worden één fragment (memo's worden gecombineerd). De app vergelijkt twee codeurs tegelijk.

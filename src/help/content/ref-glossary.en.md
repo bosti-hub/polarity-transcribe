@@ -18,7 +18,7 @@ Here are the terms you will encounter in Polarity Transcribe and while preparing
 | **Batch transcription** | Using {ui:batch.title} to turn a whole folder of recordings into text or subtitle files in one go, without keeping them in the library (unless you choose to). |
 | **Code** | A label you attach to a passage during qualitative analysis to group a theme or topic (see [[coding-what-is]]). |
 | **Codebook** | The shared list of all codes (with descriptions, colours, subcodes and memos) in a study, managed on the {ui:library.tabCodes} tab. |
-| **Cohen's kappa** | A measure of agreement between two coders corrected for chance, shown on the {ui:library.tabCoders} tab. Around `0.6` or higher is commonly taken as sufficient (see [[coding-two-coders]]). |
+| **Cohen's kappa** | A measure of agreement between two coders corrected for chance, shown on the {ui:library.tabCoders} tab. Consider code frequency too (see [[coding-two-coders]]). |
 | **Diarisation (telling speakers apart)** | Automatically determining who speaks when: from separate microphones, from sound direction with two microphones, or by voice on a single recording. |
 | **Dresing & Pehl** | A common pause convention on export: `(.)` for about 1 second, `(..)` for 2, `(...)` for 3 and `(5)` for longer pauses in whole seconds. |
 | **Filler word** | Hesitations such as `[um]`, `[uh]` or `[hmm]`. Kept in a verbatim transcript and removed in the {ui:export.clean}. |

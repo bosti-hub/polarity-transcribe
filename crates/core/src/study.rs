@@ -316,7 +316,7 @@ impl StudyStore {
         Ok(Self { root })
     }
 
-    fn path(&self, id: &str) -> Result<PathBuf> {
+    pub fn path(&self, id: &str) -> Result<PathBuf> {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             bail!("invalid study id");
         }

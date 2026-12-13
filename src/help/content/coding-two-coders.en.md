@@ -21,12 +21,13 @@ When two researchers code the same interviews independently, you can check wheth
 
 ::: beginner What do the three numbers mean?
 - **{ui:studyCoding.agreement}:** the share of fragments with the same choice (coded or not).
-- **{ui:studyCoding.kappa}:** agreement corrected for chance. From about 0.6 upward is usually treated as sufficient.
+- **{ui:studyCoding.kappa}** adjusts for chance. There is no universal pass mark. Check counts and positive agreement too. With 100 fragments, 5 coded only by A and 5 only by B, agreement is 90%. With 45 coded by both and 45 by neither, kappa is 0.80. With 5 coded by both and 85 by neither, kappa is about 0.44.
 - **{ui:studyCoding.positive}:** how often a fragment coded by one coder was coded by the other too. For rare codes this gives a clearer picture than raw agreement.
 :::
 
 ::: expert Fragments, language model and merging
-- **Per fragment:** the app compares per turn (or ~60-word pieces for long turns), so small differences in selection edges do not count as disagreement. Only interviews coded by both count, and in them only the fragments of speakers that one of you coded somewhere in that interview: the interviewer's questions nobody codes would otherwise all count as agreement, and make agreement and kappa look better than they are.
+- **Per fragment** the app compares only interviews both coded and speakers coded by either in that interview. Turns longer than 40 words can split at sentence ends from 25 words, at commas, colons or semicolons from 40, or after 60 words. A tail shorter than 10 words stays attached.
+- **Time overlap** counts when it reaches at least 30% of the fragment duration or 50% of the coding duration. Two coders can select different words within one fragment and still agree.
 - **Third opinion:** click {ui:studyCoding.askModel} to send up to 150 differences as a pseudonymised package to a language model. It returns a YES/NO verdict with a short reason beside each difference; you still decide. The package has a reference; if the differences change before you paste the answer, the app reads it with the package's order, and skips a verdict about another code than the difference with that number.
 - **Language model as second coder:** in {ui:coding.withModel}, read its reply as a coder ([[coding-llm]]) to compare it here.
 - **Merging:** overlapping passages of the same code become one passage (memos combined). The app compares two coders at a time.

@@ -1,8 +1,8 @@
 //! Studies and their participants.
 //!
-//! Every change goes through `with_study`, which holds the study lock while the file is read,
-//! changed and written.
+//! Single-file changes use `with_study`. Study-wide coding changes share the same lock.
 
+#[cfg(test)]
 use crate::commands::ProjectExtras;
 use crate::state::AppState;
 use pt_core::asr::Language;
@@ -20,6 +20,7 @@ fn err(e: anyhow::Error) -> String {
 /// Load a study, change it and save it, all under the study lock.
 pub fn with_study<T>(state: &AppState, id: &str, change: impl FnOnce(&mut Study) -> T) -> CmdResult<(Study, T)> {
     let _guard = state.study_lock.lock().unwrap();
+    crate::coding_edit::check_pending(state)?;
     let mut study = state.studies.load(id).map_err(err)?;
     let out = change(&mut study);
     state.studies.save(&mut study).map_err(err)?;
@@ -115,6 +116,26 @@ pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
     out
 }
 
+pub(crate) fn set_codes(s: &mut Study, codes: Option<Vec<Code>>, event: Option<CodebookEvent>) {
+    let now = pt_core::fsutil::now_ms();
+    let stamped = event.map(|e| CodebookEvent { at: now, ..e });
+    if let Some(codes) = codes {
+        let old = std::mem::take(&mut s.codes);
+        s.codes = clean_codes(codes);
+        // An undo restores the original creation dates, including unknown dates in legacy studies.
+        if !stamped.as_ref().is_some_and(|e| e.kind == "undone") {
+            pt_core::study::stamp_codes(&old, &mut s.codes, now);
+        }
+        let events = match stamped {
+            Some(e) => vec![e],
+            None => codebook_changes(&old, &s.codes, now),
+        };
+        log_codebook(&mut s.codebook_log, events);
+    } else if let Some(e) = stamped {
+        log_codebook(&mut s.codebook_log, vec![e]);
+    }
+}
+
 #[tauri::command]
 pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -> CmdResult<Study> {
     let interface = crate::commands::interface_tags(&state);
@@ -176,20 +197,7 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         if let Some(list) = patch.hidden_tags {
             s.hidden_tags = Some(clean_list(list, 20));
         }
-        let now = pt_core::fsutil::now_ms();
-        let stamped = patch.codebook_event.map(|e| CodebookEvent { at: now, ..e });
-        if let Some(codes) = patch.codes {
-            let old = std::mem::take(&mut s.codes);
-            s.codes = clean_codes(codes);
-            pt_core::study::stamp_codes(&old, &mut s.codes, now);
-            let events = match stamped {
-                Some(e) => vec![e],
-                None => codebook_changes(&old, &s.codes, now),
-            };
-            log_codebook(&mut s.codebook_log, events);
-        } else if let Some(e) = stamped {
-            log_codebook(&mut s.codebook_log, vec![e]);
-        }
+        set_codes(s, patch.codes, patch.codebook_event);
     })?;
     // Switched off: the prints learned so far are deleted, not kept for later.
     if !study.voice_recognition {
@@ -200,13 +208,12 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
 
 /// Snapshot any study codes referenced by an interview's codings or proposals (plus their parent
 /// codes) into `extras.codes` before the interview leaves the study, so codings are never orphaned.
-pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], project_id: &str) {
+pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], project_id: &str) -> CmdResult<()> {
     if study_codes.is_empty() {
-        return;
+        return Ok(());
     }
-    let Ok(dir) = state.store.dir(project_id) else { return };
-    let path = dir.join(files::EXTRAS);
-    let Ok(mut extras) = pt_core::fsutil::read_json::<ProjectExtras>(&path) else { return };
+    let path = state.store.dir(project_id).map_err(err)?.join(files::EXTRAS);
+    let mut extras = crate::commands::read_extras(&path)?;
     let mut needed: std::collections::HashSet<&str> = extras
         .codings
         .iter()
@@ -215,7 +222,7 @@ pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], proje
         .filter(|id| !id.is_empty())
         .collect();
     if needed.is_empty() {
-        return;
+        return Ok(());
     }
     let parents: Vec<&str> = study_codes
         .iter()
@@ -231,8 +238,9 @@ pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], proje
         }
     }
     if changed {
-        let _ = pt_core::fsutil::write_json(&path, &extras);
+        pt_core::fsutil::write_json(&path, &extras).map_err(err)?;
     }
+    Ok(())
 }
 
 /// Delete a study. Its interviews are deleted too, or kept as interviews without a study.
@@ -253,7 +261,8 @@ fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResul
     // voice prints straight away.
     let study_codes = {
         let _guard = state.study_lock.lock().unwrap();
-        let codes = state.studies.load(id).map(|s| s.codes).unwrap_or_default();
+        crate::coding_edit::check_pending(state)?;
+        let codes = state.studies.load(id).map(|s| s.codes).map_err(err)?;
         crate::voices::forget_study(state, id);
         codes
     };
@@ -262,7 +271,10 @@ fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResul
         let done = if delete_interviews {
             crate::commands::delete_project_files(state, &p.id)
         } else {
-            preserve_study_codes(state, &study_codes, &p.id);
+            if preserve_study_codes(state, &study_codes, &p.id).is_err() {
+                failed.push(p.name);
+                continue;
+            }
             state
                 .store
                 .update(&p.id, |p| {
@@ -347,11 +359,15 @@ mod tests {
             Code { id: "sub1".into(), name: "Boosheid".into(), parent: "main1".into(), ..Default::default() },
             Code { id: "unused".into(), name: "Overig".into(), ..Default::default() },
         ];
-        preserve_study_codes(&state, &study_codes, &p.id);
+        preserve_study_codes(&state, &study_codes, &p.id).unwrap();
 
         let saved: ProjectExtras = pt_core::fsutil::read_json(&dir.join(files::EXTRAS)).unwrap();
         let ids: Vec<&str> = saved.codes.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["main1", "sub1"]);
+
+        std::fs::write(dir.join(files::EXTRAS), "{").unwrap();
+        assert!(preserve_study_codes(&state, &study_codes, &p.id).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join(files::EXTRAS)).unwrap(), "{");
 
         let _ = std::fs::remove_dir_all(&root);
     }

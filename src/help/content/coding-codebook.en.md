@@ -79,3 +79,9 @@ A short description stops a code from drifting in meaning as you read through yo
 - **Capacity and exchange.** A study can hold up to 500 codes. At the top of the tab you can also choose {ui:qdpxImport.button} or {ui:studyCoding.exportWork} ([[coding-qdpx]]).
 - **Deleting across the study.** Removing a code from the codebook removes it for the entire study, including all passages coded with it and the waiting proposals for it, in every interview. {ui:merge.undo} in the message puts them back.
 :::
+
+## Recovery after an interruption
+
+Before merging, reassigning or deleting codes, the app checks the interviews. It temporarily keeps the previous codebook and affected interview data on your computer. If the app stops during the save, it restores these data on the next launch. If the disk is full, free some space first. Leave the recovery file in place.
+
+Use {ui:merge.undo} in the notification to reverse the change. If the codebook or coding has changed since, the app protects the newer work and can no longer undo the earlier change.

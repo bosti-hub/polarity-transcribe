@@ -19,7 +19,7 @@ In de editor kijk je het transcript na naast de opname. Elk herkend woord is gek
 
 ## Opslaan en ongedaan maken
 
-De app bewaart elke wijziging kort na het typen automatisch op je eigen computer, en ook zodra je de editor of de app sluit. Met {Mod+S} sla je direct op.
+De app bewaart wijzigingen automatisch. Bij {ui:editor.saveFailed} blijft de editor open. Controleer de vrije ruimte en probeer opnieuw met {Mod+S}. Als extras.json onleesbaar is, blijft het origineel staan. Herstel een geldige kopie en kies {ui:common.retry}.
 
 Met {Mod+Z} (of {ui:common.undo}) maak je tot 300 stappen ongedaan; met {Mod+Shift+Z} (of {ui:common.redo}) zet je ze weer terug.
 

@@ -296,3 +296,11 @@ describe("exchanging coding work with a fellow coder", () => {
     expect(merged.codes.find((c) => c.id === C)?.name).toBe("Contact met Erasmus MC (2)");
   });
 });
+
+it("never guesses an absent short passage from neighbouring matches", () => {
+  const text = "Ik ben blij met de uitslag.";
+  const items = text.replace("blij", "boos").split(" ").map((word, i) => w(word, i));
+  const target = { ...transcript, paragraphs: [{ ...transcript.paragraphs[0], items }] };
+  expect(placeSelections(text, [{ start: 7, end: 11 }], target).places).toEqual([null]);
+  expect(placeSelections(text, [{ start: 3, end: 6 }], target).places[0]).not.toBeNull();
+});

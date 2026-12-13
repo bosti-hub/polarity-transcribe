@@ -266,7 +266,7 @@ export function placeSelections(text: string, selections: Pick<QdaSelection, "st
     // Too little of the passage found in this transcript (another interview, or rewritten): not
     // placed rather than placed on words it may not be.
     const countable = inside.filter((i) => wordKey(src[i].word) && !src[i].word.endsWith(":"));
-    if (countable.length >= 4 && countable.filter((i) => match[i] >= 0).length < countable.length / 2) return null;
+    if (!countable.length || countable.filter((i) => match[i] >= 0).length < countable.length / 2) return null;
     const a = inside[0];
     const b = inside[inside.length - 1];
     let first = -1;
@@ -280,17 +280,11 @@ export function placeSelections(text: string, selections: Pick<QdaSelection, "st
     // words next to the found ones, within the same turn and not past a found word outside.
     const before = [...match.slice(0, a)].reverse().find((j) => j >= 0) ?? -1;
     const after = match.slice(b + 1).find((j) => j >= 0) ?? words.length;
-    if (first < 0) {
-      // Nothing inside was found: the words between the found words around it, if few.
-      if (after - before - 1 < 1 || after - before - 1 > inside.length + 2) return null;
-      first = before + 1;
-      last = after - 1;
-    } else {
-      const lead = inside.findIndex((i) => match[i] >= 0);
-      const trail = inside.length - 1 - inside.findLastIndex((i) => match[i] >= 0);
-      for (let k = 0; k < lead && first - 1 > before && words[first - 1].para === words[first].para; k++) first--;
-      for (let k = 0; k < trail && last + 1 < after && words[last + 1].para === words[last].para; k++) last++;
-    }
+    if (first < 0) return null;
+    const lead = inside.findIndex((i) => match[i] >= 0);
+    const trail = inside.length - 1 - inside.findLastIndex((i) => match[i] >= 0);
+    for (let k = 0; k < lead && first - 1 > before && words[first - 1].para === words[first].para; k++) first--;
+    for (let k = 0; k < trail && last + 1 < after && words[last + 1].para === words[last].para; k++) last++;
     if (first > last || first >= words.length) return null;
     // Found words far apart: the passage would cover much more than it had.
     if (last - first + 1 > 2 * inside.length + 10) return null;

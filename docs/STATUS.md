@@ -33,12 +33,18 @@ Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` 
 (backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
 by hand" was done; those stay open.
 
-**Replacing the files of a published release** (done for build 185): do not push the tag and do not
-start the workflow with "draft release": tauri-action finds the published release by its tag and
-writes into it while building. Start a test build (its artifacts hold the installers, the update
-package and the signatures), check the signatures, upload under temporary names, then delete and
-rename, with `latest.json` carrying the new signatures. The version stays the same, so someone who
-already has 1.0.0 is not offered the new build; a fix everyone must get needs a new version number.
+**1.0.2 (local, unpublished).** Study-wide code changes use the existing JSON format. A
+temporary pending-coding-edit.json holds the original study and affected extras until the last
+write succeeds. If the app stops earlier, startup restores those files before opening the library.
+Undo checks the current codebook and coding data first. Windows builds require Vulkan and retain
+CPU fallback. Use Metal with CPU fallback on macOS.
+
+**1.0.1 (local, unpublished).** Fixes editor save retries, damaged extras handling, batch
+output detection, QDPX placement, methods text, ZIP warnings and agreement guidance.
+Every public fix gets a new patch version and matching tag. Never replace published installers,
+update files or signatures. The release workflow runs CI on the same revision before building,
+checks the tag against Cargo and npm, and refuses to reuse a published version. Leave drafts
+unpublished until both builds and notarisation have completed and the assets have been verified.
 
 The first final release goes out three ways at once: the GitHub installer (Windows, unsigned),
 the Microsoft Store (Windows, signed by the Store) and a signed and notarised Mac DMG. Nothing is
@@ -64,8 +70,8 @@ tagged before the steps marked **before tagging** are done.
    `microsoft-store-msix`), paste the listing, and choose "available but not discoverable" if
    the first days should be quiet. Certification takes hours to a few days. Then put the Store
    link (https://apps.microsoft.com/detail/9NLP1J76H5GW) in the README and the release text.
-6. Later, not for 1.0: apply to the SignPath Foundation (free code signing for open source) so the
-   GitHub installer stops warning too. Windows on ARM PCs get the x64 package under emulation;
+6. Later, not for 1.0: apply to the SignPath Foundation (free code signing for open source) for the
+   GitHub installer. New releases may still trigger SmartScreen. Windows on ARM PCs get the x64 package under emulation;
    not tested.
 
 **Mac (on the Mac, best in a separate session there)**

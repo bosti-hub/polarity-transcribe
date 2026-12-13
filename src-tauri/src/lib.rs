@@ -1,6 +1,7 @@
 //! Polarity Transcribe desktop shell: wires the engine (`pt-core`) to the web UI.
 
 mod batch;
+mod coding_edit;
 mod commands;
 mod diagnostics;
 mod jobs;
@@ -69,6 +70,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            coding_edit::apply_coding_edit,
             commands::app_info,
             commands::get_settings,
             commands::set_settings,
