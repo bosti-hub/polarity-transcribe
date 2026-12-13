@@ -50,10 +50,9 @@ export async function addDemo(t: TFn): Promise<boolean> {
     useApp.getState().dismissToast(busy);
     const { refreshStudies, showLibrary, bumpLibrary } = useApp.getState();
     const studies = await refreshStudies();
-    // The library loaded its interviews before the example came in (the tour adds it).
+    if (!studies.some((s) => s.id === id)) throw new Error(t("demo.missing"));
     bumpLibrary();
-    if (studies.some((s) => s.id === id)) showLibrary(id);
-    toast(t("demo.added"), "ok");
+    showLibrary(id);
     return true;
   } catch (e) {
     useApp.getState().dismissToast(busy);

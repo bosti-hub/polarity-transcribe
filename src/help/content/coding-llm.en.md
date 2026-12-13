@@ -11,7 +11,7 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 
 ## Steps
 
-1. Click {ui:coding.withModel} in the editor's {ui:coding.title} panel (or choose it from {ui:home.more} on the interview).
+1. Click {ui:coding.modelButton} in the editor's {ui:coding.title} panel (or choose {ui:coding.withModel} from {ui:home.more} on the interview).
 2. In {ui:model.stepPackage}, choose under {ui:model.speakers} whose words to code (the interviewer is unticked by default) and optionally fill in {ui:model.context}.
 3. Under {ui:model.scope}, choose {ui:model.scopeFocused}, {ui:model.scopeNormal} or {ui:model.scopeBroad} (see below). To give the model something extra for this round, write it under {ui:model.extra}.
 4. Under {ui:model.split}, choose {ui:model.parts} (default over 20 minutes) or {ui:model.whole}. If your codebook is still empty, {ui:model.groups} is on: the model then groups its codes under 3 to 7 main codes.

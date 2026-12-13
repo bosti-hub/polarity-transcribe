@@ -17,7 +17,7 @@ Click the gear icon ({ui:common.settings}) to configure the app. Every change ap
 - **{ui:coding.title}:** {ui:settings.coderName} for comparing work with a fellow coder.
 - **{ui:watch.title}:** watch a folder for new recordings, plus {ui:watch.study} and {ui:watch.transcribe} ([[record-watch-folder]]).
 - **{ui:settings.privacy}:** {ui:settings.dataFolder} with {ui:settings.openFolder}, plus {ui:settings.checkUpdates} and {ui:settings.checkNow}.
-- **{ui:help.title}:** {ui:settings.openHelp}, {ui:settings.helpLevel} ({ui:help.levelBeginner} or {ui:help.levelExpert}), and {ui:tutorial.showAtStart} / {ui:tutorial.openLong}.
+- **{ui:help.title}:** {ui:settings.openHelp}, {ui:settings.helpLevel} ({ui:help.levelBeginner} or {ui:help.levelExpert}), and {ui:tutorial.openLong}.
 - **{ui:settings.about}:** version, MIT licence, {ui:settings.sourceCode}, {ui:settings.reportProblem} and {ui:settings.systemInfo}.
 
 ## Updates

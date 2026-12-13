@@ -1,8 +1,8 @@
-// First-run onboarding: introduce the app, pick a language, then install a speech model.
+// Only transcription needs a speech model.
 
-import { AlertTriangle, ArrowRight, AudioLines, Lock, Mic2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, AudioLines, BookOpen, FileText } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { addDemo } from "@/lib/share";
 import { ModelManager } from "@/components/ModelManager";
 import { Button, Callout, cx, Segmented } from "@/components/ui";
 import { useT } from "@/lib/i18n";
@@ -50,7 +50,18 @@ export function Welcome() {
   const updateSettings = useApp((s) => s.updateSettings);
 
   const hasModel = activeModel(models, settings) !== null;
-  const finish = () => updateSettings({ onboarded: true });
+  const [busy, setBusy] = useState(false);
+  const finish = (start?: "audio" | "text") => {
+    const { go, setTutorialOpen } = useApp.getState();
+    if (start) go({ name: "home", start });
+    setTutorialOpen(settings.showTutorial);
+    updateSettings({ onboarded: true });
+  };
+  const practice = async () => {
+    setBusy(true);
+    if (await addDemo(t)) finish();
+    else setBusy(false);
+  };
 
   // First start: suggest the system's language (the webview reports the OS/user preference).
   // Once the person picks one, that choice stands.
@@ -76,26 +87,17 @@ export function Welcome() {
 
   return (
     <div className="flex h-full overflow-y-auto bg-bg">
-      <div className="m-auto w-full max-w-[560px] px-6 py-10">
+      <div className="m-auto w-full max-w-[560px] px-4 py-4 [@media(max-height:540px)]:py-1">
         <div className="anim-pop rounded-2xl border border-line bg-surface shadow-pop">
-          <div className="flex items-center justify-center gap-1.5 pt-5" aria-hidden>
-            {[1, 2].map((n) => (
-              <span
-                key={n}
-                className={cx("h-1.5 rounded-full transition-all duration-300", n === step ? "w-6 bg-accent" : "w-1.5 bg-line-strong")}
-              />
-            ))}
-          </div>
-
           {step === 1 ? (
-            <div key="s1" className="anim-fade px-8 pt-6 pb-8">
+            <div key="s1" className="anim-fade px-6 py-5 [@media(max-height:540px)]:py-2">
               <div className="flex flex-col items-center text-center">
-                <LogoMark className="size-14 drop-shadow-sm" />
-                <h1 className="mt-5 text-[22px] font-semibold tracking-tight text-balance">{t("welcome.title")}</h1>
-                <p className="mt-2 max-w-sm text-[15px] leading-relaxed text-pretty text-fg-2">{t("welcome.lead")}</p>
+                <LogoMark className="size-11 drop-shadow-sm [@media(max-height:540px)]:hidden" />
+                <h1 className="mt-2 text-[22px] font-semibold tracking-tight text-balance">{t("welcome.title")}</h1>
+                <p className="mt-1 max-w-sm text-sm leading-relaxed text-pretty text-fg-2">{t("welcome.lead")}</p>
               </div>
 
-              <div className="mt-7 flex items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 [@media(max-height:540px)]:mt-2 [@media(max-height:540px)]:py-1">
                 <span className="text-[13px] font-medium" id="welcome-lang">
                   {t("welcome.chooseLanguage")}
                 </span>
@@ -109,25 +111,33 @@ export function Welcome() {
                 </div>
               </div>
 
-              <ul className="mt-6 flex flex-col gap-4">
-                <Point icon={<Lock />} title={t("welcome.p1")} body={t("welcome.p1d")} />
-                <Point icon={<AudioLines />} title={t("welcome.p2")} body={t("welcome.p2d")} />
-                <Point icon={<Mic2 />} title={t("welcome.p3")} body={t("welcome.p3d")} />
-              </ul>
-
-              <Button
-                variant="primary"
-                size="lg"
-                className="mt-8 w-full"
-                onClick={() => setStep(2)}
-                autoFocus
-              >
-                {t("common.continue")}
-                <ArrowRight className="size-4" />
+              <div className="mt-4 flex flex-col gap-2 [@media(max-height:540px)]:mt-2">
+                {([
+                  [BookOpen, t("welcome.practice"), t("welcome.practiceHint"), practice],
+                  [AudioLines, t("welcome.audio"), t("welcome.audioHint"), () => hasModel ? finish("audio") : setStep(2)],
+                  [FileText, t("welcome.text"), t("welcome.textHint"), () => finish("text")],
+                ] as const).map(([Icon, title, hint, action]) => (
+                  <button
+                    key={title}
+                    disabled={busy}
+                    onClick={action}
+                    className="flex items-center gap-3 rounded-xl border border-line p-3 text-left [@media(max-height:540px)]:py-2 hover:border-accent hover:bg-accent-soft disabled:opacity-60"
+                  >
+                    <Icon className="size-5 shrink-0 text-accent" />
+                    <span className="flex-1">
+                      <span className="block text-sm font-semibold">{title}</span>
+                      <span className="block text-xs text-fg-2">{hint}</span>
+                    </span>
+                    <ArrowRight className="size-4 text-muted" />
+                  </button>
+                ))}
+              </div>
+              <Button variant="ghost" className="mt-2 w-full" disabled={busy} onClick={() => finish()}>
+                {t("welcome.library")}
               </Button>
             </div>
           ) : (
-            <div key="s2" className="anim-fade px-8 pt-6 pb-8">
+            <div key="s2" className="anim-fade px-6 py-5 [@media(max-height:540px)]:py-2">
               <h1 className="text-[20px] font-semibold tracking-tight">{t("models.title")}</h1>
               <p className="mt-1.5 text-sm leading-relaxed text-fg-2">{t("models.intro")}</p>
 
@@ -149,11 +159,11 @@ export function Welcome() {
                 </Button>
                 <div className="flex-1" />
                 {!hasModel && (
-                  <Button variant="ghost" onClick={finish}>
+                  <Button variant="ghost" onClick={() => finish()}>
                     {t("welcome.skip")}
                   </Button>
                 )}
-                <Button variant="primary" disabled={!hasModel} onClick={finish}>
+                <Button variant="primary" disabled={!hasModel} onClick={() => finish("audio")}>
                   {t("welcome.start")}
                   <ArrowRight className="size-4" />
                 </Button>
@@ -163,19 +173,5 @@ export function Welcome() {
         </div>
       </div>
     </div>
-  );
-}
-
-function Point({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
-  return (
-    <li className="flex gap-3.5">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&>svg]:size-[18px]">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <div className="text-sm font-medium">{title}</div>
-        <div className="mt-0.5 text-[13px] leading-relaxed text-fg-2">{body}</div>
-      </div>
-    </li>
   );
 }

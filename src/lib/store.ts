@@ -7,7 +7,7 @@ import type { AppInfo, DownloadProgress, JobProgress, ModelInfo, Settings, Study
 import { useUpdates } from "./updates";
 
 export type Route =
-  | { name: "home" }
+  | { name: "home"; start?: "audio" | "text" }
   | { name: "setup"; id: string }
   | { name: "progress"; id: string }
   | { name: "editor"; id: string; at?: number; model?: boolean; /** Read the interview from disk again (after its text was replaced). */ reload?: number }
@@ -68,7 +68,7 @@ interface AppState {
   importing: Record<string, number>;
   /** A live recording or recording test is active on the Record screen. */
   recordingActive: boolean;
-  /** The tour (a few slides on how to work) is showing. */
+  /** The introductory tour is showing. */
   tutorialOpen: boolean;
   /** Raised when interviews appeared outside the library's view (a recovered recording). */
   libraryVersion: number;

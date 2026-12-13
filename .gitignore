@@ -7,6 +7,8 @@ bench-out/
 docs/tutorial/
 
 # Build output
+/output/windows/
+/output/pdf/
 target/
 node_modules/
 dist/

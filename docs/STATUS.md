@@ -33,7 +33,13 @@ Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` 
 (backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
 by hand" was done; those stay open.
 
-**1.0.2 (local, unpublished).** Study-wide code changes use the existing JSON format. A
+**1.0.3 (local, unpublished).** First launch offers practice, audio transcription and text
+coding. Only transcription needs a speech model. The tour opens once after the first choice
+and stays available from the sidebar, the manual and Settings. On small screens the study tabs
+wrap and the Codes panel puts manual coding first. Only the expanded code loads passage
+details. JSON storage and model defaults are unchanged.
+
+**1.0.2 (unpublished).** Study-wide code changes use the existing JSON format. A
 temporary pending-coding-edit.json holds the original study and affected extras until the last
 write succeeds. If the app stops earlier, startup restores those files before opening the library.
 Undo checks the current codebook and coding data first. Windows builds require Vulkan and retain
@@ -306,8 +312,8 @@ not notarised).
 An example study comes with every installation (ROADMAP section 17, DEVLOG "a demo project with a
 generated interview"). The archive is `src-tauri/resources/demo/polarity-demo.zip` (2.6 MB, a
 normal study export in share format 1), bundled through `bundle.resources` in
-`src-tauri/tauri.conf.json` and copied into the MSIX by `scripts/pack-msix.mjs`. The tour's last
-slide offers it with a ticked box while the study `polarity-demo-study` is not on the computer;
+`src-tauri/tauri.conf.json` and copied into the MSIX by `scripts/pack-msix.mjs`. Practice on the welcome screen or sidebar opens the study.
+The tour can also offer it as an opt-in when no import is pending and the study is absent.
 `add_demo` (`src-tauri/src/share.rs`) imports it under its own lock (the study lock is only
 taken around the study's save), or just returns the id when it is already there. The test `the_bundled_example_study_imports` (pt-core) imports the
 bundled file. The sources are in `demo/` (script, Python scripts, the import check);

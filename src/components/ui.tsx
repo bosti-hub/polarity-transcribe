@@ -326,7 +326,7 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div className="inline-flex rounded-lg bg-surface-3 p-0.5" role="radiogroup">
+    <div className="inline-flex flex-wrap rounded-lg bg-surface-3 p-0.5" role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}

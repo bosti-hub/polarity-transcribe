@@ -1862,10 +1862,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         </IconButton>
       </div>
       {sparse.length > 0 && !sparseSeen && (
-        <div className="flex shrink-0 items-start gap-3 border-b border-line bg-warn-soft px-4 py-2.5 text-[13px] leading-relaxed">
+        <div className="flex shrink-0 items-start gap-3 border-b border-line bg-warn-soft px-4 py-2.5 [@media(max-height:700px)]:py-1 text-[13px] leading-relaxed">
           <Info className="mt-0.5 size-4 shrink-0 text-warn" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span>{t("editor.sparseText")}</span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className="[@media(max-height:700px)]:hidden">{t("editor.sparseText")}</span>
+            <span className="[@media(min-height:701px)]:hidden" title={t("editor.sparseText")}>{t("editor.sparseShort")}</span>
             <SparseLinks spans={sparse} onJump={jumpTo} />
           </div>
           <Button variant="ghost" size="sm" onClick={dismissSparse}>
@@ -1898,7 +1899,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           }}
           onPointerUp={() => window.setTimeout(focusCodeAtCursor)}
         >
-          <div ref={contentRef} className="relative mx-auto max-w-[860px] px-8" onMouseMove={onTextHover} onMouseLeave={() => {
+          <div ref={contentRef} className="relative mx-auto max-w-[860px] px-8 max-lg:px-3" onMouseMove={onTextHover} onMouseLeave={() => {
             hoverKey.current = "";
             setCodeHover(null);
           }}>
@@ -1976,8 +1977,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         </div>
 
         {/* Side panel */}
-        <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-bg">
-          <div className="flex shrink-0 gap-1 border-b border-line p-2">
+        <aside className="flex w-[300px] max-md:w-[260px] shrink-0 flex-col border-l border-line bg-bg">
+          <div className="flex shrink-0 gap-1 border-b border-line p-2 [@media(max-height:600px)]:p-1">
             {panels.map((p) => (
               <Tooltip key={p.id} label={p.label}>
                 <button
@@ -1994,7 +1995,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
               </Tooltip>
             ))}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 max-lg:p-2">
             {panel === "speakers" && (
               <SpeakersPanel
                 speakers={speakers}
@@ -2435,7 +2436,7 @@ function PlayerBar({
   const pct = duration > 0 ? Math.min(100, (state.time / duration) * 100) : 0;
   const speeds = SPEEDS.includes(state.rate) ? SPEEDS : [...SPEEDS, state.rate].sort((a, b) => a - b);
   return (
-    <div className="flex h-16 shrink-0 items-center gap-2 border-t border-line bg-surface px-4">
+    <div className="flex h-16 shrink-0 items-center gap-2 border-t border-line bg-surface px-4 max-md:gap-1 max-md:px-2 [@media(max-height:600px)]:h-12">
       <IconButton label={t("editor.back5")} onClick={() => {
           onScrub();
           player.skip(-5);

@@ -11,7 +11,7 @@ Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of G
 
 ## Stappen
 
-1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.withModel} (of kies die optie via {ui:home.more} bij het interview).
+1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.modelButton} (of kies {ui:coding.withModel} via {ui:home.more} bij het interview).
 2. Kies in {ui:model.stepPackage} onder {ui:model.speakers} wie gecodeerd wordt (de interviewer staat standaard uit) en vul optioneel {ui:model.context} in.
 3. Kies bij {ui:model.scope} voor {ui:model.scopeFocused}, {ui:model.scopeNormal} of {ui:model.scopeBroad} (zie hieronder). Wil je het model voor deze ronde iets extra meegeven, schrijf het dan bij {ui:model.extra}.
 4. Kies bij {ui:model.split} voor {ui:model.parts} (standaard boven 20 minuten) of {ui:model.whole}. Is je codeboek nog leeg, dan staat {ui:model.groups} aan: het model deelt zijn codes dan in onder 3 tot 7 hoofdcodes.

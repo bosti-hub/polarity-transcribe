@@ -1,4 +1,4 @@
-// The tour: six short slides introducing what the app can do, shown at startup until switched off
+// The tour: six short slides introducing what the app can do, shown after onboarding
 // and reopened from the start screen's sidebar, the manual or Settings. Each slide has a small
 // drawing built from the app's own colours so it follows light and dark mode.
 
@@ -47,22 +47,22 @@ export function Tutorial() {
   const open = useApp((s) => s.tutorialOpen);
   const setOpen = useApp((s) => s.setTutorialOpen);
   const go = useApp((s) => s.go);
+  const pendingImport = useApp((s) => s.route.name === "home" && !!s.route.start);
   const lang = useApp((s) => s.settings.uiLanguage);
-  const showAtStart = useApp((s) => s.settings.showTutorial);
-  const updateSettings = useApp((s) => s.updateSettings);
   const [index, setIndex] = useState(0);
   const nextRef = useRef<HTMLButtonElement>(null);
-  // The example study: offered on the last slide (ticked) as long as it is not on this computer.
+  // The example study: offered on the last slide (opt-in) as long as it is not on this computer.
   const [demoHere, setDemoHere] = useState(true);
-  const [wantDemo, setWantDemo] = useState(true);
+  const [wantDemo, setWantDemo] = useState(false);
 
   // Every time it opens, start at the first slide.
   useEffect(() => {
     if (!open) return;
     setIndex(0);
-    setWantDemo(true);
-    api.hasDemo().then(setDemoHere, () => setDemoHere(true));
-  }, [open]);
+    setWantDemo(false);
+    setDemoHere(true);
+    if (!pendingImport) void api.hasDemo().then(setDemoHere, () => setDemoHere(true));
+  }, [open, pendingImport]);
 
   const finish = () => {
     setOpen(false);
@@ -100,8 +100,8 @@ export function Tutorial() {
             else if (e.key === "ArrowLeft") goTo(index - 1);
           }}
         >
-          <div className="relative h-[228px] shrink-0 overflow-hidden border-b border-line bg-surface-2">
-            <div key={slide.id} className="anim-fade flex h-full items-center justify-center px-8 pb-5">
+          <div className="relative h-[228px] [@media(max-height:600px)]:h-12 shrink-0 overflow-hidden border-b border-line bg-surface-2">
+            <div key={slide.id} className="anim-fade flex h-full items-center justify-center px-8 pb-5 [@media(max-height:600px)]:hidden">
               <SlideArt id={slide.id} art={art} />
             </div>
             <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
@@ -123,7 +123,7 @@ export function Tutorial() {
             </RDialog.Close>
           </div>
 
-          <div key={`text-${slide.id}`} className="anim-fade min-h-[252px] flex-1 overflow-y-auto px-7 pt-5 pb-4">
+          <div key={`text-${slide.id}`} className="anim-fade min-h-0 flex-1 overflow-y-auto px-7 pt-5 pb-4">
             <div className="flex items-baseline gap-2 text-xs">
               <span className="font-semibold text-accent">{slide.kicker}</span>
               <span className="text-muted tabular-nums">
@@ -150,7 +150,7 @@ export function Tutorial() {
                 </Button>
               </div>
             )}
-            {last && !demoHere && (
+            {last && !pendingImport && !demoHere && (
               <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft/40 px-4 py-3 text-[13px] select-none">
                 <input type="checkbox" checked={wantDemo} onChange={(e) => setWantDemo(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
                 <span>
@@ -161,19 +161,8 @@ export function Tutorial() {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 border-t border-line px-7 py-4">
-            <div className="min-w-0 flex-1">
-              <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-fg-2 select-none">
-                <input
-                  type="checkbox"
-                  checked={!showAtStart}
-                  onChange={(e) => updateSettings({ showTutorial: !e.target.checked })}
-                  className="size-4 accent-[var(--accent)]"
-                />
-                {t("tutorial.dontShow")}
-              </label>
-              {!showAtStart && <div className="anim-fade mt-0.5 pl-6 text-xs text-muted">{t("tutorial.findLater")}</div>}
-            </div>
+          <div className="flex shrink-0 items-center gap-3 border-t border-line px-5 py-3">
+            <p className="min-w-0 flex-1 text-xs text-muted">{t("tutorial.findLater")}</p>
             <Button variant="ghost" className={cx(index === 0 && "invisible")} onClick={() => goTo(index - 1)}>
               <ArrowLeft className="size-4" />
               {t("common.back")}

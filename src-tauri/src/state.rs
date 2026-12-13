@@ -33,8 +33,7 @@ pub struct Settings {
     pub key_forward: String,
     /// Underline spelling mistakes in the editor.
     pub spellcheck: bool,
-    /// Open the short tour each time the app starts. Missing in older settings files, so
-    /// people who updated see it once too.
+    /// Legacy opt-out, only consulted when finishing onboarding.
     pub show_tutorial: bool,
     /// Names and terms for every transcription (the researcher's own word list), after those of
     /// the interview and its study.

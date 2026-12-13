@@ -4,6 +4,7 @@
 import {
   AlertTriangle,
   AudioLines,
+  BookOpen,
   Download,
   FileArchive,
   FileText,
@@ -44,7 +45,7 @@ import type { TFn, TKey } from "@/lib/i18n";
 import { canQueue, interviewDate, participantCodes, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
 import { forgetProjectStorage } from "@/lib/localData";
 import { onFileDrop, pickAudioFiles } from "@/lib/platform";
-import { exportShare, importShare } from "@/lib/share";
+import { addDemo, exportShare, importShare } from "@/lib/share";
 import { activeModel, useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
 import { lastInterviewLanguage } from "@/components/InterviewLanguagePicker";
@@ -179,7 +180,8 @@ function useStage() {
 
 // ------------------------------------------------------------------ screen
 
-export function Home() {
+export function Home({ start }: { start?: "audio" | "text" }) {
+  const touring = useApp((s) => s.tutorialOpen);
   const t = useT();
   const go = useApp((s) => s.go);
   const info = useApp((s) => s.info);
@@ -198,6 +200,13 @@ export function Home() {
   const [twoFiles, setTwoFiles] = useState<string[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [importingTranscript, setImportingTranscript] = useState(false);
+  // Wait until the first-run tour closes before opening another modal.
+  useEffect(() => {
+    if (!start || touring) return;
+    if (start === "audio") setImporting(true);
+    else setImportingTranscript(true);
+    go({ name: "home" });
+  }, [start, touring, go]);
   const [importingQdpx, setImportingQdpx] = useState(false);
   const [kind, setKind] = useState<RecordingKind>(lastKind);
   const [newStudy, setNewStudy] = useState(false);
@@ -361,17 +370,17 @@ export function Home() {
       />
 
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pt-6 pb-16">
+        <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pt-6 pb-16 max-lg:px-3 max-lg:pt-3">
           <UpdateBanner />
           {info?.cpuSupported === false && (
             <Callout tone="danger" icon={<AlertTriangle />}>
               {t("models.cpuUnsupported")}
             </Callout>
           )}
-          {!hasModel && (
+          {!hasModel && !study && (
             <Callout tone="accent" icon={<Sparkles />}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <span className="flex-1 font-medium">{t("setup.needModel")}</span>
+                <span className="flex-1 font-medium">{t("welcome.modelHint")}</span>
                 <Button size="sm" variant="soft" onClick={() => go({ name: "settings" })}>
                   {t("home.needModelAction")}
                 </Button>
@@ -382,7 +391,7 @@ export function Home() {
           {(study || queueable.length > 0) && (
             <div className="flex flex-wrap items-center gap-3">
               {study && (
-                <div className="inline-flex rounded-lg bg-surface-3 p-0.5" role="tablist">
+                <div className="inline-flex flex-wrap rounded-lg bg-surface-3 p-0.5" role="tablist">
                   {(["interviews", "participants", "quotes", "codes", "analysis", "coders", "search"] as const).map((id) => (
                     <button
                       key={id}
@@ -554,7 +563,7 @@ function Sidebar({
       active ? "bg-surface font-medium text-fg shadow-card" : "text-fg-2 hover:bg-surface-3 hover:text-fg",
     );
   return (
-    <nav className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg p-3" aria-label={t("library.studies")}>
+    <nav className="flex w-60 max-lg:w-48 max-md:w-40 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg p-3" aria-label={t("library.studies")}>
       <button className={item(selected === "all")} onClick={() => onSelect("all")} aria-current={selected === "all"}>
         <Layers className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("library.all")}</span>
@@ -569,12 +578,12 @@ function Sidebar({
       </div>
       {studies.map((s) => (
         <div key={s.id} className="group relative">
-          <button className={item(selected === s.id)} onClick={() => onSelect(s.id)} aria-current={selected === s.id}>
+          <button className={item(selected === s.id)} onClick={() => onSelect(s.id)} title={s.name} aria-current={selected === s.id}>
             <FolderOpen className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 truncate">{s.name}</span>
             <span className="text-xs text-muted tabular-nums group-hover:opacity-0">{counts[s.id] ?? 0}</span>
           </button>
-          <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover:opacity-100 has-[[data-state=open]]:opacity-100">
+          <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
             <Menu
               trigger={
                 <IconButton label={t("home.more")} size="sm">
@@ -615,7 +624,11 @@ function Sidebar({
         </button>
       )}
       <div className="flex-1" />
-      <button className={cx(item(false), "mt-4 text-[13px]")} onClick={() => useApp.getState().setTutorialOpen(true)}>
+      <button className={cx(item(false), "mt-4 text-[13px]")} onClick={() => void addDemo(t)} title={t("welcome.practiceHint")}>
+        <BookOpen className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{t("welcome.practice")}</span>
+      </button>
+      <button className={cx(item(false), "text-[13px]")} onClick={() => useApp.getState().setTutorialOpen(true)}>
         <Lightbulb className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("tutorial.open")}</span>
       </button>
@@ -877,17 +890,17 @@ function InterviewRow({
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-medium text-fg">{project.name}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="truncate text-sm font-medium text-fg" title={project.name}>{project.name}</span>
             {project.tags.slice(0, 3).map((tag) => (
-              <span key={tag} className="hidden shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2 sm:inline">
+              <span key={tag} title={tag} className="max-w-28 truncate rounded-full bg-surface-3 px-2 py-0.5 text-[11px] text-fg-2">
                 {tag}
               </span>
             ))}
             {project.tags.length > 3 && <span className="text-[11px] text-muted">+{project.tags.length - 3}</span>}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-            {showStudy && study && <span className="shrink-0 font-medium text-fg-2">{study.name}</span>}
+            {showStudy && study && <span className="max-w-[50%] truncate font-medium text-fg-2" title={study.name}>{study.name}</span>}
             {showStudy && study && <span aria-hidden>·</span>}
             {codes && codes.includes(",") && <span className="shrink-0">{codes}</span>}
             {codes && codes.includes(",") && <span aria-hidden>·</span>}
@@ -899,7 +912,7 @@ function InterviewRow({
           {stage === "importing" && <Progress value={importPct ?? 0} className="mt-2 h-1 max-w-56" />}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1.5">
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 max-md:flex-col max-md:items-end max-md:gap-0.5">
             {coding && project.status === "ready" && <CodingLabel stage={coding} />}
             <StageBadge stage={stage} pct={importPct} />
           </span>

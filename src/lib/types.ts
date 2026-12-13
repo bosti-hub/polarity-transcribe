@@ -605,7 +605,7 @@ export interface Settings {
   keyForward: string;
   /** Underline spelling mistakes in the editor. */
   spellcheck: boolean;
-  /** Open the short tour (a few slides on how to work) each time the app starts. */
+  /** Legacy opt-out, only consulted when finishing onboarding. */
   showTutorial: boolean;
   /** The researcher's own word list: names and terms for every transcription. */
   glossary: string[];

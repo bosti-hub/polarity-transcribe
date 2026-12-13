@@ -1,4 +1,4 @@
-// The tour: six short slides shown at startup (until switched off) introducing everything the
+// The tour: six short slides shown after onboarding introducing everything the
 // app can do, ending with the full in-app manual and the beginner/experienced switch.
 // Adding a slide is adding one entry to the array (and its matching drawing in Tutorial.tsx).
 // In `points`, "{Mod+U}" and the like are shown as keys in the platform's notation.

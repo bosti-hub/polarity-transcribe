@@ -2,7 +2,7 @@
 // has in this interview, and a language model's proposals waiting to be accepted or rejected.
 
 import { Check, ChevronDown, ChevronRight, Eye, EyeOff, GitMerge, Layers3, Merge, Play, Plus, Sparkles, StickyNote, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, cx, IconButton, Select, Switch, TextInput } from "@/components/ui";
 import { PanelTitle } from "@/editor/panels";
 import { FirstTime } from "@/components/FirstTime";
@@ -114,12 +114,15 @@ export function CodesPanel({
   // More than one coder in this interview: show who coded what.
   const several = useMemo(() => new Set(codings.map((c) => c.coder ?? "")).size > 1, [codings]);
   const [draft, setDraft] = useState("");
+  const tree = useMemo(() => codeTree(codes), [codes]);
   const counts = useMemo(() => codingCounts(codings), [codings]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
   const hereCodes = useMemo(() => new Set(codings.filter((c) => here.includes(c.id)).map((c) => c.code)), [codings, here]);
+  const tools = useRef<HTMLDetailsElement>(null);
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!focus) return;
+    if (tools.current) tools.current.open = focus.kind === "proposal";
     if (focus.kind === "coding") setOpen(focus.code);
     setFlash(focus.id);
     // After any code row has opened: show the passage or proposal in view.
@@ -146,67 +149,91 @@ export function CodesPanel({
 
   return (
     <div>
-      <PanelTitle hint={inStudy ? t("coding.hintStudy") : t("coding.hintAlone")} action={<HelpLink topic="coding-in-editor" onOpen={onHelp} />}>
-        {t("coding.title")}
+      <PanelTitle
+        action={
+          <Button variant="soft" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel}>
+            {t("coding.modelButton")}
+          </Button>
+        }
+      >
+        {t("coding.title")} ({codes.length})
       </PanelTitle>
-      <div className="mb-3 flex flex-col gap-2.5">
-        <Button variant="secondary" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel} className="self-start">
-          {t("coding.withModel")}
-        </Button>
-        <FirstTime id="coding" text={t("tips.coding")} topic="coding-what-is" onHelp={onHelp} />
-        {coderName && <p className="text-xs text-muted">{t("coding.codingAs", { name: coderName })}</p>}
-        {coders.length > 1 && (
-          <label className="flex items-center gap-2 text-xs text-fg-2">
-            <span className="shrink-0">{t("coding.showOf")}</span>
-            <Select value={viewCoder} onChange={(e) => onViewCoder(e.target.value)} className="h-7 min-w-0 flex-1 text-xs">
-              <option value="">{t("studyCoding.allCoders")}</option>
-              {coders.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-        {(codings.length > 0 || proposals.length > 0) && (
-          <label className="flex items-center justify-between gap-2 text-xs text-fg-2">
-            {t("coding.show")}
-            <Switch checked={show} onChange={onShow} label={t("coding.show")} />
-          </label>
-        )}
-      </div>
-
-      {proposals.length > 0 && (
-        <Proposals
-          proposals={proposals}
-          codes={codes}
-          byId={byId}
-          here={here}
-          flash={flash}
-          passage={(s, e) => display(passage(s, e))}
-          meta={(speaker, s) => display(meta(speaker, s))}
-          display={display}
-          onPlay={onPlay}
-          onAccept={onAccept}
-          onReject={onReject}
-        />
-      )}
-      {(layers.length > 0 || hiddenLayers.has("own")) && (
-        <Layers layers={layers} own={ownCount} hidden={hiddenLayers} inStudy={inStudy} onToggle={onToggleLayer} onKeep={onKeepLayer} onUndo={onUndoLayer} />
-      )}
-
-      <h4 className="mt-4 mb-1.5 text-xs font-semibold text-fg-2">
-        {t("coding.codebook")} {codes.length > 0 && <span className="font-normal text-muted">({codes.length})</span>}
-      </h4>
+      <details ref={tools} className="mb-2 text-xs text-fg-2">
+        <summary className="cursor-pointer font-medium">
+          {t("coding.moreTools")}
+          {proposals.length > 0 && (
+            <span className="ml-1 text-accent" title={t("coding.proposals", { n: proposals.length })}>
+              ({proposals.length})
+            </span>
+          )}
+          {viewCoder && <span className="ml-1 text-accent">· {viewCoder}</span>}
+        </summary>
+        <div className="mt-2 flex flex-col gap-2">
+          {coderName && <p className="text-xs text-muted">{t("coding.codingAs", { name: coderName })}</p>}
+          {coders.length > 1 && (
+            <label className="flex items-center gap-2 text-xs text-fg-2">
+              <span className="shrink-0">{t("coding.showOf")}</span>
+              <Select value={viewCoder} onChange={(e) => onViewCoder(e.target.value)} className="h-7 min-w-0 flex-1 text-xs">
+                <option value="">{t("studyCoding.allCoders")}</option>
+                {coders.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {(codings.length > 0 || proposals.length > 0) && (
+            <label className="flex items-center justify-between gap-2 text-xs text-fg-2">
+              {t("coding.show")}
+              <Switch checked={show} onChange={onShow} label={t("coding.show")} />
+            </label>
+          )}
+          {proposals.length > 0 && (
+            <Proposals
+              proposals={proposals}
+              codes={codes}
+              byId={byId}
+              here={here}
+              flash={flash}
+              passage={(s, e) => display(passage(s, e))}
+              meta={(speaker, s) => display(meta(speaker, s))}
+              display={display}
+              onPlay={onPlay}
+              onAccept={onAccept}
+              onReject={onReject}
+            />
+          )}
+          {(layers.length > 0 || hiddenLayers.has("own")) && (
+            <Layers layers={layers} own={ownCount} hidden={hiddenLayers} inStudy={inStudy} onToggle={onToggleLayer} onKeep={onKeepLayer} onUndo={onUndoLayer} />
+          )}
+          <p>{inStudy ? t("coding.hintStudy") : t("coding.hintAlone")}</p>
+          <HelpLink topic="coding-in-editor" onOpen={onHelp} />
+          <FirstTime id="coding" text={t("tips.coding")} topic="coding-what-is" onHelp={onHelp} />
+        </div>
+      </details>
+      <p className="mb-1.5 text-xs text-muted">{t("coding.quickHint")}</p>
       {codes.length === 0 && <p className="mb-2 text-xs leading-relaxed text-muted">{t("coding.empty")}</p>}
+      <form
+        className="mb-2 flex gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("coding.newPlaceholder")} aria-label={t("coding.add")} className="h-8 text-xs" />
+        <IconButton label={t("coding.add")} size="sm" type="submit" disabled={!draft.trim()}>
+          <Plus className="size-4" />
+        </IconButton>
+      </form>
       <ul className="flex flex-col">
-        {codeTree(codes).map(({ code, sub }) => (
+        {tree.map(({ code, sub }) => (
           <CodeRow
             key={code.id}
             code={code}
             sub={sub}
-            mains={codes.filter((c) => !c.parent && c.id !== code.id)}
-            hasSubcodes={codes.some((c) => c.parent === code.id)}
+            mains={open === code.id ? codes.filter((c) => !c.parent && c.id !== code.id) : []}
+            hasSubcodes={open === code.id && codes.some((c) => c.parent === code.id)}
             showCoder={several}
             count={counts.get(code.id) ?? 0}
             here={hereCodes.has(code.id)}
@@ -222,7 +249,7 @@ export function CodesPanel({
               onDeleteCode(code.id);
             }}
             onMerge={codes.length > 1 ? () => setMergeFrom(code.id) : undefined}
-            codings={codings.filter((c) => c.code === code.id)}
+            codings={open === code.id ? codings.filter((c) => c.code === code.id) : []}
             passage={(s, e) => display(passage(s, e))}
             meta={(speaker, s) => display(meta(speaker, s))}
             display={display}
@@ -244,18 +271,6 @@ export function CodesPanel({
           setOpen(target);
         }}
       />
-      <form
-        className="mt-2 flex gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <TextInput value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("coding.newPlaceholder")} aria-label={t("coding.add")} className="h-8 text-xs" />
-        <IconButton label={t("coding.add")} size="sm" type="submit" disabled={!draft.trim()}>
-          <Plus className="size-4" />
-        </IconButton>
-      </form>
     </div>
   );
 }

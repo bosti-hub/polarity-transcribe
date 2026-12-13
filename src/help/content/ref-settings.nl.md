@@ -17,7 +17,7 @@ Via het tandwiel ({ui:common.settings}) pas je de app aan. Elke wijziging werkt 
 - **{ui:coding.title}:** {ui:settings.coderName} voor het vergelijken met een medecodeur.
 - **{ui:watch.title}:** vaste map kiezen voor nieuwe opnames, plus {ui:watch.study} en {ui:watch.transcribe} ([[record-watch-folder]]).
 - **{ui:settings.privacy}:** {ui:settings.dataFolder} met {ui:settings.openFolder}, plus {ui:settings.checkUpdates} en {ui:settings.checkNow}.
-- **{ui:help.title}:** {ui:settings.openHelp}, {ui:settings.helpLevel} ({ui:help.levelBeginner} of {ui:help.levelExpert}), en {ui:tutorial.showAtStart} / {ui:tutorial.openLong}.
+- **{ui:help.title}:** {ui:settings.openHelp}, {ui:settings.helpLevel} ({ui:help.levelBeginner} of {ui:help.levelExpert}), en {ui:tutorial.openLong}.
 - **{ui:settings.about}:** versie, MIT-licentie, {ui:settings.sourceCode}, {ui:settings.reportProblem} en {ui:settings.systemInfo}.
 
 ## Updates

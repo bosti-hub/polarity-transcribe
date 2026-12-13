@@ -11,7 +11,7 @@ Want to transcribe a recording right away and see how the app works? Follow thes
 
 ## Steps
 
-1. **Install a speech model** (first time only). On first launch, the app offers the {ui:models.standard} model. Click {ui:models.download}. If you skipped that step, open {ui:common.settings} and install a model there (see [[start-model]]).
+1. **Install a speech model** (first time only). Choose {ui:welcome.audio}. The app offers the {ui:models.standard} model. Click {ui:models.download}. If you skipped that step, open {ui:common.settings} and install a model there (see [[start-model]]).
 2. **Add your recording.** On the start screen, click {ui:home.new} (or {ui:library.newInterview} inside a study). You can also drag an audio or video file straight onto the window.
 3. **Choose the kind of recording.** Pick {ui:library.kindConversation} for an interview or {ui:library.kindLecture} for a single speaker, then select your file.
 4. **Check audio and speakers.** In {ui:setup.title}, adjust {ui:setup.speakers} if needed and trim any small talk at the start or end on the waveform. Then click {ui:setup.toOptions}.
@@ -26,7 +26,7 @@ Always plan to proofread the transcript against the audio. Names, accents and ov
 :::
 
 ::: tip Look around in an example first
-On the tour's last slide, {ui:demo.offer} is ticked. Leave it ticked and you get a study with one interview that is already transcribed and coded (in English, with computer voices) to practise on: playback, codes, quotes and exports. Delete the study when you no longer need it; {ui:tutorial.openLong} lets you add it again later.
+Choose {ui:welcome.practice} on first launch or in the sidebar. The English interview includes synthetic voices, a transcript and codes. Neither this example nor {ui:welcome.text} needs a speech model. The tour opens after your first choice and can be replayed from {ui:help.title}.
 :::
 
 ::: tip Start with a short test clip

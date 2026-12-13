@@ -11,7 +11,7 @@ Wil je meteen een opname uitschrijven en kijken hoe de app werkt? Met deze stapp
 
 ## Stappen
 
-1. **Installeer een spraakmodel** (alleen de eerste keer). Bij de eerste start biedt de app het model {ui:models.standard} aan. Klik op {ui:models.download}. Heb je dat overgeslagen, ga dan naar {ui:common.settings} en kies daar een model (zie [[start-model]]).
+1. **Installeer een spraakmodel** (alleen de eerste keer). Kies {ui:welcome.audio}. De app biedt het model {ui:models.standard} aan. Klik op {ui:models.download}. Heb je dat overgeslagen, ga dan naar {ui:common.settings} en kies daar een model (zie [[start-model]]).
 2. **Voeg je opname toe.** Klik op het startscherm op {ui:home.new} (of binnen een studie op {ui:library.newInterview}). Je kunt een audio- of videobestand ook rechtstreeks op het venster slepen.
 3. **Kies het soort opname.** Kies {ui:library.kindConversation} voor een interview of {ui:library.kindLecture} voor één spreker, en selecteer je bestand.
 4. **Controleer audio en sprekers.** In {ui:setup.title} kies je zo nodig {ui:setup.speakers} en knip je het voor- en napraatje weg op de waveform. Klik daarna op {ui:setup.toOptions}.
@@ -26,7 +26,7 @@ Reken erop dat je het transcript altijd nog moet nakijken naast de audio. Namen,
 :::
 
 ::: tip Eerst rondkijken in een voorbeeld
-Op de laatste slide van de rondleiding staat {ui:demo.offer} aangevinkt. Laat je dat staan, dan krijg je een studie met één al getranscribeerd en gecodeerd interview (Engelstalig, met computerstemmen) om mee te oefenen: afspelen, codes, citaten en exports. Verwijder de studie als je haar niet meer nodig hebt; via {ui:tutorial.openLong} kun je haar later opnieuw toevoegen.
+Kies {ui:welcome.practice} bij de eerste start of in de zijbalk. Je krijgt een Engelstalig interview met computerstemmen, transcript en codes. Voor dit voorbeeld en voor {ui:welcome.text} is geen spraakmodel nodig. De rondleiding verschijnt na je eerste keuze en is daarna via {ui:help.title} te bekijken.
 :::
 
 ::: tip Begin met een kort proefstukje

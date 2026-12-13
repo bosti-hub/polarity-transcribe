@@ -88,6 +88,17 @@ function renderCodes(pseudonyms?: AnonymizeRule[]) {
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodesPanel, props)));
 }
 
+it("keeps model and manual coding buttons outside the collapsed display options", () => {
+  const html = renderCodes([]);
+  expect(html.split("<details")[0]).toContain("Language model (AI)");
+  expect(html).toMatch(/<details[^>]*>.*data-proposal="p1".*<\/details>/s);
+  const manual = html.split("</details>").at(-1)!;
+  expect(manual).toContain('data-code-row="c1"');
+  expect(manual).toContain("Code the selection as Workload");
+  expect(manual).toContain("<form");
+  expect(manual.indexOf("<form")).toBeLessThan(manual.indexOf('data-code-row="c1"'));
+});
+
 describe("pseudonym display in CodesPanel and QuotesPanel", () => {
   it("hides original names on proposal cards and coded passages when pseudonyms are shown", () => {
     const html = renderCodes(rules);

@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Tutorial } from "./components/Tutorial";
 import { cx, Spinner, TooltipProvider } from "./components/ui";
 import { topicForRoute } from "./help/HelpLink";
@@ -85,16 +85,6 @@ export function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // The tour opens once per start, as soon as the app is ready (for a first start: right after
-  // the welcome screens), unless it was switched off.
-  const tourDecided = useRef(false);
-  useEffect(() => {
-    if (!ready || !onboarded || tourDecided.current) return;
-    tourDecided.current = true;
-    const { settings, setTutorialOpen } = useApp.getState();
-    if (settings.showTutorial) setTutorialOpen(true);
-  }, [ready, onboarded]);
-
   // New recordings in a watched folder become interviews (Settings).
   useEffect(() => {
     if (ready) watchFolder();
@@ -171,7 +161,7 @@ export function App() {
   } else {
     switch (route.name) {
       case "home":
-        screen = <Home />;
+        screen = <Home start={route.start} />;
         break;
       case "setup":
         screen = <Setup key={route.id} projectId={route.id} />;
