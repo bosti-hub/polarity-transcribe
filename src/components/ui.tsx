@@ -10,6 +10,9 @@ import { keyName, shortcutLabel } from "@/lib/keys";
 
 export const cx = clsx;
 
+/** For a screen reader. The document's language is the app's (see App.tsx), so this kit needs no store. */
+const closeLabel = () => (typeof document !== "undefined" && document.documentElement.lang === "nl" ? "Sluiten" : "Close");
+
 // ------------------------------------------------------------------ buttons
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
@@ -162,7 +165,7 @@ export function Dialog({
             </div>
             {dismissable && (
               <RDialog.Close asChild>
-                <button type="button" aria-label="Close" className="-mr-2 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
+                <button type="button" aria-label={closeLabel()} className="-mr-2 rounded-lg p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
                   <X className="size-4" />
                 </button>
               </RDialog.Close>

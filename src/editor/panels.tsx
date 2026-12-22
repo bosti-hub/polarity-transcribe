@@ -114,6 +114,7 @@ function VoiceLine({ hint, speaker }: { hint: VoiceHint; speaker: Speaker }) {
 }
 
 function SpeakerRow({ speaker, index, onRename }: { speaker: Speaker; index: number; onRename: (id: string, name: string) => void }) {
+  const t = useT();
   const [value, setValue] = useState(speaker.name);
   // A name changed elsewhere (for example by confirming a voice match) shows here too.
   useEffect(() => setValue(speaker.name), [speaker.name]);
@@ -133,6 +134,7 @@ function SpeakerRow({ speaker, index, onRename }: { speaker: Speaker; index: num
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") setValue(speaker.name);
         }}
+        aria-label={`${t("common.speaker")} ${index + 1}`}
         className="h-8"
         maxLength={40}
       />

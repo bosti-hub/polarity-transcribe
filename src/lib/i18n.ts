@@ -597,6 +597,12 @@ const nl = {
     setting: "Taalmodel (AI) bij het coderen",
     settingHint: "Staat standaard uit: je codeert zelf. Aan: je kunt een taalmodel codes laten voorstellen, via kopiëren en plakken. Overleg dit met je promotor.",
   },
+  unreadable: {
+    notice: "{n} {n:interview kan|interviews kunnen} niet worden gelezen en {n:ontbreekt|ontbreken} hier: {names}. De andere interviews kloppen.",
+    open: "{name} openen",
+    hint: "Het transcript zelf is waarschijnlijk in orde. Je kunt het openen met lege codes, citaten en pseudoniemen. De app bewaart het beschadigde bestand in de map van het interview. Heb je een werkkopie (ZIP), dan staan je codes daar nog in.",
+    without: "Openen zonder codes en citaten",
+  },
   unsaved: {
     title: "Je laatste wijzigingen zijn niet opgeslagen",
     body: "Opslaan lukt niet, bijvoorbeeld omdat de schijf vol is. Maak ruimte en probeer het opnieuw, of exporteer eerst een kopie van het transcript naar een andere plek.",
@@ -2250,6 +2256,12 @@ const en: Dict = {
     turnedOff: "Language model switched off for this study. What is coded already stays.",
     setting: "Language model (AI) for coding",
     settingHint: "Off by default: you code yourself. On: you can let a language model propose codes, by copy and paste. Discuss this with your supervisor.",
+  },
+  unreadable: {
+    notice: "{n} {n:interview|interviews} cannot be read and {n:is|are} missing here: {names}. The other interviews are right.",
+    open: "Open {name}",
+    hint: "The transcript itself is probably fine. You can open it with empty codes, quotes and pseudonyms. The app keeps the damaged file in the interview's folder. If you have a working copy (ZIP), your codes are still in there.",
+    without: "Open without codes and quotes",
   },
   unsaved: {
     title: "Your last changes are not saved",

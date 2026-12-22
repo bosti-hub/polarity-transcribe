@@ -139,7 +139,8 @@ interface Loaded {
 export function Editor({ projectId, at, model }: { projectId: string; at?: number; model?: boolean }) {
   const go = useApp((s) => s.go);
   const [data, setData] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // `extras`: the file with its codes and quotes cannot be read; the transcript may be fine.
+  const [error, setError] = useState<{ text: string; extras: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   const t = useT();
 
@@ -166,18 +167,30 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
             at,
           });
       })
-      .catch((e) => alive && setError(errorMessage(e)));
+      .catch((e) => alive && setError({ text: errorMessage(e), extras: /^extras\.json:/.test(e instanceof Error ? e.message : String(e)) }));
     return () => {
       alive = false;
     };
   }, [projectId, at, retry]);
+  const again = () => {
+    setError(null);
+    setRetry((n) => n + 1);
+  };
 
   if (error) {
     return (
       <Frame title="" onBack={() => go({ name: "home" })}>
         <div className="selectable mx-auto mt-24 max-w-md text-center text-sm text-danger">
-          {error}
-          <div className="mt-4"><Button onClick={() => { setError(null); setRetry((n) => n + 1); }}>{t("common.retry")}</Button></div>
+          {error.text}
+          {error.extras && <p className="mt-3 text-fg-2">{t("unreadable.hint")}</p>}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button onClick={again}>{t("common.retry")}</Button>
+            {error.extras && (
+              <Button variant="secondary" onClick={() => void api.setAsideExtras(projectId).then(again, (e) => useApp.getState().toast(errorMessage(e), "error"))}>
+                {t("unreadable.without")}
+              </Button>
+            )}
+          </div>
         </div>
       </Frame>
     );

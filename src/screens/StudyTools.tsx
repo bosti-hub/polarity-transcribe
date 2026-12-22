@@ -1,9 +1,9 @@
 // Study-wide tools in the library: all saved quotes, search across every transcript, and a
 // generated methods paragraph.
 
-import { Copy, Download, Search } from "lucide-react";
+import { AlertTriangle, Copy, Download, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
+import { Button, Callout, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import { copyText } from "@/lib/clipboard";
@@ -23,6 +23,30 @@ import type { Language, Project, ProjectExtras, Study, Transcript } from "@/lib/
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 
+export interface StudyDatum {
+  project: Project;
+  transcript?: Transcript;
+  extras?: ProjectExtras;
+}
+/** The interviews that could be read, and those that could not. */
+export type StudyData = StudyDatum[] & { unreadable: Project[] };
+
+/** Says which interviews are missing from a view of the study because their files are damaged. */
+export function Unreadable({ projects }: { projects: Project[] }) {
+  const t = useT();
+  if (projects.length === 0) return null;
+  return (
+    <Callout tone="warn" icon={<AlertTriangle />}>
+      {t("unreadable.notice", { names: projects.map((p) => p.name).join(", "), n: projects.length })}{" "}
+      {projects.map((p) => (
+        <button key={p.id} type="button" className="mr-2 font-medium text-accent hover:underline" onClick={() => useApp.getState().go({ name: "editor", id: p.id })}>
+          {t("unreadable.open", { name: p.name })}
+        </button>
+      ))}
+    </Callout>
+  );
+}
+
 /** Transcripts and extras of the transcribed interviews, loaded once per view. */
 export function useStudyData(projects: Project[], need: { transcripts?: boolean; extras?: boolean }) {
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
@@ -30,7 +54,7 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
   const version = useApp((s) => s.libraryVersion);
   const studyScope = `${projects[0]?.studyId ?? ""}|${Boolean(need.transcripts)}|${Boolean(need.extras)}`;
   const key = `${version}|${ready.map((p) => `${p.id}:${p.updatedAt}`).join()}`;
-  const [data, setData] = useState<{ project: Project; transcript?: Transcript; extras?: ProjectExtras }[] | null>(null);
+  const [data, setData] = useState<StudyData | null>(null);
   const lastScope = useRef(studyScope);
   useEffect(() => {
     let alive = true;
@@ -43,14 +67,23 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
     Promise.all(
       ready.map(async (project) => {
         // The researcher's own text linked first, so its codings are read after they moved.
-        await waitForLink(project.id);
-        return {
-          project,
-          transcript: need.transcripts ? await api.loadTranscript(project.id) : undefined,
-          extras: need.extras ? await api.loadExtras(project.id) : undefined,
-        };
+        // One interview with a damaged file must not take the others with it (see Unreadable).
+        try {
+          await waitForLink(project.id);
+          return {
+            project,
+            transcript: need.transcripts ? await api.loadTranscript(project.id) : undefined,
+            extras: need.extras ? await api.loadExtras(project.id) : undefined,
+          };
+        } catch {
+          return { unreadable: project };
+        }
       }),
-    ).then((d) => alive && setData(d), fail);
+    ).then((all) => {
+      if (!alive) return;
+      const list = all.filter((d): d is StudyDatum => !("unreadable" in d));
+      setData(Object.assign(list, { unreadable: all.flatMap((d) => ("unreadable" in d && d.unreadable ? [d.unreadable] : [])) }));
+    }, fail);
     return () => {
       alive = false;
     };
@@ -106,6 +139,7 @@ export function StudyQuotes({ study, projects, onExport }: { study: Study; proje
   const hasRules = study.pseudonyms.length > 0 || (data ?? []).some((d) => (d.extras?.anonymize.length ?? 0) > 0);
   return (
     <div className="flex flex-col gap-3">
+      <Unreadable projects={data?.unreadable ?? []} />
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-[13px] text-fg-2">{t("quotes.studyHint")}</p>
         {hasRules && (
@@ -221,6 +255,7 @@ export function StudySearch({ study, projects }: { study: Study; projects: Proje
           {t("editor.wholeWord")}
         </label>
       </div>
+      <Unreadable projects={data?.unreadable ?? []} />
       {!data ? (
         <Loading />
       ) : hits === null ? (
@@ -273,6 +308,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   const [replacement, setReplacement] = useState(false);
   const [keySeparate, setKeySeparate] = useState(false);
   const [withAgreement, setWithAgreement] = useState(false);
+  const [unreadable, setUnreadable] = useState<Project[]>([]);
   const me = useApp((s) => s.settings.coderName) || t("coding.me");
 
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
@@ -306,6 +342,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
       if (!alive) return;
       const reports = loaded.map(([r]) => r);
       const extras = loaded.map(([, ex]) => ex);
+      setUnreadable(ready.filter((_, i) => !extras[i] || !loaded[i][2]));
       const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
       const hasAnyPseudonyms = study.pseudonyms.length > 0 || extras.some((ex) => (ex?.anonymize.length ?? 0) > 0);
       const manual = ready.filter((p, i) => !reports[i] && !hasAudio(p)).length;
@@ -378,6 +415,11 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         </>
       }
     >
+      {unreadable.length > 0 && (
+        <div className="mb-3">
+          <Unreadable projects={unreadable} />
+        </div>
+      )}
       {facts?.coding?.agreement && !edited && (
         <label className="mb-2 block text-sm">
           <input type="checkbox" checked={withAgreement} onChange={(e) => setWithAgreement(e.target.checked)} /> {t("methods.withAgreement")}

@@ -14,6 +14,7 @@ const KNOWN_ERRORS: [RegExp, nl: string, en: string][] = [
   [/^Interview busy/, "Een interview wordt nog bijgewerkt. Probeer het zo opnieuw.", "An interview is still being updated. Try again in a moment."],
   [/^Save the interview before/, "Het open interview kon niet worden opgeslagen, dus de studie is niet gewijzigd.", "The open interview could not be saved, so the study was not changed."],
   [/^A study edit is in progress/, "Er loopt al een wijziging van de studie. Probeer het zo opnieuw.", "A change to the study is still running. Try again in a moment."],
+  [/^no audio track found/, "In dit bestand is geen geluid gevonden. Is het een opname, en staat het nog op dezelfde plek?", "No sound was found in this file. Is it a recording, and is it still in the same place?"],
   [/^extras\.json:/, "Het bestand met de codes en citaten van dit interview is beschadigd. Het is niet overschreven.", "The file with this interview's codes and quotes is damaged. It was not overwritten."],
 ];
 

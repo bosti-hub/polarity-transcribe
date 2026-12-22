@@ -35,9 +35,11 @@ function useTheme() {
 
 function Toasts() {
   const toasts = useApp((s) => s.toasts);
+  const lang = useApp((s) => s.settings.uiLanguage);
   const dismiss = useApp((s) => s.dismissToast);
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-96 max-w-[90vw] flex-col gap-2">
+    // Read out by a screen reader as they appear.
+    <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-96 max-w-[90vw] flex-col gap-2">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -58,7 +60,7 @@ function Toasts() {
               {t.action.label}
             </button>
           )}
-          <button aria-label="Close" className="shrink-0 text-muted hover:text-fg" onClick={() => dismiss(t.id)}>
+          <button aria-label={translate(lang, "common.close")} className="shrink-0 text-muted hover:text-fg" onClick={() => dismiss(t.id)}>
             <X className="size-3.5" />
           </button>
         </div>

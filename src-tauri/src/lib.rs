@@ -89,6 +89,7 @@ pub fn run() {
             commands::save_transcript,
             commands::load_extras,
             commands::save_extras,
+            commands::set_aside_extras,
             commands::load_report,
             commands::write_file,
             batch::list_media,

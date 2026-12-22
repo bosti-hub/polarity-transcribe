@@ -115,7 +115,10 @@ export function StudyExportDialog({
 
       for (const [i, project] of selected.entries()) {
         const transcript = await loadLinkedTranscript(project.id);
-        const extras = await api.loadExtras(project.id);
+        const extras = await api.loadExtras(project.id).catch((e) => {
+          // Say which interview: a study can have dozens.
+          throw new Error(`${project.name}: ${errorMessage(e)}`);
+        });
         const rules = anonymize ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
         if (anonymize) allRules.push(...(extras.anonymize ?? []));
         const context = exportContext(project, study);

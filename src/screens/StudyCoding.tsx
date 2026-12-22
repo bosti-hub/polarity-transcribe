@@ -25,7 +25,7 @@ import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
 import type { AnonymizeRule, Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
-import { Loading, openAt, useStudyData } from "./StudyTools";
+import { Loading, openAt, Unreadable, useStudyData, type StudyDatum } from "./StudyTools";
 import { StudyCodebook, type CodebookFilter } from "./StudyCodebook";
 import { StudyCodebookBuild } from "./StudyCodebookBuild";
 import { CodebookGuide, guideKey, readGuide } from "./StudyCodebookGuide";
@@ -160,7 +160,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   useEffect(() => setGuideHidden(readGuide(study.id) === "hidden"), [study.id]);
 
   const items = useMemo(
-    () => (data ?? []).filter((d): d is Item => !!d.transcript && !!d.extras),
+    () => ((data ?? []) as StudyDatum[]).filter((d): d is Item => !!d.transcript && !!d.extras),
     [data],
   );
   const hasPseudonyms = useMemo(
@@ -347,6 +347,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     const canClear = clearCounts.codes > 0 || clearCounts.codings > 0 || items.some((i) => i.extras.proposals?.length);
     return (
       <div className="flex flex-col gap-3">
+        <Unreadable projects={data.unreadable} />
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         {items.length >= 2 && !guideHidden && (
           <CodebookGuide key={String(modelOn)} model={modelOn} total={projects.length} study={study} items={items} onBuild={() => setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
@@ -427,6 +428,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   if (section === "coders") {
     return (
       <div className="flex flex-col gap-3">
+        <Unreadable projects={data.unreadable} />
         <FirstTime id="coders" text={t("tips.coders")} topic="coding-two-coders" />
         <div className="flex flex-wrap items-center gap-2.5">
           <HelpLink topic="coding-two-coders" className="mr-auto" />
@@ -448,6 +450,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   }
   return (
     <div className="flex flex-col gap-3">
+      <Unreadable projects={data.unreadable} />
       <div className="flex flex-wrap items-center gap-2.5">
         <Segmented size="sm" value={view} onChange={setView} options={views} />
         <HelpLink topic="coding-analysis" />

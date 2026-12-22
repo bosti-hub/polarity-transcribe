@@ -102,6 +102,8 @@ export const api = {
   applyCodingEdit: (edit: import("./codingEdit").CodingEdit) => invoke<Study>("apply_coding_edit", { edit }),
   loadExtras: (id: string) => invoke<ProjectExtras>("load_extras", { id }),
   saveExtras: (id: string, extras: ProjectExtras) => invoke<void>("save_extras", { id, extras }),
+  /** For an interview whose codes and quotes cannot be read: keep that file aside and start with none. */
+  setAsideExtras: (id: string) => invoke<void>("set_aside_extras", { id }),
   loadReport: (id: string) => invoke<Record<string, unknown> | null>("load_report", { id }),
   /** The researcher's own transcript waiting to be (or already) linked to the recording. */
   loadManual: (id: string) => invoke<ManualText | null>("load_manual", { id }),

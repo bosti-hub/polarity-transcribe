@@ -85,7 +85,9 @@ pub(crate) fn cpu_supported() -> bool {
     }
 }
 
-#[tauri::command]
+// Off the main thread: the first start after an update compiles the GPU's shaders, which took 15
+// seconds on a busy Mac, with a window that did not respond.
+#[tauri::command(async)]
 pub fn app_info(app: tauri::AppHandle, state: State<'_, AppState>) -> AppInfo {
     let mut sys = sysinfo::System::new();
     sys.refresh_memory();
@@ -763,6 +765,27 @@ pub(crate) fn read_extras(path: &std::path::Path) -> CmdResult<ProjectExtras> {
     }
 }
 
+/// Start again with empty codes, quotes and pseudonyms for an interview whose file with them cannot
+/// be read, so its transcript can be used. The damaged file is kept beside it under another name;
+/// a file that can be read is never touched.
+#[tauri::command]
+pub fn set_aside_extras(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    set_aside_extras_inner(&state, &id)
+}
+
+fn set_aside_extras_inner(state: &AppState, id: &str) -> CmdResult<()> {
+    let lock = state.store.lock(id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    crate::coding_edit::check_pending(state)?;
+    let dir = state.store.dir(id).map_err(err)?;
+    let path = dir.join(files::EXTRAS);
+    if read_extras(&path).is_ok() {
+        return Ok(());
+    }
+    let kept = dir.join(format!("extras-damaged-{}.json", pt_core::fsutil::now_ms()));
+    std::fs::rename(&path, &kept).map_err(|e| format!("could not rename {}: {e}", path.display()))
+}
+
 #[tauri::command]
 pub fn save_extras(state: State<'_, AppState>, id: String, extras: ProjectExtras) -> CmdResult<()> {
     save_extras_inner(&state, &id, &extras)
@@ -869,6 +892,16 @@ fn anonymise_filter(mode: &str) -> String {
     chain
 }
 
+/// The filters for one quote fragment: down to one channel, the disguised voice, the beeps.
+fn clip_filters(voice: Option<&str>, bleeps: &[(f64, f64)], start: f64, end: f64) -> String {
+    // Downmix to mono before any audio filter so dual-mic stereo recordings (left = speaker 1,
+    // right = speaker 2) keep both voices when bleep_filter's single-expression aeval runs.
+    let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
+    filters.extend(voice.map(anonymise_filter));
+    filters.extend(bleep_filter(bleeps, start, end, voice.is_some()));
+    filters.join(",")
+}
+
 /// Cut a passage out of an interview's playback audio into its own file (for quotes). `start`
 /// and `end` are seconds on the transcript's timeline; `dest` ends in .m4a (AAC), .mp3 or .wav.
 /// Re-encodes, so the cut is exact rather than snapped to the nearest audio frame. With `voice`
@@ -897,42 +930,40 @@ pub async fn export_clip(
         return Err("the passage is empty".into());
     }
     let to = PathBuf::from(dest);
+    tauri::async_runtime::spawn_blocking(move || cut_clip(&source, &to, start, end, voice.as_deref(), &bleeps.unwrap_or_default()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn cut_clip(source: &std::path::Path, to: &std::path::Path, start: f64, end: f64, voice: Option<&str>, bleeps: &[(f64, f64)]) -> CmdResult<()> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    }
+    let mut cmd = pt_core::ffmpeg::ffmpeg_command();
+    cmd.arg("-y")
+        .args(["-ss", &format!("{start:.3}")])
+        .arg("-i")
+        .arg(source)
+        .args(["-t", &format!("{:.3}", end - start)])
+        .arg("-vn");
+    cmd.arg("-af").arg(clip_filters(voice, bleeps, start, end));
+    // The filters leave one channel, but aeval (the beeps) passes it on as "1 channels", without
+    // saying which, and the AAC encoder (.m4a) refuses that. Naming it here settles it.
+    cmd.args(["-ac", "1"]);
     let ext = to.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || -> CmdResult<()> {
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
-        }
-        let mut cmd = pt_core::ffmpeg::ffmpeg_command();
-        cmd.arg("-y")
-            .args(["-ss", &format!("{start:.3}")])
-            .arg("-i")
-            .arg(&source)
-            .args(["-t", &format!("{:.3}", end - start)])
-            .arg("-vn");
-        // Downmix to mono before any audio filter so dual-mic stereo recordings (left = speaker 1,
-        // right = speaker 2) keep both voices when bleep_filter's single-expression aeval runs.
-        let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
-        if let Some(f) = voice.as_deref().map(anonymise_filter) {
-            filters.push(f);
-        }
-        if let Some(f) = bleep_filter(&bleeps.unwrap_or_default(), start, end, voice.is_some()) {
-            filters.push(f);
-        }
-        cmd.arg("-af").arg(filters.join(","));
-        match ext.as_str() {
-            "wav" => cmd.args(["-c:a", "pcm_s16le"]),
-            // 44.1 kHz: some players handle MP3 at the app's 16 kHz badly.
-            "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
-            _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
-        };
-        let out = cmd.arg(&to).output().map_err(|e| format!("could not start FFmpeg: {e}"))?;
-        if !out.status.success() {
-            return Err(format!("FFmpeg could not cut the passage: {}", String::from_utf8_lossy(&out.stderr).trim()));
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    match ext.as_str() {
+        "wav" => cmd.args(["-c:a", "pcm_s16le"]),
+        // 44.1 kHz: some players handle MP3 at the app's 16 kHz badly.
+        "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
+        _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
+    };
+    let out = cmd.arg(to).output().map_err(|e| format!("could not start FFmpeg: {e}"))?;
+    if !out.status.success() {
+        // FFmpeg leaves an empty file behind, which would look like an exported quote.
+        let _ = std::fs::remove_file(to);
+        return Err(format!("FFmpeg could not cut the passage: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(())
 }
 
 /// How far the beep starts before the word's recognised start, and ends before its recognised
@@ -1052,7 +1083,53 @@ pub fn open_project_page(page: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{anonymise_filter, bleep_filter, original_file, ProjectExtras};
+    use super::{anonymise_filter, bleep_filter, cut_clip, original_file, ProjectExtras};
+
+    /// Every voice in every format, with and without beeps, through the real FFmpeg: quotes with
+    /// beeps could not be saved as .m4a (found in the built app, December 2026). Skipped where
+    /// there is no FFmpeg (it is built for releases only).
+    #[test]
+    fn quotes_can_be_saved_in_every_voice_and_format() {
+        if !pt_core::ffmpeg::ffmpeg_command().arg("-version").output().is_ok_and(|o| o.status.success()) {
+            eprintln!("no FFmpeg here: skipped");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("pt-clips-{}", pt_core::study::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // Two seconds of a tone, two channels at 16 kHz, as playback audio of two microphones.
+        let samples: Vec<u8> = (0..32000u32)
+            .flat_map(|i| {
+                let v = ((i as f32 * 0.09).sin() * 9000.0) as i16;
+                [v.to_le_bytes(), (v / 2).to_le_bytes()].concat()
+            })
+            .collect();
+        let n = samples.len() as u32;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + n).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&64000u32.to_le_bytes());
+        wav.extend_from_slice(b"\x04\0\x10\0data");
+        wav.extend_from_slice(&n.to_le_bytes());
+        wav.extend_from_slice(&samples);
+        let source = root.join("playback.wav");
+        std::fs::write(&source, wav).unwrap();
+        for voice in [None, Some("tv"), Some("whisper")] {
+            for ext in ["wav", "mp3", "m4a"] {
+                for bleeps in [&[][..], &[(0.8, 1.2)][..]] {
+                    let to = root.join(format!("clip.{ext}"));
+                    cut_clip(&source, &to, 0.2, 1.8, voice, bleeps).unwrap_or_else(|e| panic!("{voice:?} {ext} {bleeps:?}: {e}"));
+                    assert!(std::fs::metadata(&to).unwrap().len() > 500, "{voice:?} {ext} {bleeps:?}");
+                }
+            }
+        }
+        // A fragment that cannot be cut leaves no empty file.
+        let to = root.join("none.m4a");
+        assert!(cut_clip(&root.join("gone.wav"), &to, 0.0, 1.0, None, &[]).is_err());
+        assert!(!to.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// A recording made in the app has no original elsewhere: the study export's "copy the
     /// original recordings" found nothing and skipped the only copy.
@@ -1156,6 +1233,20 @@ mod tests {
             assert!(super::save_extras_inner(&state, &p.id, &empty).is_err());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
         }
+        // The way out: the damaged file is kept under another name, and only a damaged one.
+        std::fs::write(&path, "{").unwrap();
+        super::set_aside_extras_inner(&state, &p.id).unwrap();
+        assert!(!path.exists());
+        let kept = |dir: &std::path::Path| {
+            let named = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with("extras-damaged-");
+            std::fs::read_dir(dir).unwrap().flatten().filter(named).map(|e| std::fs::read_to_string(e.path()).unwrap()).collect::<Vec<_>>()
+        };
+        let dir = state.store.dir(&p.id).unwrap();
+        assert_eq!(kept(&dir), vec!["{"]);
+        super::save_extras_inner(&state, &p.id, &empty).unwrap();
+        super::set_aside_extras_inner(&state, &p.id).unwrap();
+        assert!(path.exists());
+        assert_eq!(kept(&dir).len(), 1);
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         assert!(super::read_extras(&path).is_err());
