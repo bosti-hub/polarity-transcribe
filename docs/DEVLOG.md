@@ -31,9 +31,9 @@ question and above that the same person. *Found*: how many of the eight are most
 | original | 5.2% | 0.97 | 8 of 8 |
 | old TV | 6.5% | 0.43 | 5 |
 | old whisper | 9.3% | 0.28 | 1 |
-| **TV** | 7.9% | 0.25 | 1 |
-| **neutral** | 8.6% | 0.36 | 5 |
-| **whisper** | 12.3% | 0.29 | 2 |
+| **TV** | 7.3% | 0.25 | 1 |
+| **neutral** | 9.7% | 0.37 | 5 |
+| **whisper** | 12.0% | 0.29 | 2 |
 
 - Bringing everyone's vocal tract *to* the middle, the first idea, left too much: 0.61 and 7 of 8
   found. Moving it *past* the middle, with fewer bands, is what helped.
@@ -42,6 +42,14 @@ question and above that the same person. *Found*: how many of the eight are most
 - The neutral voice is found more often than the whisper because its small movements still sound
   like speech of a person; no disguise by signal processing makes someone unrecognisable to who
   knows them. The app says so.
+- **Is the melody really gone?** A reviewer tried to win it back: rebuild voices with a known melody,
+  disguise them, train a linear model on other speakers and let it guess. With high voices it could,
+  in part (correlation 0.42 around 280 Hz, 0.09 around 110 Hz): below about 560 Hz the envelope is
+  measured at one or two harmonics and follows them. That part is now one level (`level_bottom`):
+  0.14 at 280 Hz, and 0.08 or less at 110 to 240 Hz.
+- Creaking voices (28 to 60 pulses a second) were taken for breath, and their pulses stayed audible one
+  by one; they are looked for apart now (`creak`). And a word of 0.3 s with 2 s of margin came out
+  silent or roaring, because the loudness was measured over the pauses.
 - A recogniser is not a listener: the whisper is probably harder for people than the figures say.
 
 To measure again: `pt disguise`, `pt alike` and `pt pitch` (crates/cli).

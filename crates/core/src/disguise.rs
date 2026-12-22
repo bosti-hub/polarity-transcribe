@@ -277,7 +277,51 @@ fn pitch(x: &[f64]) -> Vec<(f64, f64)> {
         }
         k = back[f][k];
     }
+    creak(x, loud, &mut out);
     out
+}
+
+/// Where no pitch was found, look for a creaking voice: 28 to 60 pulses a second, as many voices do
+/// at the end of a sentence. Taken for breath, its pulses would stay audible one by one.
+fn creak(x: &[f64], loud: f64, out: &mut [(f64, f64)]) {
+    const WINDOW: usize = 1120;
+    let (short, long) = ((FS / F0_MIN) as usize - 10, (FS / 28.0) as usize);
+    let at = |i: isize| if i >= 0 && (i as usize) < x.len() { x[i as usize] } else { 0.0 };
+    let mut piece = vec![0f64; WINDOW + long + 1];
+    let mut found: Vec<(f64, f64)> = vec![(0.0, 0.0); out.len()];
+    for (f, slot) in found.iter_mut().enumerate() {
+        if out[f].0 > 0.0 {
+            continue;
+        }
+        let from = (f * HOP) as isize - ((WINDOW + long) / 2) as isize;
+        for (k, v) in piece.iter_mut().enumerate() {
+            *v = at(from + k as isize);
+        }
+        if piece.iter().map(|v| v * v).sum::<f64>() / piece.len() as f64 <= loud * 1e-3 {
+            continue;
+        }
+        let (mut sum, mut best) = (0.0, (0.0, 0.4));
+        for lag in 1..=long {
+            let d: f64 = piece[..WINDOW].iter().zip(&piece[lag..lag + WINDOW]).map(|(a, b)| (a - b) * (a - b)).sum();
+            sum += d;
+            let normal = d * lag as f64 / sum.max(1e-12);
+            if lag >= short && normal < best.1 {
+                best = (lag as f64, normal);
+            }
+        }
+        if best.0 > 0.0 {
+            *slot = (FS / best.0, 1.0 - best.1);
+        }
+    }
+    // At least 40 ms on end: a click is not a voice.
+    let mut f = 0;
+    while f < found.len() {
+        let end = (f..found.len()).find(|&i| found[i].0 == 0.0).unwrap_or(found.len());
+        if end - f >= 8 {
+            out[f..end].copy_from_slice(&found[f..end]);
+        }
+        f = end + 1;
+    }
 }
 
 /// The pitch (Hz, 0 = none) every 5 ms: for measuring what a disguise leaves of it.
@@ -369,10 +413,12 @@ fn without_background(frames: &mut [Frame], s: &mut Spectra) {
     // What is left between the words goes down further: the voices are made evenly loud afterwards,
     // which would lift it again. Speech is within 25 dB of its loudest moments.
     let loudness = |f: &Frame| f.env.iter().map(|e| e.exp()).sum::<f64>().max(1e-14).ln();
-    let mut all: Vec<f64> = frames.iter().map(loudness).collect();
-    let at = all.len() * 95 / 100;
-    let loud = *all.select_nth_unstable_by(at, f64::total_cmp).1;
     const DB: f64 = std::f64::consts::LN_10 / 10.0;
+    let mut all: Vec<f64> = frames.iter().map(loudness).collect();
+    let top = all.iter().copied().fold(f64::MIN, f64::max);
+    all.retain(|l| *l >= top - 30.0 * DB);
+    all.sort_by(f64::total_cmp);
+    let loud = all[all.len() * 9 / 10];
     for f in frames.iter_mut() {
         let under = (loud - loudness(f)) / DB - 25.0;
         if under > 0.0 {
@@ -551,11 +597,16 @@ fn registers(frames: &[Frame]) -> Vec<f64> {
     out
 }
 
-/// Average over neighbouring steps, so nothing as fast as the pitch is left in the loudness.
-fn calmed(env: Vec<Vec<f64>>, reach: usize) -> Vec<Vec<f64>> {
+/// Average over neighbouring steps, so nothing as fast as the pitch is left in the loudness: over
+/// two periods of a slow (creaking) voice, and 25 ms otherwise.
+fn calmed(env: Vec<Vec<f64>>, frames: &[Frame]) -> Vec<Vec<f64>> {
     let n = env.len();
+    let steps = FS / HOP as f64;
+    let own: Vec<usize> = frames.iter().map(|f| if f.f0 > 0.0 { ((steps / f.f0).ceil() as usize).saturating_sub(1).max(2) } else { 2 }).collect();
     (0..n)
         .map(|i| {
+            // Also just beside a slow stretch.
+            let reach = own[i.saturating_sub(4)..(i + 5).min(n)].iter().copied().max().unwrap_or(2);
             let (a, b) = (i.saturating_sub(reach), (i + reach + 1).min(n));
             let mut sum = vec![0f64; BINS];
             let mut total = 0.0;
@@ -610,12 +661,20 @@ fn pass(x: &mut [f64], hz: f64, high: bool) {
     }
 }
 
+/// How loud the louder parts of the speech are. Only what is within 30 dB of the loudest moment
+/// counts: in a short quote with a wide margin most of the fragment is pause.
+fn speech_level(x: &[f64]) -> f64 {
+    let mut power: Vec<f64> = x.chunks(HOP * 4).map(|c| c.iter().map(|v| v * v).sum::<f64>() / c.len() as f64).collect();
+    let top = power.iter().copied().fold(0.0, f64::max);
+    power.retain(|p| *p >= top * 1e-3);
+    power.sort_by(f64::total_cmp);
+    power.get(power.len() * 9 / 10).copied().unwrap_or(0.0).sqrt()
+}
+
 /// Even out the loudness and bring it to a set level, without going over full scale.
 fn level(x: &mut [f64], squeeze: f64) {
     let (attack, release) = ((-1.0 / (0.004 * FS)).exp(), (-1.0 / (0.12 * FS)).exp());
-    let mut power: Vec<f64> = x.chunks(HOP * 4).map(|c| c.iter().map(|v| v * v).sum::<f64>() / c.len() as f64).collect();
-    power.sort_by(f64::total_cmp);
-    let speech = power.get(power.len() * 9 / 10).copied().unwrap_or(0.0).sqrt();
+    let speech = speech_level(x);
     // Nothing but digital silence: not to be blown up to speech.
     if speech < 1e-5 {
         x.fill(0.0);
@@ -629,9 +688,7 @@ fn level(x: &mut [f64], squeeze: f64) {
         let gain = if env > 0.5 { (env / 0.5).powf(-squeeze) } else { 1.0 };
         *v = *v / speech * gain;
     }
-    let mut power: Vec<f64> = x.chunks(HOP * 4).map(|c| c.iter().map(|v| v * v).sum::<f64>() / c.len() as f64).collect();
-    power.sort_by(f64::total_cmp);
-    let speech = power[power.len() * 9 / 10].sqrt().max(1e-9);
+    let speech = speech_level(x).max(1e-9);
     for v in x.iter_mut() {
         // -15 dBFS for the louder parts; the peaks bend instead of breaking.
         let y = *v * 0.18 / speech;
@@ -650,6 +707,14 @@ fn sharpened(env: &[f64], s: &mut Spectra) -> Vec<f64> {
     let loud = |v: &[f64]| v.iter().map(|x| x.exp()).sum::<f64>().max(1e-14).ln();
     let gain = loud(env) - loud(&sharp);
     sharp.iter().map(|v| v + gain).collect()
+}
+
+/// The lowest part of the envelope as one level. Below about 560 Hz it is measured at only one or two
+/// harmonics of a high voice, and follows them up and down: a trace of the melody.
+fn level_bottom(env: &mut [f64]) {
+    const TOP: usize = 36;
+    let mean = (env[..TOP].iter().map(|e| e.exp()).sum::<f64>() / TOP as f64 + 1e-14).ln();
+    env[..TOP].fill(mean);
 }
 
 /// The envelope in `n` bands, evenly spaced to the ear, with nothing finer left.
@@ -690,7 +755,8 @@ fn whisper(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
         .iter()
         .zip(&own)
         .map(|(f, own)| {
-            let moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            let mut moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            level_bottom(&mut moved);
             let smooth = sharpened(&banded(&s.smoothed(&moved, SMOOTH_QUEFRENCY), BANDS), s);
             let mut env = tract.apply(&smooth, *own);
             if f.f0 > 0.0 {
@@ -705,7 +771,7 @@ fn whisper(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
         })
         .collect();
     let n = frames.len();
-    let v = Voice { f0: vec![0.0; n], env: calmed(env, 2), breath: vec![(1.0, 1.0); n] };
+    let v = Voice { f0: vec![0.0; n], env: calmed(env, frames), breath: vec![(1.0, 1.0); n] };
     let mut out = put_together(&v, len, rng, s);
     pass(&mut out, 180.0, true);
     level(&mut out, 0.35);
@@ -738,7 +804,8 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
         .iter()
         .zip(&own)
         .map(|(f, own)| {
-            let moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            let mut moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            level_bottom(&mut moved);
             let smooth = sharpened(&banded(&s.smoothed(&moved, SMOOTH_QUEFRENCY), BANDS), s);
             tract.apply(&smooth, *own)
         })
@@ -771,7 +838,7 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
             }
         })
         .collect();
-    let v = Voice { f0, env: calmed(env, 2), breath: vec![(0.03, 0.6); frames.len()] };
+    let v = Voice { f0, env: calmed(env, frames), breath: vec![(0.03, 0.6); frames.len()] };
     let mut out = put_together(&v, len, rng, s);
     pass(&mut out, 90.0, true);
     level(&mut out, 0.3);
@@ -944,6 +1011,67 @@ mod tests {
 
             let w = disguise(&x, Disguise::Whisper, SEED);
             assert!(voiced(&w) < 0.05, "{f0}: {}", voiced(&w));
+        }
+    }
+
+    /// How much stronger the loudness beats at `hz` than at the rates around it.
+    fn beat(y: &[f32], hz: f64) -> f64 {
+        let loud: Vec<f64> = y.chunks(32).map(|c| c.iter().map(|v| (v * v) as f64).sum::<f64>().sqrt()).collect();
+        let mean = loud.iter().sum::<f64>() / loud.len() as f64;
+        let at = |hz: f64| {
+            let sum: Complex<f64> = loud.iter().enumerate().map(|(i, l)| Complex::from_polar(l - mean, -std::f64::consts::TAU * hz * i as f64 * 32.0 / FS)).sum();
+            sum.norm()
+        };
+        let around: f64 = (1..=12).flat_map(|k| [at(hz + 0.8 * k as f64), at(hz - 0.8 * k as f64)]).sum::<f64>() / 24.0;
+        at(hz) / around
+    }
+
+    /// Many voices creak at the end of a sentence, slower than a pitch is looked for: pulse by pulse
+    /// the speaker's own rate was in the whisper.
+    #[test]
+    fn a_creaking_voice_does_not_beat_through() {
+        for f0 in [32.0, 40.0, 48.0, 56.0] {
+            let len = (6.0 * FS) as usize;
+            let mut x = vec![0f64; len];
+            for k in 0..(6.0 * f0) as usize {
+                x[((k as f64 / f0 * FS) as usize).min(len - 1)] = 1.0;
+            }
+            for (hz, width) in [(500.0, 100.0), (1500.0, 120.0), (2500.0, 180.0)] {
+                let r = (-std::f64::consts::PI * width / FS).exp();
+                let (a, b) = (2.0 * r * (std::f64::consts::TAU * hz / FS).cos(), -r * r);
+                let (mut y1, mut y2) = (0.0, 0.0);
+                for v in x.iter_mut() {
+                    let y = *v + a * y1 + b * y2;
+                    (y2, y1) = (y1, y);
+                    *v = y;
+                }
+            }
+            let x: Vec<f32> = x.iter().map(|v| (v * 0.05) as f32).collect();
+            assert!(beat(&x, f0) > 15.0);
+            for how in [Disguise::Whisper, Disguise::Neutral] {
+                let left = beat(&disguise(&x, how, SEED), f0);
+                assert!(left < 5.0, "{f0} Hz {how:?}: {left:.1}");
+            }
+        }
+    }
+
+    /// "Nee." with two seconds of margin: less than a tenth of the fragment is speech.
+    #[test]
+    fn a_short_word_in_a_long_pause_stays_a_word() {
+        for noise in [0.0f32, 0.0004] {
+            let word = speaker(190.0, 1.1, 0.35);
+            let mut rng = Rng::new(SEED);
+            let mut x: Vec<f32> = (0..(4.4 * FS) as usize).map(|_| noise * rng.gauss() as f32).collect();
+            for (v, w) in x[32_000..].iter_mut().zip(&word) {
+                *v += w;
+            }
+            let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+            for how in [Disguise::Tv(Direction::Auto), Disguise::Neutral, Disguise::Whisper] {
+                let y = disguise(&x, how, SEED);
+                let (word, pause) = (rms(&y[32_000..37_600]), rms(&y[8_000..28_000]));
+                assert!(word > 0.06 && word < 0.35, "{how:?} {noise}: word {word}");
+                assert!(pause < word / 20.0, "{how:?} {noise}: pause {pause}, word {word}");
+            }
         }
     }
 
