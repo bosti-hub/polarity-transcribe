@@ -580,8 +580,12 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
 
 // ------------------------------------------------------------------ passages
 
+/** Passages drawn at once: a study with thousands of them froze the window for seconds. */
+const PASSAGES = 400;
+
 function Passages({ rows, codes, grouped }: { rows: CodedRow[]; codes: Code[]; grouped: boolean }) {
   const t = useT();
+  const [shown, setShown] = useState(PASSAGES);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -591,7 +595,7 @@ function Passages({ rows, codes, grouped }: { rows: CodedRow[]; codes: Code[]; g
   if (rows.length === 0) return <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("studyCoding.noRows")}</p>;
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-      {rows.map((r, i) => {
+      {rows.slice(0, shown).map((r, i) => {
         const code = byId.get(r.code);
         const first = i === 0 || rows[i - 1].code !== r.code;
         return (
@@ -612,6 +616,13 @@ function Passages({ rows, codes, grouped }: { rows: CodedRow[]; codes: Code[]; g
           </li>
         );
       })}
+      {rows.length > shown && (
+        <li className="px-4 py-2 text-center">
+          <Button size="sm" variant="ghost" onClick={() => setShown(shown + PASSAGES)}>
+            {t("studyCoding.more", { n: rows.length - shown })}
+          </Button>
+        </li>
+      )}
     </ul>
   );
 }
