@@ -24,9 +24,22 @@ export function safeRemoveItem(key: string): void {
   }
 }
 
-/** Remove all browser-profile entries tied to a deleted interview. */
-export function forgetProjectStorage(projectId: string): void {
+/** A language model's verdicts on passages of one interview, from those kept for its study. */
+function forgetOpinions(studyId: string, projectId: string): void {
+  const key = `pt.opinions:${studyId}`;
+  try {
+    const all = JSON.parse(safeGetItem(key) ?? "[]") as [string, unknown][];
+    const left = all.filter(([passage]) => !passage.startsWith(`${projectId}|`));
+    if (left.length < all.length) safeSetItem(key, JSON.stringify(left));
+  } catch {
+    safeRemoveItem(key);
+  }
+}
+
+/** Remove all browser-profile entries tied to a deleted interview (and what its study, if any, kept of it). */
+export function forgetProjectStorage(projectId: string, studyId?: string | null): void {
   if (!projectId) return;
+  if (studyId) forgetOpinions(studyId, projectId);
   for (const key of [
     `pt.coding.context:${projectId}`,
     `pt.coding.scope:${projectId}`,

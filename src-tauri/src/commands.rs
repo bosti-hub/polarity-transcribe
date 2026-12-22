@@ -293,7 +293,7 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
             }
             if let Some(old) = p.study_id.take() {
                 if let Ok(old_study) = state.studies.load(&old) {
-                    crate::studies::preserve_study_codes(&state, &old_study.codes, &p.id)?;
+                    crate::studies::preserve_from_study(&state, &old_study, &p.id)?;
                 }
                 let released = std::mem::take(&mut p.participant_ids);
                 crate::studies::release_participants(&state, &old, &released, &p.id);
@@ -605,15 +605,15 @@ pub fn save_transcript(state: State<'_, AppState>, id: String, transcript: Trans
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AnonymizeRule {
-    find: String,
-    replace: String,
+    pub(crate) find: String,
+    pub(crate) replace: String,
 }
 
 /// Editor state that belongs to a project but is not transcript text.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProjectExtras {
-    anonymize: Vec<AnonymizeRule>,
+    pub(crate) anonymize: Vec<AnonymizeRule>,
     custom_tags: Vec<String>,
     /// Built-in labels the researcher removed from this interview's list.
     hidden_tags: Vec<String>,

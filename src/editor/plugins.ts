@@ -7,6 +7,7 @@ import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { wholeWord } from "@/lib/anonymize";
 import { BRACKET, formatClock } from "@/lib/transcript";
 import { backchannelSaid, type TimingAttrs } from "./schema";
 
@@ -533,11 +534,14 @@ export type PseudonymMeta = Partial<Pick<PseudonymState, "on" | "rules" | "label
 
 export const pseudonymKey = new PluginKey<PseudonymState>("pseudonyms");
 
-/** Same matching as the export: whole words, case-insensitive, longest rule first, no overlaps. */
+/**
+ * Same matching as the export: whole words, case-insensitive, longest rule first, no overlaps.
+ * Only a name split by a filler or a note is left as it is here (the export replaces it).
+ */
 export function pseudonymMatches(doc: PMNode, rules: PseudonymRule[]): Match[] {
   const out: Match[] = [];
   const res = rules
-    .map((r) => ({ rule: r, re: pseudonymRegex(r.find) }))
+    .map((r) => ({ rule: r, re: wholeWord(r.find, "\\s+") }))
     .filter((x): x is { rule: PseudonymRule; re: RegExp } => x.re !== null);
   if (res.length === 0) return out;
   doc.forEach((turn, offset) => {
@@ -554,13 +558,6 @@ export function pseudonymMatches(doc: PMNode, rules: PseudonymRule[]): Match[] {
     }
   });
   return out.sort((x, y) => x.from - y.from);
-}
-
-function pseudonymRegex(term: string): RegExp | null {
-  const core = term.trim();
-  if (!core) return null;
-  const escaped = core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu");
 }
 
 /** True when the selection touches the match (the cursor right before or after it counts). */

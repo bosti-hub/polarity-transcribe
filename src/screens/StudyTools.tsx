@@ -8,7 +8,8 @@ import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
 import { copyText } from "@/lib/clipboard";
 import { waitForLink } from "@/lib/link";
-import { metaLine } from "@/lib/coding";
+import { readStudyRules } from "@/lib/studyRules";
+import { metaLine, pseudonymisedPassage } from "@/lib/coding";
 import { hasAudio } from "@/lib/manual";
 import { api, errorMessage } from "@/lib/api";
 import { translate, useT } from "@/lib/i18n";
@@ -19,7 +20,7 @@ import { codingFacts } from "@/lib/codingFacts";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
 import { formatClock, itemText, speakerName } from "@/lib/transcript";
 import { dutchOrEnglish } from "@/lib/languages";
-import type { Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
+import type { AnonymizeRule, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
 
 const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 
@@ -92,6 +93,27 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
   return data;
 }
 
+/**
+ * Every interview's rules and the study's, for what belongs to the study (see lib/studyRules), and
+ * the interviews whose rules cannot be read (no pseudonymised file then); null while they load.
+ */
+export function useStudyRules(study: Study | null, projects: Project[]): { rules: AnonymizeRule[]; missing: Project[] } | null {
+  const version = useApp((s) => s.libraryVersion);
+  const key = `${version}|${study?.id ?? ""}|${projects.map((p) => `${p.id}:${p.updatedAt}`).join()}`;
+  const [loaded, setLoaded] = useState<{ study: string; rules: AnonymizeRule[]; missing: Project[] } | null>(null);
+  useEffect(() => {
+    if (!study) return;
+    let alive = true;
+    // The study's own rules are added below, as they are now.
+    readStudyRules({ ...study, pseudonyms: [] }, projects).then((read) => alive && setLoaded({ study: study.id, ...read }), fail);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return useMemo(() => (study && loaded?.study === study.id ? { rules: mergeRules(loaded.rules, study.pseudonyms), missing: loaded.missing } : null), [loaded, study]);
+}
+
 export function openAt(projectId: string, at: number) {
   useApp.getState().go({ name: "editor", id: projectId, at });
 }
@@ -114,9 +136,9 @@ export function studyQuoteItems(data: { project: Project; transcript?: Transcrip
         noAudio: !hasAudio(project),
         date: interviewDate(project).getTime(),
         line: {
-          text: anonymizeText(q.text, rules),
+          text: transcript ? pseudonymisedPassage(transcript, q.s, q.e, q.text, rules) : anonymizeText(q.text, rules),
           // Without the transcript the speaker is unknown: the interview's participants.
-          participant: transcript ? quoteParticipant(project, study, speakerName(transcript, q.speaker), rules) : participantCodes(project, study),
+          participant: transcript ? quoteParticipant(project, study, speakerName(transcript, q.speaker), rules) : anonymizeText(participantCodes(project, study), rules),
           interview: anonymizeText(project.name, rules),
           time: formatClock(q.s + recordingOffset(project)),
           note: anonymizeText(q.note, rules),

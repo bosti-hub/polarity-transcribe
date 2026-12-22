@@ -16,7 +16,7 @@ const toast = (...args: Parameters<ReturnType<typeof useApp.getState>["toast"]>)
  * to a ZIP file. `inStudy` is how many interviews the study has, to say how many were left out.
  */
 export async function exportShare(t: TFn, what: { study: Study; inStudy: number } | { project: Project }): Promise<void> {
-  const warning = [t("export.zipPrivacy"), t("export.zipExcluded"), t("export.zipConfirm")].join("\n\n");
+  const warning = [t("study" in what ? "export.zipStudy" : "export.zipInterview"), t("export.zipPrivacy"), t("export.zipExcluded"), t("export.zipConfirm")].join("\n\n");
   const agreed = isTauri
     ? await (await import("@tauri-apps/plugin-dialog")).ask(warning, { title: t("export.zip"), kind: "warning", okLabel: t("export.zipSave"), cancelLabel: t("common.cancel") })
     : window.confirm(warning);

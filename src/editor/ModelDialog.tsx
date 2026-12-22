@@ -247,6 +247,7 @@ export function ModelDialog({
     () => (studyRules.length ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, studyRules), description: anonymizeText(c.description, studyRules) })) : codes),
     [codes, studyRules],
   );
+  const safeExtra = useMemo(() => anonymizeText(extra, studyRules), [extra, studyRules]);
 
   // Fill in: which fragments of the coded speakers already have a code (shown as context), and
   // which are open. A fill-in round already copied keeps its open fragments, so accepting the
@@ -256,16 +257,17 @@ export function ModelDialog({
   const marks = useMemo(() => {
     if (!fill) return undefined;
     const named = codedMarks(fragments, speakers, codes, codings, proposals);
-    for (const [n, list] of named) named.set(n, list.map((x) => anonymizeText(x, rules)));
+    // Code names are the study's, here as in the codebook above the transcript: every rule.
+    for (const [n, list] of named) named.set(n, list.map((x) => anonymizeText(x, studyRules)));
     return named;
-  }, [fill, fragments, speakers, codes, codings, proposals, rules]);
+  }, [fill, fragments, speakers, codes, codings, proposals, studyRules]);
   const openNow = useMemo(() => (marks ? fragments.filter((f) => speakers.includes(f.speaker) && !marks.has(f.n)).map((f) => f.n) : []), [marks, fragments, speakers]);
   const activeRound = useMemo(() => inProgressRound(rounds, log), [rounds, log]);
   const keptOpen = useMemo(() => {
     if (!fill || !activeRound?.open || activeRound.scope !== scope || !sameFragments(activeRound, fragments, parts, speakers)) return null;
-    if ((activeRound.extra ?? "") !== anonymizeText(extra, rules).trim()) return null;
+    if ((activeRound.extra ?? "") !== safeExtra.trim()) return null;
     return activeRound.open;
-  }, [fill, activeRound, scope, fragments, parts, speakers, extra, rules]);
+  }, [fill, activeRound, scope, fragments, parts, speakers, safeExtra]);
   const openList = fill ? (keptOpen ?? openNow) : undefined;
   const shownMarks = useMemo(() => {
     if (!marks || !openList) return undefined;
@@ -279,7 +281,7 @@ export function ModelDialog({
   // an already-started pre-fix open round whose `fresh` flag was left unset.
   const legacyOpen = Boolean(activeRound && !activeRound.fresh && !activeRound.complete && !activeRound.open);
   // A round over the whole interview with the codebook: its layer can replace the ones before it.
-  const roundHow = { scope, open: openList, extra: anonymizeText(extra, rules), fresh: openCoding && !legacyOpen, complete: !openCoding && !fill };
+  const roundHow = { scope, open: openList, extra: safeExtra, fresh: openCoding && !legacyOpen, complete: !openCoding && !fill };
   const coderCount = fragments.filter((f) => speakers.includes(f.speaker)).length;
   const coderNames = present.filter((s) => speakers.includes(s.id)).map((s) => s.name).join(", ");
   const lastScope = [...rounds].reverse().find((r) => r.scope)?.scope;
@@ -296,17 +298,17 @@ export function ModelDialog({
         groups: openCoding && groups,
         scope,
         fill,
-        extra: anonymizeText(extra, rules),
+        extra: safeExtra,
         tagged: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, safeCodes, speakers, context, rules, studyRules, parts.length, anon, groups, openCoding, scope, fill, extra],
+    [lang, safeCodes, speakers, context, studyRules, parts.length, anon, groups, openCoding, scope, fill, safeExtra],
   );
   // The round this package belongs to, or will be once shared: its id is in each part's reference.
   const planned = useMemo(
     () => roundFor(fragments, parts, speakers, rounds, roundHow, log),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fragments, parts, speakers, rounds, scope, openList, extra, rules, fresh, codes.length, fill, log],
+    [fragments, parts, speakers, rounds, scope, openList, safeExtra, fresh, codes.length, fill, log],
   );
   const texts = useMemo(
     () => parts.map((p, i) => partText(fragments, p, i, parts.length, names, lang, shownMarks, packageTag(planned.round.id, i))),
@@ -350,7 +352,7 @@ export function ModelDialog({
 
   /** Part i as one message: the instructions, the new codes proposed for the other parts, the part. */
   const partPaste = (i: number) => {
-    const names = current ? earlierCodeNames(current, i, proposals, codes).map((n) => anonymizeText(n, rules)) : [];
+    const names = current ? earlierCodeNames(current, i, proposals, codes).map((n) => anonymizeText(n, studyRules)) : [];
     return pasteText(prompt, texts[i] ?? "", i, texts.length, lang, { names, open: openCoding });
   };
   // The part shown under "See what you share": the one last copied, else the next to do.
@@ -376,7 +378,7 @@ export function ModelDialog({
     if (!folder) return;
     remember([prompt, ...texts].join("\n\n"));
     const sep = folder.includes("\\") ? "\\" : "/";
-    const who = participantCodes(project, study).replace(/[^\p{L}\p{N}, -]/gu, "");
+    const who = anonymizeText(participantCodes(project, study), studyRules).replace(/[^\p{L}\p{N}, -]/gu, "");
     const base = `${t("model.fileName")}${who ? ` ${who}` : ""}`;
     try {
       for (let i = 0; i < texts.length; i++) {
@@ -395,7 +397,7 @@ export function ModelDialog({
     const folder = await pickFolder();
     if (!folder) return;
     const sep = folder.includes("\\") ? "\\" : "/";
-    const who = participantCodes(project, study).replace(/[^\p{L}\p{N}, -]/gu, "");
+    const who = anonymizeText(participantCodes(project, study), studyRules).replace(/[^\p{L}\p{N}, -]/gu, "");
     const path = `${folder}${sep}${t("model.logFile")}${who ? ` ${who}` : ""}.txt`;
     const lines: string[] = [`${t("model.logFile")} – ${anonymizeText(project.name, rules)}`, ""];
     for (const e of log) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { progressState, pseudonymisedTable, quoteParticipant } from "./interviews";
+import { progressState, pseudonymisedStudy, pseudonymisedTable, quoteParticipant } from "./interviews";
 import type { JobProgress, Project, Study } from "./types";
 
 describe("the progress screen of an interview waiting in the queue", () => {
@@ -59,6 +59,25 @@ describe("who said a quote", () => {
     expect(quoteParticipant(one, study, "Floris", rules)).toBe("I");
     expect(quoteParticipant(one, study, "Interviewer", rules)).toBe("I");
     expect(quoteParticipant(one, study, "Floris", [])).toBe("Floris");
+  });
+});
+
+describe("what the study adds to an export", () => {
+  const study = {
+    id: "s", name: "Zorg rond Bakker", notes: "Met Bakker.", interviewer: "Bakker", tags: ["Familie Bakker"],
+    attributes: ["Band met Bakker", "Band met Kuipers", "Leeftijd"],
+    participants: [{ id: "r1", code: "Bakker", attributes: { "Band met Bakker": "zus van Bakker", "Band met Kuipers": "geen", Leeftijd: "40" }, notes: "Kent Bakker" }],
+    codes: [{ id: "c", name: "Zorg voor Bakker", description: "Over Bakker", memo: "Bakker?", color: 0 }],
+    pseudonyms: [],
+  } as unknown as Study;
+
+  it("has every rule applied, the names of the attributes too", () => {
+    const safe = pseudonymisedStudy(study, [{ find: "Bakker", replace: "[naam]" }, { find: "Kuipers", replace: "[naam]" }]);
+    expect(JSON.stringify(safe)).not.toMatch(/Bakker|Kuipers/);
+    // Two attributes that become the same keep a column and their values each.
+    expect(safe.attributes).toEqual(["Band met [naam]", "Band met [naam] (2)", "Leeftijd"]);
+    expect(safe.participants[0]).toMatchObject({ code: "[naam]", attributes: { "Band met [naam]": "zus van [naam]", "Band met [naam] (2)": "geen", Leeftijd: "40" } });
+    expect(pseudonymisedStudy(study, [])).toBe(study);
   });
 });
 

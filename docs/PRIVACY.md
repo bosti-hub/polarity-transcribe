@@ -172,14 +172,16 @@ Settings before importing any recordings. The application then makes no network 
 Pseudonymisation rules (a list per study and rules per interview) are stored in the local data
 folder with the projects. They are applied to everything the application exports when the
 "Pseudonymise" option is on (the default when rules exist): transcript text, speaker names,
-interview titles and notes. What belongs to the whole study (the codebook, tags, the research
-context) is pseudonymised with every interview's rules and the study's, so a code named after
-someone in one interview is not shown in another interview's export or package. The transcripts
+interview titles and notes. What belongs to the whole study (its name, the codebook, tags,
+participants and their attributes, the research context) is pseudonymised with every interview's
+rules and the study's, also of interviews left out of an export, so a code named after someone in
+one interview is not shown in another interview's export or package. An interview that leaves its
+study, or stays when only the study is deleted, keeps the study's rules as its own. The transcripts
 inside the application are not changed; a placeholder the researcher types into the text with Find
 & Replace leaves no rule behind, so the audio of quotes is not bleeped there (the export warns
 about this). The application's check for names and other identifying details reads the speakers'
-names, the title, the interviewer, notes, tags, quote notes, coding memos and the codebook as well
-as the text. The pseudonym key (which real name became which
+names, the title, the interviewer, notes, tags, quotes and their notes, coding memos and the
+codebook with its memos as well as the text. The pseudonym key (which real name became which
 pseudonym) is exported only on request, as a separate file; it should be stored apart from the
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
 and the audio is not altered. A name of several words is also replaced when a filler, pause tag,
@@ -250,8 +252,8 @@ merged or deleted, new descriptions, a codebook built with a model, imports, del
 undoing), with date and time, so the user can account for how the codebook came about. It holds
 code names and descriptions, the model name the user typed, and for a codebook built with a model
 the package and the answer (the pseudonymised codebook described above, no transcript text). It is
-stored in the study's file in the local data folder, goes along when the study is shared as a ZIP
-file, and only leaves the computer otherwise when the user saves it as a text file; that file is
+stored in the study's file in the local data folder, goes along when the whole study is shared as
+a ZIP file (not with a single interview), and only leaves the computer otherwise when the user saves it as a text file; that file is
 pseudonymised with every interview's rules and the study's, like the codebook export, unless the
 user switches "Pseudonymise" off.
 
@@ -285,8 +287,9 @@ and only through a service their institution allows.
 
 ## Exports
 
-Exports (DOCX, TXT, Markdown, JSON, SRT, XLSX for the code matrix, and the codebook as a
-document, pseudonymised by default) are written only to the location the user selects in a save dialog. A study export can also copy the original recordings, only when the user switches
+Exports (transcripts as DOCX, TXT, Markdown, JSON, SRT, VTT, CSV or through the print dialog;
+the code matrix, coded passages, participants table and quotes; the codebook as a document or
+.qdc; a study as REFI-QDA .qdpx; all pseudonymised by default when there are rules) are written only to the location the user selects in a save dialog. A study export can also copy the original recordings, only when the user switches
 that option on; those copies hold the real voices and spoken names and are not pseudonymised.
 Once exported, those files are outside the application's control and are not removed when a
 project is deleted.
@@ -298,6 +301,12 @@ the transcript and all project data) and clears its per-interview interface stat
 Deleting a study removes the study file, its voice prints (if any), and its per-study interface
 state in `localStorage` (plus those of its interviews when the user chooses to delete them too).
 The original recordings and any exported files are not affected.
+
+When a change to the codes of a whole study was cut short and could not be rolled back, and the
+user chose to open the application anyway, the recovery file `coding-edit-not-restored-….json`
+stays in the local data folder. It holds that study's file and the notes, quotes and
+pseudonymisation rules of the interviews concerned, and is not removed with them: delete it by hand
+(Settings > Open folder).
 
 **Limitation:** deletion uses the operating system's normal file deletion. It is not forensic
 erasure. On solid-state drives in particular, deleted data may remain physically recoverable with

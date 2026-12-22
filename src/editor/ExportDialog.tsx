@@ -8,9 +8,11 @@ import type { PauseNotation } from "@/export/notation";
 import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage, sourceFolderOf } from "@/lib/api";
 import { useT, type TKey } from "@/lib/i18n";
+import { anonymizeText } from "@/lib/anonymize";
 import { exportContext } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
 import { exportShare } from "@/lib/share";
+import { loadStudyRules } from "@/lib/studyRules";
 import { useApp } from "@/lib/store";
 import { formatClock } from "@/lib/transcript";
 import { hasAudio } from "@/lib/manual";
@@ -265,8 +267,12 @@ export function ExportDialog({
   const run = async () => {
     setBusy(true);
     try {
+      // The study can be named after someone from another interview: every interview's rules. When
+      // those cannot be read, the header goes without the study.
+      const studyName = study && anonymize ? await loadStudyRules(study).then((all) => anonymizeText(study.name, all), () => undefined) : study?.name;
       const result = await exportTranscript(getTranscript(), {
         ...context,
+        meta: { ...context.meta, study: studyName },
         offset,
         format,
         timestamps,

@@ -1252,7 +1252,7 @@ function DeleteDialog({ project, onClose, onDone }: { project: Project | null; o
     setBusy(true);
     try {
       await api.deleteProject(project.id);
-      forgetProjectStorage(project.id);
+      forgetProjectStorage(project.id, project.studyId);
       if (project.studyId) await useApp.getState().refreshStudies();
       onDone();
       onClose();

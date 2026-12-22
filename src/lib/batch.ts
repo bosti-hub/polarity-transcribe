@@ -8,13 +8,14 @@
 
 import { create } from "zustand";
 import { exportTranscript } from "../export";
-import { mergeRules } from "./anonymize";
+import { anonymizeText, mergeRules } from "./anonymize";
 import { api, errorMessage, events, type MediaFile } from "./api";
 import { BATCH_FORMATS, comparePaths, numbered, planOutputs, stemOf, type BatchFormat } from "./batchPaths";
 import { translate } from "./i18n";
 import { exportContext } from "./interviews";
 import { AUDIO_EXTENSIONS } from "./platform";
 import { useApp } from "./store";
+import { loadStudyRules } from "./studyRules";
 import { isInterviewLanguage } from "./languages";
 import type { InterviewLanguage, JobProgress, ProjectPatch } from "./types";
 
@@ -296,10 +297,13 @@ async function finish(item: BatchItem, projectId: string, own = true) {
     // In a study, its pseudonymisation rules apply as in any export (text, speakers, title, header).
     const extras = await api.loadExtras(projectId);
     const anonymize = mergeRules(extras.anonymize ?? [], study?.pseudonyms ?? []);
+    // The study's name with every interview's rules; left out when those cannot be read.
+    const studyName = study && (await loadStudyRules(study).then((all) => anonymizeText(study.name, all), () => undefined));
     const outputs: string[] = [];
     for (const [index, format] of config.formats.entries()) {
       const result = await exportTranscript(transcript, {
         ...context,
+        meta: { ...context.meta, study: studyName },
         format,
         timestamps: config.timestamps,
         numbering: "none",

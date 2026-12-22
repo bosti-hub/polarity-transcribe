@@ -38,6 +38,18 @@ describe("localData", () => {
     expect(safeGetItem("pt.coding.context:p2")).toBe("Other interview");
   });
 
+  it("removes a deleted interview's verdicts from those kept for its study", () => {
+    safeSetItem("pt.opinions:s1", '[["p1|1.00|c1",{"fits":true,"reason":"over haar moeder"}],["p2|1.00|c1",{"fits":false,"reason":"anders"}]]');
+    forgetProjectStorage("p1", "s1");
+    expect(safeGetItem("pt.opinions:s1")).toBe('[["p2|1.00|c1",{"fits":false,"reason":"anders"}]]');
+    // A list of the last one removed, and one that is damaged.
+    forgetProjectStorage("p2", "s1");
+    expect(safeGetItem("pt.opinions:s1")).toBe("[]");
+    safeSetItem("pt.opinions:s1", "{oeps");
+    forgetProjectStorage("p2", "s1");
+    expect(safeGetItem("pt.opinions:s1")).toBeNull();
+  });
+
   it("removes all per-study keys and deleted interviews' keys", () => {
     safeSetItem("pt.opinions:s1", '[["k",{"verdict":"yes","reason":"sensitive"}]]');
     safeSetItem("pt.coding.context:s1", "Study research question");

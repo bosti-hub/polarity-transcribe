@@ -7,11 +7,11 @@ import { changeCoding } from "@/lib/codingEdit";
 import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, History, ListChecks, Merge, MoreHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, MenuSeparator, Segmented, Select, Switch, TextInput } from "@/components/ui";
-import { anonymizeCodes, anonymizeText, mergeRules } from "@/lib/anonymize";
+import { anonymizeCodes, anonymizePieces, anonymizeText, mergeRules } from "@/lib/anonymize";
 import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, metaLine, normalizeName, passageText, type CodedRow } from "@/lib/coding";
+import { buildFragments, codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, metaLine, normalizeName, passageText, pseudonymisedPassage, type CodedRow } from "@/lib/coding";
 import { bindAnswer, packageRef, rememberedPackages, rememberPackage } from "@/lib/packageRef";
 import { prepare } from "@/export/index";
 import { buildQdc, buildQdpx } from "@/export/qdpx";
@@ -20,12 +20,12 @@ import { matrixDocx, matrixMarkdown, matrixShare, matrixXlsx, type MatrixTable }
 import { CodebookExportDialog, type CodebookFormat } from "./StudyCodebookExport";
 import type { CodebookPassages } from "@/export/codebook";
 import { useT } from "@/lib/i18n";
-import { interviewDate, isoDay, participantCodes, recordingOffset } from "@/lib/interviews";
+import { interviewDate, isoDay, participantCodes, pseudonymisedStudy, recordingOffset } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
 import type { AnonymizeRule, Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
-import { Loading, openAt, Unreadable, useStudyData, type StudyDatum } from "./StudyTools";
+import { Loading, openAt, Unreadable, useStudyData, useStudyRules, type StudyDatum } from "./StudyTools";
 import { StudyCodebook, type CodebookFilter } from "./StudyCodebook";
 import { StudyCodebookBuild } from "./StudyCodebookBuild";
 import { CodebookGuide, guideKey, readGuide } from "./StudyCodebookGuide";
@@ -49,13 +49,8 @@ const fail = (e: unknown) => useApp.getState().toast(errorMessage(e), "error");
 /** The study's pseudonymisation rules for one interview. */
 const rulesOf = (study: Study, extras: ProjectExtras) => mergeRules(extras.anonymize ?? [], study.pseudonyms);
 
-/** The codes as an export of the whole study shows them: pseudonymised with every interview's rules and the study's. */
-const codesForExport = (codes: Code[], study: Study, items: Item[], pseudo: boolean) =>
-  pseudo ? anonymizeCodes(codes, mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms)) : codes;
-
 /** All distinct values of a participant attribute across the interview's participants (focus-group aware). */
-function attributesOf(study: Study, project: Project, attribute: string, pseudo: boolean, merged?: Study["pseudonyms"]): string[] {
-  const rules = pseudo ? (merged ?? study.pseudonyms) : [];
+function attributesOf(study: Study, project: Project, attribute: string, rules: AnonymizeRule[]): string[] {
   const out: string[] = [];
   for (const id of project.participantIds) {
     const raw = study.participants.find((p) => p.id === id)?.attributes[attribute]?.trim();
@@ -84,15 +79,15 @@ function matchingCodeIds(codeId: string, codes: Code[], withSubcodes: boolean): 
   return set;
 }
 
-/** The coded passages as rows, in codebook order, then participant, date and time. */
-function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes: Code[], pseudo: boolean): CodedRow[] {
+/** The coded passages as rows, in codebook order, then participant, date and time (`allRules`: for the participants, who are the study's). */
+function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes: Code[], pseudo: boolean, allRules: AnonymizeRule[]): CodedRow[] {
   const order = new Map(codeTree(codes).map(({ code }, i) => [code.id, i]));
   const out: (CodedRow & { order: number; when: number })[] = [];
   for (const { item, codings } of items) {
     if (codings.length === 0) continue;
     const rules = pseudo ? rulesOf(study, item.extras) : [];
     const offset = recordingOffset(item.project);
-    const participant = participantCodes(item.project, study);
+    const participant = anonymizeText(participantCodes(item.project, study), allRules);
     const interview = rules.length ? anonymizeText(item.project.name, rules) : item.project.name;
     const dateObj = interviewDate(item.project);
     const date = isoDay(dateObj);
@@ -120,7 +115,7 @@ function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes:
         s: c.s,
         time: formatClock(c.s + offset),
         speaker: speakerOf(c.speaker),
-        text: rules.length ? anonymizeText(rawText, rules) : rawText,
+        text: pseudonymisedPassage(item.transcript, c.s, c.e, rawText, rules),
         memo: rules.length && c.memo ? anonymizeText(c.memo, rules) : c.memo,
         order: o,
         when,
@@ -163,10 +158,19 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     () => ((data ?? []) as StudyDatum[]).filter((d): d is Item => !!d.transcript && !!d.extras),
     [data],
   );
-  const hasPseudonyms = useMemo(
-    () => study.pseudonyms.length > 0 || items.some((i) => (i.extras.anonymize?.length ?? 0) > 0),
-    [study.pseudonyms, items],
-  );
+  // Every interview's rules and the study's, also of interviews being transcribed again: for the
+  // codebook, the study's name, the participants and the research context.
+  const studyRules = useStudyRules(study, projects);
+  const everyRule = studyRules?.rules;
+  /** A pseudonymised file or package of the study needs every interview's rules: it is not made while some cannot be read. */
+  const blocked = (anon: boolean): boolean => {
+    const missing = studyRules?.missing ?? [];
+    if (!anon || missing.length === 0) return false;
+    useApp.getState().toast(t("unreadable.rules", { names: missing.map((p) => p.name).join(", ") }), "error");
+    return true;
+  };
+  const allRules = useMemo(() => (pseudo ? (everyRule ?? []) : []), [pseudo, everyRule]);
+  const hasPseudonyms = (everyRule?.length ?? 0) > 0;
   const coders = useMemo(() => codersIn(items.flatMap((i) => (i.extras.codings ?? []).filter((c) => ids.has(c.code))), me), [items, ids, me]);
   useEffect(() => {
     if (coder && !coders.includes(coder)) setCoder(ALL);
@@ -185,7 +189,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
       }),
     [items, ids, coder, me],
   );
-  const rows = useMemo(() => rowsOf(coded, study, codes, pseudo), [coded, study, codes, pseudo]);
+  const rows = useMemo(() => rowsOf(coded, study, codes, pseudo, allRules), [coded, study, codes, pseudo, allRules]);
   // How often each code is used, all coders together (for the codebook).
   const usage = useMemo(() => {
     const m = new Map<string, { passages: number; interviews: number }>();
@@ -212,7 +216,8 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   }, [rows, only, codes, includeSubcodes, onlyHasSubcodes, scope]);
 
   const saveCsv = async (text: string, file: string) => {
-    const baseName = pseudo ? anonymizeText(study.name, study.pseudonyms) : study.name;
+    if (blocked(pseudo)) return;
+    const baseName = anonymizeText(study.name, allRules);
     const path = await pickSavePath(`${baseName} - ${file}.csv`, "csv");
     if (!path) return;
     try {
@@ -225,7 +230,8 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
 
   /** A file made from the analysis (the matrix as Excel, Word or Markdown), saved where the researcher picks. */
   const saveFile = async (bytes: Uint8Array, file: string, extension: string) => {
-    const baseName = pseudo ? anonymizeText(study.name, study.pseudonyms) : study.name;
+    if (blocked(pseudo)) return;
+    const baseName = anonymizeText(study.name, allRules);
     const path = await pickSavePath(`${baseName} - ${file}.${extension}`, extension);
     if (!path) return;
     try {
@@ -238,10 +244,10 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
 
   // Everyone's codings, with who coded them, as a REFI-QDA file for a fellow coder or a QDA program.
   const exportWork = async () => {
+    if (blocked(pseudo)) return;
     const { settings, info } = useApp.getState();
-    const allRules = pseudo ? mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) : [];
-    const safeStudyName = pseudo ? anonymizeText(study.name, allRules) : study.name;
-    const path = await pickSavePath(`${safeStudyName} - ${t("studyCoding.workFile")}.qdpx`, "qdpx");
+    const safeStudy = pseudonymisedStudy(study, allRules);
+    const path = await pickSavePath(`${safeStudy.name} - ${t("studyCoding.workFile")}.qdpx`, "qdpx");
     if (!path) return;
     try {
       const list = items.map((item) => {
@@ -260,25 +266,6 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
           codings: (item.extras.codings ?? []).filter((c) => ids.has(c.code)).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules), coder: c.coder })),
         };
       });
-      const safeStudy: Study = pseudo
-        ? {
-            ...study,
-            name: safeStudyName,
-            notes: anonymizeText(study.notes, allRules),
-            interviewer: anonymizeText(study.interviewer, allRules),
-            participants: study.participants.map((p) => ({
-              ...p,
-              notes: anonymizeText(p.notes, allRules),
-              attributes: Object.fromEntries(Object.entries(p.attributes).map(([k, v]) => [k, anonymizeText(v, allRules)])),
-            })),
-            codes: (study.codes ?? []).map((c) => ({
-              ...c,
-              name: anonymizeText(c.name, allRules),
-              description: anonymizeText(c.description, allRules),
-              memo: anonymizeText(c.memo, allRules),
-            })),
-          }
-        : study;
       const bytes = buildQdpx(safeStudy, list, { uiLanguage: lang, projectName: safeStudy.name, version: info?.version ?? "", coderName: settings.coderName });
       await api.writeFile(path, bytes);
       useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
@@ -289,13 +276,14 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
 
   // The codebook as a Word or Markdown document, all coders together, to write the results with.
   const exportCodebook = async ({ format, passages, pseudo: anon }: { format: CodebookFormat; passages: CodebookPassages; pseudo: boolean }): Promise<boolean> => {
-    const allRules = anon ? mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) : [];
-    const name = anon ? anonymizeText(study.name, allRules) : study.name;
+    if (blocked(anon)) return false;
+    const rules = anon ? (everyRule ?? []) : [];
+    const name = anonymizeText(study.name, rules);
     const path = await pickSavePath(`${name} - ${t("codebookExport.file")}.${format}`, format);
     if (!path) return false;
     try {
       const all = items.map((item) => ({ item, codings: together((item.extras.codings ?? []).filter((c) => ids.has(c.code))) }));
-      const safeCodes = codesForExport(codes, study, items, anon);
+      const safeCodes = anonymizeCodes(codes, rules);
       if (format === "qdc") {
         await api.writeFile(path, buildQdc(safeCodes, useApp.getState().info?.version ?? ""));
         useApp.getState().toast(t("coding.exported", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
@@ -305,10 +293,10 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
       const date = new Date().toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
       const options = {
         title: `${t("codebookExport.file")}: ${name}`,
-        subtitle: [t("codebookExport.interviews", { n: coded, total: items.length }), date, anon && allRules.length ? t("codebookExport.pseudonymised") : ""].filter(Boolean).join(" · "),
+        subtitle: [t("codebookExport.interviews", { n: coded, total: items.length }), date, rules.length ? t("codebookExport.pseudonymised") : ""].filter(Boolean).join(" · "),
         lang,
         codes: safeCodes,
-        rows: rowsOf(all, study, codes, anon),
+        rows: rowsOf(all, study, codes, anon, rules),
         passages,
       };
       const bytes = format === "docx" ? await codebookDocx(options) : new TextEncoder().encode(codebookMarkdown(options));
@@ -321,7 +309,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     }
   };
 
-  if (!data) return <Loading />;
+  if (!data || !everyRule) return <Loading />;
   const views: { value: View; label: string }[] = [
     { value: "passages", label: t("coding.viewPassages") },
     { value: "matrix", label: t("coding.viewMatrix") },
@@ -350,7 +338,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         <Unreadable projects={data.unreadable} />
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         {items.length >= 2 && !guideHidden && (
-          <CodebookGuide key={String(modelOn)} model={modelOn} total={projects.length} study={study} items={items} onBuild={() => setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
+          <CodebookGuide key={String(modelOn)} model={modelOn} total={projects.length} study={study} items={items} onBuild={() => blocked(true) || setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
         )}
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
@@ -358,7 +346,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
             <HelpLink topic="coding-codebook" />
           </p>
           {modelOn && (
-            <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} disabled={all.length < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
+            <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} disabled={all.length < 2 || withCodings.length === 0} onClick={() => blocked(true) || setBuilding(true)}>
               {t("build.button")}
             </Button>
           )}
@@ -413,12 +401,13 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
             if (await setStudyModel(study, true)) setAllowing(false);
           }}
         />
-        <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} />
+        <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} rules={everyRule} />
         <CodebookLogDialog
           open={logOpen}
           onClose={() => setLogOpen(false)}
           study={study}
-          rules={mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms)}
+          rules={everyRule}
+          blocked={blocked}
         />
         <ClearCodesDialog study={study} counts={clearCounts} open={clearing} onClose={() => setClearing(false)} onExport={() => void exportWork()} />
         <CodebookExportDialog open={exportingBook} onClose={() => setExportingBook(false)} hasPseudonyms={hasPseudonyms} onExport={exportCodebook} />
@@ -443,7 +432,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
         {codes.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-10 text-center text-[13px] text-fg-2">{t("coding.studyEmpty")}</p>
         ) : (
-          <CompareView items={items} codes={codes} coders={coders} me={me} study={study} pseudo={pseudo} lang={lang} />
+          <CompareView items={items} codes={codes} coders={coders} me={me} study={study} pseudo={pseudo} lang={lang} everyRule={everyRule} blocked={blocked} />
         )}
       </div>
     );
@@ -525,7 +514,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
               variant="secondary"
               icon={<Download className="size-3.5" />}
               disabled={!visibleRows.length}
-              onClick={() => void saveCsv(codedRowsCsv(visibleRows, codesForExport(codes, study, items, pseudo), lang), t("coding.fileRows"))}
+              onClick={() => void saveCsv(codedRowsCsv(visibleRows, anonymizeCodes(codes, allRules), lang), t("coding.fileRows"))}
             >
               {t("coding.exportRows")}
             </Button>
@@ -539,6 +528,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
           items={items}
           study={study}
           pseudo={pseudo}
+          allRules={allRules}
           lang={lang}
           onSave={saveCsv}
           onSaveFile={saveFile}
@@ -559,14 +549,14 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
           }}
         />
       ) : view === "query" ? (
-        <QueryView query={query} onQuery={setQuery} coded={coded} rows={rows} codes={codes} study={study} pseudo={pseudo} lang={lang} onSave={saveCsv} />
+        <QueryView query={query} onQuery={setQuery} coded={coded} rows={rows} codes={codes} study={study} allRules={allRules} lang={lang} onSave={saveCsv} />
       ) : view === "overview" ? (
         <Overview
           rows={rows}
           codes={codes}
           items={items}
           study={study}
-          pseudo={pseudo}
+          allRules={allRules}
           onPick={(codeId) => {
             setOnly(codeId);
             setScope(null);
@@ -635,6 +625,7 @@ function MatrixView({
   items,
   study,
   pseudo,
+  allRules,
   lang,
   onSave,
   onSaveFile,
@@ -645,6 +636,8 @@ function MatrixView({
   items: Item[];
   study: Study;
   pseudo: boolean;
+  /** The study's rules and every interview's together (none when not pseudonymised): for the groups and the files. */
+  allRules: AnonymizeRule[];
   lang: Language;
   onSave: (text: string, file: string) => void;
   onSaveFile: (bytes: Uint8Array, file: string, extension: string) => void;
@@ -652,13 +645,11 @@ function MatrixView({
 }) {
   const t = useT();
   const [by, setBy] = useState("");
-  // The study's rules and every interview's together, as in the .qdpx: for the groups and the files.
-  const allRules = useMemo(() => (pseudo ? mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) : []), [items, study.pseudonyms, pseudo]);
   const columns = useMemo(() => {
     const usedIds = new Set(rows.map((r) => r.projectId));
     const used = items.filter((i) => usedIds.has(i.project.id));
     if (!by) {
-      const baseLabels = used.map((i) => participantCodes(i.project, study) || anonymizeText(i.project.name, pseudo ? rulesOf(study, i.extras) : []));
+      const baseLabels = used.map((i) => anonymizeText(participantCodes(i.project, study), allRules) || anonymizeText(i.project.name, pseudo ? rulesOf(study, i.extras) : []));
       const labelCounts = new Map<string, number>();
       for (const l of baseLabels) labelCounts.set(l, (labelCounts.get(l) ?? 0) + 1);
       return used.map((i, idx) => {
@@ -670,7 +661,7 @@ function MatrixView({
     }
     const groups = new Map<string, string[]>();
     for (const i of items) {
-      const vals = attributesOf(study, i.project, by, pseudo, allRules);
+      const vals = attributesOf(study, i.project, by, allRules);
       const list = vals.length > 0 ? vals : [t("studyCoding.unknown")];
       for (const v of list) {
         const arr = groups.get(v) ?? [];
@@ -696,7 +687,7 @@ function MatrixView({
   const fileCodes = anonymizeCodes(codes, allRules);
   /** The matrix as shown, for a file. */
   const table = (): MatrixTable => ({
-    title: `${t("coding.matrixTitle")}: ${pseudo ? anonymizeText(study.name, allRules) : study.name}`,
+    title: `${t("coding.matrixTitle")}: ${anonymizeText(study.name, allRules)}`,
     codes: fileCodes,
     labels: columns.map((c) => c.label),
     counts: matrix.counts,
@@ -864,7 +855,7 @@ function QueryView({
   rows,
   codes,
   study,
-  pseudo,
+  allRules,
   lang,
   onSave,
 }: {
@@ -874,7 +865,7 @@ function QueryView({
   rows: CodedRow[];
   codes: Code[];
   study: Study;
-  pseudo: boolean;
+  allRules: AnonymizeRule[];
   lang: Language;
   onSave: (text: string, file: string) => void;
 }) {
@@ -891,16 +882,15 @@ function QueryView({
   const aHasSubcodes = useMemo(() => Boolean(query.a && codes.some((c) => c.parent === query.a)), [query.a, codes]);
   const values = useMemo(() => {
     if (!query.attribute) return [];
-    const rules = pseudo ? study.pseudonyms : [];
     return [
       ...new Set(
         study.participants
           .map((p) => p.attributes[query.attribute]?.trim())
           .filter((v): v is string => !!v)
-          .map((v) => (rules.length ? anonymizeText(v, rules) : v)),
+          .map((v) => anonymizeText(v, allRules)),
       ),
     ].sort();
-  }, [study, query.attribute, pseudo]);
+  }, [study, query.attribute, allRules]);
   useEffect(() => {
     if (query.value && !values.includes(query.value)) onQuery((q) => ({ ...q, value: "" }));
   }, [query.value, values, onQuery]);
@@ -913,7 +903,7 @@ function QueryView({
       if (!allowedA.has(r.code)) return false;
       const c = byProject.get(r.projectId);
       if (!c) return false;
-      if (query.attribute && query.value && !attributesOf(study, c.item.project, query.attribute, pseudo).includes(query.value)) return false;
+      if (query.attribute && query.value && !attributesOf(study, c.item.project, query.attribute, allRules).includes(query.value)) return false;
       if (needle && !r.text.toLowerCase().includes(needle) && !r.memo.toLowerCase().includes(needle)) return false;
       if (query.b && query.b !== query.a) {
         const own = c.codings.find((x) => x.code === r.code && Math.abs(x.s - r.s) < 0.001);
@@ -922,7 +912,7 @@ function QueryView({
       }
       return true;
     });
-  }, [query, coded, rows, codes, aHasSubcodes, study, pseudo]);
+  }, [query, coded, rows, codes, aHasSubcodes, study, allRules]);
 
   const codeOptions = codes.map((c) => (
     <option key={c.id} value={c.id}>
@@ -1008,7 +998,7 @@ function QueryView({
         <>
           <div className="flex items-center gap-3">
             <p className="flex-1 text-[13px] font-medium">{t("studyCoding.results", { n: results.length })}</p>
-            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!results.length} onClick={() => onSave(codedRowsCsv(results, codesForExport(codes, study, coded.map((c) => c.item), pseudo), lang), t("studyCoding.fileQuery"))}>
+            <Button size="sm" variant="secondary" icon={<Download className="size-3.5" />} disabled={!results.length} onClick={() => onSave(codedRowsCsv(results, anonymizeCodes(codes, allRules), lang), t("studyCoding.fileQuery"))}>
               {t("coding.exportRows")}
             </Button>
           </div>
@@ -1028,14 +1018,14 @@ function Overview({
   codes,
   items,
   study,
-  pseudo,
+  allRules,
   onPick,
 }: {
   rows: CodedRow[];
   codes: Code[];
   items: Item[];
   study: Study;
-  pseudo: boolean;
+  allRules: AnonymizeRule[];
   onPick: (codeId: string) => void;
 }) {
   const t = useT();
@@ -1058,7 +1048,7 @@ function Overview({
     if (!by) return [];
     const g = new Map<string, string[]>();
     for (const i of items) {
-      const vals = attributesOf(study, i.project, by, pseudo);
+      const vals = attributesOf(study, i.project, by, allRules);
       const list = vals.length > 0 ? vals : [t("studyCoding.unknown")];
       for (const v of list) {
         const arr = g.get(v) ?? [];
@@ -1067,7 +1057,7 @@ function Overview({
       }
     }
     return [...g].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items, by, study, pseudo, t]);
+  }, [items, by, study, allRules, t]);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -1131,7 +1121,7 @@ function pct(x: number | null, lang: Language): string {
 }
 const kap = (x: number | null, lang: Language) => (x === null ? "–" : x.toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items: Item[]; codes: Code[]; coders: string[]; me: string; study: Study; pseudo: boolean; lang: Language }) {
+function CompareView({ items, codes, coders, me, study, pseudo, lang, everyRule, blocked }: { items: Item[]; codes: Code[]; coders: string[]; me: string; study: Study; pseudo: boolean; lang: Language; everyRule: AnonymizeRule[]; blocked: (anon: boolean) => boolean }) {
   const t = useT();
   const [pickA, setPickA] = useState(coders[0] ?? "");
   const [pickB, setPickB] = useState(coders[1] ?? "");
@@ -1302,7 +1292,7 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h4 className="flex-1 text-[13px] font-semibold">{t("studyCoding.differences", { n: comparison.differences.length })}</h4>
             {study.languageModel && comparison.differences.length > 0 && (
-              <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} onClick={() => setAskOpen(true)}>
+              <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} onClick={() => blocked(true) || setAskOpen(true)}>
                 {t("studyCoding.askModel")}
               </Button>
             )}
@@ -1376,6 +1366,7 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
             items={byProject}
             codes={codes}
             study={study}
+            everyRule={everyRule}
             lang={lang}
             onOpinions={opinions.set}
           />
@@ -1470,11 +1461,6 @@ function namesCode(name: string, id: string, codes: Code[], rules: AnonymizeRule
   return forms.some((n) => normalizeName(n) === said);
 }
 
-/** Every interview's rules and the study's: for the codebook and the context, which are the study's. */
-function allRulesOf(items: Map<string, Item>, study: Study): AnonymizeRule[] {
-  return mergeRules([...items.values()].flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms);
-}
-
 function tiePrompt(lang: Language, codes: Code[], context: string, ref: string): string {
   const nl = lang === "nl";
   const lines = [
@@ -1509,6 +1495,7 @@ function AskModelDialog({
   items,
   codes,
   study,
+  everyRule,
   lang,
   onOpinions,
 }: {
@@ -1518,6 +1505,8 @@ function AskModelDialog({
   items: Map<string, Item>;
   codes: Code[];
   study: Study;
+  /** Every interview's rules and the study's: for the codebook and the context, which are the study's. */
+  everyRule: AnonymizeRule[];
   lang: Language;
   onOpinions: (m: Map<string, Opinion>) => void;
 }) {
@@ -1546,20 +1535,24 @@ function AskModelDialog({
 
   const text = useMemo(() => {
     const total = diffs.length;
-    const rulesAll = allRulesOf(items, study);
-    const safeCodes = rulesAll.length
-      ? codes.map((c) => ({ ...c, name: anonymizeText(c.name, rulesAll), description: anonymizeText(c.description, rulesAll) }))
-      : codes;
+    const safeCodes = anonymizeCodes(codes, everyRule);
+    // An interview's fragments together: one can end halfway through a name ("… van J." and "de Vries …").
+    const texts = new Map<string, string[]>();
+    const textOf = (d: Difference) => {
+      const item = items.get(d.projectId)!;
+      if (!texts.has(d.projectId)) texts.set(d.projectId, anonymizePieces(buildFragments(item.transcript).map((f) => f.text), rulesOf(study, item.extras)));
+      return texts.get(d.projectId)![d.fragment.n - 1] ?? "";
+    };
     const safeById = new Map(safeCodes.map((c) => [c.id, c]));
     const lines = diffs.map((d, i) => {
       const item = items.get(d.projectId)!;
       const rules = rulesOf(study, item.extras);
       const who = anonymizeText(speakerName(item.transcript, d.fragment.speaker), rules);
       const code = safeById.get(d.code);
-      return `${fragmentLabel(i + 1, total)} (${code ? codeLabel(code, safeCodes) : ""}) ${who}: ${anonymizeText(d.fragment.text, rules)}`;
+      return `${fragmentLabel(i + 1, total)} (${code ? codeLabel(code, safeCodes) : ""}) ${who}: ${textOf(d)}`;
     });
-    return `${tiePrompt(lang, safeCodes, anonymizeText(context, rulesAll), ref)}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
-  }, [diffs, items, context, lang, codes, study, ref]);
+    return `${tiePrompt(lang, safeCodes, anonymizeText(context, everyRule), ref)}\n\n--- ${lang === "nl" ? "FRAGMENTEN" : "FRAGMENTS"} ---\n${lines.join("\n")}\n`;
+  }, [diffs, items, context, lang, codes, study, everyRule, ref]);
 
   const read = useMemo(() => {
     if (!answer.trim()) return null;
@@ -1582,14 +1575,14 @@ function AskModelDialog({
       }
       // A line that names a code names the code of its difference, or it is about another one.
       const named = parsed.named.get(n);
-      if (named && !namesCode(named, d.code, codes, allRulesOf(items, study), study)) {
+      if (named && !namesCode(named, d.code, codes, everyRule, study)) {
         mismatched++;
         continue;
       }
       map.set(key, opinion);
     }
     return { map, skipped: parsed.skipped, mismatched, gone, blocked: null as string | null };
-  }, [answer, numbering, ref, storeKey, comparison.differences, codes, study, t]);
+  }, [answer, numbering, ref, storeKey, comparison.differences, codes, study, everyRule, t]);
 
   return (
     <Dialog

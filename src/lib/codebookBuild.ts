@@ -26,7 +26,7 @@ export interface BuildPackageOptions {
   interviews: BuildInterview[];
   /** The research question, in the researcher's words. */
   context: string;
-  /** The study's pseudonymisation rules, for code names and descriptions. */
+  /** Every interview's rules and the study's, for the context, code names and descriptions. */
   rules: AnonymizeRule[];
 }
 

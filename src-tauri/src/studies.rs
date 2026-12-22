@@ -2,6 +2,7 @@
 //!
 //! Single-file changes use `with_study`. Study-wide coding changes share the same lock.
 
+use crate::commands::AnonymizeRule;
 #[cfg(test)]
 use crate::commands::ProjectExtras;
 use crate::state::AppState;
@@ -240,14 +241,24 @@ pub(crate) fn settle_model_use(state: &AppState) {
     }
 }
 
-/// Snapshot any study codes referenced by an interview's codings or proposals (plus their parent
-/// codes) into `extras.codes` before the interview leaves the study, so codings are never orphaned.
-pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], project_id: &str) -> CmdResult<()> {
-    if study_codes.is_empty() {
+/// What an interview needs of its study, kept in its `extras` before it leaves the study: the
+/// codes its codings and proposals refer to (plus their parent codes), so codings are never
+/// orphaned, and the study's pseudonym rules, so its exports stay pseudonymised (and the names
+/// stay known when the study is deleted). A rule of the interview's own for the same term stays.
+pub(crate) fn preserve_from_study(state: &AppState, study: &Study, project_id: &str) -> CmdResult<()> {
+    if study.codes.is_empty() && study.pseudonyms.is_empty() {
         return Ok(());
     }
     let path = state.store.dir(project_id).map_err(err)?.join(files::EXTRAS);
     let mut extras = crate::commands::read_extras(&path)?;
+    let mut changed = false;
+    let term = |s: &str| s.trim().to_lowercase();
+    for r in &study.pseudonyms {
+        if !term(&r.find).is_empty() && !extras.anonymize.iter().any(|x| term(&x.find) == term(&r.find)) {
+            extras.anonymize.push(AnonymizeRule { find: r.find.clone(), replace: r.replace.clone() });
+            changed = true;
+        }
+    }
     let mut needed: std::collections::HashSet<&str> = extras
         .codings
         .iter()
@@ -255,17 +266,14 @@ pub(crate) fn preserve_study_codes(state: &AppState, study_codes: &[Code], proje
         .chain(extras.proposals.iter().map(|p| p.code.as_str()))
         .filter(|id| !id.is_empty())
         .collect();
-    if needed.is_empty() {
-        return Ok(());
-    }
-    let parents: Vec<&str> = study_codes
+    let parents: Vec<&str> = study
+        .codes
         .iter()
         .filter(|c| needed.contains(c.id.as_str()) && !c.parent.is_empty())
         .map(|c| c.parent.as_str())
         .collect();
     needed.extend(parents);
-    let mut changed = false;
-    for c in study_codes {
+    for c in &study.codes {
         if needed.contains(c.id.as_str()) && !extras.codes.iter().any(|x| x.id == c.id) {
             extras.codes.push(c.clone());
             changed = true;
@@ -291,21 +299,21 @@ pub fn delete_study(app: AppHandle, state: State<'_, AppState>, id: String, dele
 /// The interviews first, every one of them even when one fails; the study itself only when all
 /// went well, so no interview is left pointing to a study that is gone.
 fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResult<()> {
-    // Capture the codebook so kept interviews retain their codes, and delete the biometric
-    // voice prints straight away.
-    let study_codes = {
+    // Capture the study so kept interviews retain their codes and pseudonym rules, and delete the
+    // biometric voice prints straight away.
+    let study = {
         let _guard = state.study_lock.lock().unwrap();
         crate::coding_edit::check_pending(state)?;
-        let codes = state.studies.load(id).map(|s| s.codes).map_err(err)?;
+        let study = state.studies.load(id).map_err(err)?;
         crate::voices::forget_study(state, id);
-        codes
+        study
     };
     let mut failed: Vec<String> = Vec::new();
     for p in state.store.list().into_iter().filter(|p| p.study_id.as_deref() == Some(id)) {
         let done = if delete_interviews {
             crate::commands::delete_project_files(state, &p.id)
         } else {
-            if preserve_study_codes(state, &study_codes, &p.id).is_err() {
+            if preserve_from_study(state, &study, &p.id).is_err() {
                 failed.push(p.name);
                 continue;
             }
@@ -415,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn preserve_study_codes_copies_used_codes_and_their_parents_into_extras() {
+    fn an_interview_leaving_its_study_keeps_its_codes_and_the_pseudonym_rules() {
         let root = std::env::temp_dir().join(format!("pt-studies-test-{}", pt_core::study::new_id()));
         let state = AppState::new(root.clone()).unwrap();
         let p = state.store.create("Interview", Language::Nl).unwrap();
@@ -425,22 +433,52 @@ mod tests {
         let mut coding = Coding::default();
         coding.code = "sub1".into();
         extras.codings.push(coding);
+        extras.anonymize.push(AnonymizeRule { find: "jan".into(), replace: "[mijn regel]".into() });
         pt_core::fsutil::write_json(&dir.join(files::EXTRAS), &extras).unwrap();
 
-        let study_codes = vec![
+        let mut study = state.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.codes = vec![
             Code { id: "main1".into(), name: "Emoties".into(), ..Default::default() },
             Code { id: "sub1".into(), name: "Boosheid".into(), parent: "main1".into(), ..Default::default() },
             Code { id: "unused".into(), name: "Overig".into(), ..Default::default() },
         ];
-        preserve_study_codes(&state, &study_codes, &p.id).unwrap();
+        study.pseudonyms = vec![
+            Pseudonym { find: "Jan".into(), replace: "[naam 1]".into() },
+            Pseudonym { find: "Sanne Bakker".into(), replace: "[naam 2]".into() },
+        ];
+        preserve_from_study(&state, &study, &p.id).unwrap();
 
         let saved: ProjectExtras = pt_core::fsutil::read_json(&dir.join(files::EXTRAS)).unwrap();
         let ids: Vec<&str> = saved.codes.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["main1", "sub1"]);
+        let rules: Vec<(&str, &str)> = saved.anonymize.iter().map(|r| (r.find.as_str(), r.replace.as_str())).collect();
+        assert_eq!(rules, vec![("jan", "[mijn regel]"), ("Sanne Bakker", "[naam 2]")]);
 
         std::fs::write(dir.join(files::EXTRAS), "{").unwrap();
-        assert!(preserve_study_codes(&state, &study_codes, &p.id).is_err());
+        assert!(preserve_from_study(&state, &study, &p.id).is_err());
         assert_eq!(std::fs::read_to_string(dir.join(files::EXTRAS)).unwrap(), "{");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Deleting only the study took its pseudonym list along: the kept interviews then exported
+    /// real names, with nothing left to pseudonymise them with.
+    #[test]
+    fn interviews_kept_when_their_study_is_deleted_keep_its_pseudonyms() {
+        let root = std::env::temp_dir().join(format!("pt-studies-test-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut study = state.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.pseudonyms = vec![Pseudonym { find: "Sanne Bakker".into(), replace: "[naam 1]".into() }];
+        state.studies.save(&mut study).unwrap();
+        let mut p = state.store.create("R01", Language::Nl).unwrap();
+        p.study_id = Some(study.id.clone());
+        state.store.save(&mut p).unwrap();
+
+        remove_study(&state, &study.id, false).unwrap();
+        assert!(state.studies.load(&study.id).is_err());
+        assert_eq!(state.store.load(&p.id).unwrap().study_id, None);
+        let extras = std::fs::read_to_string(state.store.dir(&p.id).unwrap().join(files::EXTRAS)).unwrap_or_default();
+        assert!(extras.contains("Sanne Bakker") && extras.contains("[naam 1]"), "the rules are gone: {extras:?}");
 
         let _ = std::fs::remove_dir_all(&root);
     }

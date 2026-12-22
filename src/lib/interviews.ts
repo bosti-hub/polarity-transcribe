@@ -1,7 +1,7 @@
 // Helpers shared by the library, the setup screen and the editor: where an interview stands,
 // its date and its participants.
 
-import { anonymizeText, mergeRules } from "./anonymize";
+import { anonymizeCodes, anonymizeText, mergeRules } from "./anonymize";
 import type { TKey } from "./i18n";
 import type { AnonymizeRule, JobProgress, Project, Study } from "./types";
 
@@ -96,11 +96,11 @@ export function looksLikeInterviewer(name: string, study: Study | undefined, pro
  */
 export function quoteParticipant(p: Project, study: Study | undefined, speakerName: string, rules: AnonymizeRule[]): string {
   const named = study?.participants.find((x) => x.code?.trim() && plain(x.code) === plain(speakerName));
-  if (named) return named.code;
+  if (named) return anonymizeText(named.code, rules);
   const name = anonymizeText(speakerName, rules);
   if (looksLikeInterviewer(speakerName, study, p)) return (rules.length > 0 && study?.interviewerLabel?.trim()) || name;
   const own = study ? p.participantIds.map((id) => study.participants.find((x) => x.id === id)?.code).filter((c): c is string => !!c) : [];
-  return own.join(", ") || name;
+  return anonymizeText(own.join(", "), rules) || name;
 }
 
 /** Codes of the interview's participants ("R01, R02"). */
@@ -113,14 +113,47 @@ export function participantCodes(p: Project, study: Study | undefined): string {
 }
 
 /**
+ * What the study itself adds to an export, with `rules` applied (every interview's and the
+ * study's, see lib/studyRules): its name, notes and interviewer, the codebook, the tags, and the
+ * participants with the names of their attributes ("Band met Jan") as well as the values.
+ */
+export function pseudonymisedStudy(study: Study, rules: AnonymizeRule[]): Study {
+  if (rules.length === 0) return study;
+  const safe = (s: string | undefined) => anonymizeText(s ?? "", rules);
+  const names = new Map<string, string>();
+  for (const a of study.attributes) {
+    // Two attributes that become the same keep a column each.
+    const base = safe(a).trim() || "…";
+    let name = base;
+    for (let n = 2; [...names.values()].includes(name); n++) name = `${base} (${n})`;
+    names.set(a, name);
+  }
+  return {
+    ...study,
+    name: safe(study.name),
+    notes: safe(study.notes),
+    interviewer: safe(study.interviewer),
+    attributes: [...names.values()],
+    tags: (study.tags ?? []).map(safe),
+    participants: study.participants.map((p) => ({
+      ...p,
+      code: safe(p.code),
+      notes: safe(p.notes),
+      attributes: Object.fromEntries([...names].map(([a, name]) => [name, safe(p.attributes[a])])),
+    })),
+    codes: anonymizeCodes(study.codes ?? [], rules),
+  };
+}
+
+/**
  * The participants table as it leaves the app (the CSV on the Participants tab): each interview's
- * name with its own rules (`own`, by interview id) and the study's, attribute values with all of
+ * name with its own rules (`own`, by interview id) and the study's, the participants with all of
  * them together, as the study export does.
  */
 export function pseudonymisedTable(study: Study, projects: Project[], own: Map<string, AnonymizeRule[]>): { study: Study; projects: Project[] } {
   const all = mergeRules([...own.values()].flat(), study.pseudonyms);
   return {
-    study: { ...study, participants: study.participants.map((p) => ({ ...p, attributes: Object.fromEntries(Object.entries(p.attributes).map(([k, v]) => [k, anonymizeText(v, all)])) })) },
+    study: pseudonymisedStudy(study, all),
     projects: projects.map((p) => ({ ...p, name: anonymizeText(p.name, mergeRules(own.get(p.id) ?? [], study.pseudonyms)) })),
   };
 }

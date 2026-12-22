@@ -12,7 +12,8 @@
 // ones (docs/research/2026-12-coding-editor-copilot.md, section 5): every line was readable and
 // no model invented a fragment number, but a small model codes about half as much.
 
-import type { Code, CodebookEvent, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
+import type { AnonymizeRule, Code, CodebookEvent, Coding, Language, ModelLogEntry, Paragraph, Proposal, Round, RoundFragment, Transcript, CodingScope } from "./types";
+import { anonymizePieces } from "./anonymize";
 import { formatCsv } from "./csv";
 import { csvClock, formatClock, itemText, speakerName } from "./transcript";
 
@@ -1681,6 +1682,16 @@ export function passageText(t: Pick<Transcript, "paragraphs" | "speakers" | "lan
     }
   }
   return out.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The `text` of a passage from `s` to `e` (a quote, a coded passage) with `rules` applied, read with
+ * the words around it: when the passage starts or ends halfway through a name ("de Vries zei" of
+ * "Jan de Vries zei"), that half is replaced too.
+ */
+export function pseudonymisedPassage(t: Parameters<typeof passageText>[0], s: number, e: number, text: string, rules: AnonymizeRule[]): string {
+  if (rules.length === 0) return text;
+  return anonymizePieces([passageText(t, s - 5, s - 0.02), text, passageText(t, e + 0.02, e + 5)], rules)[1];
 }
 
 /** How many codings each code has. */

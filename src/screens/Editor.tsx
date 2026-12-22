@@ -84,6 +84,7 @@ import {
   mergeCodebook,
   mergeCodings,
   mergeProposals,
+  pseudonymisedPassage,
   sameCoding,
 } from "@/lib/coding";
 import { deleteStudyCode, mergeStudyCodes, mergeNote, toastMerged } from "@/components/MergeCodes";
@@ -718,11 +719,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   const changeDetails = useCallback(
     async (next: Project) => {
       if (next.studyId !== detailsRef.current.studyId) {
-        // Leaving a study, the backend wrote the codes this interview uses into its extras; without
-        // taking them over here, the next save would write them away again.
+        // Leaving a study, the backend wrote the codes this interview uses and the study's pseudonym
+        // rules into its extras; without taking them over here, the next save would write them away
+        // again (and the export would show the names).
         try {
-          const { codes } = await api.loadExtras(project.id);
-          saveExtras((current) => ({ ...current, codes }));
+          const { codes, anonymize } = await api.loadExtras(project.id);
+          saveExtras((current) => ({ ...current, codes, anonymize: anonymize ?? [] }));
         } catch (e) {
           toast(errorMessage(e), "error");
         }
@@ -1188,11 +1190,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       { text: details.interviewer ?? "", where: t("check.inInterviewer") },
       { text: details.notes ?? "", where: t("check.inNotes") },
       ...(details.tags ?? []).map((tag) => ({ text: tag, where: t("check.inTags") })),
-      ...(extras.quotes ?? []).map((q) => ({ text: q.note ?? "", where: t("check.inQuotes") })),
+      // A quote keeps the words it was saved with, also when they were changed in the transcript since.
+      ...(extras.quotes ?? []).flatMap((q) => [
+        { text: q.text ?? "", where: t("check.inQuoteText") },
+        { text: q.note ?? "", where: t("check.inQuotes") },
+      ]),
       ...(extras.codings ?? []).map((c) => ({ text: c.memo ?? "", where: t("check.inMemos") })),
       ...codebook.flatMap((c) => [
         { text: c.name, where: t("check.inCodebook") },
         { text: c.description ?? "", where: t("check.inCodebook") },
+        { text: c.memo ?? "", where: t("check.inCodebook") },
       ]),
     ],
     [details, extras.quotes, extras.codings, codebook, t],
@@ -1649,7 +1656,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           spans: pseudonymSpans(current, previewRules, q.s - 2, q.e + 2),
           noAudio: !hasAudio(project),
           line: {
-            text: anonymizeText(q.text, rules),
+            text: pseudonymisedPassage(current, q.s, q.e, q.text, rules),
             participant: quoteParticipant(details, study, nameOf(q.speaker), rules),
             interview: anonymizeText(details.name, rules),
             time: formatClock(q.s + recordingOffset(details)),

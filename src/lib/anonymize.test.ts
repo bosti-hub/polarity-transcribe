@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { anonymizeCodes, anonymizeText, anonymizeTranscript, findDetails, mergeRules, placeholderFor, pseudonymSpans } from "./anonymize";
-import { buildFragments, codedRowsCsv, passageText } from "./coding";
+import { anonymizeCodes, anonymizePieces, anonymizeText, anonymizeTranscript, findDetails, mergeRules, placeholderFor, pseudonymSpans } from "./anonymize";
+import { buildFragments, codedRowsCsv, passageText, pseudonymisedPassage } from "./coding";
 import type { Item, Transcript } from "./types";
 
 const w = (t: string, s: number): Item => ({ k: "w", t, s, e: s + 0.4, c: 0.9 });
@@ -325,11 +325,50 @@ describe("names with a filler, pause, note or listening sound inside", () => {
     expect(passageText(exported, 0, 5)).not.toMatch(/Jan|Vries|Petra/);
   });
 
+  it("are pseudonymised when the filler has punctuation, as the recogniser writes it", () => {
+    expect(anonymizeText("Ik sprak Jan [uhm], de Vries zei ze.", rules)).toBe("Ik sprak [naam 1] [uhm], zei ze.");
+    expect(anonymizeText("Jan [eh]... de [stilte 1.0s] Vries", rules)).toBe("[naam 1] [eh]... [stilte 1.0s]");
+    // A listening sound of a speaker who is named by a placeholder.
+    expect(anonymizeText("Jan [[I]: hm-hm] de Vries", rules)).toBe("[naam 1] [[I]: hm-hm]");
+  });
+
+  it("are pseudonymised in a passage that starts or ends halfway through them", () => {
+    expect(anonymizePieces(["Ik sprak Jan", "de Vries, en Jan de", "Vries zei"], rules)).toEqual(["Ik sprak [naam 1]", "[naam 1], en [naam 1]", "[naam 1] zei"]);
+    expect(anonymizePieces(["Ik sprak Jan", "en de Vries"], rules)).toEqual(["Ik sprak Jan", "en de Vries"]);
+    const said = transcript("Ik sprak Jan de Vries gisteren nog");
+    // From "de" (1.5 s) to "gisteren" (2.9 s).
+    expect(pseudonymisedPassage(said, 1.5, 2.9, passageText(said, 1.5, 2.9), rules)).toBe("[naam 1] gisteren");
+    expect(pseudonymisedPassage(said, 0, 1.4, passageText(said, 0, 1.4), rules)).toBe("Ik sprak [naam 1]");
+    expect(pseudonymisedPassage(said, 0, 1.4, "Ik sprak Jan", [])).toBe("Ik sprak Jan");
+  });
+
   it("also skips a bracketed word in the transcript's own words", () => {
     const words = transcript("Toen zei Jan [onverstaanbaar] de Vries dat").paragraphs[0].items;
     const out = anonymizeTranscript({ ...t, paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules).transcript;
     expect(out.paragraphs[0].items.map((i) => (i.k === "w" ? i.t : "")).join(" ")).toBe("Toen zei [naam 1] [onverstaanbaar] dat");
     expect(pseudonymSpans({ paragraphs: [{ ...t.paragraphs[0], items: words }] }, rules, 0, 10)).toEqual([[1, 2.9]]);
+  });
+});
+
+describe("names written another way that looks the same", () => {
+  const rules = [{ find: "José Peeters", replace: "[naam 1]" }, { find: "O'Brien", replace: "[naam 2]" }, { find: "Anne-Marie", replace: "[naam 3]" }];
+
+  it("are found with their accents stored apart, as macOS writes file names", () => {
+    const title = "Interview José Peeters".normalize("NFD");
+    expect(title).not.toBe("Interview José Peeters");
+    expect(anonymizeText(title, rules)).toBe("Interview [naam 1]");
+    expect(anonymizeText("Interview José Peeters", [{ find: "josé".normalize("NFD"), replace: "[X]" }])).toBe("Interview [X] Peeters");
+    // Another name that only starts the same is left alone, whichever way it is written.
+    for (const form of ["NFC", "NFD"]) expect(anonymizeText("René".normalize(form), [{ find: "Rene", replace: "[X]" }])).toBe("René".normalize(form));
+  });
+
+  it("are found with the apostrophes and hyphens Word types", () => {
+    expect(anonymizeText("O’Brien en Anne‑Marie", rules)).toBe("[naam 2] en [naam 3]");
+  });
+
+  it("are listed by the check, once", () => {
+    const found = findDetails(transcript("Dit is José".normalize("NFD")), { glossary: ["José"], rules: [], keep: [], outside: [{ text: "Met José".normalize("NFD"), where: "titel" }] });
+    expect(found.map((d) => [d.term.normalize("NFC"), d.count, d.outside])).toEqual([["José", 1, ["titel"]]]);
   });
 });
 

@@ -94,12 +94,15 @@ export function CodebookLogDialog({
   onClose,
   study,
   rules,
+  blocked,
 }: {
   open: boolean;
   onClose: () => void;
   study: Study;
   /** Every interview's pseudonymisation rules and the study's, as the codebook export uses them. */
   rules: AnonymizeRule[];
+  /** Says so, and is true, when a pseudonymised file cannot be made now. */
+  blocked: (anon: boolean) => boolean;
 }) {
   const t = useT();
   const [pseudo, setPseudo] = useState(true);
@@ -115,6 +118,7 @@ export function CodebookLogDialog({
   }, [study.codebookLog, lang]);
 
   const save = async () => {
+    if (blocked(pseudo)) return;
     // Code names, descriptions and the study's name can hold names: pseudonymised like the codebook.
     const use = pseudo ? rules : [];
     const path = await pickSavePath(`${anonymizeText(study.name, use)} - ${t("codebookLog.file")}.md`, "md");

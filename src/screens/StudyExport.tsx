@@ -15,14 +15,15 @@ import { HelpLink } from "@/help/HelpLink";
 import { api, errorMessage } from "@/lib/api";
 import { loadLinkedTranscript, waitForLink } from "@/lib/link";
 import { translate, useT } from "@/lib/i18n";
-import { exportContext, isoDay, interviewDate, participantCodes } from "@/lib/interviews";
+import { exportContext, isoDay, interviewDate, participantCodes, pseudonymisedStudy } from "@/lib/interviews";
 import { hasAudio } from "@/lib/manual";
 import { pickFolder } from "@/lib/platform";
 import { exportShare } from "@/lib/share";
+import { loadStudyRules } from "@/lib/studyRules";
 import { useApp } from "@/lib/store";
-import type { AnonymizeRule, Project, Study } from "@/lib/types";
+import type { Project, Study } from "@/lib/types";
 import { participantsCsv } from "./Participants";
-import { studyQuoteItems, useStudyData } from "./StudyTools";
+import { studyQuoteItems, useStudyData, useStudyRules } from "./StudyTools";
 
 function join(dir: string, name: string): string {
   const sep = dir.includes("\\") ? "\\" : "/";
@@ -70,23 +71,19 @@ export function StudyExportDialog({
 
   // Quotes tab: the quotes of every transcribed interview in the study.
   const quoteData = useStudyData(study ? projects : [], QUOTE_DATA);
-  const totalRuleCount = useMemo(() => {
-    if (!study) return 0;
-    const all = [
-      ...study.pseudonyms,
-      ...(quoteData ?? []).flatMap((d) => d.extras?.anonymize ?? []),
-    ];
-    return mergeRules(all, []).length;
-  }, [study, quoteData]);
+  const studyRules = useStudyRules(study, projects);
+  const everyRule = studyRules?.rules;
+  const totalRuleCount = everyRule?.length ?? study?.pseudonyms.length ?? 0;
   const quoteSource = useMemo<QuoteSource>(
     () => ({
-      name: (pseudo) => (pseudo && study ? anonymizeText(study.name, study.pseudonyms) : study?.name ?? ""),
-      count: quoteData && study ? studyQuoteItems(quoteData, study, false).length : 0,
+      // Without every interview's rules the study's name can show one of its people.
+      name: (pseudo) => (!pseudo ? (study?.name ?? "") : studyRules?.missing.length ? t("interview.study") : anonymizeText(study?.name ?? "", everyRule ?? [])),
+      count: quoteData && everyRule && study ? studyQuoteItems(quoteData, study, false).length : 0,
       hasPseudonyms: totalRuleCount > 0,
       hasAudio: quoteData ? quoteData.some((d) => hasAudio(d.project) && (d.extras?.quotes?.length ?? 0) > 0) : true,
       build: (pseudo) => (quoteData && study ? studyQuoteItems(quoteData, study, pseudo) : []),
     }),
-    [quoteData, study, totalRuleCount],
+    [quoteData, study, studyRules, everyRule, totalRuleCount, t],
   );
   const quoteExport = useQuoteExport(quoteSource, onClose);
   const onQuotes = tab === "quotes";
@@ -104,12 +101,13 @@ export function StudyExportDialog({
     try {
       const parent = await pickFolder();
       if (!parent) return;
-      const studyOnlyRules = anonymize ? mergeRules([], study.pseudonyms) : [];
-      const safeStudyName = anonymizeText(study.name, studyOnlyRules);
-      const dir = join(parent, sanitizeFileName(safeStudyName, "x").slice(0, -2));
+      // For the study's name and codebook, the tags and the participants: every interview's rules,
+      // also of the interviews that are not exported.
+      const allRules = anonymize ? await loadStudyRules(study, projects) : [];
+      const safeStudy = pseudonymisedStudy(study, allRules);
+      const dir = join(parent, sanitizeFileName(safeStudy.name, "x").slice(0, -2));
       const used = new Set<string>();
       const forQdpx: QdpxInterview[] = [];
-      const allRules: AnonymizeRule[] = [...studyOnlyRules];
       let missing = 0;
       setProgress({ done: 0, total: selected.length });
 
@@ -120,9 +118,8 @@ export function StudyExportDialog({
           throw new Error(`${project.name}: ${errorMessage(e)}`);
         });
         const rules = anonymize ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
-        if (anonymize) allRules.push(...(extras.anonymize ?? []));
-        const context = exportContext(project, study);
-        const codes = participantCodes(project, study);
+        const context = exportContext(project, safeStudy);
+        const codes = participantCodes(project, safeStudy);
         const name = anonymizeText(project.name, rules);
         const base = codes ? `${codes} - ${name}` : name;
         const result = await exportTranscript(transcript, { ...context, format, timestamps, numbering, uiLanguage, clean, anonymize: rules, notation });
@@ -133,13 +130,15 @@ export function StudyExportDialog({
           const copied = await api.copyOriginal(project.id, join(join(dir, t("studyExport.audioFolder")), uniqueName(base, ext, used)));
           if (!copied) missing++;
         }
-        // Names can also be in the interview's title, notes, interviewer and tags (the tags below,
-        // once every interview's rules are known).
+        // Names can also be in the interview's title, notes, interviewer and tags. Tags are shared by
+        // the study's interviews (a set in the .qdpx): one tag gets one name, with every rule, or
+        // "Familie Bakker" stays raw in the interviews without that rule.
         const safeProject: Project = {
           ...project,
           name,
           notes: anonymizeText(project.notes, rules),
           interviewer: anonymizeText(project.interviewer, rules),
+          tags: project.tags.map((tag) => anonymizeText(tag, allRules)),
         };
         forQdpx.push({
           project: safeProject,
@@ -150,50 +149,21 @@ export function StudyExportDialog({
         setProgress({ done: i + 1, total: selected.length });
       }
 
-      const mergedStudyRules = anonymize ? mergeRules(allRules, []) : [];
-      // Tags are shared by the study's interviews (a set in the .qdpx): one tag gets one name, with
-      // every interview's rules, or "Familie Bakker" stays raw in the interviews without that rule.
-      for (const x of forQdpx) x.project = { ...x.project, tags: x.project.tags.map((tag) => anonymizeText(tag, mergedStudyRules)) };
       const selectedParticipantIds = new Set(forQdpx.flatMap((x) => x.project.participantIds));
-      const safeStudy: Study = anonymize
-        ? {
-            ...study,
-            name: anonymizeText(study.name, mergedStudyRules),
-            notes: anonymizeText(study.notes, mergedStudyRules),
-            interviewer: anonymizeText(study.interviewer, mergedStudyRules),
-            participants: study.participants
-              .filter((p) => selectedParticipantIds.has(p.id))
-              .map((p) => ({
-                ...p,
-                notes: anonymizeText(p.notes, mergedStudyRules),
-                attributes: Object.fromEntries(
-                  Object.entries(p.attributes).map(([k, val]) => [k, anonymizeText(val, mergedStudyRules)]),
-                ),
-              })),
-            codes: (study.codes ?? []).map((c) => ({
-              ...c,
-              name: anonymizeText(c.name, mergedStudyRules),
-              description: anonymizeText(c.description, mergedStudyRules),
-              memo: anonymizeText(c.memo, mergedStudyRules),
-            })),
-          }
-        : {
-            ...study,
-            participants: study.participants.filter((p) => selectedParticipantIds.has(p.id)),
-          };
+      const exported: Study = { ...safeStudy, participants: safeStudy.participants.filter((p) => selectedParticipantIds.has(p.id)) };
 
-      if (csv && safeStudy.participants.length > 0) {
-        const text = "﻿" + participantsCsv(safeStudy, forQdpx.map((x) => x.project), uiLanguage === "nl" ? ";" : ",");
+      if (csv && exported.participants.length > 0) {
+        const text = "﻿" + participantsCsv(exported, forQdpx.map((x) => x.project), uiLanguage === "nl" ? ";" : ",");
         await api.writeFile(join(dir, uniqueName(t("library.tabParticipants"), "csv", used)), new TextEncoder().encode(text));
       }
       if (qdpx) {
-        const bytes = buildQdpx(safeStudy, forQdpx, {
+        const bytes = buildQdpx(exported, forQdpx, {
           uiLanguage,
-          projectName: safeStudy.name,
+          projectName: exported.name,
           version,
           coderName: useApp.getState().settings.coderName,
         });
-        await api.writeFile(join(dir, uniqueName(safeStudy.name, "qdpx", used)), bytes);
+        await api.writeFile(join(dir, uniqueName(exported.name, "qdpx", used)), bytes);
       }
 
       onClose();

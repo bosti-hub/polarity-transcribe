@@ -96,6 +96,8 @@ pub fn export(store: &Store, kind: Kind, study: Option<&Study>, projects: &[Proj
         s.voice_recognition = false;
         if kind == Kind::Interviews {
             s.participants.retain(|x| projects.iter().any(|p| p.participant_ids.contains(&x.id)));
+            // The codebook's history goes with the whole study only: it names other interviews.
+            s.codebook_log.clear();
         }
         s
     });
@@ -568,6 +570,7 @@ fn merge_study(here: &mut Study, theirs: &Study) -> (HashMap<String, String>, Ha
 mod tests {
     use super::*;
     use crate::asr::Language;
+    use crate::study::CodebookEvent;
     use std::path::PathBuf;
 
     static LOCK: Mutex<()> = Mutex::new(());
@@ -652,6 +655,25 @@ mod tests {
 
         let _ = fs::remove_dir_all(&a.root);
         let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// One interview took the study's codebook log along, which names the study's other interviews.
+    #[test]
+    fn one_interview_does_not_take_the_names_of_the_others() {
+        let a = place();
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        study.codebook_log.push(CodebookEvent { kind: "checked".into(), names: vec!["Stress".into(), "Interview Piet Kuipers".into()], ..Default::default() });
+        a.studies.save(&mut study).unwrap();
+        let one = interview(&a, "Interview 1", Some(&study));
+        let log = |kind: Kind| {
+            let zip = a.root.join("uit.zip");
+            export(&a.store, kind, Some(&study), std::slice::from_ref(&one), &zip).unwrap();
+            read_manifest(&zip).unwrap().study.unwrap().codebook_log
+        };
+        assert!(log(Kind::Interviews).is_empty());
+        assert_eq!(log(Kind::Study), study.codebook_log);
+        let _ = fs::remove_dir_all(&a.root);
     }
 
     /// A damaged archive (here: the second interview's audio) used to leave the study and the

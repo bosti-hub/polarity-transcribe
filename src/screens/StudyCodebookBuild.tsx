@@ -37,7 +37,7 @@ import { codeColor, codeLabel } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { participantCodes } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
-import type { Code, Project, ProjectExtras, Study } from "@/lib/types";
+import type { AnonymizeRule, Code, Project, ProjectExtras, Study } from "@/lib/types";
 
 const AREA =
   "w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed text-fg outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -49,11 +49,17 @@ export function StudyCodebookBuild({
   onClose,
   study,
   items,
+  rules,
 }: {
   open: boolean;
   onClose: () => void;
   study: Study;
   items: { project: Project; extras: ProjectExtras }[];
+  /**
+   * Every interview's rules and the study's, as the study's exports use them: a code named after
+   * someone in one interview must not show the name next to the pseudonym of another.
+   */
+  rules: AnonymizeRule[];
 }) {
   const t = useT();
   const lang = useApp((s) => s.settings.uiLanguage);
@@ -92,14 +98,14 @@ export function StudyCodebookBuild({
     return items
       .map(({ project, extras }, i) => {
         const codings = (extras.codings ?? []).filter((c) => coderOf(c, me) === me);
-        let label = anonymizeText(participantCodes(project, study), study.pseudonyms) || `${t("build.interview")} ${i + 1}`;
+        let label = anonymizeText(participantCodes(project, study), rules) || `${t("build.interview")} ${i + 1}`;
         const n = (seen.get(label) ?? 0) + 1;
         seen.set(label, n);
         if (n > 1) label = `${label} (${n})`;
         return { id: project.id, label, codings, proposals: extras.proposals ?? [], rules: mergeRules(extras.anonymize ?? [], study.pseudonyms) };
       })
       .filter((iv) => iv.codings.length > 0);
-  }, [items, study, me, t]);
+  }, [items, study, rules, me, t]);
 
   // How often each code is used by anyone (every coder, and waiting proposals): which code of a
   // group is kept, and whether a code the model left out may go.
@@ -111,10 +117,8 @@ export function StudyCodebookBuild({
   const use = (id: string) => usage.get(id) ?? 0;
 
   const text = useMemo(
-    // Every interview's rules and the study's, as the study's exports use them: a code named after
-    // someone in one interview must not show the name next to the pseudonym of another.
-    () => (open ? buildCodebookPackage({ lang, codes, interviews, context, rules: mergeRules(items.flatMap((i) => i.extras.anonymize ?? []), study.pseudonyms) }) : ""),
-    [open, lang, codes, interviews, context, items, study.pseudonyms],
+    () => (open ? buildCodebookPackage({ lang, codes, interviews, context, rules }) : ""),
+    [open, lang, codes, interviews, context, rules],
   );
 
   // The numbering of this package, remembered whenever it can have been copied.

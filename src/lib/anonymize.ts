@@ -10,31 +10,54 @@ import type { AnonymizeRule, Code, Item, Paragraph, Transcript } from "./types";
 
 /**
  * What may stand between two words of a term: spaces, and between them any bracketed tokens: a
- * filler ("[uhm]"), a pause tag, a note or a listening sound ("[Interviewer: ja]"). Text taken
- * from the transcript as a string (quotes, coded passages, fragments for a language model)
- * holds them, so "Jan [uhm] de Vries" must match "Jan de Vries" there as it does in the export.
+ * filler ("[uhm]", "[uhm],"), a pause tag, a note or a listening sound ("[Interviewer: ja]"; the
+ * name in it can be a placeholder with brackets of its own). Text taken from the transcript as a
+ * string (quotes, coded passages, fragments for a language model) holds them, so "Jan [uhm], de
+ * Vries" must match "Jan de Vries" there as it does in the export.
  */
-const TOKENS = "(?:\\[[^\\[\\]]*\\]\\s+)*";
+const TOKEN = "\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\][,.;:!?…]*";
+const TOKENS = `(?:${TOKEN}\\s+)*`;
 const GAP = `\\s+${TOKENS}`;
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function escapeTerm(term: string): string {
-  return escapeRe(term).replace(/\s+/g, GAP);
+/**
+ * A pattern for a piece of a term that also finds the ways of writing it that look the same: an
+ * accented letter as one character or as a letter with a separate accent (macOS writes file names
+ * the second way, and an interview is named after its file), and straight or typographic
+ * apostrophes and hyphens (Word changes them while typing).
+ */
+const escapeRe = (s: string) =>
+  Array.from(s.normalize("NFC"), (ch) => {
+    if (/['’‘ʼ]/.test(ch)) return "['’‘ʼ]";
+    if (/[-‐‑–]/.test(ch)) return "[-‐‑–]";
+    const apart = ch.normalize("NFD");
+    return apart === ch ? plain(ch) : `(?:${plain(ch)}|${plain(apart)})`;
+  }).join("");
+
+function escapeTerm(term: string, gap = GAP): string {
+  return term.split(/\s+/).map(escapeRe).join(gap);
 }
+
+/** Around a whole word: no letter, digit or separate accent ("Rene" is not the start of "René"). */
+const BEFORE = "(?<![\\p{L}\\p{N}\\p{M}])";
+const AFTER = "(?![\\p{L}\\p{N}\\p{M}])";
 
 /** The bracketed tokens a match skipped between the words of its term; they stay, after the pseudonym. */
 function skipped(matched: string, core: string): string[] {
   const re = new RegExp(`^${core.split(/\s+/).map(escapeRe).join(`\\s+(${TOKENS})`)}$`, "iu");
   const gaps = re.exec(matched)?.slice(1) ?? [];
-  return gaps.flatMap((gap) => gap.match(/\[[^[\]]*\]/g) ?? []);
+  return gaps.flatMap((gap) => gap.match(new RegExp(TOKEN, "gu")) ?? []);
 }
 
-/** Regex that finds a term as a whole word, case-insensitively; null for an empty term. */
-export function wholeWord(term: string): RegExp | null {
+/**
+ * Regex that finds a term as a whole word, case-insensitively; null for an empty term. `gap` is
+ * what may stand between its words (default: also a filler, pause, note or listening sound).
+ */
+export function wholeWord(term: string, gap = GAP): RegExp | null {
   const core = term.trim();
   if (!core) return null;
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeTerm(core)}(?![\\p{L}\\p{N}])`, "giu");
+  return new RegExp(`${BEFORE}${escapeTerm(core, gap)}${AFTER}`, "giu");
 }
 
 interface CompiledRules {
@@ -60,7 +83,7 @@ function compileRules(rules: AnonymizeRule[]): CompiledRules | null {
     unique.push(e);
   }
   unique.sort((a, b) => b.core.length - a.core.length);
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${unique.map((e) => escapeTerm(e.core)).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  const re = new RegExp(`${BEFORE}(?:${unique.map((e) => escapeTerm(e.core)).join("|")})${AFTER}`, "giu");
   return {
     re,
     lookup: (matched) => {
@@ -108,6 +131,28 @@ export function anonymizeText(text: string, rules: AnonymizeRule[], counts?: num
   const compiled = compileRules(rules);
   if (!compiled) return text;
   return replaceIn(compiled, text, counts);
+}
+
+/** Stands where a text was cut; as a bracketed token, a match may skip it. */
+const CUT = "[\u0000]";
+
+/**
+ * Replace in pieces of one text (a passage with the words before and after it, the fragments of a
+ * turn): a name cut in two by the edge of a piece ("… van J." and "de Vries zei …") is replaced in
+ * both. On its own, neither half would match the rule, and the half would stay as it is.
+ */
+export function anonymizePieces(pieces: string[], rules: AnonymizeRule[]): string[] {
+  const compiled = compileRules(rules);
+  if (!compiled) return pieces;
+  return pieces
+    .join(` ${CUT} `)
+    .replace(compiled.re, (matched) => {
+      const hit = compiled.lookup(matched);
+      if (!hit) return matched;
+      return replacement(compiled, matched, hit).replaceAll(CUT, () => [CUT, hit.replace].filter(Boolean).join(" "));
+    })
+    .split(CUT)
+    .map((s) => s.trim());
 }
 
 /** Replace in the words of a paragraph in one pass; a match across several words becomes one word. */
@@ -348,8 +393,11 @@ const NOT_NAMES = new Set([
 const PARTICLES = new Set(["de", "van", "der", "den", "ter", "ten", "te", "het", "la", "le", "von", "da", "di", "du"]);
 
 /** "Vries" yes; "ik", "NL" and "I" no. */
-const isCapitalised = (w: string) => /^\p{Lu}\p{Ll}/u.test(w);
-const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+const isCapitalised = (w: string) => /^\p{Lu}\p{M}*\p{Ll}/u.test(w);
+const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu, "");
+
+/** A term as the check compares it: whatever its case, spacing or the way its accents are stored. */
+const keyOf = (term: string) => term.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
 
 /** The text of each paragraph as the check reads it: its words, without fillers. */
 export function detailTexts(t: Pick<Transcript, "paragraphs">): string[] {
@@ -508,7 +556,7 @@ export function findDetails(
 
   const items = new Map<string, { term: string; weight: Map<DetailKind, number>; first: [number, number] }>();
   const add = (term: string, kind: DetailKind, weight: number, para: number, at: number) => {
-    const key = term.toLowerCase().replace(/\s+/g, " ");
+    const key = keyOf(term);
     let d = items.get(key);
     if (!d) {
       d = { term, weight: new Map(), first: [para, at] };
@@ -555,7 +603,7 @@ export function findDetails(
   const rules = mergeRules(opts.rules, []);
   const remaining = allTexts.map((text) => anonymizeText(text, rules));
   const remainingOutside = outside.map((o) => ({ where: o.where, text: anonymizeText(o.text, rules) }));
-  const keep = new Set(opts.keep.map((k) => k.trim().toLowerCase().replace(/\s+/g, " ")));
+  const keep = new Set(opts.keep.map((k) => keyOf(k.trim())));
   const out: Detail[] = [];
   for (const [key, d] of items) {
     if (keep.has(key)) continue;
