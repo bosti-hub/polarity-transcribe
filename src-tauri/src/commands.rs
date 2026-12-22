@@ -938,23 +938,62 @@ pub async fn preview_clip(
     let source = playback_of(&state, &id)?;
     let (start, end) = passage(start, end)?;
     let end = end.min(start + 15.0);
-    // In the interview's own folder: nothing of it goes to the system's temporary files.
-    let to = source.with_file_name(format!("voice-preview-{}.wav", pt_core::study::new_id()));
-    tauri::async_runtime::spawn_blocking(move || {
-        let made = cut_clip(&source, &to, start, end, voice.as_deref(), &bleeps.unwrap_or_default());
-        let bytes = made.and_then(|()| std::fs::read(&to).map_err(|e| e.to_string()));
-        let _ = std::fs::remove_file(&to);
-        bytes.map(tauri::ipc::Response::new)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    // In memory only: no file of it is written anywhere.
+    tauri::async_runtime::spawn_blocking(move || heard(&source, start, end, voice.as_deref(), &bleeps.unwrap_or_default()).map(tauri::ipc::Response::new))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// A passage as the bytes of a .wav file.
+fn heard(source: &std::path::Path, start: f64, end: f64, voice: Option<&str>, bleeps: &[(f64, f64)]) -> CmdResult<Vec<u8>> {
+    const RATE: u32 = pt_core::disguise::RATE;
+    let sound = render_clip(source, start, end, voice, bleeps, |cmd| {
+        cmd.args(["-ar", &RATE.to_string(), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"]);
+    })?;
+    let n = sound.len() as u32;
+    let mut wav = Vec::with_capacity(44 + sound.len());
+    for part in [&b"RIFF"[..], &(36 + n).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &1u16.to_le_bytes()] {
+        wav.extend_from_slice(part);
+    }
+    for part in [&RATE.to_le_bytes()[..], &(RATE * 2).to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes(), b"data", &n.to_le_bytes()] {
+        wav.extend_from_slice(part);
+    }
+    wav.extend_from_slice(&sound);
+    Ok(wav)
 }
 
 fn cut_clip(source: &std::path::Path, to: &std::path::Path, start: f64, end: f64, voice: Option<&str>, bleeps: &[(f64, f64)]) -> CmdResult<()> {
-    use pt_core::{disguise, ffmpeg};
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
     }
+    let ext = to.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let made = render_clip(source, start, end, voice, bleeps, |cmd| {
+        match ext.as_str() {
+            "wav" => cmd.args(["-c:a", "pcm_s16le"]),
+            // 44.1 kHz: some players handle MP3 at the app's 16 kHz badly.
+            "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
+            _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
+        };
+        cmd.arg(to);
+    });
+    if made.is_err() {
+        // FFmpeg leaves an empty file behind, which would look like an exported quote.
+        let _ = std::fs::remove_file(to);
+    }
+    made.map(|_| ())
+}
+
+/// The passage, in one channel, with the disguised voice and the beeps, to where `output` (FFmpeg's
+/// last arguments) sends it; what goes to `pipe:1` comes back.
+fn render_clip(
+    source: &std::path::Path,
+    start: f64,
+    end: f64,
+    voice: Option<&str>,
+    bleeps: &[(f64, f64)],
+    output: impl FnOnce(&mut std::process::Command),
+) -> CmdResult<Vec<u8>> {
+    use pt_core::{disguise, ffmpeg};
     let mut cmd = ffmpeg::ffmpeg_command();
     cmd.arg("-y");
     // A disguised voice is made here and handed to FFmpeg for the beeps and the file format.
@@ -979,27 +1018,16 @@ fn cut_clip(source: &std::path::Path, to: &std::path::Path, start: f64, end: f64
     // The filters leave one channel, but aeval (the beeps) passes it on as "1 channels", without
     // saying which, and the AAC encoder (.m4a) refuses that. Naming it here settles it.
     cmd.args(["-ac", "1"]);
-    let ext = to.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    match ext.as_str() {
-        "wav" => cmd.args(["-c:a", "pcm_s16le"]),
-        // 44.1 kHz: some players handle MP3 at the app's 16 kHz badly.
-        "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
-        _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
-    };
-    cmd.arg(to);
-    let made = match &spoken {
+    output(&mut cmd);
+    match &spoken {
         Some(samples) => ffmpeg::feed_mono(cmd, samples).map_err(|e| format!("{e:#}")),
         None => match cmd.output() {
-            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) if out.status.success() => Ok(out.stdout),
             Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
             Err(e) => Err(format!("could not start FFmpeg: {e}")),
         },
-    };
-    made.map_err(|e| {
-        // FFmpeg leaves an empty file behind, which would look like an exported quote.
-        let _ = std::fs::remove_file(to);
-        format!("FFmpeg could not cut the passage: {e}")
-    })
+    }
+    .map_err(|e| format!("FFmpeg could not cut the passage: {e}"))
 }
 
 /// How far the beep starts before the word's recognised start, and ends before its recognised
@@ -1160,6 +1188,14 @@ mod tests {
                 }
             }
         }
+        // To listen to it first: the same as sound in memory, with no file beside the recording.
+        for voice in [None, Some("neutral")] {
+            let wav = super::heard(&source, 0.2, 1.8, voice, &[(0.8, 1.2)]).unwrap();
+            assert_eq!(&wav[..4], b"RIFF");
+            assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize, wav.len() - 44);
+            assert!((wav.len() as f64 / 32_000.0 - 1.6).abs() < 0.1, "{}", wav.len());
+        }
+        assert!(super::heard(&source, 0.2, 1.8, Some("opera"), &[]).is_err());
         // A fragment that cannot be cut leaves no empty file.
         let to = root.join("none.m4a");
         assert!(cut_clip(&root.join("gone.wav"), &to, 0.0, 1.0, None, &[]).is_err());

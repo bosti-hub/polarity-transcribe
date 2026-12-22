@@ -24,7 +24,7 @@ related: record-import, record-watch-folder, transcribe-queue, export-formats
 
 ## Subtitles in the video
 
-A separate `.srt` file has to stay with its video. With {ui:batch.embed} the app makes a copy of every video that has the subtitles in it, such as `lecture 1 (subtitled).mp4`. In a player such as VLC, QuickTime or the one in Windows you switch them on and off in the subtitle menu. Picture and sound are copied unchanged: that is quick and nothing is lost, but the copy is as large as the video. Your own video stays as it is. The subtitles are not burned into the picture: a website or program that ignores subtitle tracks does not show them.
+A separate `.srt` file has to stay with its video. With {ui:batch.embed} the app makes a copy of every video that has the subtitles in it, such as `lecture 1 (subtitled).mp4`. In a player such as VLC (free, for Windows and Mac) or QuickTime you switch them on and off in the subtitle menu; not every player can. Picture and sound are copied unchanged: that is quick and nothing is lost, but the copy is as large as the video. Your own video stays as it is. The subtitles are not burned into the picture: a website or program that ignores subtitle tracks does not show them.
 
 ::: beginner When should I use Batch instead of the normal queue?
 Use {ui:batch.title} when you want quick text or subtitle files from many recordings without checking them in the app. For interviews you plan to proofread, pseudonymise or code, drop them onto the start screen or into a study and use [[transcribe-queue|the normal queue]].

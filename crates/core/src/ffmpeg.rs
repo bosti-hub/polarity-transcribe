@@ -269,15 +269,17 @@ pub fn audio_duration(path: &Path) -> Option<f64> {
     probe.duration.or_else(counted)
 }
 
-/// Run `cmd` (FFmpeg reading raw mono f32 from `pipe:0`) with `samples` as its input.
-pub fn feed_mono(cmd: Command, samples: &[f32]) -> Result<()> {
+/// Run `cmd` (FFmpeg reading raw mono f32 from `pipe:0`) with `samples` as its input; what it writes
+/// to `pipe:1` comes back.
+pub fn feed_mono(cmd: Command, samples: &[f32]) -> Result<Vec<u8>> {
     feed(cmd, samples.iter().flat_map(|v| v.to_le_bytes()).collect())
 }
 
-/// Run `cmd` (FFmpeg reading from `pipe:0`) with `bytes` as its input; an error says what it said.
-pub fn feed(mut cmd: Command, bytes: Vec<u8>) -> Result<()> {
+/// Run `cmd` (FFmpeg reading from `pipe:0`) with `bytes` as its input; what it writes to `pipe:1`
+/// comes back, and an error says what it said.
+pub fn feed(mut cmd: Command, bytes: Vec<u8>) -> Result<Vec<u8>> {
     use std::io::Write;
-    cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().context("could not start FFmpeg")?;
     let mut stdin = child.stdin.take().context("FFmpeg has no input")?;
     // On its own thread: FFmpeg can stop reading to report an error, and both would wait.
@@ -287,7 +289,8 @@ pub fn feed(mut cmd: Command, bytes: Vec<u8>) -> Result<()> {
     if !out.status.success() {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }
-    fed.context("FFmpeg did not take all of it")
+    fed.context("FFmpeg did not take all of it")?;
+    Ok(out.stdout)
 }
 
 /// Decode a (range of a) file fully into memory as mono f32.

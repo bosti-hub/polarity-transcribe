@@ -24,7 +24,7 @@ Met {ui:batch.title} zet je een hele map met opnames in één keer om naar tekst
 
 ## Ondertitels in de video
 
-Een los `.srt`-bestand moet je bij de video houden. Met {ui:batch.embed} maakt de app van elke video een kopie waar de ondertitels in zitten, zoals `les 1 (ondertiteld).mp4`. In een speler als VLC, QuickTime of de app van Windows zet je ze aan en uit via het ondertitelmenu. Beeld en geluid worden ongewijzigd gekopieerd: dat gaat snel en zonder verlies, maar de kopie is even groot als de video. Je eigen video blijft zoals hij is. De ondertitels zijn niet in het beeld gebrand: een website of programma dat ondertitelsporen negeert, laat ze niet zien.
+Een los `.srt`-bestand moet je bij de video houden. Met {ui:batch.embed} maakt de app van elke video een kopie waar de ondertitels in zitten, zoals `les 1 (ondertiteld).mp4`. In een speler zoals VLC (gratis, voor Windows en Mac) of QuickTime zet je ze aan en uit via het ondertitelmenu; niet elke speler kan dat. Beeld en geluid worden ongewijzigd gekopieerd: dat gaat snel en zonder verlies, maar de kopie is even groot als de video. Je eigen video blijft zoals hij is. De ondertitels zijn niet in het beeld gebrand: een website of programma dat ondertitelsporen negeert, laat ze niet zien.
 
 ::: beginner Wanneer kies ik Batch en wanneer de gewone wachtrij?
 Gebruik {ui:batch.title} als je snel veel bestanden wilt omzetten naar tekst of ondertitels zonder ze in de app na te kijken. Wil je interviews nakijken, pseudonimiseren of coderen, sleep ze dan op het startscherm of in een studie en gebruik [[transcribe-queue|de gewone wachtrij]].

@@ -322,8 +322,8 @@ pitch, the intonation, the background noise and the fine detail of the voice are
 file, so they cannot be restored from it. The TV voice keeps the speaker's intonation on another
 pitch; undoing it is hard but not impossible. In all three, the words, the pronunciation, the tempo
 and the pauses stay, by which someone who knows the speaker may recognise them. The random settings
-of a fragment are not stored. Listening to a voice before exporting writes a short sound file in the
-interview's folder and removes it at once.
+of a fragment are not stored. Listening to a voice before exporting happens in memory; no file is
+written.
 
 Once exported, those files are outside the application's control and are not removed when a
 project is deleted.

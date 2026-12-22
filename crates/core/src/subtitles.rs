@@ -83,7 +83,7 @@ pub fn embed(video: &Path, srt: &str, language: &str, to: &Path) -> Result<()> {
     cmd.args(["-metadata:s:s:0", &format!("language={}", language_code(language)), "-disposition:s:0", "default"]);
     cmd.args(["-f", format]).arg(&part);
     let made = ffmpeg::feed(cmd, srt.as_bytes().to_vec())
-        .and_then(|()| std::fs::rename(&part, to).with_context(|| format!("could not write {}", to.display())));
+        .and_then(|_| std::fs::rename(&part, to).with_context(|| format!("could not write {}", to.display())));
     if made.is_err() {
         let _ = std::fs::remove_file(&part);
     }
