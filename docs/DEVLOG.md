@@ -21,12 +21,14 @@ commits "QA: ..." say what was fixed. What is worth remembering:
 - **Leaving a study** must take along what the interview needs of it: its codes and its pseudonym rules.
 - **Transcribing again** works in the job folder and replaces text and audio together at the end, so
   Stop, a failure or a crash leaves the corrected transcript as it was.
-- **A window that macOS hides is suspended** after a while (screen off, or covered by another
-  window), and batch runs and the watched folder are driven from the window. `backgroundThrottling` is
-  therefore off in `tauri.conf.json` (macOS 14 and later).
+- **A window that macOS hides is suspended** once nothing happens in it (screen off, or covered by
+  another window). A batch run goes on, because every progress event wakes the page, but the watched
+  folder looks every 15 seconds with a timer and stood still: a new recording was not taken in 75 s.
+  With `backgroundThrottling` off in `tauri.conf.json` (macOS 14 and later) it was taken after 26 s.
 - **Speed on an idle GPU** (Apple M5): 43 s of audio in 8.5 s for the whole job, short as it is.
-- **Large study** (60 interviews of 90 minutes, 9,000 passages): the codebook opens in 0.8 s and the
-  matrix in 6 s; the passages are drawn 400 at a time.
+- **Large study** (60 interviews of 90 minutes, 9,000 passages, in the built app): Codes opens in 1.1 s,
+  Analysis in 0.9 s (4.7 s before the passages were drawn 400 at a time), the matrix at once. One of
+  those interviews opens in the editor in 1.8 s, and a key press takes 36 ms.
 
 ## 22 December 2026: checking 1.0.1 on the Mac
 
