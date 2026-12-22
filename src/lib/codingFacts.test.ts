@@ -46,7 +46,37 @@ describe("coding facts", () => {
 
   it("knows a codebook a language model built", () => {
     const built = { ...study, codebookLog: [{ at: 5, kind: "built", model: "Opus" }] } as unknown as Study;
-    expect(codingFacts(built, [item("1", { codings: [coding({})] })], "Ik")!.model).toMatchObject({ names: ["Opus"], codebook: true, interviews: 0 });
+    expect(codingFacts(built, [item("1", { codings: [coding({})] })], "Ik")!.model).toMatchObject({ names: [], builder: "Opus", codebook: true, interviews: 0 });
+    // The model that coded is not named as the one that built the codebook.
+    const both = codingFacts(built, [item("1", { codings: [coding({})], modelLog: [log("answer", 1, { model: "Sonnet" })] })], "Ik")!;
+    expect(both.model).toMatchObject({ names: ["Sonnet"], builder: "Opus" });
+  });
+});
+
+it("knows that a language model wrote descriptions of codes, unless that was undone", () => {
+  const events = [{ at: 5, kind: "descriptions", model: "Opus", n: 2 }];
+  const taken = { ...study, codebookLog: events } as unknown as Study;
+  expect(codingFacts(taken, [item("1", { codings: [coding({})] })], "Ik")!.model).toMatchObject({ describer: "Opus", codebook: false, interviews: 0 });
+  const undone = { ...study, codebookLog: [...events, { at: 6, kind: "undone", from: "descriptions" }] } as unknown as Study;
+  expect(codingFacts(undone, [item("1", { codings: [coding({})] })], "Ik")!.model).toBeNull();
+});
+
+describe("coding facts after all codes were deleted", () => {
+  const events = [{ at: 5, kind: "built", model: "Opus" }, { at: 20, kind: "cleared", n: 2 }];
+  const before = [log("answer", 1, { model: "Sonnet" }), log("accepted", 2, { n: 3 }), log("rejected", 3, { n: 4 })];
+  const byHand = [coding({ createdAt: 30 })];
+
+  it("does not say a language model was used when the coding was started again by hand", () => {
+    const again = { ...study, codebookLog: events } as unknown as Study;
+    expect(codingFacts(again, [item("1", { codings: byHand, modelLog: [...before, log("cleared", 20)] })], "Ik")!.model).toBeNull();
+  });
+
+  it("does when deleting them was undone, or the model was used again since", () => {
+    const undone = { ...study, codebookLog: [...events, { at: 21, kind: "undone", from: "cleared" }] } as unknown as Study;
+    expect(codingFacts(undone, [item("1", { codings: byHand, modelLog: before })], "Ik")!.model).toMatchObject({ codebook: true, interviews: 1, rejected: 4 });
+    const again = { ...study, codebookLog: events } as unknown as Study;
+    const since = [...before, log("cleared", 20), log("answer", 25, { model: "Haiku", round: "r2" }), log("rejected", 26, { n: 1, round: "r2" })];
+    expect(codingFacts(again, [item("1", { codings: byHand, modelLog: since })], "Ik")!.model).toMatchObject({ names: ["Haiku"], codebook: false, interviews: 1, rejected: 1 });
   });
 });
 

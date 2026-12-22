@@ -186,7 +186,7 @@ export function toastMerged(t: ReturnType<typeof useT>, n: number, name: string,
     run: () =>
       void undo()
         .then(() => useApp.getState().toast(t("merge.undone"), "info"))
-        .catch((e) => useApp.getState().toast(String(e), "error")),
+        .catch((e) => useApp.getState().toast(errorMessage(e), "error")),
   });
 }
 

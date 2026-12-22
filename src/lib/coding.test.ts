@@ -56,6 +56,7 @@ import {
   codingStage,
   laterCodes,
   addedAt,
+  sameCoding,
 } from "./coding";
 
 const words = (text: string, start: number, step = 0.4): Item[] =>
@@ -1153,5 +1154,20 @@ describe("meta line under a passage", () => {
     expect(metaLine(["R03", "qa-interview", "0:36", "R03"])).toBe("R03 · qa-interview · 0:36");
     expect(metaLine(["R03", "qa-interview", "0:36", "Interviewer"])).toBe("R03 · qa-interview · 0:36 · Interviewer");
     expect(metaLine(["", "Interview", undefined, "0:05"])).toBe("Interview · 0:05");
+  });
+});
+
+describe("whether the coding changed since a merge (undo in an interview without a study)", () => {
+  const code = { id: "A", name: "A", description: "", color: 0, memo: "" };
+  const coding = { id: "1", code: "A", s: 1, e: 5, speaker: "S1", memo: "", createdAt: 1 };
+  const merged = { codes: [code], codings: [coding], proposals: [] };
+
+  it("is the same after it was stored, which leaves out or fills in empty fields", () => {
+    expect(sameCoding(merged, { codes: [{ ...code, createdAt: 0 }], codings: [{ ...coding, origin: undefined }] })).toBe(true);
+  });
+  it("sees a passage, a code or a memo that came in since", () => {
+    expect(sameCoding(merged, { ...merged, codings: [coding, { ...coding, id: "2" }] })).toBe(false);
+    expect(sameCoding(merged, { ...merged, codes: [code, { ...code, id: "B" }] })).toBe(false);
+    expect(sameCoding(merged, { ...merged, codings: [{ ...coding, memo: "new" }] })).toBe(false);
   });
 });

@@ -106,6 +106,22 @@ describe("editor saves", () => {
     expect(events).toEqual(["first", "latest", "extras"]);
   });
 
+  it("still saves the transcript when something else cannot be saved", async () => {
+    const failed = vi.fn();
+    const saves = new EditorSaves(failed);
+    const transcript = vi.fn().mockResolvedValue(undefined);
+    // Damaged or locked: fails every time, and was changed before the text.
+    saves.put("extras", vi.fn().mockRejectedValue(new Error("extras.json: damaged")));
+    saves.put("transcript", transcript);
+    expect(await saves.flush()).toBe(false);
+    expect(transcript).toHaveBeenCalledOnce();
+    expect(failed).toHaveBeenCalledOnce();
+    expect(saves.dirty).toBe(true);
+    // Only what failed is tried again.
+    expect(await saves.flush()).toBe(false);
+    expect(transcript).toHaveBeenCalledOnce();
+  });
+
   it("retries the latest version when a pending write fails", async () => {
     const saves = new EditorSaves(vi.fn());
     const latest = vi.fn().mockResolvedValue(undefined);

@@ -39,19 +39,34 @@ export function logCodebook(log: CodebookEvent[], events: CodebookEvent[], max =
   return out.slice(-max);
 }
 
-/** When the codebook was last built with a model (the log, or for a study built before there was a log, the note in its memos). */
-export function lastBuilt(log: CodebookEvent[] | undefined, codes: Code[]): { at: number; model: string } | null {
-  const undone = new Set<number>();
-  const list = log ?? [];
+/**
+ * The last change of a kind that still stands: not undone, and not followed by deleting all codes
+ * (which starts the codebook again), unless that was undone.
+ */
+function standing(list: CodebookEvent[], kind: CodebookEvent["kind"]): CodebookEvent | null {
+  let undone = 0;
+  let restored = 0;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
-    if (e.kind === "undone" && e.from === "built") {
-      // The build before this undo is undone.
-      const j = list.slice(0, i).map((x) => x.kind).lastIndexOf("built");
-      if (j >= 0) undone.add(j);
-    }
-    if (e.kind === "built" && !undone.has(i)) return { at: e.at, model: e.model ?? "" };
+    if (e.kind === "undone" && e.from === kind) undone++;
+    else if (e.kind === "undone" && e.from === "cleared") restored++;
+    else if (e.kind === "cleared" && restored-- <= 0) return null;
+    else if (e.kind === kind && undone-- <= 0) return e;
   }
+  return null;
+}
+
+/** The model whose descriptions were taken over into the codebook ("" = not named); null when that never happened or was undone. */
+export function describedBy(log: CodebookEvent[] | undefined): string | null {
+  const e = standing(log ?? [], "descriptions");
+  return e ? (e.model ?? "").trim() : null;
+}
+
+/** When the codebook was last built with a model (the log, or for a study built before there was a log, the note in its memos). */
+export function lastBuilt(log: CodebookEvent[] | undefined, codes: Code[]): { at: number; model: string } | null {
+  const list = log ?? [];
+  const built = standing(list, "built");
+  if (built) return { at: built.at, model: built.model ?? "" };
   if (list.some((e) => e.kind === "built")) return null;
   // Built before the log existed: the note applying the build left in the memos ("Codebook built
   // with … on …, from: …"). No time known.

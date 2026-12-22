@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, normalizeName, updateCode } from "@/lib/coding";
+import { CodebookSaves } from "@/lib/codebookSaves";
 import { changeCoding } from "@/lib/codingEdit";
 import { MergeCodesDialog, mergeStudyCodes, deleteStudyCode } from "@/components/MergeCodes";
 import { useT } from "@/lib/i18n";
@@ -45,6 +46,7 @@ export function StudyCodebook({
   const [selected, setSelected] = useState<string[]>([]);
   const [merging, setMerging] = useState(false);
   const lang = useApp((s) => s.settings.uiLanguage);
+  const [saves] = useState(() => new CodebookSaves());
   // Subcodes made before their colour followed the main code get its hue (once).
   useEffect(() => {
     const fixed = harmonizeColors(codes);
@@ -63,7 +65,7 @@ export function StudyCodebook({
   const save = async (next: Code[], codebookEvent?: Omit<CodebookEvent, "at">) => {
     const { putStudy, toast } = useApp.getState();
     try {
-      putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) }));
+      await saves.send(next, async () => putStudy(await api.updateStudy(study.id, { codes: next, ...(codebookEvent ? { codebookEvent } : {}) })));
       return true;
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -104,14 +106,17 @@ export function StudyCodebook({
   };
 
   /** A code changed on the right; a new name or place is refused when a code there has that name already. */
-  const change = (code: Code) => {
-    const prev = codes.find((c) => c.id === code.id);
-    const elsewhere = !prev || normalizeName(prev.name) !== normalizeName(code.name) || (prev.parent || undefined) !== (code.parent || undefined);
-    if (elsewhere && nameTaken(codes, code.name, code.parent, code.id)) {
+  const change = (id: string, patch: Partial<Code>) => {
+    const now = saves.latest(codes);
+    const prev = now.find((c) => c.id === id);
+    if (!prev) return false;
+    const code = { ...prev, ...patch };
+    const elsewhere = normalizeName(prev.name) !== normalizeName(code.name) || (prev.parent || undefined) !== (code.parent || undefined);
+    if (elsewhere && nameTaken(now, code.name, code.parent, code.id)) {
       useApp.getState().toast(t("coding.exists", { name: code.name }), "info");
       return false;
     }
-    void save(updateCode(codes, code));
+    void save(updateCode(now, code));
     return true;
   };
 
@@ -124,9 +129,10 @@ export function StudyCodebook({
   /** A new code by name ("Main / Sub" makes a subcode, and its main code when there is none). */
   const add = (name: string, parent?: string) => {
     if (!name.trim()) return false;
-    const got = addByName(codes, name, parent);
+    const now = saves.latest(codes);
+    const got = addByName(now, name, parent);
     if (!got || got.existing) {
-      useApp.getState().toast(t("coding.exists", { name: got ? codeLabel(got.code, codes) : name.trim() }), "info");
+      useApp.getState().toast(t("coding.exists", { name: got ? codeLabel(got.code, now) : name.trim() }), "info");
       if (got) setActive(got.code.id);
       return false;
     }
@@ -259,7 +265,7 @@ export function StudyCodebook({
             code={current}
             codes={codes}
             count={counts.get(current.id)}
-            onChange={change}
+            onChange={(patch) => change(current.id, patch)}
             onAddSub={(name) => add(name, current.id)}
             onDelete={() => void remove(current)}
           />
@@ -341,7 +347,7 @@ function CodeDetail({
   codes: Code[];
   count?: { passages: number; interviews: number };
   /** False when the change is refused (a code there has that name already). */
-  onChange: (code: Code) => boolean;
+  onChange: (patch: Partial<Code>) => boolean;
   onAddSub: (name: string) => boolean;
   onDelete: () => void;
 }) {
@@ -351,13 +357,12 @@ function CodeDetail({
   const [memo, setMemo] = useState(code.memo);
   const [sub, setSub] = useState("");
   const [deleting, setDeleting] = useState(false);
-  // A change from elsewhere (a merge, an undo) shows here too.
-  useEffect(() => {
-    setName(code.name);
-    setDescription(code.description);
-    setMemo(code.memo);
-  }, [code.name, code.description, code.memo]);
-  const save = (patch: Partial<Code>) => onChange({ ...code, ...patch });
+  // A change from elsewhere (a merge, an undo) shows here too. Each on its own: one field being
+  // saved must not take away what is being typed in the next.
+  useEffect(() => setName(code.name), [code.name]);
+  useEffect(() => setDescription(code.description), [code.description]);
+  useEffect(() => setMemo(code.memo), [code.memo]);
+  const save = onChange;
   const subcodes = codes.filter((c) => c.parent === code.id);
   const mains = codes.filter((c) => !c.parent && c.id !== code.id);
   return (

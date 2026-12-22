@@ -4,7 +4,7 @@
 
 import { codersIn, compare, together } from "./agreement";
 import { roundUndone } from "./coding";
-import { lastBuilt } from "./codebookLog";
+import { describedBy, lastBuilt } from "./codebookLog";
 import type { ProjectExtras, Study, Transcript } from "./types";
 
 /** The names a language model gets as second coder (`studyCoding.modelName` in both languages). */
@@ -24,7 +24,7 @@ export interface CodingFacts {
   agreement: { interviews: number; agreement: number; kappa: number | null } | null;
   /** What a language model did; null when the app has no record of one. */
   model: {
-    /** The models the researcher named. */
+    /** The models the researcher named for the answers read in the interviews. */
     names: string[];
     /** Interviews it was used for. */
     interviews: number;
@@ -34,6 +34,10 @@ export interface CodingFacts {
     rejected: number;
     /** It built the codebook. */
     codebook: boolean;
+    /** The model that built it, when the researcher named one. */
+    builder?: string;
+    /** Its descriptions of codes were taken over: the model's name ("" = not named). */
+    describer?: string;
     /** It coded as a second coder. */
     coder: boolean;
   } | null;
@@ -59,7 +63,9 @@ export function codingFacts(study: Study, items: { id: string; transcript: Trans
   let interviews = 0;
   let rejected = 0;
   for (const i of all) {
-    const log = i.extras.modelLog ?? [];
+    // Deleting all codes started the coding again: what a model did before that left nothing.
+    const full = i.extras.modelLog ?? [];
+    const log = full.slice(full.findLastIndex((e) => e.kind === "cleared") + 1);
     // An answer read in a round that was taken away again left nothing in the coding.
     const kept = log.filter((e) => !e.round || !roundUndone(log, e.round));
     const answers = kept.filter((e) => e.kind === "answer");
@@ -67,7 +73,7 @@ export function codingFacts(study: Study, items: { id: string; transcript: Trans
     if (answers.length > 0 || i.codings.some((c) => c.origin === "model")) interviews++;
     for (const e of answers) if (e.model?.trim()) names.add(e.model.trim());
   }
-  if (built?.model.trim()) names.add(built.model.trim());
+  const describer = describedBy(study.codebookLog) ?? undefined;
   const accepted = byPeople.filter((c) => c.origin === "model").length;
   const coder = coded.some((i) => i.codings.some((c) => !human(c.coder)));
 
@@ -78,7 +84,10 @@ export function codingFacts(study: Study, items: { id: string; transcript: Trans
     interviews: coded.length,
     coders: people.length,
     agreement: compared && compared.interviews.length > 0 ? { interviews: compared.interviews.length, agreement: compared.total.agreement, kappa: compared.total.kappa } : null,
-    model: interviews > 0 || built ? { names: [...names], interviews, accepted, of: byPeople.length, rejected, codebook: !!built, coder } : null,
+    model:
+      interviews > 0 || built || describer !== undefined
+        ? { names: [...names], interviews, accepted, of: byPeople.length, rejected, codebook: !!built, builder: built?.model.trim() || undefined, describer, coder }
+        : null,
     offered: study.languageModel === true,
   };
 }

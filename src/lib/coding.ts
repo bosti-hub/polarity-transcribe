@@ -1573,6 +1573,19 @@ export function decisionLog(kind: "accepted" | "rejected", proposals: Pick<Propo
 
 // ------------------------------------------------------------------ merging codes
 
+type CodingState = { codes?: Code[]; codings?: Coding[]; proposals?: Proposal[] };
+
+/** Whether two states of an interview's coding are the same: its codes, passages and waiting proposals. */
+export function sameCoding(a: CodingState, b: CodingState): boolean {
+  const key = (x: CodingState) =>
+    JSON.stringify([
+      (x.codes ?? []).map((c) => [c.id, c.name, c.description, c.memo, c.color, c.parent || ""]),
+      (x.codings ?? []).map((c) => [c.id, c.code, c.memo, c.round || ""]),
+      (x.proposals ?? []).map((p) => [p.id, p.code]),
+    ]);
+  return key(a) === key(b);
+}
+
 /**
  * The codebook after merging `sources` into `target`: the sources go, their descriptions and memos
  * are added under the target's (with the source's name in front), the memo gets `note` (who was

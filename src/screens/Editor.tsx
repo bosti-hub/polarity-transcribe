@@ -84,6 +84,7 @@ import {
   mergeCodebook,
   mergeCodings,
   mergeProposals,
+  sameCoding,
 } from "@/lib/coding";
 import { deleteStudyCode, mergeStudyCodes, mergeNote, toastMerged } from "@/components/MergeCodes";
 import { coderOf, codersIn } from "@/lib/agreement";
@@ -712,6 +713,23 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       queueSave("extras", () => api.saveExtras(project.id, next));
     },
     [project.id, queueSave],
+  );
+
+  const changeDetails = useCallback(
+    async (next: Project) => {
+      if (next.studyId !== detailsRef.current.studyId) {
+        // Leaving a study, the backend wrote the codes this interview uses into its extras; without
+        // taking them over here, the next save would write them away again.
+        try {
+          const { codes } = await api.loadExtras(project.id);
+          saveExtras((current) => ({ ...current, codes }));
+        } catch (e) {
+          toast(errorMessage(e), "error");
+        }
+      }
+      setDetails(next);
+    },
+    [project.id, saveExtras, toast],
   );
 
   const saveStudyTags = useCallback(
@@ -1343,12 +1361,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       const next = mergeCodebook(codebook, sources, target, { name, note: mergeNote(t, settingsRef.current.uiLanguage, names) });
       const gone = new Set(sources.filter((id) => id !== target));
       const movedHere = beforeHere.codings.filter((c) => gone.has(c.code)).length;
-      commitCoding({ codes: next, codings: mergeCodings(beforeHere.codings, sources, target), proposals: mergeProposals(beforeHere.proposals, sources, target) });
+      const merged = { codes: next, codings: mergeCodings(beforeHere.codings, sources, target), proposals: mergeProposals(beforeHere.proposals, sources, target) };
+      commitCoding(merged);
       toastMerged(t, movedHere, next.find((c) => c.id === target)?.name ?? "", async () => {
+        // As in a study: coding done since the merge is never overwritten.
+        await flush();
+        if (!sameCoding(merged, await api.loadExtras(project.id))) throw new Error("Coding changed. Reopen the study and try again.");
         commitCoding({ codes: beforeCodes, codings: beforeHere.codings, proposals: beforeHere.proposals });
       });
     },
-    [codebook, commitCoding, study, t, toast],
+    [codebook, commitCoding, flush, project.id, study, t, toast],
   );
   // The first time someone codes without a coder's name: ask once (it can be skipped).
   const [askCoder, setAskCoder] = useState<Code | null>(null);
@@ -2147,7 +2169,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onHelp={(topic) => go({ name: "help", topic })}
               />
             )}
-            {panel === "details" && <InterviewDetails project={details} onChange={setDetails} compact />}
+            {panel === "details" && <InterviewDetails project={details} onChange={(next) => void changeDetails(next)} compact />}
             {panel === "info" && <InfoPanel words={stats.words} duration={transcript.duration} doubts={stats.doubts} report={report} onJump={jumpTo} />}
           </div>
         </aside>
@@ -2266,6 +2288,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
           window.clearTimeout(saveTimer.current);
           saves.discard();
           if (saveError.current !== null) useApp.getState().dismissToast(saveError.current);
+          // The study's codes, tags and rules were shown before they were saved: back to what is stored.
+          void useApp.getState().refreshStudies().catch(() => {});
           setBlockedLeave(null);
           blockedLeave?.leave();
         }}

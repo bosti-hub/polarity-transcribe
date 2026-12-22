@@ -55,8 +55,29 @@ describe("methods paragraph", () => {
       expect(methodsText({ ...facts, coding: two, withAgreement: true }, "nl")).toContain("was de overeenstemming per fragment 99% (Cohens kappa 0,71)");
       expect(methodsText({ ...facts, coding: { ...two, agreement: { ...two.agreement, kappa: null } }, withAgreement: true }, "en")).toContain("agreement per fragment was 99%.");
     });
+    it("names each language model for what it did", () => {
+      const model = { names: ["Claude Sonnet"], builder: "Mistral", interviews: 1, accepted: 1, of: 9, rejected: 0, codebook: true, coder: false };
+      const nl = methodsText({ ...facts, coding: { ...coding, model } }, "nl");
+      expect(nl).toContain("Een taalmodel (Mistral) stelde uit de eerste codes");
+      expect(nl).toContain("is een taalmodel (Claude Sonnet) gebruikt");
+      // The researcher did not say which model built the codebook: no other one is named for it.
+      const en = methodsText({ ...facts, coding: { ...coding, model: { ...model, builder: undefined } } }, "en");
+      expect(en).toContain("A language model drafted the codebook");
+      expect(en).toContain("A language model (Claude Sonnet) was used in coding 1 interview;");
+    });
+    it("says so when only the descriptions of codes came from a language model", () => {
+      const model = { names: [], describer: "Mistral", interviews: 0, accepted: 0, of: 9, rejected: 0, codebook: false, coder: false };
+      const nl = methodsText({ ...facts, coding: { ...coding, model } }, "nl");
+      expect(nl).toContain("Beschrijvingen van codes zijn overgenomen uit het antwoord van een taalmodel (Mistral).");
+      expect(nl).not.toContain("geen gebruik");
+    });
+    it("writes correct Dutch about one interview coded by both", () => {
+      const both = { ...coding, coders: 2, agreement: { interviews: 1, agreement: 0.9, kappa: 0.8 } };
+      expect(methodsText({ ...facts, coding: both, withAgreement: true }, "nl")).toContain("Voor 1 interview dat beiden codeerden, was");
+      expect(methodsText({ ...facts, coding: { ...both, agreement: { ...both.agreement, interviews: 2 } }, withAgreement: true }, "nl")).toContain("Voor 2 interviews die beiden codeerden, was");
+    });
     it("reports what a language model did", () => {
-      const model = { names: ["Claude Sonnet"], interviews: 4, accepted: 30, of: 84, rejected: 11, codebook: true, coder: false };
+      const model = { names: ["Claude Sonnet"], builder: "Claude Sonnet", interviews: 4, accepted: 30, of: 84, rejected: 11, codebook: true, coder: false };
       const nl = methodsText({ ...facts, coding: { ...coding, offered: true, model } }, "nl");
       expect(nl).toContain("Een taalmodel (Claude Sonnet) stelde uit de eerste codes een voorstel voor het codeboek op.");
       expect(nl).toContain("Bij het coderen van 4 interviews is een taalmodel gebruikt");
@@ -64,7 +85,7 @@ describe("methods paragraph", () => {
       expect(nl).not.toContain("geen gebruik");
       const two = methodsText({ ...facts, coding: { ...coding, coders: 2, model: { ...model, rejected: 0 } } }, "nl");
       expect(two).toContain("30 van de 84 coderingen van de codeurs samen komen uit een aanvaard voorstel.");
-      const en = methodsText({ ...facts, coding: { ...coding, model: { ...model, names: [], codebook: false, accepted: 0, rejected: 0, coder: true } } }, "en");
+      const en = methodsText({ ...facts, coding: { ...coding, model: { ...model, names: [], builder: undefined, codebook: false, accepted: 0, rejected: 0, coder: true } } }, "en");
       expect(en).toContain("A language model was used in coding 4 interviews");
       expect(en).toContain("also coded as a separate second coder");
       expect(en).not.toContain("rejected");

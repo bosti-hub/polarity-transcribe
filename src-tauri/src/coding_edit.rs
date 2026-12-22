@@ -111,6 +111,8 @@ fn apply(state: &AppState, mut edit: Edit, mut write: impl FnMut(&Path, &[u8]) -
     check_pending(state).map_err(anyhow::Error::msg)?;
     let mut study = state.studies.load(&edit.id)?;
     ensure!(study.id == edit.id, "Study ID mismatch");
+    // The interface shows a code as typed (a name can be longer than is kept): compared as stored.
+    edit.expected = crate::studies::clean_codes(edit.expected);
     pt_core::study::stamp_codes(&study.codes, &mut edit.expected, 0);
     ensure!(study.codes == edit.expected, "Codebook changed. Reopen the study and try again.");
     let ids: BTreeSet<_> = edit.interviews.iter().map(|c| c.id.clone()).collect();
@@ -271,6 +273,29 @@ mod tests {
         assert_eq!(restored.codes, f.study.codes);
         assert_eq!(restored.codebook_log.last().unwrap().kind, "undone");
         assert!(apply(&f.state, f.edit(), write_atomic).is_ok());
+    }
+
+    #[test]
+    fn a_code_the_store_shortened_does_not_block_a_change() {
+        let f = Fixture::new();
+        // The editor keeps showing a code as typed; the study keeps at most 120 characters of a name.
+        let typed = "in vivo ".repeat(20);
+        let (_, ()) = crate::studies::with_study(&f.state, &f.study.id, |s| {
+            let mut codes = s.codes.clone();
+            codes[1].name = typed.trim().into();
+            crate::studies::set_codes(s, Some(codes), None);
+        })
+        .unwrap();
+        let mut edit = f.edit();
+        edit.expected[1].name = typed.trim().into();
+        edit.codes[0].name = typed.trim().into();
+        let saved = apply(&f.state, edit, write_atomic).unwrap();
+        assert_eq!(saved.codes.len(), 1);
+        assert_eq!(saved.codes[0].name.chars().count(), 120);
+        // A codebook that really is another one is still refused.
+        let mut other = f.edit();
+        other.expected[1].name = "Something else".into();
+        assert!(apply(&f.state, other, write_atomic).is_err());
     }
 
     #[test]
