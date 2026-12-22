@@ -215,6 +215,8 @@ any other study.
 
 ## Coding with a language model
 
+This is off by default: a study offers it only after the researcher switches it on.
+
 The coding feature can prepare a package for a chat-based language model (for example Microsoft
 Copilot with a university account, ChatGPT or Claude). The application does not contact any
 language model service; the user copies the package to the clipboard or saves it as a text file

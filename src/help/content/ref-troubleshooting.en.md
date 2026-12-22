@@ -43,6 +43,11 @@ Open {ui:common.settings} > {ui:settings.transcription} > {ui:models.title}.
 - **Names and jargon:** add recurring names and terms to {ui:setup.glossary} or {ui:settings.wordList} before transcribing.
 - **Sensitivity:** in {ui:common.settings} > {ui:settings.transcription}, adjust {ui:settings.doubtThreshold} to highlight fewer or more words (see [[check-doubts]]).
 
+## Saving fails or the app does not open
+
+- **{ui:unsaved.title}:** usually the disk is full. Free up space and click {ui:common.retry}. If that does not work, keep a copy in another place, such as a USB stick, with {ui:unsaved.export}. {ui:unsaved.discard} only loses your last changes.
+- **Message about your codes at startup:** a change to your codes was interrupted last time and the app cannot roll it back. Your recordings and transcripts have not changed. Free up space and choose **Try again**. With **Open anyway** some interviews may have the old codes and others the new ones; the app keeps the recovery file in the data folder.
+
 ## Import fails
 
 - **Recording:** make sure the file is not damaged and contains an audio track (a video with no sound fails).

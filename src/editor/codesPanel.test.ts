@@ -46,14 +46,14 @@ const proposals: Proposal[] = [
   },
 ];
 
-function renderCodes(pseudonyms?: AnonymizeRule[]) {
+function renderCodes(pseudonyms?: AnonymizeRule[], modelOn = true, waiting = proposals) {
   const props = {
     focus: { kind: "coding" as const, code: "c1", id: "cd1", n: 1 },
     here: [] as string[],
     codes,
     inStudy: false,
     codings,
-    proposals,
+    proposals: waiting,
     show: true,
     onShow: noop,
     passage: (s: number) =>
@@ -78,6 +78,7 @@ function renderCodes(pseudonyms?: AnonymizeRule[]) {
     onUndoLayer: noop,
     onAccept: noop,
     onReject: noop,
+    modelOn,
     onModel: noop,
     coderName: "",
     coders: [],
@@ -88,10 +89,28 @@ function renderCodes(pseudonyms?: AnonymizeRule[]) {
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodesPanel, props)));
 }
 
+it("offers coding by hand first, and a language model only once it was chosen", () => {
+  const off = renderCodes([], false, []);
+  expect(off).not.toContain("Language model (AI)</");
+  // One quiet way in, folded away under the display options.
+  expect(off.match(/language model/gi)).toHaveLength(1);
+  expect(off).toMatch(/<details class[^>]*>(?:(?!<\/details>).)*Use a language model \(AI\)…/s);
+  expect(off).toContain('data-code-row="c1"');
+  // Switched off after it was used: what is waiting stays reachable.
+  expect(renderCodes([], false)).toContain('data-proposal="p1"');
+});
+
+it("shows waiting proposals without opening anything", () => {
+  const html = renderCodes([]);
+  const open = html.slice(html.indexOf("<details open"));
+  expect(open.indexOf('data-proposal="p1"')).toBeGreaterThan(-1);
+  expect(open.indexOf('data-proposal="p1"')).toBeLessThan(open.indexOf("</details>"));
+  expect(html).toContain("1 proposal from the language model");
+});
+
 it("keeps model and manual coding buttons outside the collapsed display options", () => {
   const html = renderCodes([]);
   expect(html.split("<details")[0]).toContain("Language model (AI)");
-  expect(html).toMatch(/<details[^>]*>.*data-proposal="p1".*<\/details>/s);
   const manual = html.split("</details>").at(-1)!;
   expect(manual).toContain('data-code-row="c1"');
   expect(manual).toContain("Code the selection as Workload");

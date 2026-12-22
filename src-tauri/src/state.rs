@@ -196,6 +196,7 @@ impl AppState {
             recorder: Mutex::new(RecorderSlot::Idle),
         };
         crate::coding_edit::recover(&state)?;
+        crate::studies::settle_model_use(&state);
         Ok(state)
     }
 

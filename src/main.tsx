@@ -8,7 +8,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./styles/app.css";
 
 // One listener for the lifetime of the window, also across editor remounts.
-if (isTauri) void getCurrentWindow().onCloseRequested(handleEditorClose);
+if (isTauri) void getCurrentWindow().onCloseRequested((event) => handleEditorClose(event, () => void getCurrentWindow().destroy()));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

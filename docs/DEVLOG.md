@@ -3,6 +3,22 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 22 December 2026: checking 1.0.1 on the Mac
+
+- **The app could close at startup without a word.** `recover` returns an error when the journal of a
+  study-wide change cannot be restored, and an error in Tauri's `setup` is a panic (seen on macOS
+  as exit code 134; on Windows there is no console to show it). Two cases were reproduced in a
+  release build: an unreadable journal, and an interview whose folder was removed by hand. The
+  second no longer matters (nothing to restore there); for the rest a native message explains it.
+- **A failing save locked the researcher in.** Since the save guard, going back and closing the
+  window both waited for a save that could not succeed. Leaving now asks.
+- **Agreement in the methods paragraph is opt-in.** It is calculated from the coding as stored, and
+  settling differences changes that coding, so afterwards the figure is too high. The app cannot
+  tell whether differences were settled, so the researcher decides.
+- **Speed:** a run of 60 s measured 3 to 4 times real time, but another program kept the GPU at 91
+  to 98%. Earlier runs on this Mac (November and 15 December) were 15 to 22 times, and the speech
+  engine did not change since 1.0.0. Measure again on an idle GPU before drawing conclusions.
+
 ## 12 December 2026 (evening): Word round-trip silences, pseudonymised side-panel cards, and form button types
 
 Three demo bugs reproduced with regression tests and fixed:

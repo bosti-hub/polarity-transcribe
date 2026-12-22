@@ -45,6 +45,7 @@ export function CodesPanel({
   onUndoLayer,
   onAccept,
   onReject,
+  modelOn,
   onModel,
   coderName,
   coders,
@@ -90,6 +91,9 @@ export function CodesPanel({
   onUndoLayer: (round: string) => void;
   onAccept: (ids: string[]) => void;
   onReject: (ids: string[]) => void;
+  /** Coding with a language model is on offer here (see modelOffered). */
+  modelOn: boolean;
+  /** Code with a language model, or, where it is not on offer yet, ask whether to. */
   onModel: () => void;
   /** The researcher's name as a coder ("" = not given). */
   coderName: string;
@@ -118,11 +122,11 @@ export function CodesPanel({
   const counts = useMemo(() => codingCounts(codings), [codings]);
   const byId = useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
   const hereCodes = useMemo(() => new Set(codings.filter((c) => here.includes(c.id)).map((c) => c.code)), [codings, here]);
-  const tools = useRef<HTMLDetailsElement>(null);
+  const waiting = useRef<HTMLDetailsElement>(null);
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!focus) return;
-    if (tools.current) tools.current.open = focus.kind === "proposal";
+    if (waiting.current && focus.kind === "proposal") waiting.current.open = true;
     if (focus.kind === "coding") setOpen(focus.code);
     setFlash(focus.id);
     // After any code row has opened: show the passage or proposal in view.
@@ -151,21 +155,18 @@ export function CodesPanel({
     <div>
       <PanelTitle
         action={
-          <Button variant="soft" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel}>
-            {t("coding.modelButton")}
-          </Button>
+          modelOn && (
+            <Button variant="soft" size="sm" icon={<Sparkles className="size-3.5" />} onClick={onModel}>
+              {t("coding.modelButton")}
+            </Button>
+          )
         }
       >
         {t("coding.title")} ({codes.length})
       </PanelTitle>
-      <details ref={tools} className="mb-2 text-xs text-fg-2">
+      <details className="mb-2 text-xs text-fg-2">
         <summary className="cursor-pointer font-medium">
           {t("coding.moreTools")}
-          {proposals.length > 0 && (
-            <span className="ml-1 text-accent" title={t("coding.proposals", { n: proposals.length })}>
-              ({proposals.length})
-            </span>
-          )}
           {viewCoder && <span className="ml-1 text-accent">· {viewCoder}</span>}
         </summary>
         <div className="mt-2 flex flex-col gap-2">
@@ -189,29 +190,38 @@ export function CodesPanel({
               <Switch checked={show} onChange={onShow} label={t("coding.show")} />
             </label>
           )}
-          {proposals.length > 0 && (
-            <Proposals
-              proposals={proposals}
-              codes={codes}
-              byId={byId}
-              here={here}
-              flash={flash}
-              passage={(s, e) => display(passage(s, e))}
-              meta={(speaker, s) => display(meta(speaker, s))}
-              display={display}
-              onPlay={onPlay}
-              onAccept={onAccept}
-              onReject={onReject}
-            />
-          )}
           {(layers.length > 0 || hiddenLayers.has("own")) && (
             <Layers layers={layers} own={ownCount} hidden={hiddenLayers} inStudy={inStudy} onToggle={onToggleLayer} onKeep={onKeepLayer} onUndo={onUndoLayer} />
           )}
           <p>{inStudy ? t("coding.hintStudy") : t("coding.hintAlone")}</p>
           <HelpLink topic="coding-in-editor" onOpen={onHelp} />
           <FirstTime id="coding" text={t("tips.coding")} topic="coding-what-is" onHelp={onHelp} />
+          {!modelOn && (
+            <button type="button" onClick={onModel} className="self-start text-xs font-medium text-fg-2 underline-offset-2 hover:text-accent hover:underline">
+              {t("modelUse.link")}
+            </button>
+          )}
         </div>
       </details>
+      {/* Waiting for a decision, so in view as soon as an answer was read; folds away to code by hand. */}
+      {proposals.length > 0 && (
+        <details ref={waiting} open className="mb-3 text-xs">
+          <summary className="mb-1.5 cursor-pointer font-medium text-accent">{t("coding.proposals", { n: proposals.length })}</summary>
+          <Proposals
+            proposals={proposals}
+            codes={codes}
+            byId={byId}
+            here={here}
+            flash={flash}
+            passage={(s, e) => display(passage(s, e))}
+            meta={(speaker, s) => display(meta(speaker, s))}
+            display={display}
+            onPlay={onPlay}
+            onAccept={onAccept}
+            onReject={onReject}
+          />
+        </details>
+      )}
       <p className="mb-1.5 text-xs text-muted">{t("coding.quickHint")}</p>
       {codes.length === 0 && <p className="mb-2 text-xs leading-relaxed text-muted">{t("coding.empty")}</p>}
       <form
@@ -640,11 +650,7 @@ function Proposals({
   }, [proposals.length]);
   return (
     <section className="rounded-xl border border-accent/30 bg-accent/5 p-2.5">
-      <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
-        <Sparkles className="size-3.5 text-accent" />
-        {t("coding.proposals", { n: proposals.length })}
-      </h4>
-      <p className="mt-0.5 text-xs leading-relaxed text-muted">{t("coding.proposalsHint")}</p>
+      <p className="text-xs leading-relaxed text-muted">{t("coding.proposalsHint")}</p>
       {confirmReject ? (
         <div className="mt-2 rounded-lg bg-danger/10 p-2 text-xs text-fg">
           <p>{t("coding.rejectAllConfirm", { n: proposals.length })}</p>

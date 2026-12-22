@@ -4,7 +4,8 @@
 // codebook, the whole interview; then let that coding replace the earlier model coding, as a
 // researcher coding by hand would code everything again with the final codebook. Each step says
 // how far it is and has a button for what to do next. Folded away, or hidden for a study that
-// works differently.
+// works differently. In a study without a language model (the default) the steps are those of
+// coding by hand.
 
 import { Check, ChevronDown, ChevronRight, GitMerge, Sparkles, X } from "lucide-react";
 import { useState } from "react";
@@ -30,12 +31,18 @@ export function readGuide(studyId: string): GuideState | null {
 }
 
 export function CodebookGuide({
+  model,
+  total,
   study,
   items,
   onBuild,
   onShowUndescribed,
   onHide,
 }: {
+  /** The steps with a language model, or those for coding by hand. */
+  model: boolean;
+  /** All the study's interviews, also those without a transcript yet (`items` has the others). */
+  total: number;
   study: Study;
   items: { project: Project; extras: ProjectExtras }[];
   onBuild: () => void;
@@ -68,7 +75,11 @@ export function CodebookGuide({
   // Codes that came in after an interview was coded with the codebook, used elsewhere but not there.
   const later = built ? laterCodes(codes, study.codebookLog ?? [], coded.map((i) => ({ id: i.project.id, extras: i.extras })), since) : new Map<string, { code: Code; usedIn: string[] }[]>();
   const laterCount = [...later.values()].reduce((n, l) => n + l.length, 0);
-  const done = [
+  // By hand: put in order once codes have a main code, or were merged or moved.
+  const ordered = codes.some((c) => c.parent) || (study.codebookLog ?? []).some((e) => e.kind === "merged" || e.kind === "moved");
+  const described = codes.length > 0 && undescribed === 0;
+  const byHand = [coded.length >= 2, ordered, described, ordered && described && coded.length >= total];
+  const done = !model ? byHand : [
     coded.length >= 2,
     !!built,
     !!built && codes.length > 0 && undescribed === 0,
@@ -167,7 +178,35 @@ export function CodebookGuide({
   };
   const date = built?.at ? new Date(built.at).toLocaleDateString(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long" }) : "";
 
-  const steps = [
+  const codeByHand = (primary: boolean) => (
+    <div className="flex flex-wrap gap-1.5">
+      {items
+        .filter((i) => !(i.extras.codings?.length ?? 0))
+        .slice(0, 6)
+        .map(({ project }) => (
+          <Button key={project.id} size="sm" variant={primary ? "primary" : "secondary"} onClick={() => useApp.getState().go({ name: "editor", id: project.id })}>
+            {t("guide.s4Open", { name: label(project) })}
+          </Button>
+        ))}
+    </div>
+  );
+  const handSteps = [
+    { title: t("guide.h1"), status: t("guide.s1Status", { n: coded.length, m: items.length }), action: now === 0 ? codeByHand(true) : null },
+    { title: t("guide.h2"), status: codes.length === 0 ? "" : t("guide.h2Status", { n: codes.filter((c) => !c.parent).length, k: codes.filter((c) => c.parent).length }), action: null },
+    {
+      title: t("guide.h3"),
+      status: codes.length === 0 ? "" : undescribed === 0 ? t("guide.s3Done") : t("guide.s3Status", { n: undescribed, m: codes.length }),
+      action:
+        undescribed > 0 && coded.length > 0 ? (
+          <Button size="sm" variant={now === 2 ? "primary" : "secondary"} onClick={onShowUndescribed}>
+            {t("guide.s3Show", { n: undescribed })}
+          </Button>
+        ) : null,
+    },
+    { title: t("guide.h4"), status: t("guide.h4Status", { n: coded.length, m: total }), action: now === 3 ? codeByHand(true) : null },
+  ];
+
+  const modelSteps = [
     {
       title: t("guide.s1"),
       status: t("guide.s1Status", { n: coded.length, m: items.length }),
@@ -319,6 +358,7 @@ export function CodebookGuide({
         ) : null,
     },
   ];
+  const steps = model ? modelSteps : handSteps;
 
   return (
     <section className="rounded-2xl border border-line bg-surface shadow-card" aria-label={t("guide.title")}>

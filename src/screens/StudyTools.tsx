@@ -15,6 +15,7 @@ import { translate, useT } from "@/lib/i18n";
 import { interviewDate, participantCodes, quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { useApp } from "@/lib/store";
 import { MOD, shortcutLabel } from "@/lib/keys";
+import { codingFacts } from "@/lib/codingFacts";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
 import { formatClock, itemText, speakerName } from "@/lib/transcript";
 import { dutchOrEnglish } from "@/lib/languages";
@@ -271,6 +272,8 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   const [edited, setEdited] = useState(false);
   const [replacement, setReplacement] = useState(false);
   const [keySeparate, setKeySeparate] = useState(false);
+  const [withAgreement, setWithAgreement] = useState(false);
+  const me = useApp((s) => s.settings.coderName) || t("coding.me");
 
   const ready = useMemo(() => projects.filter((p) => p.status === "ready"), [projects]);
   // Stable key so frequent transcription progress ticks for unrelated projects never wipe user edits.
@@ -288,6 +291,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
     }
     setReplacement(false);
     setKeySeparate(false);
+    setWithAgreement(false);
     setLang(dutchOrEnglish(study.language, uiLanguage));
     setEdited(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -296,7 +300,9 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   useEffect(() => {
     if (!study) return;
     let alive = true;
-    Promise.all(ready.map((p) => Promise.all([api.loadReport(p.id).catch(() => null), api.loadExtras(p.id).catch(() => null)]))).then((loaded) => {
+    Promise.all(
+      ready.map((p) => Promise.all([api.loadReport(p.id).catch(() => null), api.loadExtras(p.id).catch(() => null), api.loadTranscript(p.id).catch(() => null)])),
+    ).then((loaded) => {
       if (!alive) return;
       const reports = loaded.map(([r]) => r);
       const extras = loaded.map(([, ex]) => ex);
@@ -314,6 +320,11 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         pause: study.pauseThreshold,
         pseudonyms: hasAnyPseudonyms,
         manual,
+        coding: codingFacts(
+          study,
+          loaded.flatMap(([, ex, transcript], i) => (ex ? [{ id: ready[i].id, transcript, extras: ex }] : [])),
+          me,
+        ),
       });
     }, fail);
     return () => {
@@ -323,8 +334,8 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
   }, [readyKey, version]);
 
   useEffect(() => {
-    if (facts && !edited) setText(methodsText({ ...facts, confirmedReplacement: replacement, confirmedKey: keySeparate }, lang));
-  }, [facts, lang, edited, replacement, keySeparate]);
+    if (facts && !edited) setText(methodsText({ ...facts, confirmedReplacement: replacement, confirmedKey: keySeparate, withAgreement }, lang));
+  }, [facts, lang, edited, replacement, keySeparate, withAgreement]);
 
   const copy = async () => {
     try {
@@ -367,6 +378,12 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         </>
       }
     >
+      {facts?.coding?.agreement && !edited && (
+        <label className="mb-2 block text-sm">
+          <input type="checkbox" checked={withAgreement} onChange={(e) => setWithAgreement(e.target.checked)} /> {t("methods.withAgreement")}
+          <span className="block pl-5 text-xs text-muted">{t("methods.withAgreementHint")}</span>
+        </label>
+      )}
       {facts?.pseudonyms && facts.n > 0 && !edited && (
         <div className="mb-3 grid gap-2 text-sm">
           <label><input type="checkbox" checked={replacement} onChange={(e) => {
@@ -383,7 +400,7 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
             setEdited(true);
             setText(e.target.value);
           }}
-          rows={11}
+          rows={facts.coding ? 16 : 11}
           className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
         />
       ) : (

@@ -9,7 +9,7 @@ use pt_core::study::{Code, CodebookEvent, Study};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const JOURNAL: &str = "pending-coding-edit.json";
 
@@ -53,6 +53,19 @@ pub fn check_pending(state: &AppState) -> Result<(), String> {
     }
 }
 
+/// Whether a study-wide change was interrupted and not restored yet.
+pub fn is_pending(data_dir: &Path) -> bool {
+    data_dir.join(JOURNAL).exists()
+}
+
+/// Keep the journal under another name, so the app can open without restoring it. Only when the
+/// researcher chooses that: some interviews may then have the new codes and others the old ones.
+pub fn set_aside(data_dir: &Path) -> Result<PathBuf> {
+    let kept = data_dir.join(format!("coding-edit-not-restored-{}.json", pt_core::fsutil::now_ms()));
+    fs::rename(data_dir.join(JOURNAL), &kept)?;
+    Ok(kept)
+}
+
 pub fn recover(state: &AppState) -> Result<()> {
     let path = state.data_dir.join(JOURNAL);
     if !path.try_exists()? {
@@ -61,12 +74,20 @@ pub fn recover(state: &AppState) -> Result<()> {
     let backup: Backup = read_json(&path)?;
     let study: Study = serde_json::from_str(&backup.study)?;
     let study_path = state.studies.path(&study.id)?;
+    // An interview whose folder was removed outside the app has nothing left to restore; it must
+    // not keep the others, or the app itself, from opening.
+    let mut interviews = vec![];
+    for (id, original) in backup.interviews {
+        if state.store.dir(&id)?.join(files::PROJECT).try_exists()? {
+            interviews.push((id, original));
+        }
+    }
     // Validate the entire journal before restoring anything. Repeating recovery is safe.
-    for (id, original) in &backup.interviews {
+    for (id, original) in &interviews {
         ensure!(state.store.load(id)?.study_id.as_deref() == Some(&study.id), "Interview changed study during recovery");
         serde_json::from_str::<ProjectExtras>(original)?;
     }
-    for (id, original) in backup.interviews {
+    for (id, original) in interviews {
         let dest = state.store.dir(&id)?.join(files::EXTRAS);
         if fs::read(&dest).ok().as_deref() != Some(original.as_bytes()) {
             write_atomic(&dest, original.as_bytes())?;
@@ -84,7 +105,7 @@ pub fn apply_coding_edit(state: tauri::State<'_, AppState>, edit: Edit) -> Resul
     apply(&state, edit, |path, data| write_atomic(path, data)).map_err(crate::commands::err)
 }
 
-fn apply(state: &AppState, mut edit: Edit, mut write: impl FnMut(&std::path::Path, &[u8]) -> Result<()>) -> Result<Study> {
+fn apply(state: &AppState, mut edit: Edit, mut write: impl FnMut(&Path, &[u8]) -> Result<()>) -> Result<Study> {
     let _study = state.study_lock.lock().unwrap();
     let journal = state.data_dir.join(JOURNAL);
     check_pending(state).map_err(anyhow::Error::msg)?;
@@ -358,5 +379,34 @@ mod tests {
         assert!(AppState::new(f.root.clone()).is_err());
         assert_eq!(original, f.files());
         assert!(f.root.join(JOURNAL).exists());
+        // The researcher can open the app anyway; the journal is kept under another name.
+        let kept = set_aside(&f.root).unwrap();
+        assert!(!is_pending(&f.root));
+        assert_eq!(fs::read_to_string(kept).unwrap(), "{");
+        AppState::new(f.root.clone()).unwrap();
+        assert_eq!(original, f.files());
+    }
+
+    #[test]
+    fn an_interview_removed_outside_the_app_does_not_block_recovery() {
+        let f = Fixture::new();
+        let original = f.files();
+        let crash = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut n = 0;
+            let _ = apply(&f.state, f.edit(), |path, bytes| {
+                write_atomic(path, bytes)?;
+                n += 1;
+                assert_ne!(n, 3, "interrupted");
+                Ok(())
+            });
+        }));
+        assert!(crash.is_err());
+        fs::remove_dir_all(f.state.store.dir(&f.ids[1]).unwrap()).unwrap();
+        AppState::new(f.root.clone()).unwrap();
+        assert!(!is_pending(&f.root));
+        assert!(!f.state.store.dir(&f.ids[1]).unwrap().exists());
+        for i in [0, 2] {
+            assert_eq!(fs::read(f.state.store.dir(&f.ids[i]).unwrap().join(files::EXTRAS)).unwrap(), original[i + 1]);
+        }
     }
 }

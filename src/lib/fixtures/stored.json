@@ -18,6 +18,7 @@
     "pseudonyms": [{ "find": "Anna", "replace": "[P01]" }],
     "keepTerms": ["Utrecht"],
     "voiceRecognition": true,
+    "languageModel": true,
     "codes": [{ "id": "c", "name": "N", "description": "d", "color": 3, "memo": "m", "parent": "p", "createdAt": 5 }],
     "codebookLog": [
       {

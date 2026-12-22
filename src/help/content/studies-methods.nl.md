@@ -2,8 +2,8 @@
 title: Methodetekst voor je verslag
 category: studies
 order: 40
-summary: Een kant-en-klare methodeparagraaf over je transcriptiewerk maken, aanpassen en kopiëren voor je scriptie of artikel.
-keywords: methodeparagraaf, methodesectie, verslag, scriptie, artikel, verantwoording, Whisper, kopiëren
+summary: Een kant-en-klare methodeparagraaf over je transcripties en je codering maken, aanpassen en kopiëren voor je scriptie of artikel.
+keywords: methodeparagraaf, methodesectie, verslag, scriptie, artikel, verantwoording, Whisper, codeboek, codeurs, kappa, taalmodel, AI, kopiëren
 related: studies-setup, check-progress, privacy-overview, export-study
 ---
 
@@ -26,8 +26,14 @@ De paragraaf wordt samengesteld uit de getranscribeerde interviews van de studie
 - Het aantal interviews met status {ui:interview.review_checked} of verder. Beschrijf zelf hoe je de tekst hebt gecontroleerd.
 - Bij vervangingsregels kun je vóór het bewerken apart bevestigen dat je gegevens hebt vervangen en de sleutel afzonderlijk hebt bewaard. Alleen bevestigde uitspraken komen in de tekst.
 
+Heb je gecodeerd, dan volgt een tweede alinea:
+
+- Hoeveel hoofdcodes en subcodes je codeboek telt, en hoeveel fragmenten in hoeveel interviews gecodeerd zijn.
+- Met hoeveel codeurs je werkte. Bij twee codeurs kun je {ui:methods.withAgreement} aanvinken voor de overeenstemming en Cohens kappa. Doe dat voordat je verschillen bijlegt: daarna is het cijfer te hoog ([[coding-two-coders]]).
+- Of er een taalmodel gebruikt is. Zo ja: welk model je opgaf, bij hoeveel interviews, en hoeveel voorstellen je aanvaardde en verwierp ([[coding-llm]]). Zo nee, dan staat er dat de app geen gebruik vermeldt.
+
 ::: beginner Vergeet niet aan te vullen
-De gegenereerde tekst beschrijft het transcriberen en pseudonimiseren — niet je analyse of codering. Vul zelf aan hoe je hebt gecodeerd, of je een taalmodel hebt geraadpleegd ([[coding-llm]]) en of een tweede codeur heeft meegecodeerd ([[coding-two-coders]]).
+De app telt alleen wat erin staat. Vul zelf aan volgens welke methode je codeerde (bijvoorbeeld thematische analyse), hoe je van codes naar thema's kwam, en of je buiten de app nog een taalmodel gebruikte.
 :::
 
 ::: expert Handig om te weten

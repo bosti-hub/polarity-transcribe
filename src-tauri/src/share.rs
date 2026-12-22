@@ -45,7 +45,10 @@ pub async fn import_archive(app: AppHandle, path: String, copy_suffix: String) -
     tauri::async_runtime::spawn_blocking(move || -> CmdResult<Imported> {
         let state = app.state::<AppState>();
         // The import takes the study lock only for the study itself, not while it unpacks.
-        share::import(&state.store, &state.studies, &PathBuf::from(path), &copy_suffix, &state.study_lock).map_err(err)
+        let got = share::import(&state.store, &state.studies, &PathBuf::from(path), &copy_suffix, &state.study_lock).map_err(err)?;
+        // A study shared by an older version does not say whether it uses a language model.
+        crate::studies::settle_model_use(&state);
+        Ok(got)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -9,6 +9,12 @@ related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonym
 
 You can ask a language model such as your university's Copilot, ChatGPT, Claude or Gemini to help with coding. The app builds a pseudonymised text package that you copy and paste yourself; the answer returns as proposals you review one by one.
 
+## Switch it on first
+
+By default you code yourself and the language model is off. Talk to your supervisor first: not every programme or method allows AI in coding. If it is allowed, switch on {ui:modelUse.setting} in {ui:library.studySettings}, or choose {ui:modelUse.link} under {ui:coding.moreTools} in the {ui:coding.title} panel or under {ui:codebook.more} in the {ui:library.tabCodes} tab. The choice holds for the whole study. For an interview without a study it holds for that interview only.
+
+When you switch it off again the buttons disappear. What is coded already, and proposals still waiting, stay. In a study from an older version it is on if you already used a language model there.
+
 ## Steps
 
 1. Click {ui:coding.modelButton} in the editor's {ui:coding.title} panel (or choose {ui:coding.withModel} from {ui:home.more} on the interview).

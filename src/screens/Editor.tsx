@@ -55,6 +55,9 @@ import { useTagDrag } from "@/editor/tagDrag";
 import { DetailCheck, type CheckSession } from "@/editor/DetailCheck";
 import { CodesPanel } from "@/editor/CodesPanel";
 import { ModelDialog } from "@/editor/ModelDialog";
+import { UnsavedDialog } from "@/editor/UnsavedDialog";
+import { AllowModelDialog, setStudyModel } from "@/components/ModelChoice";
+import { modelOffered } from "@/lib/modelUse";
 import { CorrectedImportDialog } from "@/components/CorrectedImport";
 import { CoderDialog } from "@/editor/CoderDialog";
 import { Codings, codingKey, passageFrom, spansAt, timeAt, wordIndex, type CodedSpan } from "@/editor/codings";
@@ -276,7 +279,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     setSaveState("error");
     if (saveError.current !== null) useApp.getState().dismissToast(saveError.current);
     saveError.current = toast(errorMessage(e), "error");
+    setSaveReason(errorMessage(e));
   }));
+  const [saveReason, setSaveReason] = useState("");
+  // Leaving was stopped because saving failed: what would leave all the same.
+  const [blockedLeave, setBlockedLeave] = useState<{ leave: () => void } | null>(null);
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(saveTimer.current);
     if (!saves.dirty) return true;
@@ -407,7 +414,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       if (id !== project.id) return;
       extrasRef.current = { ...extrasRef.current, ...fields };
       setExtras(extrasRef.current);
-    });
+    }, (leave) => setBlockedLeave({ leave }));
     const onHide = () => void flush();
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!saves.dirty) return;
@@ -1160,6 +1167,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   codebookRef.current = codebook;
   // Opened from the library's "Code with a language model": the dialog opens with the editor.
   const [modelOpen, setModelOpen] = useState(!!openModel);
+  // Coding by hand is the default; the ways to use a language model show once it was chosen.
+  const [allowingModel, setAllowingModel] = useState(false);
+  const [allowedHere, setAllowedHere] = useState(false);
+  const modelOn = modelOffered(study, extras) || (!study && allowedHere);
   // The other interviews' pseudonymisation rules, for the study's codebook and context in a
   // language model package (as the study's exports use them); loaded when the dialog opens.
   const [otherRules, setOtherRules] = useState<AnonymizeRule[] | null>(null);
@@ -1764,9 +1775,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
             <MenuItem icon={<RotateCcw />} disabled={!project.hasRecordings} onSelect={() => go({ name: "setup", id: project.id })}>
               {t(project.hasRecordings ? "editor.retranscribe" : "editor.retranscribeNoRecordings")}
             </MenuItem>
-            <MenuItem icon={<Sparkles />} onSelect={() => void flush().then((ok) => ok && setModelOpen(true))}>
-              {t("coding.withModel")}
-            </MenuItem>
+            {modelOn && (
+              <MenuItem icon={<Sparkles />} onSelect={() => void flush().then((ok) => ok && setModelOpen(true))}>
+                {t("coding.withModel")}
+              </MenuItem>
+            )}
             <MenuItem icon={<FileInput />} onSelect={() => void openCorrected()}>
               {t("corrected.menu")}
             </MenuItem>
@@ -2113,7 +2126,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onUndoLayer={(round) => decideLayer(round, false)}
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
-                onModel={() => void flush().then((ok) => ok && setModelOpen(true))}
+                modelOn={modelOn}
+                onModel={() => void flush().then((ok) => ok && (modelOn ? setModelOpen(true) : setAllowingModel(true)))}
                 onHelp={(topic) => go({ name: "help", topic })}
               />
             )}
@@ -2217,6 +2231,39 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         offset={recordingOffset(details)}
         onClose={() => setCorrected(null)}
         onApply={applyCorrected}
+      />
+      <UnsavedDialog
+        open={blockedLeave !== null}
+        reason={saveReason}
+        onClose={() => setBlockedLeave(null)}
+        onRetry={async () => {
+          if (!(await flush())) return;
+          setBlockedLeave(null);
+          blockedLeave?.leave();
+        }}
+        onExport={() => {
+          setBlockedLeave(null);
+          setExportTab("transcript");
+          setExportOpen(true);
+        }}
+        onDiscard={() => {
+          window.clearTimeout(saveTimer.current);
+          saves.discard();
+          if (saveError.current !== null) useApp.getState().dismissToast(saveError.current);
+          setBlockedLeave(null);
+          blockedLeave?.leave();
+        }}
+      />
+      <AllowModelDialog
+        open={allowingModel}
+        inStudy={!!study}
+        onClose={() => setAllowingModel(false)}
+        onAllow={async () => {
+          if (study && !(await setStudyModel(study, true))) return;
+          setAllowedHere(true);
+          setAllowingModel(false);
+          setModelOpen(true);
+        }}
       />
       <ModelDialog
         open={modelOpen}

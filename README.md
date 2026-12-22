@@ -9,7 +9,8 @@ researchers who interview people in Dutch, English or one of 28 other languages.
 - **Code and analyse.** Build a codebook per study, code passages, compare two coders, and look at
   the results per code, interview or participant attribute. Export to Word or Excel, or continue in
   ATLAS.ti, MAXQDA or NVivo.
-- **Use a language model (AI), only if you want to.** The app never connects to one. You copy a
+- **Use a language model (AI), only if you want to.** It is off until you switch it on for a study, and
+  the app never connects to one. You copy a
   pseudonymised package to a model of your own choice and paste the answer back; every code it
   suggests is a proposal that you accept or reject. Everything else works without it.
 
@@ -22,7 +23,8 @@ researchers who interview people in Dutch, English or one of 28 other languages.
 > - **Coderen en analyseren.** Maak per studie een codeboek, codeer fragmenten, vergelijk twee
 >   codeurs en bekijk de resultaten per code, interview of kenmerk van de deelnemers. Exporteer naar
 >   Word of Excel, of werk verder in ATLAS.ti, MAXQDA of NVivo.
-> - **Een taalmodel (AI) gebruiken, alleen als jij dat wilt.** De app maakt er zelf nooit verbinding
+> - **Een taalmodel (AI) gebruiken, alleen als jij dat wilt.** Het staat uit tot je het voor een studie
+>   aanzet. De app maakt er zelf nooit verbinding
 >   mee. Je kopieert een gepseudonimiseerd pakket naar een model naar keuze en plakt het antwoord
 >   terug; elke code is een voorstel dat je aanvaardt of afwijst. Al het andere werkt ook zonder.
 >
@@ -85,7 +87,8 @@ For a precise statement you can give to an ethics committee or supervisor, see
 - Search all transcripts of a study at once; every hit opens the transcript at that moment.
 - Save quotes while you read (Ctrl+U, ⌘U on a Mac) and get one list per study, with participant code and time,
   as Word or CSV.
-- A generated methods paragraph (Dutch or English) that describes how the study was transcribed.
+- A generated methods paragraph (Dutch or English) that describes how the study was transcribed and
+  coded, including whether a language model was used.
 - Drop several recordings at once: each becomes its own interview. "Transcribe all" queues them,
   so a whole study can run overnight.
 - In a study the speakers are named automatically: whoever asks the questions becomes the
@@ -212,7 +215,7 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - A codebook per study (name, description, colour, memo), with subcodes under a main code. Select
   text and click + next to a code; coded passages are tinted in the transcript and stay anchored
   to the audio when you edit the text.
-- **Code with a language model** of your choice, without the app connecting to it: it makes a
+- **Code with a language model** of your choice (off by default, per study), without the app connecting to it: it makes a
   package (instructions, codebook and the transcript in numbered fragments, whole or in parts of
   15 minutes) to paste or attach in a chat your institution allows, such as your university's Copilot.
   The package is always pseudonymised, and you confirm the transcript is checked before you can

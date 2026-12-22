@@ -152,6 +152,7 @@ const studies: Study[] = [
     pseudonyms: [{ find: "Zuyderland", replace: "[ziekenhuis]" }],
     keepTerms: [],
     voiceRecognition: true,
+    languageModel: true,
     codes: [
       { id: "c-druk", name: "Werkdruk", description: "Te veel werk, tijdsdruk, overuren.", color: 0, memo: "" },
       { id: "c-steun", name: "Steun van collega's", description: "Collega's helpen of laten de deelnemer in de steek.", color: 1, memo: "" },
@@ -430,7 +431,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "list_studies":
       return [...studies].sort((a, b) => a.name.localeCompare(b.name));
     case "create_study": {
-      const s: Study = { ...studies[1], id: `s-${Date.now()}`, name: args.name as string, language: args.language as Study["language"], participants: [], attributes: [], tags: [], glossary: [], interviewer: "", interviewerLabel: "Interviewer", participantPrefix: "R", voiceRecognition: false, createdAt: Date.now(), updatedAt: Date.now() };
+      const s: Study = { ...studies[1], id: `s-${Date.now()}`, name: args.name as string, language: args.language as Study["language"], participants: [], attributes: [], tags: [], glossary: [], interviewer: "", interviewerLabel: "Interviewer", participantPrefix: "R", voiceRecognition: false, languageModel: false, createdAt: Date.now(), updatedAt: Date.now() };
       studies.push(s);
       return s;
     }

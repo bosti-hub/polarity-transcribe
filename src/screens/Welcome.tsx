@@ -53,8 +53,9 @@ export function Welcome() {
   const [busy, setBusy] = useState(false);
   const finish = (start?: "audio" | "text") => {
     const { go, setTutorialOpen } = useApp.getState();
+    // Someone who chose what to do gets to do it; the tour stays in the sidebar.
     if (start) go({ name: "home", start });
-    setTutorialOpen(settings.showTutorial);
+    else setTutorialOpen(settings.showTutorial);
     updateSettings({ onboarded: true });
   };
   const practice = async () => {

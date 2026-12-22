@@ -33,6 +33,44 @@ describe("methods paragraph", () => {
     expect(methodsText({ ...facts, unknownModels: 2 }, "nl")).toContain("2 interviews is het spraakmodel onbekend");
   });
 
+  describe("coding", () => {
+    const coding = { mains: 5, subs: 12, passages: 84, interviews: 6, coders: 1, agreement: null, model: null, offered: false };
+    it("has no coding paragraph when nothing is coded", () => {
+      expect(methodsText(facts, "nl")).not.toContain("\n");
+      expect(methodsText({ ...facts, coding: null }, "en")).not.toMatch(/codebook/);
+    });
+    it("describes coding by hand and says no language model was recorded", () => {
+      const nl = methodsText({ ...facts, coding }, "nl").split("\n\n")[1];
+      expect(nl).toBe(
+        "Het codeboek telt 5 hoofdcodes en 12 subcodes; er zijn 84 fragmenten gecodeerd in 6 interviews. De app vermeldt geen gebruik van een taalmodel (AI) bij het coderen.",
+      );
+      expect(methodsText({ ...facts, coding: { ...coding, subs: 0, mains: 1, passages: 1, interviews: 1 } }, "nl")).toContain("Het codeboek telt 1 code; er is 1 fragment gecodeerd in 1 interview.");
+      // On offer but without a trace: a third opinion on differences may have been asked.
+      expect(methodsText({ ...facts, coding: { ...coding, offered: true } }, "en")).not.toMatch(/language model/);
+    });
+    it("gives the agreement of two coders only when the researcher asks for it, rounded down", () => {
+      const two = { ...coding, coders: 2, agreement: { interviews: 3, agreement: 0.9996, kappa: 0.714 } };
+      expect(methodsText({ ...facts, coding: two }, "nl")).not.toMatch(/kappa/);
+      expect(methodsText({ ...facts, coding: two }, "nl")).toContain("Er waren 2 codeurs.");
+      expect(methodsText({ ...facts, coding: two, withAgreement: true }, "nl")).toContain("was de overeenstemming per fragment 99% (Cohens kappa 0,71)");
+      expect(methodsText({ ...facts, coding: { ...two, agreement: { ...two.agreement, kappa: null } }, withAgreement: true }, "en")).toContain("agreement per fragment was 99%.");
+    });
+    it("reports what a language model did", () => {
+      const model = { names: ["Claude Sonnet"], interviews: 4, accepted: 30, of: 84, rejected: 11, codebook: true, coder: false };
+      const nl = methodsText({ ...facts, coding: { ...coding, offered: true, model } }, "nl");
+      expect(nl).toContain("Een taalmodel (Claude Sonnet) stelde uit de eerste codes een voorstel voor het codeboek op.");
+      expect(nl).toContain("Bij het coderen van 4 interviews is een taalmodel gebruikt");
+      expect(nl).toContain("30 van de 84 coderingen komen uit een aanvaard voorstel, 11 voorstellen zijn verworpen.");
+      expect(nl).not.toContain("geen gebruik");
+      const two = methodsText({ ...facts, coding: { ...coding, coders: 2, model: { ...model, rejected: 0 } } }, "nl");
+      expect(two).toContain("30 van de 84 coderingen van de codeurs samen komen uit een aanvaard voorstel.");
+      const en = methodsText({ ...facts, coding: { ...coding, model: { ...model, names: [], codebook: false, accepted: 0, rejected: 0, coder: true } } }, "en");
+      expect(en).toContain("A language model was used in coding 4 interviews");
+      expect(en).toContain("also coded as a separate second coder");
+      expect(en).not.toContain("rejected");
+    });
+  });
+
   it("does not report Whisper ASR when all transcripts were imported manually", () => {
     const manualOnly = methodsText({ ...facts, n: 3, manual: 3, models: [], methods: [], checked: 3 }, "nl");
     expect(manualOnly).not.toContain("Whisper");

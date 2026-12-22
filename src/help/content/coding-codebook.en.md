@@ -27,9 +27,16 @@ On the left is the codebook as a tree: each main code with its subcodes below it
 
 ## One codebook for the whole study
 
-When you code the interviews one after the other, the first interview decides the codebook: its themes, and sometimes the stance in the names ("Disapproval of partner's use" for someone who is fine with it). With {ui:build.button} a language model proposes one codebook for all interviews.
+When you code the interviews one after the other, the first interview decides the codebook: its themes, and sometimes the stance in the names ("Disapproval of partner's use" for someone who is fine with it). So come back to your codes after a few interviews.
 
-When your study has two or more interviews, the card **{ui:guide.title}** is at the top of the codebook. It sees how far you are, ticks off what is done and has a button for the next step. You can fold the card, or hide it when you work differently (bring it back under {ui:codebook.more}). These are the steps:
+When your study has two or more interviews, the card **{ui:guide.title}** is at the top of the codebook. It sees how far you are, ticks off what is done and has a button for the next step. You can fold the card, or hide it when you work differently (bring it back under {ui:codebook.more}). By default you code yourself, and then these are the steps:
+
+1. **{ui:guide.h1}.** Start with two or more interviews that differ from each other. Duplicate codes are fine at this stage.
+2. **{ui:guide.h2}.** Merge codes that mean the same (see below) and put related codes under a main code.
+3. **{ui:guide.h3}.** Write down when the code applies and when it does not. {ui:codebook.undescribed} in the tree shows what is still missing.
+4. **{ui:guide.h4}.** Code the other interviews, then go through the first ones again for codes that came in later. [[studies-search]] makes that quick.
+
+**With a language model.** When {ui:modelUse.setting} is on for this study ([[coding-llm]]), {ui:build.button} lets a language model propose one codebook for all interviews. The card then shows these steps:
 
 1. **Code openly first.** Code each interview, or a varied selection, with a language model and choose {ui:model.codebookFresh} under {ui:model.codebookUse} ([[coding-llm]]). The button on the card opens the interview with that choice made. Each interview then shows its own themes. Duplicate codes are fine at this stage.
 2. **Build.** Choose {ui:build.button} and click {ui:build.copy}. The model gets no transcript text: only the codes with their descriptions, how often each interview uses them and a few reasons given with codings, pseudonymised. It proposes a codebook with neutral names and a description (when to use, when not) for each code, and says for each existing code where it goes. Paste the answer back; the app then goes to {ui:build.step3} by itself.

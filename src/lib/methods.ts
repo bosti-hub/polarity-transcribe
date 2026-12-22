@@ -1,5 +1,6 @@
 // A methods paragraph for a thesis or article, from what the app knows about a study.
 
+import type { CodingFacts } from "./codingFacts";
 import { formatDuration } from "./transcript";
 import type { Language } from "./types";
 
@@ -17,6 +18,10 @@ export interface MethodsFacts {
   unknownModels?: number;
   /** Number of ready interviews imported as manual transcripts (without automatic speech recognition). */
   manual?: number;
+  /** How the study was coded; null or missing when nothing is coded. */
+  coding?: CodingFacts | null;
+  /** The researcher wants the agreement between two coders in the text (as it is stored now). */
+  withAgreement?: boolean;
 }
 
 const MODEL_NAMES: Record<string, string> = {
@@ -71,5 +76,46 @@ export function methodsText(f: MethodsFacts, lang: Language): string {
     replaced && f.confirmedKey && (nl
       ? "De sleutel is apart van de transcripten bewaard."
       : "The key was stored separately from the transcripts."),
+  ].filter(Boolean).join(" ") + (f.coding ? "\n\n" + codingText(f.coding, f.withAgreement === true, lang) : "");
+}
+
+/** The second paragraph: the codebook, the coders, and whether a language model was used. */
+function codingText(c: CodingFacts, withAgreement: boolean, lang: Language): string {
+  const nl = lang === "nl";
+  const locale = nl ? "nl-NL" : "en-GB";
+  const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const plural = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
+  const interviews = (n: number) => plural(n, "interview", "interviews");
+  const mains = nl ? plural(c.mains, "hoofdcode", "hoofdcodes") : plural(c.mains, "main code", "main codes");
+  const subs = nl ? plural(c.subs, "subcode", "subcodes") : plural(c.subs, "subcode", "subcodes");
+  const book = c.subs > 0 ? `${mains} ${nl ? "en" : "and"} ${subs}` : nl ? plural(c.mains, "code", "codes") : plural(c.mains, "code", "codes");
+  const a = withAgreement ? c.agreement : null;
+  const m = c.model;
+  // Rounded down, so it never says 100% for less than all of it.
+  const percent = a ? num(Math.floor(a.agreement * 100)) : "";
+  const by = m?.names.length ? ` (${m.names.join(", ")})` : "";
+  return [
+    nl
+      ? `Het codeboek telt ${book}; er ${c.passages === 1 ? "is" : "zijn"} ${plural(c.passages, "fragment", "fragmenten")} gecodeerd in ${interviews(c.interviews)}.`
+      : `The codebook has ${book}; ${plural(c.passages, "passage was", "passages were")} coded in ${interviews(c.interviews)}.`,
+    c.coders > 1 && (nl ? `Er waren ${num(c.coders)} codeurs.` : `There were ${num(c.coders)} coders.`),
+    a && (nl
+      ? `Voor ${interviews(a.interviews)} die beiden codeerden, was de overeenstemming per fragment ${percent}%${a.kappa === null ? "" : ` (Cohens kappa ${num(a.kappa, 2)})`}.`
+      : `For ${interviews(a.interviews)} coded by both, agreement per fragment was ${percent}%${a.kappa === null ? "" : ` (Cohen's kappa ${num(a.kappa, 2)})`}.`),
+    !m && !c.offered && (nl
+      ? "De app vermeldt geen gebruik van een taalmodel (AI) bij het coderen."
+      : "The app has no record of a language model (AI) being used for the coding."),
+    m && m.codebook && (nl
+      ? `Een taalmodel${by} stelde uit de eerste codes een voorstel voor het codeboek op.`
+      : `A language model${by} drafted the codebook from the first codes.`),
+    m && m.interviews > 0 && (nl
+      ? `Bij het coderen van ${interviews(m.interviews)} is een taalmodel${m.codebook ? "" : by} gebruikt; de app stuurt zelf niets naar een taalmodel, de tekst is met de hand gekopieerd.`
+      : `A language model${m.codebook ? "" : by} was used in coding ${interviews(m.interviews)}; the app itself sends nothing to a language model, the text was copied by hand.`),
+    m && (m.accepted > 0 || m.rejected > 0) && (nl
+      ? `Voorstellen van het model telden pas mee na aanvaarding door de onderzoeker: ${num(m.accepted)} van de ${plural(m.of, "codering", "coderingen")}${c.coders > 1 ? " van de codeurs samen" : ""} ${m.accepted === 1 ? "komt" : "komen"} uit een aanvaard voorstel${m.rejected > 0 ? `, ${plural(m.rejected, "voorstel is", "voorstellen zijn")} verworpen` : ""}.`
+      : `The model's proposals only counted once the researcher accepted them: ${num(m.accepted)} of the ${plural(m.of, "coding", "codings")}${c.coders > 1 ? " of the coders together" : ""} ${m.accepted === 1 ? "comes" : "come"} from an accepted proposal${m.rejected > 0 ? `, ${plural(m.rejected, "proposal was", "proposals were")} rejected` : ""}.`),
+    m && m.coder && (nl
+      ? "Het taalmodel codeerde daarnaast als aparte tweede codeur."
+      : "The language model also coded as a separate second coder."),
   ].filter(Boolean).join(" ");
 }

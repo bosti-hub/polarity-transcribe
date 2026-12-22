@@ -3345,12 +3345,13 @@ dependencies = [
 
 [[package]]
 name = "polarity-transcribe"
-version = "1.0.3"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "keepawake",
  "pt-core",
  "reqwest 0.12.28",
+ "rfd",
  "serde",
  "serde_json",
  "sysinfo",
@@ -3495,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "pt-cli"
-version = "1.0.3"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3506,7 +3507,7 @@ dependencies = [
 
 [[package]]
 name = "pt-core"
-version = "1.0.3"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "cpal",

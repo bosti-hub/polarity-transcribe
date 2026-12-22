@@ -48,6 +48,10 @@ pub struct Study {
     /// Recognise the interviewer by voice (proof of concept, off by default). The voice prints
     /// themselves are kept apart from the study, in the `voices` folder (see [`crate::voices`]).
     pub voice_recognition: bool,
+    /// Coding with a language model is offered in this study. Off until the researcher switches it
+    /// on; `None` = a study from before there was a choice (settled when the app starts).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_model: Option<bool>,
     /// The study's codebook: the codes passages are coded with, in their order.
     pub codes: Vec<Code>,
     /// What happened to the codebook, oldest first (see [`log_codebook`]).
@@ -234,6 +238,7 @@ impl Default for Study {
             pseudonyms: Vec::new(),
             keep_terms: Vec::new(),
             voice_recognition: false,
+            language_model: None,
             codes: Vec::new(),
             codebook_log: Vec::new(),
             custom_tags: Vec::new(),
@@ -337,6 +342,7 @@ impl StudyStore {
             updated_at: now,
             language,
             tag_language,
+            language_model: Some(false),
             ..Default::default()
         };
         if s.tags() == TagLanguage::En {

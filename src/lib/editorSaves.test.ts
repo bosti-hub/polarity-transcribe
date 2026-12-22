@@ -28,6 +28,34 @@ describe("editor saves", () => {
     }
   });
 
+  it("says that leaving is blocked, and leaves when the researcher gives up the changes", async () => {
+    const saves = new EditorSaves(vi.fn());
+    const blocked = vi.fn();
+    const off = protectEditor(() => saves.flush(), undefined, blocked);
+    try {
+      saves.put("transcript", vi.fn().mockRejectedValue(new Error("disk full")));
+      const [leave, close] = [vi.fn(), vi.fn()];
+      afterEditorSave(leave);
+      await vi.waitFor(() => expect(blocked).toHaveBeenCalledOnce());
+      const event = { preventDefault: vi.fn() };
+      await handleEditorClose(event, close);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      expect(blocked).toHaveBeenCalledTimes(2);
+      expect(leave).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      saves.discard();
+      blocked.mock.calls[0][0]();
+      blocked.mock.calls[1][0]();
+      expect(leave).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
+      // Nothing left to save: leaving works again without asking.
+      await handleEditorClose(event, close);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+    } finally {
+      off();
+    }
+  });
+
   it("drains edits made during a write and keeps the latest rules on retry", async () => {
     const saves = new EditorSaves(vi.fn());
     const events: string[] = [];

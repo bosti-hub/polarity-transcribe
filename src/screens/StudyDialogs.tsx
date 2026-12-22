@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import { Button, Callout, Dialog, Field, IconButton, Switch, TextInput } from "@/components/ui";
 import { api, errorMessage, events } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { ModelSection } from "@/components/ModelChoice";
 import { exportShare } from "@/lib/share";
 import { useApp } from "@/lib/store";
 import { InterviewLanguagePicker as LanguagePicker } from "@/components/InterviewLanguagePicker";
@@ -235,6 +236,7 @@ export function StudySettingsDialog({ study, onClose, onDelete }: { study: Study
               className="w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </label>
+          {study && <ModelSection study={study} />}
           {study && <VoiceSection study={study} label={draft.interviewerLabel.trim() || study.interviewerLabel} />}
         </form>
       )}

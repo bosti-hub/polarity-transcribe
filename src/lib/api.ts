@@ -224,12 +224,7 @@ export const events = {
   voicesChanged: (cb: (c: VoicesChanged) => void): Promise<UnlistenFn> => listen<VoicesChanged>("voices-changed", (e) => cb(e.payload)),
 };
 
-/** Human-readable message from whatever a failed command threw. */
-export function errorMessage(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
-  return String(e);
-}
+export { errorMessage } from "./errors";
 
 let mockAudio: string | null = null;
 

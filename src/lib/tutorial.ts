@@ -105,7 +105,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           title: "Een lichte codeeromgeving voor kleine studies",
           points: [
             "Maak per studie een gedeeld codeboek met subcodes en memo's, en codeer fragmenten direct naast de opname.",
-            "Wil je hulp van een taalmodel naar keuze? De app maakt een gepseudonimiseerd pakket om te kopiëren en plakken; jij beslist per voorstel.",
+            "Standaard codeer je zelf. Wil je hulp van een taalmodel, dan zet je dat per studie aan; jij kopieert en plakt de gepseudonimiseerde tekst en beslist per voorstel.",
             "Werk samen met een tweede codeur (met overeenstemming en Cohens kappa) en bekijk onder Analyse fragmenten, matrixen en zoekopdrachten.",
           ],
         },
@@ -220,7 +220,7 @@ export function tutorialContent(lang: Language): TutorialContent {
         title: "A light coding workspace for small studies",
         points: [
           "Build a shared codebook per study with subcodes and memos, and code passages right beside the recording.",
-          "Want help from a language model of your choice? The app prepares a pseudonymised copy-and-paste package; you decide on each proposal.",
+          "By default you code yourself. If you want help from a language model, switch it on per study; you copy and paste the pseudonymised text and decide on each proposal.",
           "Compare two coders (with agreement and Cohen's kappa) and explore passages, matrices and queries under Analysis.",
         ],
       },

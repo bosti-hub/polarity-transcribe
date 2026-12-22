@@ -636,6 +636,13 @@ pub struct ProjectExtras {
     pub(crate) model_log: Vec<serde_json::Value>,
 }
 
+impl ProjectExtras {
+    /// A language model was used for coding this interview.
+    pub(crate) fn used_model(&self) -> bool {
+        !self.model_log.is_empty() || !self.rounds.is_empty() || !self.proposals.is_empty() || self.codings.iter().any(|c| c.origin == "model")
+    }
+}
+
 /// A passage coded with a code, anchored in transcript time so it survives editing.
 #[derive(Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]

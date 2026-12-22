@@ -31,6 +31,7 @@ const study: Full<Study> = {
   pseudonyms: [{ find: "Anna", replace: "[P01]" }],
   keepTerms: ["Utrecht"],
   voiceRecognition: true,
+  languageModel: true,
   codes: [{ id: "c", name: "N", description: "d", color: 3, memo: "m", parent: "p", createdAt: 5 }],
   codebookLog: [{ at: 9, kind: "built", code: "c", names: ["A"], from: "x", to: "y", model: "M", text: "antwoord", package: "pakket", before: 40, n: 24 }],
   customTags: ["[kucht]"],

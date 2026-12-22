@@ -553,6 +553,16 @@ What a small study cannot do without, kept small:
   failed, an interview waiting in the queue is shown as waiting, and "Run the rest again" does
   not transcribe a kept file twice.
 
+## 19. Coding by hand first (22 December 2026)
+
+- A language model is a choice per study, off by default, so the app shows itself as a tool for
+  coding by hand: easier to accept for a supervisor, and many methods (reflexive thematic analysis
+  first) do not want AI in the coding. Switching it on says what it means and to ask the supervisor.
+- The codebook card has steps for coding by hand; the steps with a language model show only when it
+  is on.
+- The methods paragraph also describes the coding, and says whether a language model was used and
+  how many of its proposals were accepted and rejected.
+
 ## Later or not at all
 
 - Offline summaries and quote translation with a local language model: looked into in December

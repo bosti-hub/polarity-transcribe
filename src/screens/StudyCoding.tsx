@@ -32,6 +32,7 @@ import { CodebookGuide, guideKey, readGuide } from "./StudyCodebookGuide";
 import { CodebookLogDialog } from "./StudyCodebookLog";
 import { ClearCodesDialog } from "./StudyClearCodes";
 import { FirstTime } from "@/components/FirstTime";
+import { AllowModelDialog, setStudyModel } from "@/components/ModelChoice";
 import { HelpLink } from "@/help/HelpLink";
 
 type View = "passages" | "matrix" | "together" | "query" | "overview";
@@ -152,6 +153,9 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
   const [exportingBook, setExportingBook] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [bookFilter, setBookFilter] = useState<CodebookFilter>("all");
+  // Coding by hand is the default; a language model is on offer once it is switched on.
+  const modelOn = study.languageModel === true;
+  const [allowing, setAllowing] = useState(false);
   const [guideHidden, setGuideHidden] = useState(() => readGuide(study.id) === "hidden");
   useEffect(() => setGuideHidden(readGuide(study.id) === "hidden"), [study.id]);
 
@@ -345,16 +349,18 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
       <div className="flex flex-col gap-3">
         <FirstTime id="codebook" text={t("tips.codebook")} topic="coding-codebook" />
         {items.length >= 2 && !guideHidden && (
-          <CodebookGuide study={study} items={items} onBuild={() => setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
+          <CodebookGuide key={String(modelOn)} model={modelOn} total={projects.length} study={study} items={items} onBuild={() => setBuilding(true)} onShowUndescribed={() => setBookFilter("undescribed")} onHide={() => setGuideHidden(true)} />
         )}
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
             {all.length > 0 && <span>{t("codebook.summary", { n: all.length, k: themes })}</span>}
             <HelpLink topic="coding-codebook" />
           </p>
-          <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} disabled={all.length < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
-            {t("build.button")}
-          </Button>
+          {modelOn && (
+            <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} disabled={all.length < 2 || withCodings.length === 0} onClick={() => setBuilding(true)}>
+              {t("build.button")}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" icon={<History className="size-3.5" />} onClick={() => setLogOpen(true)}>
             {t("codebookLog.button")}
           </Button>
@@ -389,12 +395,23 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
               </>
             )}
             <MenuSeparator />
+            <MenuItem icon={<Sparkles />} onSelect={() => (modelOn ? void setStudyModel(study, false) : setAllowing(true))}>
+              {t(modelOn ? "modelUse.turnOff" : "modelUse.link")}
+            </MenuItem>
             <MenuItem icon={<Trash2 />} danger disabled={!canClear} onSelect={() => setClearing(true)}>
               {t("studyCoding.clear")}
             </MenuItem>
           </Menu>
         </div>
         <StudyCodebook study={study} counts={usage} filter={bookFilter} onFilter={setBookFilter} />
+        <AllowModelDialog
+          open={allowing}
+          inStudy
+          onClose={() => setAllowing(false)}
+          onAllow={async () => {
+            if (await setStudyModel(study, true)) setAllowing(false);
+          }}
+        />
         <StudyCodebookBuild open={building} onClose={() => setBuilding(false)} study={study} items={items} />
         <CodebookLogDialog
           open={logOpen}
@@ -1188,7 +1205,7 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
           <li>{t("studyCoding.step3")}</li>
           <li>{t("studyCoding.step4")}</li>
         </ol>
-        <p className="mt-2 text-[13px] text-fg-2">{t("studyCoding.modelCoder")}</p>
+        {study.languageModel && <p className="mt-2 text-[13px] text-fg-2">{t("studyCoding.modelCoder")}</p>}
       </Callout>
     );
   }
@@ -1270,7 +1287,7 @@ function CompareView({ items, codes, coders, me, study, pseudo, lang }: { items:
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h4 className="flex-1 text-[13px] font-semibold">{t("studyCoding.differences", { n: comparison.differences.length })}</h4>
-            {comparison.differences.length > 0 && (
+            {study.languageModel && comparison.differences.length > 0 && (
               <Button size="sm" variant="secondary" icon={<Sparkles className="size-3.5" />} onClick={() => setAskOpen(true)}>
                 {t("studyCoding.askModel")}
               </Button>

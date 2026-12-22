@@ -2,8 +2,8 @@
 title: Methods paragraph for your report
 category: studies
 order: 40
-summary: Generate, edit and copy a ready-made methods paragraph describing how your study was transcribed.
-keywords: methods paragraph, methods section, report, thesis, paper, article, Whisper, copy
+summary: Generate, edit and copy a ready-made methods paragraph describing how your study was transcribed and coded.
+keywords: methods paragraph, methods section, report, thesis, paper, article, Whisper, codebook, coders, kappa, language model, AI, copy
 related: studies-setup, check-progress, privacy-overview, export-study
 ---
 
@@ -26,8 +26,14 @@ The paragraph is generated from the study's transcribed interviews and states:
 - The number with status {ui:interview.review_checked} or later. Describe your own review process.
 - When rules exist, confirm replacement and separate key storage individually before editing. Only confirmed statements are included.
 
+When you have coded, a second paragraph follows:
+
+- How many main codes and subcodes your codebook has, and how many passages in how many interviews are coded.
+- How many coders there were. With two coders you can tick {ui:methods.withAgreement} for the agreement and Cohen's kappa. Do that before you settle differences: afterwards the figure is too high ([[coding-two-coders]]).
+- Whether a language model was used. If so: which model you named, for how many interviews, and how many proposals you accepted and rejected ([[coding-llm]]). If not, the text says the app has no record of one.
+
 ::: beginner Remember to add your analysis
-The generated text describes transcription and pseudonymisation — not your coding or analysis. Add how you coded the transcripts, whether you consulted a language model ([[coding-llm]]) and whether a second coder took part ([[coding-two-coders]]).
+The app only counts what is in it. Add which method you followed (for example thematic analysis), how you got from codes to themes, and whether you used a language model outside the app.
 :::
 
 ::: expert Good to know

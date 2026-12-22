@@ -12,6 +12,7 @@ mod models;
 mod package;
 mod recording;
 mod share;
+mod startup;
 mod state;
 mod studies;
 mod voices;
@@ -57,7 +58,7 @@ pub fn run() {
             // Local (non-roaming) app data: interview audio must never sync to a university
             // roaming profile.
             let data_dir = app.path().app_local_data_dir()?;
-            let state = AppState::new(data_dir)?;
+            let state = startup::open(data_dir);
             state.store.sweep();
             #[cfg(target_os = "macos")]
             {

@@ -36,9 +36,16 @@ Na open of ruim coderen heb je vaak meer codes dan je nodig hebt: verschillende 
 
 ## Eén codeboek voor de hele studie
 
-Codeer je de interviews na elkaar, dan bepaalt het eerste interview het codeboek: zijn thema's, en soms de houding in de namen ("Afkeuring partnergebruik" bij iemand die het juist prima vindt). Met {ui:build.button} laat je een taalmodel één codeboek voor alle interviews voorstellen.
+Codeer je de interviews na elkaar, dan bepaalt het eerste interview het codeboek: zijn thema's, en soms de houding in de namen ("Afkeuring partnergebruik" bij iemand die het juist prima vindt). Kom daarom na een paar interviews terug op je codes.
 
-Heeft je studie twee of meer interviews, dan staat bovenaan het codeboek de kaart **{ui:guide.title}**. Die ziet zelf hoe ver je bent, vinkt af wat klaar is en geeft bij de volgende stap een knop. Je kunt de kaart inklappen, of verbergen als je anders werkt (terughalen kan onder {ui:codebook.more}). Dit zijn de stappen:
+Heeft je studie twee of meer interviews, dan staat bovenaan het codeboek de kaart **{ui:guide.title}**. Die ziet zelf hoe ver je bent, vinkt af wat klaar is en geeft bij de volgende stap een knop. Je kunt de kaart inklappen, of verbergen als je anders werkt (terughalen kan onder {ui:codebook.more}). Standaard codeer je zelf, en dan zijn dit de stappen:
+
+1. **{ui:guide.h1}.** Begin met twee of meer interviews die van elkaar verschillen. Dubbele codes zijn in deze fase prima.
+2. **{ui:guide.h2}.** Voeg codes samen die hetzelfde betekenen (zie hierboven) en zet verwante codes onder een hoofdcode.
+3. **{ui:guide.h3}.** Schrijf op wanneer de code geldt en wanneer niet. {ui:codebook.undescribed} in de boom toont wat nog ontbreekt.
+4. **{ui:guide.h4}.** Codeer de andere interviews en loop daarna de eerste nog eens na op codes die er later bij kwamen. Met [[studies-search]] gaat dat snel.
+
+**Met een taalmodel.** Staat {ui:modelUse.setting} aan voor deze studie ([[coding-llm]]), dan kun je met {ui:build.button} één codeboek voor alle interviews laten voorstellen. De kaart toont dan deze stappen:
 
 1. **Eerst open coderen.** Codeer elk interview, of een gevarieerde selectie, met een taalmodel en kies daarbij {ui:model.codebookFresh} bij {ui:model.codebookUse} ([[coding-llm]]). De knop op de kaart opent het interview met die keuze al gemaakt. Elk interview laat dan zijn eigen thema's zien. Dubbele codes zijn in deze fase prima.
 2. **Samenstellen.** Kies {ui:build.button} en klik op {ui:build.copy}. Het model krijgt geen transcripttekst: alleen de codes met hun beschrijving, hoe vaak elk interview ze gebruikt en een paar redenen bij coderingen, gepseudonimiseerd. Het stelt een codeboek voor met neutrale namen en een beschrijving (wanneer wel, wanneer niet) bij elke code, en zegt per bestaande code waarin die opgaat. Plak het antwoord terug; de app gaat dan vanzelf naar {ui:build.step3}.

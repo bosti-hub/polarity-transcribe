@@ -43,6 +43,11 @@ Open {ui:common.settings} > {ui:settings.transcription} > {ui:models.title}.
 - **Namen en jargon:** voeg terugkerende namen en vaktermen toe aan {ui:setup.glossary} of {ui:settings.wordList} voordat je transcribeert.
 - **Gevoeligheid:** in {ui:common.settings} > {ui:settings.transcription} kun je met {ui:settings.doubtThreshold} minder of meer woorden laten markeren (zie [[check-doubts]]).
 
+## Opslaan lukt niet of de app opent niet
+
+- **{ui:unsaved.title}:** meestal is de schijf vol. Maak ruimte en klik op {ui:common.retry}. Lukt dat niet, bewaar dan met {ui:unsaved.export} een kopie op een andere plek, zoals een USB-stick. Met {ui:unsaved.discard} gaan alleen je laatste wijzigingen verloren.
+- **Melding bij het opstarten over je codes:** de vorige keer werd een wijziging van je codes onderbroken en de app kan die niet terugdraaien. Je opnames en transcripten zijn niet veranderd. Maak ruimte en kies **Opnieuw proberen**. Met **Toch openen** kunnen sommige interviews de oude codes hebben en andere de nieuwe; de app bewaart het herstelbestand in de gegevensmap.
+
 ## Importeren lukt niet
 
 - **Opname:** controleer of het bestand niet beschadigd is en echt een geluidsspoor bevat (een video zonder geluid mislukt).

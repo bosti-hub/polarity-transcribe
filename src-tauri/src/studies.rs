@@ -87,6 +87,7 @@ pub struct StudyPatch {
     pseudonyms: Option<Vec<Pseudonym>>,
     keep_terms: Option<Vec<String>>,
     voice_recognition: Option<bool>,
+    language_model: Option<bool>,
     codes: Option<Vec<Code>>,
     /// What the change to the codes is, when the app makes it as one step (a merge, building the
     /// codebook, an undo): logged instead of the changes code by code.
@@ -197,6 +198,9 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         if let Some(list) = patch.hidden_tags {
             s.hidden_tags = Some(clean_list(list, 20));
         }
+        if let Some(on) = patch.language_model {
+            s.language_model = Some(on);
+        }
         set_codes(s, patch.codes, patch.codebook_event);
     })?;
     // Switched off: the prints learned so far are deleted, not kept for later.
@@ -204,6 +208,36 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
         crate::voices::forget_study(&state, &id);
     }
     Ok(study)
+}
+
+/// Studies from before the choice (version 1.0.0 and older): the language model stays on offer where
+/// one was already used, and is off everywhere else. A study with an unreadable interview is left
+/// for a later start.
+pub(crate) fn settle_model_use(state: &AppState) {
+    if !state.studies.list().iter().any(|s| s.language_model.is_none()) {
+        return;
+    }
+    let projects = state.store.list();
+    let _guard = state.study_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for mut study in state.studies.list().into_iter().filter(|s| s.language_model.is_none()) {
+        let mut used = study.codebook_log.iter().any(|e| e.kind == "built" || e.kind == "descriptions");
+        let mut readable = true;
+        for p in projects.iter().filter(|p| p.study_id.as_deref() == Some(&study.id)) {
+            let extras = state.store.dir(&p.id).map_err(err).and_then(|dir| crate::commands::read_extras(&dir.join(files::EXTRAS)));
+            match extras {
+                Ok(extras) => used |= extras.used_model(),
+                Err(_) => readable = false,
+            }
+        }
+        if !used && !readable {
+            continue;
+        }
+        study.language_model = Some(used);
+        // Written directly: settling this is not a change the researcher made.
+        if let Ok(path) = state.studies.path(&study.id) {
+            let _ = pt_core::fsutil::write_json(&path, &study);
+        }
+    }
 }
 
 /// Snapshot any study codes referenced by an interview's codings or proposals (plus their parent
@@ -340,6 +374,45 @@ fn remove_participant(state: &AppState, study_id: &str, participant_id: &str) ->
 mod tests {
     use super::*;
     use crate::commands::Coding;
+
+    #[test]
+    fn older_studies_keep_the_language_model_only_where_it_was_used() {
+        let root = std::env::temp_dir().join(format!("pt-model-use-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        // A study as an older version left it, with one interview holding these extras.
+        let older = |name: &str, extras: Option<&str>| {
+            let mut study = state.studies.create(name, Language::Nl).unwrap();
+            assert_eq!(study.language_model, Some(false), "a new study starts without");
+            study.language_model = None;
+            state.studies.save(&mut study).unwrap();
+            let mut p = state.store.create(name, Language::Nl).unwrap();
+            p.study_id = Some(study.id.clone());
+            state.store.save(&mut p).unwrap();
+            if let Some(json) = extras {
+                std::fs::write(state.store.dir(&p.id).unwrap().join(files::EXTRAS), json).unwrap();
+            }
+            (study.id, p.id)
+        };
+        let by_hand = older("hand", Some(r#"{"codings":[{"code":"A"}]}"#));
+        let empty = older("empty", None);
+        let logged = older("log", Some(r#"{"modelLog":[{"kind":"package"}]}"#));
+        let accepted = older("accepted", Some(r#"{"codings":[{"code":"A","origin":"model"}]}"#));
+        let broken = older("broken", Some("{"));
+        let before = state.studies.load(&by_hand.0).unwrap().updated_at;
+        settle_model_use(&state);
+        let now = |id: &str| state.studies.load(id).unwrap().language_model;
+        assert_eq!(now(&by_hand.0), Some(false));
+        assert_eq!(now(&empty.0), Some(false));
+        assert_eq!(now(&logged.0), Some(true));
+        assert_eq!(now(&accepted.0), Some(true));
+        assert_eq!(now(&broken.0), None, "not decided on what could not be read");
+        assert_eq!(state.studies.load(&by_hand.0).unwrap().updated_at, before);
+        // A choice made since is never overruled.
+        with_study(&state, &logged.0, |s| s.language_model = Some(false)).unwrap();
+        settle_model_use(&state);
+        assert_eq!(now(&logged.0), Some(false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn preserve_study_codes_copies_used_codes_and_their_parents_into_extras() {

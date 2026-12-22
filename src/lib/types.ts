@@ -143,6 +143,8 @@ export interface Study {
   keepTerms: string[];
   /** Recognise the interviewer by voice (proof of concept, off by default). */
   voiceRecognition: boolean;
+  /** Coding with a language model is on offer in this study; off until the researcher switches it on. */
+  languageModel?: boolean;
   /** The study's codebook (missing in studies saved by older versions). */
   codes?: Code[];
   /** What happened to the codebook, oldest first (missing when nothing was logged yet). */
@@ -189,6 +191,7 @@ export interface StudyPatch {
   pseudonyms?: AnonymizeRule[];
   keepTerms?: string[];
   voiceRecognition?: boolean;
+  languageModel?: boolean;
   codes?: Code[];
   /** What the change to the codes is when the app makes it as one step (logged instead of the changes code by code). */
   codebookEvent?: Omit<CodebookEvent, "at">;

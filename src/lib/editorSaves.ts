@@ -18,6 +18,11 @@ export class EditorSaves {
     return this.pending.size > 0;
   }
 
+  /** Give up on the changes that could not be saved; only when the researcher chose to. */
+  discard() {
+    this.pending.clear();
+  }
+
   flush(): Promise<boolean> {
     return this.running ??= Promise.resolve().then(async () => {
       try {
@@ -41,6 +46,8 @@ let guard: (() => Promise<boolean>) | undefined;
 
 type Sync = (id: string, fields: Fields) => void;
 let syncEditor: Sync | undefined;
+type Blocked = (leave: () => void) => void;
+let onBlocked: Blocked | undefined;
 let editing = false;
 
 export async function withEditorSaved<T>(action: (sync?: Sync) => Promise<T>): Promise<T> {
@@ -58,11 +65,13 @@ export async function withEditorSaved<T>(action: (sync?: Sync) => Promise<T>): P
   }
 }
 
-export function protectEditor(save: () => Promise<boolean>, sync?: Sync) {
+/** `blocked` is told when leaving failed because saving did, with what would still leave. */
+export function protectEditor(save: () => Promise<boolean>, sync?: Sync, blocked?: Blocked) {
   syncEditor = sync;
+  onBlocked = blocked;
   guard = save;
   return () => {
-    if (guard === save) { guard = undefined; syncEditor = undefined; }
+    if (guard === save) { guard = undefined; syncEditor = undefined; onBlocked = undefined; }
   };
 }
 
@@ -71,12 +80,21 @@ export function afterEditorSave(next: () => void) {
   if (editing) return;
   if (!save) return next();
   void save().then((ok) => {
-    if (ok && !editing && guard === save) next();
+    if (editing || guard !== save) return;
+    if (ok) next();
+    else onBlocked?.(next);
   });
 }
 
 // Tauri closes the window after this handler resolves unless default is prevented.
-export async function handleEditorClose(event: { preventDefault(): void }) {
+// `close` closes it all the same, for when the researcher chooses that after a failed save.
+export async function handleEditorClose(event: { preventDefault(): void }, close: () => void = () => {}) {
+  if (editing) return event.preventDefault();
   const save = guard;
-  if (editing || (save && (!(await save()) || save !== guard || editing))) event.preventDefault();
+  if (!save) return;
+  const ok = await save();
+  const current = save === guard && !editing;
+  if (ok && current) return;
+  event.preventDefault();
+  if (!ok && current) onBlocked?.(close);
 }

@@ -936,9 +936,11 @@ function InterviewRow({
           <MenuItem icon={<FolderInput />} onSelect={onMove}>
             {t("library.moveTo")}
           </MenuItem>
-          <MenuItem icon={<Sparkles />} disabled={project.status !== "ready"} onSelect={() => useApp.getState().go({ name: "editor", id: project.id, model: true })}>
-            {t("coding.withModel")}
-          </MenuItem>
+          {study?.languageModel && (
+            <MenuItem icon={<Sparkles />} disabled={project.status !== "ready"} onSelect={() => useApp.getState().go({ name: "editor", id: project.id, model: true })}>
+              {t("coding.withModel")}
+            </MenuItem>
+          )}
           <MenuItem icon={<Share2 />} disabled={project.status !== "ready"} onSelect={() => void exportShare(t, { project })}>
             {t("share.export")}
           </MenuItem>

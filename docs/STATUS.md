@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 12 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 22 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -33,20 +33,34 @@ Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` 
 (backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
 by hand" was done; those stay open.
 
-**1.0.3 (local, unpublished).** First launch offers practice, audio transcription and text
-coding. Only transcription needs a speech model. The tour opens once after the first choice
-and stays available from the sidebar, the manual and Settings. On small screens the study tabs
-wrap and the Codes panel puts manual coding first. Only the expanded code loads passage
-details. JSON storage and model defaults are unchanged.
+**1.0.1 (on main, not published yet).** One release for everything since 1.0.0. The numbers 1.0.2
+and 1.0.3 were only used in commits and local builds, never published; on 22 December 2026 they
+became part of 1.0.1. A computer with a local 1.0.2 or 1.0.3 build is not offered 1.0.1 by the
+updater: install it by hand there.
 
-**1.0.2 (unpublished).** Study-wide code changes use the existing JSON format. A
-temporary pending-coding-edit.json holds the original study and affected extras until the last
-write succeeds. If the app stops earlier, startup restores those files before opening the library.
-Undo checks the current codebook and coding data first. Windows builds require Vulkan and retain
-CPU fallback. Use Metal with CPU fallback on macOS.
+- *Coding by hand first.* A language model is off in every new study and offered only after the
+  researcher switches it on (`Study.languageModel`, in the study settings, the Codes tab and the
+  Codes panel). Studies from before the choice keep it where a model was used
+  (`settle_model_use`). The codebook card has its own steps for coding by hand.
+- *The methods paragraph* also covers the codebook, the coders, their agreement (opt-in) and
+  what a language model did (`src/lib/codingFacts.ts`).
+- *Saving.* Editor saves are retried; when saving keeps failing, leaving the editor or closing the
+  app offers to export, retry or leave without saving. Damaged extras are never overwritten.
+- *Study-wide code changes* use the existing JSON format. A temporary pending-coding-edit.json
+  holds the original study and affected extras until the last write succeeds. If the app stops
+  earlier, startup restores those files before opening the library. When that fails the app says
+  why, with Try again, Open anyway (the file is kept under another name) and Quit
+  (`src-tauri/src/startup.rs`). Undo checks the current codebook and coding data first.
+- *First launch* offers practice, audio transcription and text coding. Only transcription needs a
+  speech model. The tour opens after practice or going to the library, not when someone chose to
+  transcribe or code. On small screens the study tabs wrap. Waiting proposals of a language model
+  are in view in the Codes panel.
+- Batch output detection, QDPX placement, ZIP warnings and agreement guidance. Windows builds
+  require Vulkan and retain CPU fallback; use Metal with CPU fallback on macOS.
 
-**1.0.1 (local, unpublished).** Fixes editor save retries, damaged extras handling, batch
-output detection, QDPX placement, methods text, ZIP warnings and agreement guidance.
+Not yet tried by hand in 1.0.1: the startup message on Windows (tried on macOS only), and closing
+the window with a full disk in the built app (tried in the browser version, with unit tests).
+
 Every public fix gets a new patch version and matching tag. Never replace published installers,
 update files or signatures. The release workflow runs CI on the same revision before building,
 checks the tag against Cargo and npm, and refuses to reuse a published version. Leave drafts

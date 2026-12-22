@@ -56,9 +56,9 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 
 **Notes for certification:**
 
-> No account or sign-in is needed. On first start a short tour opens; its last slide adds an
-> example study (a generated interview with transcript, codes and quotes) so every screen can be
-> tried without your own recording. To transcribe a new recording the app first downloads the
+> No account or sign-in is needed. The first screen offers "Practise": it adds an example study (a
+> generated interview with transcript, codes and quotes) so every screen can be tried without your
+> own recording. To transcribe a new recording the app first downloads the
 > speech-recognition model (about 0.9 GB from huggingface.co) and the small speaker-separation
 > model (about 27 MB from github.com), started by the user in the app; after that everything works
 > offline. Recording an interview (online or in-room) asks for microphone permission. The app has
@@ -112,8 +112,8 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 > you start yourself. After that the app works without a network. A full data-handling statement
 > you can hand to a supervisor or ethics committee is linked below.
 >
-> Try it first with the example study from the welcome tour: a generated interview with
-> transcript, codes and quotes.
+> Try it first with Practise on the first screen: a generated interview with transcript, codes and
+> quotes.
 >
 > Requires a 64-bit processor with AVX2 (Intel or AMD from 2013 onward) and 8 GB of memory. The
 > interface is in English and Dutch.
@@ -197,7 +197,7 @@ their licences: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD
 > zelf start. Daarna werkt de app zonder netwerk. Een volledige verantwoording van de
 > gegevensverwerking, voor je begeleider of ethische commissie, staat in de link hieronder.
 >
-> Probeer het eerst met de voorbeeldstudie uit de rondleiding: een gegenereerd interview met
+> Probeer het eerst met Oefenen op het eerste scherm: een gegenereerd (Engelstalig) interview met
 > transcript, codes en citaten.
 >
 > Vereist een 64-bit processor met AVX2 (Intel of AMD vanaf 2013) en 8 GB geheugen. De interface

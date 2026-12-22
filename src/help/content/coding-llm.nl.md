@@ -9,6 +9,12 @@ related: coding-in-editor, coding-codebook, coding-two-coders, privacy-pseudonym
 
 Je kunt een taalmodel zoals de Copilot van je universiteit, ChatGPT, Claude of Gemini laten meedenken bij het coderen. De app maakt een gepseudonimiseerd tekstpakket dat je zelf kopieert en plakt; het antwoord komt terug als voorstellen die je stuk voor stuk beoordeelt.
 
+## Eerst aanzetten
+
+Standaard codeer je zelf en staat het taalmodel uit. Overleg eerst met je promotor of begeleider: niet elke opleiding of methode laat AI bij het coderen toe. Mag het, zet dan {ui:modelUse.setting} aan in {ui:library.studySettings}, of kies {ui:modelUse.link} onder {ui:coding.moreTools} in het paneel {ui:coding.title} of onder {ui:codebook.more} in het tabblad {ui:library.tabCodes}. De keuze geldt voor de hele studie. Bij een interview zonder studie geldt ze alleen voor dat interview.
+
+Zet je het weer uit, dan verdwijnen de knoppen. Wat al gecodeerd is, en voorstellen die nog wachten, blijven staan. In een studie uit een oudere versie staat het aan als je er al een taalmodel gebruikte.
+
 ## Stappen
 
 1. Klik in het paneel {ui:coding.title} van de editor op {ui:coding.modelButton} (of kies {ui:coding.withModel} via {ui:home.more} bij het interview).
