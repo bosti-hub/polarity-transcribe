@@ -18,7 +18,7 @@ the download part). Written for students and researchers, not developers.
   code existing text. You only need the speech model for transcribing.
 - **Better on small screens**, and proposals from a language model are easier to find.
 - **Pseudonymising is stricter.** Names of people from other interviews are also replaced in code names,
-  the study's name and file names, and an interview you take out of a study keeps the study's pseudonyms.
+  the study's name, file names and your own notes and memos, and an interview you take out of a study keeps the study's pseudonyms.
 - **Reads more files correctly:** plain text saved by Word on Windows, Word for the web, and projects from
   ATLAS.ti, MAXQDA, NVivo and QualCoder with Windows line ends.
 - **No words lost between turns.** In interviews with a microphone or track per speaker (all online

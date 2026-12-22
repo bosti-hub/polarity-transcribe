@@ -14,7 +14,7 @@ In het zijpaneel {ui:editor.anonymize} maak je vervangingsregels voor namen en a
 1. Open rechts het paneel {ui:editor.anonymize}.
 2. Selecteer desgewenst eerst een naam in de tekst (tot vijf woorden) en klik op {ui:editor.addRule} onder {ui:editor.anonStudy} (voor alle interviews in de studie) of onder {ui:editor.anonInterview}.
 3. Vul bij {ui:editor.find} het origineel in en bij {ui:editor.replaceWith} het pseudoniem, zoals `[collega 1]` of `[ziekenhuis]`.
-4. Spring met {ui:editor.prevMatch} en {ui:editor.nextMatch} langs alle treffers. Verplaats een interviewregel zo nodig met {ui:editor.anonToStudy}.
+4. Spring met {ui:editor.prevMatch} en {ui:editor.nextMatch} langs alle treffers. Komt iemand in meer interviews ter sprake, verplaats de regel dan met {ui:editor.anonToStudy}: een interviewregel vervangt de naam niet in de tekst van de andere interviews. In het codeboek en in je eigen notities en memo's gelden bij het exporteren alle regels van de studie.
 5. Zet {ui:editor.anonShowInText} aan om pseudoniemen direct in de tekst te zien. Wijs een pseudoniem aan voor het origineel, of klik erop om te bewerken.
 
 ## Automatisch zoeken

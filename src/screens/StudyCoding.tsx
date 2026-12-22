@@ -79,13 +79,14 @@ function matchingCodeIds(codeId: string, codes: Code[], withSubcodes: boolean): 
   return set;
 }
 
-/** The coded passages as rows, in codebook order, then participant, date and time (`allRules`: for the participants, who are the study's). */
+/** The coded passages as rows, in codebook order, then participant, date and time (`allRules`: every interview's, for the participants, who are the study's, and the memos, which can name anyone in it). */
 function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes: Code[], pseudo: boolean, allRules: AnonymizeRule[]): CodedRow[] {
   const order = new Map(codeTree(codes).map(({ code }, i) => [code.id, i]));
   const out: (CodedRow & { order: number; when: number })[] = [];
   for (const { item, codings } of items) {
     if (codings.length === 0) continue;
     const rules = pseudo ? rulesOf(study, item.extras) : [];
+    const noteRules = mergeRules(rules, allRules);
     const offset = recordingOffset(item.project);
     const participant = anonymizeText(participantCodes(item.project, study), allRules);
     const interview = rules.length ? anonymizeText(item.project.name, rules) : item.project.name;
@@ -116,7 +117,7 @@ function rowsOf(items: { item: Item; codings: Coding[] }[], study: Study, codes:
         time: formatClock(c.s + offset),
         speaker: speakerOf(c.speaker),
         text: pseudonymisedPassage(item.transcript, c.s, c.e, rawText, rules),
-        memo: rules.length && c.memo ? anonymizeText(c.memo, rules) : c.memo,
+        memo: noteRules.length && c.memo ? anonymizeText(c.memo, noteRules) : c.memo,
         order: o,
         when,
       });
@@ -252,18 +253,19 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     try {
       const list = items.map((item) => {
         const rules = pseudo ? rulesOf(study, item.extras) : [];
+        const noteRules = mergeRules(rules, allRules);
         return {
           project: {
             ...item.project,
             name: anonymizeText(item.project.name, rules),
-            notes: anonymizeText(item.project.notes, rules),
+            notes: anonymizeText(item.project.notes, noteRules),
             interviewer: anonymizeText(item.project.interviewer, rules),
             // Tags are shared by the study's interviews: every interview's rules, as for the codes.
             tags: item.project.tags.map((tag) => anonymizeText(tag, allRules)),
           },
           transcript: prepare(item.transcript, { anonymize: rules }),
           date: isoDay(interviewDate(item.project)),
-          codings: (item.extras.codings ?? []).filter((c) => ids.has(c.code)).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules), coder: c.coder })),
+          codings: (item.extras.codings ?? []).filter((c) => ids.has(c.code)).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, noteRules), coder: c.coder })),
         };
       });
       const bytes = buildQdpx(safeStudy, list, { uiLanguage: lang, projectName: safeStudy.name, version: info?.version ?? "", coderName: settings.coderName });

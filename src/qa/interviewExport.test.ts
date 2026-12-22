@@ -32,10 +32,11 @@ const dialog = async (tab: "transcript" | "quotes") => {
   const project = data.projects[0];
   const extras = data.extras("a");
   const rules = mergeRules(extras.anonymize, data.study.pseudonyms);
+  const everyRule = mergeRules(data.projects.flatMap((p) => data.extras(p.id).anonymize), data.study.pseudonyms);
   const root = new Root(
     h(ExportDialog, {
       open: true, onOpenChange: () => {}, project, rules, getTranscript: () => data.transcript("a"), doubts: 0, tab, onTab: () => {},
-      quotes: { name: () => "x", count: 1, hasPseudonyms: true, build: (pseudo) => studyQuoteItems([{ project, transcript: data.transcript("a"), extras }], data.study, pseudo) },
+      quotes: { name: () => "x", count: 1, hasPseudonyms: true, build: (pseudo) => studyQuoteItems([{ project, transcript: data.transcript("a"), extras }], data.study, pseudo, everyRule) },
     }),
   );
   await root.settle();

@@ -36,7 +36,7 @@ export interface QuoteSource {
   /** Whether at least one exported quote has audio (defaults to true). */
   hasAudio?: boolean;
   /** The quotes, in order, with or without pseudonyms applied to their text. */
-  build: (pseudonymise: boolean) => QuoteExportItem[];
+  build: (pseudonymise: boolean) => QuoteExportItem[] | Promise<QuoteExportItem[]>;
   /** Folder the folder picker starts in (an interview's: where its recording came from). */
   startFolder?: () => Promise<string | null>;
 }
@@ -84,7 +84,7 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
     const title = `${baseName} - ${t("quotes.title").toLowerCase()}`;
     const heading = `${baseName}: ${t("quotes.title").toLowerCase()}`;
     const dir = `${folder}${sep}${safeName(title)}`;
-    const items = source.build(pseudo);
+    const items = await source.build(pseudo);
     const audioItems = audio ? items.filter((it) => !it.noAudio).length : 0;
     const wantAudio = audioItems > 0;
     // Numbers are needed to match the fragments to the quotes.

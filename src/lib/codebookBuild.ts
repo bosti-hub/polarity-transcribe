@@ -5,7 +5,7 @@
 // neutral names and descriptions, and says where each existing code goes. What the researcher
 // accepts is carried out as merges and renames, in every interview, and can be undone.
 
-import { anonymizeText } from "./anonymize";
+import { anonymizeText, mergeRules } from "./anonymize";
 import { codeLabel, codeTree, harmonizeColors, nextColor, normalizeName, reasonText, splitName, subColor, tidyName } from "./coding";
 import { packageRef, refPattern } from "./packageRef";
 import type { AnonymizeRule, Code, Coding, Language, Proposal } from "./types";
@@ -99,12 +99,12 @@ const B = {
 const oneLine = (s: string) => s.replace(/[|\r\n]+/g, " / ").replace(/\s+/g, " ").trim();
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/** Up to `max` different reasons the codings of a code have, taken in turn from each interview. */
-function examplesOf(code: string, interviews: BuildInterview[], max = 3): string[] {
+/** Up to `max` different reasons the codings of a code have, taken in turn from each interview (`rules`: every interview's; a reason can name anyone in the study). */
+function examplesOf(code: string, interviews: BuildInterview[], rules: AnonymizeRule[], max = 3): string[] {
   const lists = interviews.map((iv) =>
     iv.codings
       .filter((c) => c.code === code && c.memo.trim())
-      .map((c) => oneLine(anonymizeText(reasonText(c.memo.split("; ")[0]), iv.rules))),
+      .map((c) => oneLine(anonymizeText(reasonText(c.memo.split("; ")[0]), mergeRules(iv.rules, rules)))),
   );
   const out: string[] = [];
   for (let i = 0; out.length < max && lists.some((l) => l.length > i); i++) {
@@ -132,7 +132,7 @@ export function buildCodebookPackage(o: BuildPackageOptions): string {
   tree.forEach(({ code }, i) => {
     const use = o.interviews.map((iv) => `${iv.label}: ${iv.codings.filter((c) => c.code === code.id).length}`).join(", ");
     const description = oneLine(anon(code.description)) || L.noDescription;
-    const examples = examplesOf(code.id, o.interviews);
+    const examples = examplesOf(code.id, o.interviews, o.rules);
     lines.push(
       `${codeNumber(i, tree.length)} ${oneLine(anon(codeLabel(code, o.codes)))} – ${clip(description, 240)} – ${use}${examples.length ? ` – ${L.examples} ${examples.join("; ")}` : ""}`,
     );

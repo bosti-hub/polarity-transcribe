@@ -2,7 +2,7 @@
 // generated methods paragraph.
 
 import { AlertTriangle, Copy, Download, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, Dialog, Segmented, Spinner, Switch } from "@/components/ui";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord } from "@/lib/anonymize";
@@ -123,12 +123,13 @@ export function openAt(projectId: string, at: number) {
 
 // ------------------------------------------------------------------ quotes
 
-/** All quotes of a study, sorted by participant, date and time; pseudonymised or not. */
-export function studyQuoteItems(data: { project: Project; transcript?: Transcript; extras?: ProjectExtras }[], study: Study, pseudo: boolean): QuoteExportItem[] {
+/** All quotes of a study, sorted by participant, date and time; pseudonymised or not (`everyRule`: every interview's, for the notes, which can name anyone in the study). */
+export function studyQuoteItems(data: { project: Project; transcript?: Transcript; extras?: ProjectExtras }[], study: Study, pseudo: boolean, everyRule: AnonymizeRule[]): QuoteExportItem[] {
   const out: (QuoteExportItem & { date: number })[] = [];
   for (const { project, transcript, extras } of data) {
     const all = mergeRules(extras?.anonymize ?? [], study.pseudonyms);
     const rules = pseudo ? all : [];
+    const noteRules = pseudo ? mergeRules(all, everyRule) : [];
     for (const q of extras?.quotes ?? []) {
       out.push({
         projectId: project.id,
@@ -144,7 +145,7 @@ export function studyQuoteItems(data: { project: Project; transcript?: Transcrip
           participant: transcript ? quoteParticipant(project, study, speakerName(transcript, q.speaker), rules) : anonymizeText(participantCodes(project, study), rules),
           interview: anonymizeText(project.name, rules),
           time: formatClock(q.s + recordingOffset(project)),
-          note: anonymizeText(q.note, rules),
+          note: anonymizeText(q.note, noteRules),
         },
       });
     }
@@ -155,10 +156,10 @@ export function studyQuoteItems(data: { project: Project; transcript?: Transcrip
 export function StudyQuotes({ study, projects, onExport }: { study: Study; projects: Project[]; onExport: () => void }) {
   const t = useT();
   const data = useStudyData(projects, { extras: true });
+  const everyRule = useStudyRules(study, projects)?.rules;
   const [pseudonymise, setPseudonymise] = useState(true);
 
-  const build = useCallback((pseudo: boolean) => (data ? studyQuoteItems(data, study, pseudo) : []), [data, study]);
-  const lines = useMemo(() => (data ? build(pseudonymise) : null), [data, build, pseudonymise]);
+  const lines = useMemo(() => (data && everyRule ? studyQuoteItems(data, study, pseudonymise, everyRule) : null), [data, study, pseudonymise, everyRule]);
 
   if (!lines) return <Loading />;
   const hasRules = study.pseudonyms.length > 0 || (data ?? []).some((d) => (d.extras?.anonymize.length ?? 0) > 0);

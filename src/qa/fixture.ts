@@ -46,7 +46,7 @@ function project(id: string, own: string, more: Partial<Project> = {}): Project 
   return {
     id, name: `Interview ${own} en ${NAMES.study}`, createdAt: 1, updatedAt: 1, language: "nl", sources: [source(`${own} ${NAMES.study}.m4a`)] as never, splitStereo: null, speakerCount: 2,
     pauseThreshold: 1, verbatim: true, glossary: [own, NAMES.study], model: null, status: "ready", duration: 120, error: null, dir: `/x/${id}`, layout: "single",
-    studyId: "study", participantIds: [`part-${id}`], interviewDate: "2026-03-05", interviewer: `${NAMES.study} (collega van ${own})`, tags: [`Familie ${EVERY}`], notes: `Afgesproken met ${own} en ${NAMES.study}.`,
+    studyId: "study", participantIds: [`part-${id}`], interviewDate: "2026-03-05", interviewer: `${NAMES.study} (collega van ${own})`, tags: [`Familie ${EVERY}`], notes: `Afgesproken met ${EVERY}.`,
     review: "checked", ...more,
   } as unknown as Project;
 }
@@ -69,10 +69,10 @@ export const study = (): Study =>
     customTags: [`[${EVERY} huilt]`], hiddenTags: [],
   }) as unknown as Study;
 
-const coding = (id: string, c: string, s: number, e: number, own: string, coder?: string): Coding => ({ id, code: c, s, e, speaker: "S2", memo: `Over ${own} en ${NAMES.study}`, createdAt: 1, ...(coder ? { coder } : {}) });
+const coding = (id: string, c: string, s: number, e: number, own: string, coder?: string): Coding => ({ id, code: c, s, e, speaker: "S2", memo: `Over ${own}, anders dan ${EVERY}`, createdAt: 1, ...(coder ? { coder } : {}) });
 
 export function extras(own: string): ProjectExtras {
-  const quote: Quote = { id: "q", text: `arts Jan [uhm] [stilte 2.0s] de [Interviewer: hm-hm] [hoest] Vries, ${own}'s huisarts,`, s: 10.5, e: 17.4, speaker: "S2", note: `Mooi citaat van ${own} en ${NAMES.study}`, createdAt: 1 } as Quote;
+  const quote: Quote = { id: "q", text: `arts Jan [uhm] [stilte 2.0s] de [Interviewer: hm-hm] [hoest] Vries, ${own}'s huisarts,`, s: 10.5, e: 17.4, speaker: "S2", note: `Mooi citaat van ${own}, anders dan ${EVERY}`, createdAt: 1 } as Quote;
   return {
     anonymize: [{ find: own, replace: `[naam ${own.length}${own[0]}]` }, { find: "Jan de Vries", replace: "[arts]" }],
     customTags: [`[${own} zucht]`], quotes: [quote],

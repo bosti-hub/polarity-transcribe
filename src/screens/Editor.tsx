@@ -114,6 +114,7 @@ import {
 } from "@/editor/plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc, turnViews, type TimingAttrs } from "@/editor/schema";
 import { anonymizeText, mergeRules, pseudonymSpans, wholeWord, type OutsideText } from "@/lib/anonymize";
+import { loadStudyRules } from "@/lib/studyRules";
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
@@ -1670,8 +1671,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   // ---------------------------------------------------------------- quote export
   const [exportTab, setExportTab] = useState<ExportTab>("transcript");
   const buildQuoteExport = useCallback(
-    (pseudo: boolean): QuoteExportItem[] => {
+    async (pseudo: boolean): Promise<QuoteExportItem[]> => {
       const rules = pseudo ? previewRules : [];
+      // A note can name someone from another interview of the study: those rules too.
+      const noteRules = pseudo && study && extras.quotes?.some((q) => q.note) ? mergeRules(rules, await loadStudyRules(study)) : rules;
       const nameOf = (id: string) => speakersRef.current.find((s) => s.id === id)?.name ?? id;
       const ed = editorRef.current;
       const current = ed ? fromDoc(ed.state.doc, transcript, speakersRef.current) : transcript;
@@ -1688,7 +1691,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
             participant: quoteParticipant(details, study, nameOf(q.speaker), rules),
             interview: anonymizeText(details.name, rules),
             time: formatClock(q.s + recordingOffset(details)),
-            note: anonymizeText(q.note, rules),
+            note: anonymizeText(q.note, noteRules),
           },
         }));
     },

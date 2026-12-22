@@ -78,12 +78,17 @@ export function StudyExportDialog({
     () => ({
       // Without every interview's rules the study's name can show one of its people.
       name: (pseudo) => (!pseudo ? (study?.name ?? "") : studyRules?.missing.length ? t("interview.study") : anonymizeText(study?.name ?? "", everyRule ?? [])),
-      count: quoteData && everyRule && study ? studyQuoteItems(quoteData, study, false).length : 0,
+      count: quoteData && everyRule && study ? studyQuoteItems(quoteData, study, false, []).length : 0,
       hasPseudonyms: totalRuleCount > 0,
       hasAudio: quoteData ? quoteData.some((d) => hasAudio(d.project) && (d.extras?.quotes?.length ?? 0) > 0) : true,
-      build: (pseudo) => (quoteData && study ? studyQuoteItems(quoteData, study, pseudo) : []),
+      build: async (pseudo) => {
+        if (!quoteData || !study) return [];
+        // The notes can name anyone in the study: this stops when an interview's rules cannot be read.
+        const noted = pseudo && quoteData.some((d) => d.extras?.quotes?.some((q) => q.note));
+        return studyQuoteItems(quoteData, study, pseudo, noted ? await loadStudyRules(study, projects) : []);
+      },
     }),
-    [quoteData, study, studyRules, everyRule, totalRuleCount, t],
+    [quoteData, study, projects, studyRules, everyRule, totalRuleCount, t],
   );
   const quoteExport = useQuoteExport(quoteSource, onClose);
   const onQuotes = tab === "quotes";
@@ -118,6 +123,8 @@ export function StudyExportDialog({
           throw new Error(`${project.name}: ${errorMessage(e)}`);
         });
         const rules = anonymize ? mergeRules(extras.anonymize ?? [], study.pseudonyms) : [];
+        // The researcher's own notes and memos compare interviews: they can name anyone in the study.
+        const noteRules = mergeRules(rules, allRules);
         const context = exportContext(project, safeStudy);
         const codes = participantCodes(project, safeStudy);
         const name = anonymizeText(project.name, rules);
@@ -136,7 +143,7 @@ export function StudyExportDialog({
         const safeProject: Project = {
           ...project,
           name,
-          notes: anonymizeText(project.notes, rules),
+          notes: anonymizeText(project.notes, noteRules),
           interviewer: anonymizeText(project.interviewer, rules),
           tags: project.tags.map((tag) => anonymizeText(tag, allRules)),
         };
@@ -144,7 +151,7 @@ export function StudyExportDialog({
           project: safeProject,
           transcript: prepare(transcript, { clean, anonymize: rules, notation }),
           date: isoDay(interviewDate(project)),
-          codings: (extras.codings ?? []).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, rules), coder: c.coder })),
+          codings: (extras.codings ?? []).map((c) => ({ code: c.code, s: c.s, e: c.e, memo: anonymizeText(c.memo, noteRules), coder: c.coder })),
         });
         setProgress({ done: i + 1, total: selected.length });
       }

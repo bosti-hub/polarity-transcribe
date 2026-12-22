@@ -179,9 +179,10 @@ Settings before importing any recordings. The application then makes no network 
 
 Pseudonymisation rules (a list per study and rules per interview) are stored in the local data
 folder with the projects. They are applied to everything the application exports when the
-"Pseudonymise" option is on (the default when rules exist): transcript text, speaker names,
-interview titles and notes. What belongs to the whole study (its name, the codebook, tags,
-participants and their attributes, the research context) is pseudonymised with every interview's
+"Pseudonymise" option is on (the default when rules exist): transcript text, speaker names
+and interview titles. What belongs to the whole study (its name, the codebook, tags, participants
+and their attributes, the research context) and what the researcher writes about it (interview
+notes, notes with quotes, memos with coded passages) is pseudonymised with every interview's
 rules and the study's, also of interviews left out of an export, so a code named after someone in
 one interview is not shown in another interview's export or package. An interview that leaves its
 study, or stays when only the study is deleted, keeps the study's rules as its own. The transcripts
