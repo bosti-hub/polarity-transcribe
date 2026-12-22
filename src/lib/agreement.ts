@@ -12,7 +12,7 @@
 //   that occur rarely, agreement and kappa are dominated by the many fragments nobody coded;
 //   positive agreement is not.
 
-import { buildFragments, parseAnswer, type Fragment } from "./coding";
+import { BRIDGE_SECONDS, buildFragments, parseAnswer, type Fragment } from "./coding";
 import type { Code, Coding, Transcript } from "./types";
 
 /** The coder of a coding: its name, or the researcher using this copy of the app. */
@@ -54,6 +54,16 @@ export function measures(c: Counts): Measures {
   return { ...c, agreement, kappa, positive: pos ? (2 * c.both) / pos : null };
 }
 
+/**
+ * A share in percent, rounded down to whole numbers so it never says 100% for less than all of it
+ * (from 99.5% on with `fine`: one decimal). Exact shares stay exact: 0.57 * 100 is 56.99… in
+ * floating point, which is not 56%.
+ */
+export function wholePercent(share: number, fine = false): number {
+  const steps = fine && share < 1 && share >= 0.995 ? 10 : 1;
+  return Math.floor(Number((share * 100 * steps).toFixed(6))) / steps;
+}
+
 /** An interview as the comparison needs it. */
 export interface Coded {
   projectId: string;
@@ -69,7 +79,7 @@ export interface Difference {
   coder: string;
   /** That coder's codings of this code that count for the fragment. */
   codings: Coding[];
-  /** All fragments of this interview (so settling a multi-fragment coding trims to them). */
+  /** The fragments compared in this interview (so settling a multi-fragment coding trims to them). */
   fragments?: Fragment[];
 }
 
@@ -80,6 +90,26 @@ export interface Comparison {
   /** Interviews both coders coded in (the others are left out). */
   interviews: string[];
   fragments: number;
+}
+
+/**
+ * The speakers these codings are about. Someone who only says something short in the middle of a
+ * coded passage ("Which one?") is not one of them: a language model's passage runs on over such a
+ * turn (see readAnswer), and that is not coding the interviewer.
+ */
+function codedSpeakers(codings: Coding[], all: Fragment[]): Set<string> {
+  const out = new Set<string>();
+  for (const c of codings) {
+    const hit = all.filter((f) => covers(c, f));
+    const own = hit.filter((f) => f.speaker === c.speaker);
+    for (const f of hit) {
+      if (out.has(f.speaker)) continue;
+      const before = own.filter((o) => o.n < f.n).pop();
+      const after = own.find((o) => o.n > f.n);
+      if (f.speaker === c.speaker || !before || !after || after.s - before.e > BRIDGE_SECONDS) out.add(f.speaker);
+    }
+  }
+  return out;
 }
 
 /**
@@ -99,7 +129,7 @@ export function compare(interviews: Coded[], codes: Code[], a: string, b: string
     if (ofA.length === 0 || ofB.length === 0) continue;
     used.push(iv.projectId);
     const all = buildFragments(iv.transcript);
-    const coded = new Set(all.filter((f) => [...ofA, ...ofB].some((c) => covers(c, f))).map((f) => f.speaker));
+    const coded = codedSpeakers([...ofA, ...ofB], all);
     const frags = all.filter((f) => coded.has(f.speaker));
     fragments += frags.length;
     for (const f of frags) {
@@ -110,10 +140,10 @@ export function compare(interviews: Coded[], codes: Code[], a: string, b: string
         if (hitA.length && hitB.length) counts.both++;
         else if (hitA.length) {
           counts.onlyA++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA, fragments: all });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: a, codings: hitA, fragments: frags });
         } else if (hitB.length) {
           counts.onlyB++;
-          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB, fragments: all });
+          differences.push({ projectId: iv.projectId, fragment: f, code: code.id, coder: b, codings: hitB, fragments: frags });
         } else counts.neither++;
       }
     }
@@ -220,6 +250,15 @@ export function together(codings: Coding[]): Coding[] {
     out.push({ ...c });
   }
   return out.sort((x, y) => x.s - y.s);
+}
+
+/**
+ * The codings the analysis counts: those of one coder, or of everyone ("" = all). Overlapping
+ * passages of the same code count once either way: one coder can have coded a sentence and then the
+ * whole answer with the same code, and every view has to count that alike.
+ */
+export function counted(codings: Coding[], coder: string, me: string): Coding[] {
+  return together(coder ? codings.filter((c) => coderOf(c, me) === coder) : codings);
 }
 
 /** The coders in some codings, the researcher using this copy first. */

@@ -6,9 +6,12 @@ import type { ProjectExtras, Study } from "./types";
 
 type Used = Pick<ProjectExtras, "codings" | "proposals" | "rounds" | "modelLog">;
 
-/** A language model was used for coding this interview (the backend has the same rule, `used_model`). */
+/**
+ * A language model was used for coding this interview (the backend has the same rule, `used_model`).
+ * "cleared" only says that every code was deleted, which also happens to work done by hand.
+ */
 export function usedModel(extras: Used): boolean {
-  return Boolean(extras.modelLog?.length || extras.rounds?.length || extras.proposals?.length || extras.codings?.some((c) => c.origin === "model"));
+  return Boolean(extras.modelLog?.some((e) => e.kind !== "cleared") || extras.rounds?.length || extras.proposals?.length || extras.codings?.some((c) => c.origin === "model"));
 }
 
 /** Whether to show the ways to code with a language model. What a model already gave stays visible either way. */

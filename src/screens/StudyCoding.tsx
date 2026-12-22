@@ -8,7 +8,7 @@ import { BookOpen, Check, ClipboardCopy, Download, FileInput, FileOutput, Histor
 import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, cx, Dialog, Field, Menu, MenuItem, MenuSeparator, Segmented, Select, Switch, TextInput } from "@/components/ui";
 import { anonymizeCodes, anonymizePieces, anonymizeText, mergeRules } from "@/lib/anonymize";
-import { coderOf, codersIn, compare, cooccurrence, mergeCoders, parseOpinions, settle, together, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
+import { coderOf, codersIn, compare, cooccurrence, counted, mergeCoders, parseOpinions, settle, together, wholePercent, type Comparison, type Difference, type Opinion } from "@/lib/agreement";
 import { api, errorMessage } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { buildFragments, codeColor, codedRowsCsv, codeLabel, codeMatrix, codeTree, fragmentLabel, matrixCsv, metaLine, normalizeName, passageText, pseudonymisedPassage, type CodedRow } from "@/lib/coding";
@@ -25,7 +25,7 @@ import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import { formatClock, speakerName } from "@/lib/transcript";
 import type { AnonymizeRule, Code, Coding, Language, Project, ProjectExtras, Study, Transcript } from "@/lib/types";
-import { Loading, openAt, Unreadable, useStudyData, useStudyRules, type StudyDatum } from "./StudyTools";
+import { Loading, openAt, opinionsKey, Unreadable, useStudyData, useStudyRules, type StudyDatum } from "./StudyTools";
 import { StudyCodebook, type CodebookFilter } from "./StudyCodebook";
 import { StudyCodebookBuild } from "./StudyCodebookBuild";
 import { CodebookGuide, guideKey, readGuide } from "./StudyCodebookGuide";
@@ -185,7 +185,7 @@ export function StudyCodes({ study, projects, onImport, section }: { study: Stud
     () =>
       items.map((item) => {
         const all = (item.extras.codings ?? []).filter((c) => ids.has(c.code));
-        return { item, codings: coder === ALL ? together(all) : all.filter((c) => coderOf(c, me) === coder) };
+        return { item, codings: counted(all, coder, me) };
       }),
     [items, ids, coder, me],
   );
@@ -1116,8 +1116,7 @@ function Overview({
 /** A share as a percentage: whole numbers, but never "100%" for less than all of it. */
 function pct(x: number | null, lang: Language): string {
   if (x === null) return "–";
-  const digits = x < 1 && x >= 0.995 ? 1 : 0;
-  return `${(Math.floor(x * 100 * 10 ** digits) / 10 ** digits).toLocaleString(lang === "nl" ? "nl-NL" : "en-GB")}%`;
+  return `${wholePercent(x, true).toLocaleString(lang === "nl" ? "nl-NL" : "en-GB")}%`;
 }
 const kap = (x: number | null, lang: Language) => (x === null ? "–" : x.toLocaleString(lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
@@ -1424,7 +1423,7 @@ const opinionKey = (d: { projectId: string; fragment: { s: number }; code: strin
 
 /** A language model's verdicts on differences, kept per study in this browser profile. */
 function useOpinions(studyId: string) {
-  const key = `pt.opinions:${studyId}`;
+  const key = opinionsKey(studyId);
   const load = (k: string): Map<string, Opinion> => {
     try {
       return new Map(JSON.parse(localStorage.getItem(k) ?? "[]") as [string, Opinion][]);

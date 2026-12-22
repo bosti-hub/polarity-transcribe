@@ -97,8 +97,11 @@ pub struct StudyPatch {
     hidden_tags: Option<Vec<String>>,
 }
 
-/// Codes with a name and an id, one per id, at most 500. A subcode's main code must exist and be
-/// a main code itself (one level of subcodes).
+/// The most codes a codebook holds.
+const MAX_CODES: usize = 500;
+
+/// Codes with a name and an id, one per id, at most [`MAX_CODES`]. A subcode's main code must exist
+/// and be a main code itself (one level of subcodes).
 pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
     let mut out: Vec<Code> = Vec::new();
     for mut c in codes {
@@ -108,7 +111,7 @@ pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
         }
         out.push(c);
     }
-    out.truncate(500);
+    out.truncate(MAX_CODES);
     let mains: std::collections::HashSet<String> = out.iter().filter(|c| c.parent.is_empty()).map(|c| c.id.clone()).collect();
     for c in &mut out {
         if !c.parent.is_empty() && (c.parent == c.id || !mains.contains(&c.parent)) {
@@ -116,6 +119,15 @@ pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
         }
     }
     out
+}
+
+/// Refuse a codebook that is too long rather than cut it off: the passages coded with the codes that
+/// fall off would be lost without a word.
+fn fits(codes: Option<&[Code]>) -> CmdResult<()> {
+    if codes.is_some_and(|c| c.len() > MAX_CODES) {
+        return Err(format!("a codebook holds at most {MAX_CODES} codes"));
+    }
+    Ok(())
 }
 
 pub(crate) fn set_codes(s: &mut Study, codes: Option<Vec<Code>>, event: Option<CodebookEvent>) {
@@ -140,6 +152,7 @@ pub(crate) fn set_codes(s: &mut Study, codes: Option<Vec<Code>>, event: Option<C
 
 #[tauri::command]
 pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -> CmdResult<Study> {
+    fits(patch.codes.as_deref())?;
     let interface = crate::commands::interface_tags(&state);
     let (study, ()) = with_study(&state, &id, |s| {
         if let Some(name) = patch.name.filter(|n| !n.trim().is_empty()) {
@@ -404,6 +417,8 @@ mod tests {
         let by_hand = older("hand", Some(r#"{"codings":[{"code":"A"}]}"#));
         let empty = older("empty", None);
         let logged = older("log", Some(r#"{"modelLog":[{"kind":"package"}]}"#));
+        // Every code deleted in 1.0.0 left a line in the log, also when all coding was done by hand.
+        let cleared = older("cleared", Some(r#"{"modelLog":[{"kind":"cleared","n":3}]}"#));
         let accepted = older("accepted", Some(r#"{"codings":[{"code":"A","origin":"model"}]}"#));
         let broken = older("broken", Some("{"));
         let before = state.studies.load(&by_hand.0).unwrap().updated_at;
@@ -412,6 +427,7 @@ mod tests {
         assert_eq!(now(&by_hand.0), Some(false));
         assert_eq!(now(&empty.0), Some(false));
         assert_eq!(now(&logged.0), Some(true));
+        assert_eq!(now(&cleared.0), Some(false));
         assert_eq!(now(&accepted.0), Some(true));
         assert_eq!(now(&broken.0), None, "not decided on what could not be read");
         assert_eq!(state.studies.load(&by_hand.0).unwrap().updated_at, before);
@@ -420,6 +436,15 @@ mod tests {
         settle_model_use(&state);
         assert_eq!(now(&logged.0), Some(false));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_codebook_over_the_limit_is_refused_not_cut_off() {
+        let codes = |n: usize| (0..n).map(|i| Code { id: format!("c{i}"), name: format!("Code {i}"), ..Default::default() }).collect::<Vec<_>>();
+        assert!(fits(None).is_ok());
+        assert!(fits(Some(&codes(MAX_CODES))).is_ok());
+        assert!(fits(Some(&codes(MAX_CODES + 1))).is_err());
+        assert_eq!(clean_codes(codes(MAX_CODES)).len(), MAX_CODES);
     }
 
     #[test]

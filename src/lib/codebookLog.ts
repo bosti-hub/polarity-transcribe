@@ -39,6 +39,17 @@ export function logCodebook(log: CodebookEvent[], events: CodebookEvent[], max =
   return out.slice(-max);
 }
 
+/** The log since every code was deleted (unless that was undone): what came before is about codes that are gone. */
+export function sinceCleared(log: CodebookEvent[] | undefined): CodebookEvent[] {
+  const list = log ?? [];
+  let undone = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].kind === "undone" && list[i].from === "cleared") undone++;
+    else if (list[i].kind === "cleared" && undone-- <= 0) return list.slice(i + 1);
+  }
+  return list;
+}
+
 /**
  * The last change of a kind that still stands: not undone, and not followed by deleting all codes
  * (which starts the codebook again), unless that was undone.

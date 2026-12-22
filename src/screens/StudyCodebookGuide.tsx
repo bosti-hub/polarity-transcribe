@@ -13,8 +13,8 @@ import { Button, cx, Select } from "@/components/ui";
 import { mergeStudyCodes } from "@/components/MergeCodes";
 import { changeCoding } from "@/lib/codingEdit";
 import { api, errorMessage } from "@/lib/api";
-import { appendLog, codeLabel, codeTree, completeRound, laterCodes, olderLayers, roundUndone, withoutLayers } from "@/lib/coding";
-import { lastBuilt } from "@/lib/codebookLog";
+import { answeredParts, appendLog, codeLabel, codeTree, completeRound, laterCodes, olderLayers, roundUndone, withoutLayers } from "@/lib/coding";
+import { lastBuilt, sinceCleared } from "@/lib/codebookLog";
 import { HelpLink } from "@/help/HelpLink";
 import { useT } from "@/lib/i18n";
 import { participantCodes } from "@/lib/interviews";
@@ -55,13 +55,20 @@ export function CodebookGuide({
   const coded = items.filter((i) => (i.extras.codings?.length ?? 0) > 0);
   const built = lastBuilt(study.codebookLog, codes);
   const undescribed = codes.filter((c) => !c.description.trim()).length;
+  // What happened to this codebook: nothing from before every code was deleted.
+  const bookLog = sinceCleared(study.codebookLog);
   // Coded again after the codebook was built (or got its descriptions): an answer read in a
   // round with the codebook (not an open one).
-  const since = Math.max(built?.at ?? 0, ...(study.codebookLog ?? []).filter((e) => e.kind === "descriptions").map((e) => e.at));
-  const filled = (extras: ProjectExtras) =>
-    (extras.modelLog ?? []).some(
-      (e) => (e.kind === "accepted" || e.kind === "answer") && e.at > since && !extras.rounds?.find((r) => r.id === e.round)?.fresh && !roundUndone(extras.modelLog ?? [], e.round ?? ""),
-    );
+  const since = Math.max(built?.at ?? 0, ...bookLog.filter((e) => e.kind === "descriptions").map((e) => e.at));
+  const filled = (extras: ProjectExtras) => {
+    const log = extras.modelLog ?? [];
+    return log.some((e) => {
+      if ((e.kind !== "accepted" && e.kind !== "answer") || e.at <= since || roundUndone(log, e.round ?? "")) return false;
+      const round = extras.rounds?.find((r) => r.id === e.round);
+      // Every part of the interview, not only the first one answered.
+      return !round || (!round.fresh && answeredParts(log, round).size >= round.parts.length);
+    });
+  };
   // Step 5: per interview, the complete round with the codebook and the older model layers it can
   // replace. "replace" when it is ready, "waiting" while parts or proposals are open; an interview
   // without older model layers (or that was filled in rather than coded again) has nothing to do.
@@ -75,9 +82,11 @@ export function CodebookGuide({
   // Codes that came in after an interview was coded with the codebook, used elsewhere but not there.
   const later = built ? laterCodes(codes, study.codebookLog ?? [], coded.map((i) => ({ id: i.project.id, extras: i.extras })), since) : new Map<string, { code: Code; usedIn: string[] }[]>();
   const laterCount = [...later.values()].reduce((n, l) => n + l.length, 0);
-  // By hand: put in order once codes have a main code, or were merged or moved.
-  const ordered = codes.some((c) => c.parent) || (study.codebookLog ?? []).some((e) => e.kind === "merged" || e.kind === "moved");
   const described = codes.length > 0 && undescribed === 0;
+  // By hand: put in order once codes have a main code, or were merged or moved. A flat list that
+  // needs neither counts once the other steps are done, or this step would stay open for good.
+  const merges = bookLog.filter((e) => e.kind === "merged").length - bookLog.filter((e) => e.kind === "undone" && e.from === "merged").length;
+  const ordered = codes.length > 0 && (codes.some((c) => c.parent) || merges > 0 || bookLog.some((e) => e.kind === "moved") || (described && coded.length >= total));
   const byHand = [coded.length >= 2, ordered, described, ordered && described && coded.length >= total];
   const done = !model ? byHand : [
     coded.length >= 2,

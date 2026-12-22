@@ -1,8 +1,8 @@
 import { api } from "./api";
-import { mergeCodings, mergeProposals, withoutCodings } from "./coding";
+import { adoptCodes, MAX_CODES, mergeCodings, mergeProposals, withoutCodings } from "./coding";
 import { withEditorSaved } from "./editorSaves";
 import { useApp } from "./store";
-import type { Code, Coding, Proposal, ModelLogEntry, ProjectExtras, Study, StudyPatch } from "./types";
+import type { Code, Coding, Project, Proposal, ModelLogEntry, ProjectExtras, Study, StudyPatch } from "./types";
 
 export type Fields = { codings: Coding[]; proposals: Proposal[]; modelLog: ModelLogEntry[] };
 export type CodingEdit = {
@@ -71,4 +71,36 @@ export async function removeInStudy(study: Study, codes: Code[], id: string) {
     return { ...before, codings: next.codings, proposals: next.proposals };
   });
   return { removed, undo };
+}
+
+let adopting: Promise<unknown> = Promise.resolve();
+
+/**
+ * The codes interviews brought along (coded on their own, or moved here from another study) taken
+ * into their study's codebook, as the editor does when it opens such an interview. Until then its
+ * passages point at codes the study does not have, and would be missing from the analysis, the
+ * exports and the methods paragraph without a word. Returns the extras of each interview as they
+ * are now, in the same order.
+ */
+export function adoptOwnCodes(items: { project: Pick<Project, "id" | "studyId">; extras: ProjectExtras }[]): Promise<ProjectExtras[]> {
+  const run = adopting.then(async () => {
+    const out: ProjectExtras[] = [];
+    for (const { project, extras } of items) {
+      const study = extras.codes?.length ? useApp.getState().studies.find((s) => s.id === project.studyId) : undefined;
+      const merged = study ? adoptCodes(extras.codes ?? [], study.codes ?? [], extras.codings ?? [], extras.proposals ?? []) : undefined;
+      if (!study || !merged || merged.codes.length > MAX_CODES) {
+        out.push(extras);
+        continue;
+      }
+      // The codebook first: stopped in between, the interview still has its codes and this runs again.
+      const saved = await api.updateStudy(study.id, { codes: merged.codes });
+      const next = { ...extras, codes: [], codings: merged.codings, proposals: merged.proposals };
+      await api.saveExtras(project.id, next);
+      useApp.getState().putStudy(saved);
+      out.push(next);
+    }
+    return out;
+  });
+  adopting = run.catch(() => undefined);
+  return run;
 }

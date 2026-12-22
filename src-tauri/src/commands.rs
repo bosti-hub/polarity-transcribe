@@ -639,9 +639,10 @@ pub struct ProjectExtras {
 }
 
 impl ProjectExtras {
-    /// A language model was used for coding this interview.
+    /// A language model was used for coding this interview. "cleared" in the log only says that
+    /// every code was deleted, which 1.0.0 also noted for coding done by hand.
     pub(crate) fn used_model(&self) -> bool {
-        !self.model_log.is_empty() || !self.rounds.is_empty() || !self.proposals.is_empty() || self.codings.iter().any(|c| c.origin == "model")
+        self.model_log.iter().any(|e| e.get("kind").and_then(|k| k.as_str()) != Some("cleared")) || !self.rounds.is_empty() || !self.proposals.is_empty() || self.codings.iter().any(|c| c.origin == "model")
     }
 }
 

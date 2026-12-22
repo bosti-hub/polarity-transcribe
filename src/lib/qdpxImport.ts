@@ -394,7 +394,8 @@ export function mergeCodebook(existing: Code[], incoming: QdaCode[]): { codes: C
     // Under its main code, when that is a main code here too (one level of subcodes).
     const mapped = q.parent ? idFor.get(q.parent) : undefined;
     const parent = mapped && codes.some((c) => c.id === mapped && !c.parent) ? mapped : undefined;
-    const same = codes.find((c) => !claimed.has(c.id) && normalizeName(c.name) === normalizeName(q.name) && (c.parent || undefined) === parent);
+    const sameName = (name: string) => normalizeName(name) === normalizeName(q.name) && (normalizeName(name) !== "" || name.trim() === q.name.trim());
+    const same = codes.find((c) => !claimed.has(c.id) && sameName(c.name) && (c.parent || undefined) === parent);
     if (same) {
       idFor.set(q.guid, same.id);
       describe(same.id, q.description);

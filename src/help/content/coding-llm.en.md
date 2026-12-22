@@ -13,7 +13,7 @@ You can ask a language model such as your university's Copilot, ChatGPT, Claude 
 
 By default you code yourself and the language model is off. Talk to your supervisor first: not every programme or method allows AI in coding. If it is allowed, switch on {ui:modelUse.setting} in {ui:library.studySettings}, or choose {ui:modelUse.link} under {ui:coding.moreTools} in the {ui:coding.title} panel or under {ui:codebook.more} in the {ui:library.tabCodes} tab. The choice holds for the whole study. For an interview without a study it holds for that interview only.
 
-When you switch it off again the buttons disappear. What is coded already, and proposals still waiting, stay. In a study from an older version it is on if you already used a language model there.
+When you switch it off again the buttons disappear. What is coded already, and proposals still waiting, stay. You then find the log under {ui:coding.moreTools} ({ui:coding.modelLog}). In a study from an older version it is on if you already used a language model there.
 
 ## Steps
 
@@ -66,7 +66,7 @@ Each main code gets a colour family of its own, as far as possible from the fami
 
 ## The log
 
-{ui:model.stepLog} shows what you shared with a language model and what came back of it: every package you copied or saved, every answer you read in (with the model you named), and what you accepted, rejected, kept or undid. Deleting all codes of a study shows in red in the log of every interview, with how many codings went there. Click {ui:model.logShow} to see the text itself, or {ui:model.logSave} for a text file for your supervisor or your methods section. The log belongs to the interview: it goes along when you share the study or the interview as a ZIP with someone you work with, and otherwise only leaves your computer when you save it as a text file yourself.
+{ui:model.stepLog} shows what you shared with a language model and what came back of it: every package you copied or saved, every answer you read in (with the model you named), and what you accepted, rejected, kept or undid. Deleting all codes of a study shows in red in the log of every interview that has one, with how many codings went there. Click {ui:model.logShow} to see the text itself, or {ui:model.logSave} for a text file for your supervisor or your methods section. The log belongs to the interview: it goes along when you share the study or the interview as a ZIP with someone you work with, and otherwise only leaves your computer when you save it as a text file yourself.
 
 ::: beginner How does the app know which passage the model means?
 The app splits the transcript into numbered fragments (`F001`, `F002`, …): a turn, or one to three sentences of a long turn. That way a code lands on the sentences it is about, not on a whole block. When the model gives the same code to fragments that follow each other, the app makes them one passage, also when the interviewer briefly says something in between ("mm-hmm", "Which one?"). When an idea runs over more fragments, the model gives a range (`F033-F036`); the interviewer's fragments in it are passed over silently. The model only names those numbers and never quotes text, so it cannot invent or alter quotes: the app looks up the exact words and times itself. With an empty codebook, the model proposes new codes (*open coding*).

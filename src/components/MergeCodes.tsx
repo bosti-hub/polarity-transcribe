@@ -62,7 +62,7 @@ export function MergeCodesDialog({
     if (!kept || merged.length === 0) return;
     // A new name a code outside the merge has already (in the same place) would make two codes of one name.
     const parent = kept.parent && !picked.includes(kept.parent) ? kept.parent : undefined;
-    if (name.trim() && codes.some((c) => !picked.includes(c.id) && nameTaken([c], name, parent))) {
+    if (name.trim() && nameTaken(codes.filter((c) => !picked.includes(c.id)), name, parent)) {
       useApp.getState().toast(t("coding.exists", { name: name.trim() }), "info");
       return;
     }

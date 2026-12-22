@@ -63,7 +63,7 @@ const extras: Full<ProjectExtras> = {
       complete: true,
     },
   ],
-  modelLog: [{ id: "l", at: 8, kind: "answer", part: 0, parts: [0], restored: true, round: "r", n: 2, model: "M", text: "t", detail: "d" }],
+  modelLog: [{ id: "l", at: 8, kind: "answer", part: 0, parts: [0], as: "coder", restored: true, round: "r", n: 2, model: "M", text: "t", detail: "d" }],
 };
 
 describe("stored shapes", () => {

@@ -17,6 +17,7 @@ import { interviewDate, participantCodes, quoteParticipant, recordingOffset } fr
 import { useApp } from "@/lib/store";
 import { MOD, shortcutLabel } from "@/lib/keys";
 import { codingFacts } from "@/lib/codingFacts";
+import { adoptOwnCodes } from "@/lib/codingEdit";
 import { methodsText, type MethodsFacts } from "@/lib/methods";
 import { formatClock, itemText, speakerName } from "@/lib/transcript";
 import { dutchOrEnglish } from "@/lib/languages";
@@ -80,9 +81,11 @@ export function useStudyData(projects: Project[], need: { transcripts?: boolean;
           return { unreadable: project };
         }
       }),
-    ).then((all) => {
+    ).then(async (all) => {
+      const read = all.filter((d): d is StudyDatum => !("unreadable" in d));
+      const extras = need.extras ? await adoptOwnCodes(read.map((d) => ({ project: d.project, extras: d.extras! }))).catch((e) => void fail(e)) : undefined;
       if (!alive) return;
-      const list = all.filter((d): d is StudyDatum => !("unreadable" in d));
+      const list = extras ? read.map((d, i) => ({ ...d, extras: extras[i] })) : read;
       setData(Object.assign(list, { unreadable: all.flatMap((d) => ("unreadable" in d && d.unreadable ? [d.unreadable] : [])) }));
     }, fail);
     return () => {
@@ -319,6 +322,19 @@ export function Loading() {
 
 // ------------------------------------------------------------------ methods paragraph
 
+/** Where a language model's opinions on differences are remembered, by passage and code. */
+export const opinionsKey = (studyId: string) => `pt.opinions:${studyId}`;
+
+/** Whether a language model gave an opinion on differences about codes the study still has. */
+function askedOpinion(study: Study): boolean {
+  try {
+    const keys = (JSON.parse(localStorage.getItem(opinionsKey(study.id)) ?? "[]") as [string, unknown][]).map(([k]) => k);
+    return keys.some((k) => (study.codes ?? []).some((c) => k.endsWith(`|${c.id}`)));
+  } catch {
+    return false;
+  }
+}
+
 export function MethodsDialog({ study, projects, onClose }: { study: Study | null; projects: Project[]; onClose: () => void }) {
   const t = useT();
   const uiLanguage = useApp((s) => s.settings.uiLanguage);
@@ -360,8 +376,16 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
     let alive = true;
     Promise.all(
       ready.map((p) => Promise.all([api.loadReport(p.id).catch(() => null), api.loadExtras(p.id).catch(() => null), api.loadTranscript(p.id).catch(() => null)])),
-    ).then((loaded) => {
+    ).then(async (loaded) => {
+      // An interview coded before it came into this study: its codes first, or its passages do not count.
+      const own = ready.flatMap((project, i) => (loaded[i][1] ? [{ project, extras: loaded[i][1]! }] : []));
+      const now = await adoptOwnCodes(own).catch((e) => {
+        fail(e);
+        return own.map((o) => o.extras);
+      });
       if (!alive) return;
+      const adopted = new Map(own.map((o, i) => [o.project.id, now[i]]));
+      const book = useApp.getState().studies.find((s) => s.id === study.id) ?? study;
       const reports = loaded.map(([r]) => r);
       const extras = loaded.map(([, ex]) => ex);
       setUnreadable(ready.filter((_, i) => !extras[i] || !loaded[i][2]));
@@ -370,7 +394,8 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
       const manual = ready.filter((p, i) => !reports[i] && !hasAudio(p)).length;
       setFacts({
         n: ready.length,
-        seconds: ready.reduce((sum, p) => sum + p.duration, 0),
+        // A typed transcript without a recording has only estimated times.
+        seconds: ready.reduce((sum, p, i) => sum + (!reports[i] && !hasAudio(p) ? 0 : p.duration), 0),
         checked: ready.filter((p) => p.review !== "todo").length,
         version,
         unknownModels: reports.filter((r) => !r?.model).length - manual,
@@ -380,9 +405,10 @@ export function MethodsDialog({ study, projects, onClose }: { study: Study | nul
         pseudonyms: hasAnyPseudonyms,
         manual,
         coding: codingFacts(
-          study,
-          loaded.flatMap(([, ex, transcript], i) => (ex ? [{ id: ready[i].id, transcript, extras: ex }] : [])),
+          book,
+          loaded.flatMap(([, ex, transcript], i) => (ex ? [{ id: ready[i].id, transcript, extras: adopted.get(ready[i].id) ?? ex }] : [])),
           me,
+          askedOpinion(book),
         ),
       });
     }, fail);

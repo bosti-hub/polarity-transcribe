@@ -65,6 +65,7 @@ import { CodePicker } from "@/editor/CodePicker";
 import {
   acceptProposals,
   addByName,
+  MAX_CODES,
   adoptCodes,
   appendLog,
   decisionLog,
@@ -1208,6 +1209,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   codebookRef.current = codebook;
   // Opened from the library's "Code with a language model": the dialog opens with the editor.
   const [modelOpen, setModelOpen] = useState(!!openModel);
+  // What was shared with a language model stays within reach when it is switched off again.
+  const [modelLogOpen, setModelLogOpen] = useState(false);
   // Coding by hand is the default; the ways to use a language model show once it was chosen.
   const [allowingModel, setAllowingModel] = useState(false);
   const [allowedHere, setAllowedHere] = useState(false);
@@ -1301,6 +1304,10 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   useEffect(() => {
     if (!study || !(extras.codes?.length ?? 0)) return;
     const merged = adoptCodes(extras.codes ?? [], study.codes ?? [], extras.codings ?? [], extras.proposals ?? []);
+    if (merged.codes.length > MAX_CODES) {
+      toast(t("coding.full", { n: MAX_CODES }), "error");
+      return;
+    }
     saveStudyCodes(merged.codes);
     saveExtras({ ...extras, codes: [], codings: merged.codings, proposals: merged.proposals });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1316,10 +1323,14 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         toast(t("coding.exists", { name: got ? codeLabel(got.code, codebook) : raw.trim() }), "info");
         return got?.code;
       }
+      if (study && got.codes.length > MAX_CODES) {
+        toast(t("coding.full", { n: MAX_CODES }), "error");
+        return undefined;
+      }
       commitCoding({ codes: got.codes });
       return got.code;
     },
-    [codebook, commitCoding, toast, t],
+    [codebook, commitCoding, study, toast, t],
   );
   const changeCode = useCallback(
     (code: Code) => {
@@ -1430,6 +1441,11 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       }
       const coder = settingsRef.current.coderName.trim() || undefined;
       const next = acceptProposals(chosen, { codes: codebook, codings: current.codings ?? [], proposals }, coder);
+      // More codes than a study keeps: the last ones would be gone, and their passages with them.
+      if (study && next.codes.length > MAX_CODES) {
+        toast(t("coding.full", { n: MAX_CODES }), "error");
+        return;
+      }
       // Remember which codes each round made, so undoing the round can take them away again.
       const rounds = next.created.length
         ? (current.rounds ?? []).map((r) => {
@@ -1446,7 +1462,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       });
       if (ids.length > 1) toast(t("coding.accepted", { n: ids.length }), "ok");
     },
-    [codebook, commitCoding, toast, t],
+    [codebook, commitCoding, study, toast, t],
   );
   /**
    * Of these codes, the ones the study's other interviews use (codings or proposals). Empty
@@ -2172,6 +2188,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
                 onAccept={(ids) => decideProposals(ids, true)}
                 onReject={(ids) => decideProposals(ids, false)}
                 modelOn={modelOn}
+                onModelLog={extras.modelLog?.some((e) => e.kind !== "cleared") ? () => setModelLogOpen(true) : undefined}
                 onModel={() => void flush().then((ok) => ok && (modelOn ? setModelOpen(true) : setAllowingModel(true)))}
                 onHelp={(topic) => go({ name: "help", topic })}
               />
@@ -2313,8 +2330,12 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         }}
       />
       <ModelDialog
-        open={modelOpen}
-        onOpenChange={setModelOpen}
+        open={modelOpen || modelLogOpen}
+        logOnly={modelLogOpen}
+        onOpenChange={(open) => {
+          setModelOpen(open);
+          setModelLogOpen(false);
+        }}
         lang={settings.uiLanguage}
         codes={codebook}
         getTranscript={getTranscript}

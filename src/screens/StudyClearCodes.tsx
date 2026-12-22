@@ -48,7 +48,8 @@ export function ClearCodesDialog({
         const n = ex.codings.length;
         removed += n;
         // Noted in the interview's language model log, so the log tells what happened to its coding.
-        const modelLog = appendLog(ex.modelLog ?? [], { kind: "cleared", n, detail: t("model.logClearedDetail", { c: counts.codes, n, p: ex.proposals?.length ?? 0 }) });
+        // Without such a log nothing: coding by hand is not work with a language model.
+        const modelLog = !ex.modelLog.length ? ex.modelLog : appendLog(ex.modelLog, { kind: "cleared", n, detail: t("model.logClearedDetail", { c: counts.codes, n, p: ex.proposals?.length ?? 0 }) });
         return { codings: [], proposals: [], modelLog };
       });
       toast(t("studyCoding.clearDone", { c: counts.codes, n: removed }), "ok", {

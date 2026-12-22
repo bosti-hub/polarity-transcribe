@@ -64,8 +64,10 @@ export function csvClock(time: number | string): string {
 export function formatDuration(seconds: number): string {
   const t = Math.round(seconds);
   if (t < 60) return `${t} s`;
-  const h = Math.floor(t / 3600);
-  const m = Math.round((t % 3600) / 60);
+  // Whole minutes first, or 1:59:40 would be "1 h 60 min".
+  const minutes = Math.round(t / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 

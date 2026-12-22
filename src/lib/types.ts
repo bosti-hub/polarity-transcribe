@@ -498,6 +498,8 @@ export interface ModelLogEntry {
   part?: number;
   /** An answer: the parts it covered (0-based). */
   parts?: number[];
+  /** An answer read in as a second coder's codings instead of proposals. */
+  as?: "coder";
   /** A "kept" entry whose codings were put back into their layer. */
   restored?: boolean;
   round?: string;

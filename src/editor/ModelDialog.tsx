@@ -75,7 +75,10 @@ export function ModelDialog({
   onCoder,
   onCheck,
   onHelp,
+  logOnly = false,
 }: {
+  /** Only the log (step 3): a study where the language model is switched off again. */
+  logOnly?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Language of the instructions (the interface language). */
@@ -216,7 +219,7 @@ export function ModelDialog({
         const answered = answeredParts(log, lastRound);
         return e.part === undefined ? answered.size < lastRound.parts.length : !answered.has(e.part);
       });
-    setStep(waiting ? "answer" : "package");
+    setStep(logOnly ? "log" : waiting ? "answer" : "package");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, snapshot]);
 
@@ -453,6 +456,7 @@ export function ModelDialog({
       n: addableCount,
       model: usedModel.trim() || undefined,
       parts: read.result.covered.flatMap((c, i) => (c ? [i] : [])),
+      ...(effectiveAs === "coder" ? { as: "coder" as const } : {}),
       text: answer,
       detail: t("model.answerDetail", { n: addableCount, k: read.result.known, u: read.result.problems.length }),
     });
@@ -491,7 +495,7 @@ export function ModelDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t("model.title")}
-      description={t("model.description")}
+      description={logOnly ? undefined : t("model.description")}
       width={620}
       footer={
         step === "log" ? (
@@ -542,7 +546,7 @@ export function ModelDialog({
         )
       }
     >
-      <div className="mb-4">
+      {!logOnly && <div className="mb-4">
         <Segmented
           value={step}
           onChange={setStep}
@@ -552,7 +556,7 @@ export function ModelDialog({
             { value: "log", label: t("model.stepLog") },
           ]}
         />
-      </div>
+      </div>}
 
       {step === "package" && anon && (
         <div className="flex flex-col gap-4">

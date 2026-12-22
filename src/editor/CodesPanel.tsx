@@ -47,6 +47,7 @@ export function CodesPanel({
   onReject,
   modelOn,
   onModel,
+  onModelLog,
   coderName,
   coders,
   viewCoder,
@@ -95,6 +96,8 @@ export function CodesPanel({
   modelOn: boolean;
   /** Code with a language model, or, where it is not on offer yet, ask whether to. */
   onModel: () => void;
+  /** Open the log of what was shared with a language model, when there is one. */
+  onModelLog?: () => void;
   /** The researcher's name as a coder ("" = not given). */
   coderName: string;
   /** The coders who coded in this interview. */
@@ -199,6 +202,11 @@ export function CodesPanel({
           {!modelOn && (
             <button type="button" onClick={onModel} className="self-start text-xs font-medium text-fg-2 underline-offset-2 hover:text-accent hover:underline">
               {t("modelUse.link")}
+            </button>
+          )}
+          {!modelOn && onModelLog && (
+            <button type="button" onClick={onModelLog} className="self-start text-xs font-medium text-fg-2 underline-offset-2 hover:text-accent hover:underline">
+              {t("coding.modelLog")}
             </button>
           )}
         </div>

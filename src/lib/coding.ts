@@ -241,15 +241,21 @@ export function reasonText(reason: string): string {
   return reason.replace(/^\s*(twijfel|doubt)\s*:\s*/i, "");
 }
 
-/** A name compared loosely: no accents, case, punctuation or "NIEUW:" in front. */
+/** "NIEUW:" (or "NEW -") in front of a name in a model's answer; not the start of "Nieuw-Zeeland". */
+const NEW_MARK = /^\s*(?:nieuw|new)\s*(?::|[-–—]\s)\s*/i;
+
+/**
+ * A name compared loosely: no accents, case, punctuation or "NIEUW:" in front. A plus or minus at
+ * the end and a sign in front are kept: "Vertrouwen +" and "Vertrouwen -", or "<18" and ">18",
+ * are opposites, not one code.
+ */
 export function normalizeName(name: string): string {
-  return name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/^\s*(?:nieuw|new)\s*[:\-–]\s*/, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  const plain = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(NEW_MARK, "");
+  const words = plain.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (!words) return "";
+  const front = /^[^\p{L}\p{N}+<>≤≥=±]*([+<>≤≥=±]+)/u.exec(plain)?.[1] ?? "";
+  const end = /([+\-−–±]+)[^\p{L}\p{N}+\-−–±]*$/u.exec(plain)?.[1].replace(/[−–]/g, "-") ?? "";
+  return [front, words, end].filter(Boolean).join(" ");
 }
 
 /**
@@ -371,7 +377,7 @@ export function codeTree(codes: Code[]): { code: Code; sub: boolean }[] {
 
 /** The code a name from a model's answer means, if any (a subcode by its own name or with its main code). */
 export function matchCode(name: string, codes: Code[]): Code | null {
-  const explicitNew = /^\s*(?:nieuw|new)\s*[:\-–]\s*/i.test(name);
+  const explicitNew = NEW_MARK.test(name);
   const key = normalizeName(name);
   if (!key) return null;
   const keys = codes.map((c) => ({ c, label: normalizeName(codeLabel(c, codes)), own: normalizeName(c.name) }));
@@ -397,7 +403,7 @@ export function matchCode(name: string, codes: Code[]): Code | null {
 /** A name as a model wrote it, tidied up for a new code: no "NIEUW:", no shouting. */
 export function tidyName(name: string): string {
   let n = name
-    .replace(/^\s*(?:nieuw|new)\s*[:\-–]\s*/i, "")
+    .replace(NEW_MARK, "")
     .replace(/[_]+/g, " ")
     .replace(/\s*\/\s*/g, " / ")
     .replace(/\s+/g, " ")
@@ -996,7 +1002,7 @@ const MAX_RANGE = 30;
  */
 function fragmentNumbers(field: string): number[] | null {
   const out: number[] = [];
-  const re = /F\s*0*(\d{1,4})(?:\s*(?:-|–|—|t\/m|to|tot)\s*F?\s*0*(\d{1,4}))?/gi;
+  const re = /F\s*0*(\d{1,4})(?:\s*(?:[-–—‐‑‒−]|t\/m|to|tot)\s*F?\s*0*(\d{1,4}))?/gi;
   for (const m of field.matchAll(re)) {
     const a = Number(m[1]);
     const b = m[2] ? Number(m[2]) : a;
@@ -1004,6 +1010,11 @@ function fragmentNumbers(field: string): number[] | null {
     for (let n = a; n <= b; n++) out.push(n);
   }
   return out;
+}
+
+/** Whether a field holds fragment numbers and nothing else. */
+function onlyFragments(field: string): boolean {
+  return /\d/.test(field) && field.replace(/F\s*\d+(?:\s*(?:[-–—‐‑‒−]|t\/m|to|tot)\s*\d+)?|[\s,;&+\-–—‐‑‒−]|t\/m|to|tot|en|and/gi, "") === "";
 }
 
 /** The reason in the package's own example line ("F012 | code | reason in at most 12 words"), in each language. */
@@ -1028,34 +1039,44 @@ export function parseAnswer(text: string): { lines: AnswerLine[]; unread: string
   const lines: AnswerLine[] = [];
   const unread: string[] = [];
   let ended = false;
+  /** Lines without a third field (the reason), and the last line that is not ignored. */
+  const bare = new Set<number>();
+  let lastLine = -1;
   for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
     let s = rawLine.trim();
     if (/^(?:einde|end)\.?$/i.test(s)) ended = true;
     if (ignorable(s)) continue;
+    lastLine = index;
     s = s
       .replace(/^(?:[-*•]|\d+[.)])\s+/, "")
       .replace(/^\|\s*/, "")
       .replace(/\s*\|$/, "")
       .replace(/\*\*/g, "");
-    let fields: string[];
-    if (s.includes("|")) fields = s.split("|");
-    else if (s.includes(";")) fields = s.split(";");
-    else if (s.includes("\t")) fields = s.split("\t");
-    else fields = s.split(/\s+[–—-]\s+|:\s+/);
-    fields = fields.map((f) => f.trim());
+    // The separator is the one right after the fragment numbers: a reason can hold the others.
+    const mark = ["|", "\t", ";"].find((c) => s.includes(c) && onlyFragments(s.split(c)[0]));
+    const fields = (mark ? s.split(mark) : s.split(/\s+[–—-]\s+|:\s+/)).map((f) => f.trim());
     // The package's example line, pasted back with the answer (a whole chat copied): not an answer.
     if (fields.length >= 3 && EXAMPLE_REASONS.has(normalizeName(fields.slice(2).join("|")))) continue;
     const numbers = fields.length >= 2 ? fragmentNumbers(fields[0]) : [];
-    // The fragment field holds nothing but numbers (a header such as "Fragment | Code" does not).
-    const onlyNumbers = fields.length >= 2 && fields[0].replace(/F\s*\d+|[\s,;&+\-–—]|t\/m|to|tot|en|and/gi, "") === "";
+    // The fragment field holds nothing but numbers (a header such as "Fragment | Code" does not), and
+    // without columns a range ("F12 - F14 …") is not a fragment and its code.
+    const onlyNumbers = fields.length >= 2 && onlyFragments(fields[0]) && (mark !== undefined || !/^F\s*\d/i.test(fields[1]));
     if (!numbers || numbers.length === 0 || !onlyNumbers || !fields[1]) {
       unread.push(rawLine.trim());
       continue;
     }
-    const code = fields[1].replace(/^["'`]+|["'`]+$/g, "").trim();
+    const code = fields[1].replace(/^["'`“”‘’„]+|["'`“”‘’]+$/g, "").trim();
     const reason = fields.slice(2).join(" | ").trim();
     const range = numbers.length > 1;
+    if (fields.length < 3 && !/[|\t;]\s*$/.test(rawLine)) bare.add(index);
     for (const n of numbers) lines.push({ n, code, reason, raw: rawLine.trim(), line: index, range });
+  }
+  // An answer that was cut off: a last line that lost its reason may have lost part of its code as
+  // well ("Werk" of "Werk / privé"), so it is not read.
+  const cut = lines.find((l) => l.line === lastLine);
+  if (!ended && cut && bare.has(lastLine) && lines.some((l) => !bare.has(l.line))) {
+    unread.push(cut.raw);
+    return { lines: lines.filter((l) => l.line !== lastLine), unread, ended };
   }
   return { lines, unread, ended };
 }
@@ -1551,14 +1572,19 @@ export function undoRound(
 export const KEEP_LOG = 300;
 
 /**
- * Add an entry to the log. Deciding on proposals one by one adds to the last entry of the same
- * kind and round instead of a new line each time; a package copied again unchanged is not
- * logged twice.
+ * Add an entry to the log. Deciding on proposals one by one adds to the entry of the same kind and
+ * round instead of a new line each time, also when accepting and rejecting take turns (else a few
+ * hundred decisions would push the answers themselves out of the log); a package copied again
+ * unchanged is not logged twice.
  */
 export function appendLog(log: ModelLogEntry[], entry: Omit<ModelLogEntry, "id" | "at">, now = Date.now()): ModelLogEntry[] {
-  const last = log[log.length - 1];
-  if (last && (entry.kind === "accepted" || entry.kind === "rejected") && last.kind === entry.kind && last.round === entry.round) {
-    return [...log.slice(0, -1), { ...last, at: now, n: (last.n ?? 0) + (entry.n ?? 0) }];
+  const decision = (e: Pick<ModelLogEntry, "kind">) => e.kind === "accepted" || e.kind === "rejected";
+  if (decision(entry)) {
+    // Among the decisions since the last other entry (a package, an answer, a round taken away).
+    for (let i = log.length - 1; i >= 0 && decision(log[i]); i--) {
+      const e = log[i];
+      if (e.kind === entry.kind && e.round === entry.round) return [...log.slice(0, i), ...log.slice(i + 1), { ...e, at: now, n: (e.n ?? 0) + (entry.n ?? 0) }];
+    }
   }
   if (entry.kind === "package" && log.some((e) => e.kind === "package" && e.round === entry.round && e.text === entry.text)) return log;
   return [...log, { ...entry, id: crypto.randomUUID(), at: now }].slice(-KEEP_LOG);
@@ -1626,6 +1652,13 @@ export function mergeCodebook(codes: Code[], sources: string[], target: string, 
     let name = sub.name;
     for (let n = 1; nameTaken(out, name, home, sub.id); n++) name = n === 1 ? `${sub.name} (${from})` : `${sub.name} (${from} ${n})`;
     if (name !== sub.name) out = out.map((c) => (c.id === sub.id ? { ...c, name } : c));
+  }
+  // The same for the target itself, when it becomes a main code: a main code may have its name.
+  if (t.parent && !next.parent && !o.name?.trim()) {
+    const from = codes.find((c) => c.id === t.parent)?.name ?? "";
+    let name = next.name;
+    for (let n = 1; nameTaken(out, name, undefined, target); n++) name = n === 1 ? `${next.name} (${from})` : `${next.name} (${from} ${n})`;
+    if (name !== next.name) out = out.map((c) => (c.id === target ? { ...c, name } : c));
   }
   // The target was a subcode and is now a main code: its own colour family.
   if (t.parent && !next.parent) out = out.map((c) => (c.id === target ? { ...c, color: nextColor(out.filter((x) => x.id !== target)) } : c));
@@ -1712,6 +1745,11 @@ export function adoptCodes(own: Code[], study: Code[], codings: Coding[], propos
   const map = new Map<string, string>();
   const ordered = [...own.filter((c) => !c.parent), ...own.filter((c) => c.parent)];
   for (const c of ordered) {
+    // The very same code (the interview was in this study before): also when it was renamed since.
+    if (codes.some((x) => x.id === c.id)) {
+      map.set(c.id, c.id);
+      continue;
+    }
     const parent = c.parent ? (map.get(c.parent) ?? (codes.some((x) => x.id === c.parent) ? c.parent : undefined)) : undefined;
     const same = codes.find((x) => normalizeName(x.name) === normalizeName(c.name) && (x.parent || undefined) === parent);
     if (same) map.set(c.id, same.id);

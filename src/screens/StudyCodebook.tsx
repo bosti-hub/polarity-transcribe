@@ -9,7 +9,7 @@ import { AlertCircle, CornerDownRight, GitMerge, Plus, Search, Trash2, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { Button, cx, Field, Select, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, moveCodes, nameTaken, normalizeName, updateCode } from "@/lib/coding";
+import { addByName, CODE_COLORS, codeColor, codeLabel, codeTree, harmonizeColors, hueOf, MAX_CODES, moveCodes, nameTaken, normalizeName, updateCode } from "@/lib/coding";
 import { CodebookSaves } from "@/lib/codebookSaves";
 import { changeCoding } from "@/lib/codingEdit";
 import { MergeCodesDialog, mergeStudyCodes, deleteStudyCode } from "@/components/MergeCodes";
@@ -134,6 +134,10 @@ export function StudyCodebook({
     if (!got || got.existing) {
       useApp.getState().toast(t("coding.exists", { name: got ? codeLabel(got.code, now) : name.trim() }), "info");
       if (got) setActive(got.code.id);
+      return false;
+    }
+    if (got.codes.length > MAX_CODES) {
+      useApp.getState().toast(t("coding.full", { n: MAX_CODES }), "error");
       return false;
     }
     void save(got.codes).then((ok) => { if (ok) setActive(got.code.id); });

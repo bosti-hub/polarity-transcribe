@@ -466,8 +466,20 @@ fn fit_extras(bytes: Vec<u8>, fit: &mut Fit) -> Vec<u8> {
 }
 
 /// Loose code-name key for avoiding duplicate names under the same parent when merging a colleague's
-/// codebook: lowercase, punctuation collapsed to single spaces.
+/// codebook: lowercase, punctuation collapsed to single spaces. A plus or minus at the end and a sign
+/// in front stay ("Vertrouwen +" is not "Vertrouwen -"), as in `normalizeName` (src/lib/coding.ts).
 fn code_name_key(name: &str) -> String {
+    let words = code_words(name);
+    if words.is_empty() {
+        return words;
+    }
+    let around = |c: char| c.is_alphanumeric();
+    let front: String = name.split(around).next().unwrap_or("").chars().filter(|c| "+<>≤≥=±".contains(*c)).collect();
+    let end: String = name.rsplit(around).next().unwrap_or("").chars().filter(|c| "+-−–±".contains(*c)).map(|c| if "−–".contains(c) { '-' } else { c }).collect();
+    [front, words, end].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+fn code_words(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut sep = false;
     for ch in name.chars() {
@@ -996,6 +1008,15 @@ mod tests {
         let dir = a.store.dir(&p.id).unwrap();
         assert!(dir.join(files::TRANSCRIPT).is_file() && dir.join(PLAYBACK_FILE).is_file());
         let _ = fs::remove_dir_all(&a.root);
+    }
+
+    #[test]
+    fn opposite_code_names_are_not_one_name() {
+        assert_ne!(code_name_key("Vertrouwen +"), code_name_key("Vertrouwen -"));
+        assert_ne!(code_name_key("<18 jaar"), code_name_key(">18 jaar"));
+        assert_eq!(code_name_key("Vertrouwen –"), code_name_key(" vertrouwen (-) "));
+        assert_eq!(code_name_key("Werk/privé"), code_name_key("werk - privé"));
+        assert_eq!(code_name_key("+"), "");
     }
 
     #[test]

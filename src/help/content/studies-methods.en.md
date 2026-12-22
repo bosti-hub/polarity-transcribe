@@ -30,7 +30,7 @@ When you have coded, a second paragraph follows:
 
 - How many main codes and subcodes your codebook has, and how many passages in how many interviews are coded.
 - How many coders there were. With two coders you can tick {ui:methods.withAgreement} for the agreement and Cohen's kappa. Do that before you settle differences: afterwards the figure is too high ([[coding-two-coders]]).
-- Whether a language model was used. If so: which model you named, for how many interviews, and how many proposals you accepted and rejected ([[coding-llm]]). If not, the text says the app has no record of one.
+- Whether a language model was used. If so: which model you named, for how many interviews, and how many proposals you accepted and rejected ([[coding-llm]]). If not, the text says the app has no record of one. When you took a language model's work away again, the text says it was there, but that none of the present codings come from it.
 
 ::: beginner Remember to add your analysis
 The app only counts what is in it. Add which method you followed (for example thematic analysis), how you got from codes to themes, and whether you used a language model outside the app.
