@@ -111,12 +111,14 @@ pub async fn media_info(path: String) -> Option<MediaInfo> {
 }
 
 /// Write a copy of the video at `path` to `dest` with the subtitles `srt` (the text of an .srt
-/// file) as a track in it.
+/// file) as a track in it. Returns where it went: a number is added when someone's own video has
+/// that name.
 #[tauri::command]
-pub async fn embed_subtitles(path: String, srt: String, language: String, dest: String) -> CmdResult<()> {
+pub async fn embed_subtitles(path: String, srt: String, language: String, dest: String) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || subtitles::embed(Path::new(&path), &srt, &language, Path::new(&dest)))
         .await
         .map_err(|e| e.to_string())?
+        .map(|to| to.to_string_lossy().into_owned())
         .map_err(|e| format!("the subtitles could not be put into the video: {e:#}"))
 }
 
@@ -135,7 +137,7 @@ mod tests {
     #[test]
     fn the_interface_plans_the_same_containers() {
         let source = include_str!("../../src/lib/batchPaths.ts");
-        for (ext, kind) in [("mp4", "mp4"), ("m4v", "mp4"), ("3gp", "mp4"), ("3g2", "mp4"), ("mov", "mov")] {
+        for (ext, kind) in [("mp4", "mp4"), ("m4v", "mp4"), ("mov", "mov")] {
             assert_eq!(subtitles::container(Path::new(&format!("a.{ext}"))), kind);
             assert!(source.contains(&format!("[\"{ext}\", \"{kind}\"]")), "{ext}");
         }

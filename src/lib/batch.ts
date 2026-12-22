@@ -10,10 +10,10 @@ import { create } from "zustand";
 import { exportTranscript } from "../export";
 import { anonymizeText, mergeRules } from "./anonymize";
 import { api, errorMessage, events, type MediaFile } from "./api";
-import { BATCH_FORMATS, comparePaths, isVideoCopy, numbered, planOutputs, stemOf, subfolderOf, SUBTITLED, videoCopyPath, type BatchFormat } from "./batchPaths";
+import { BATCH_FORMATS, comparePaths, numbered, planOutputs, stemOf, subfolderOf, SUBTITLED, videoCopyPath, withoutVideoCopies, type BatchFormat } from "./batchPaths";
 import { translate } from "./i18n";
 import { exportContext } from "./interviews";
-import { AUDIO_EXTENSIONS } from "./platform";
+import { AUDIO_EXTENSIONS, isAudioPath } from "./platform";
 import { useApp } from "./store";
 import { loadStudyRules } from "./studyRules";
 import { isInterviewLanguage } from "./languages";
@@ -87,6 +87,8 @@ interface BatchState {
   stopping: "after" | "now" | null;
   /** Adding files: scanning folders. */
   scanning: boolean;
+  /** The folders that were chosen, also those in which nothing was found (yet). */
+  roots: string[];
 
   addPaths: (paths: string[]) => Promise<void>;
   remove: (path: string) => void;
@@ -202,12 +204,18 @@ let lookup = 0;
 /** Look up which files have all their outputs already. */
 async function refreshExisting() {
   const request = ++lookup;
-  const { items, config } = useBatch.getState();
-  if (items.length === 0 || config.formats.length === 0) {
-    useBatch.setState((s) => ({ items: s.items.map((i) => ({ ...i, existing: false })) }));
-    return;
-  }
+  const { items, config, phase } = useBatch.getState();
+  // Only before a run: during a run, files written by it must not turn into "done before".
+  if (phase !== "setup") return;
   useBatch.setState({ items: items.map((i) => ({ ...i, existing: false })) });
+  const done = await doneBefore(items, config);
+  if (request !== lookup || useBatch.getState().phase !== "setup") return;
+  useBatch.setState((s) => ({ items: s.items.map((i) => (done.has(i.path) ? { ...i, existing: done.get(i.path)! } : i)) }));
+}
+
+/** Per file whether everything it would give is there already. */
+async function doneBefore(items: BatchItem[], config: BatchConfig): Promise<Map<string, boolean>> {
+  if (items.length === 0 || config.formats.length === 0) return new Map();
   const { planned } = planOf(items, config);
   const wanted = items.map((i) => planned.get(i.path)!);
   const exists = await api.filesExist(wanted.flat()).catch(() => wanted.flat().map(() => false));
@@ -217,9 +225,7 @@ async function refreshExisting() {
     done.set(item.path, exists.slice(from, from + wanted[n].length).every(Boolean));
     from += wanted[n].length;
   }
-  // Only before a run: during a run, files written by it must not turn into "done before".
-  if (request !== lookup || useBatch.getState().phase !== "setup") return;
-  useBatch.setState((s) => ({ items: s.items.map((i) => (done.has(i.path) ? { ...i, existing: done.get(i.path)! } : i)) }));
+  return done;
 }
 
 /** Output files written by the current run (lower case), to tell them from older ones. */
@@ -365,8 +371,7 @@ async function finish(item: BatchItem, projectId: string, own = true) {
         });
         if (dest) {
           const srt = new TextDecoder().decode((await render("srt")).bytes);
-          await api.embedSubtitles(item.path, srt, project.language, dest);
-          outputs.push(dest);
+          outputs.push(await api.embedSubtitles(item.path, srt, project.language, dest));
         }
       } catch (e) {
         note = errorMessage(e);
@@ -421,6 +426,10 @@ async function run() {
   if (embeds(useBatch.getState().config)) await waitFor((s) => s.stopping !== null || !s.items.some((i) => i.duration === undefined));
   const setup = useBatch.getState();
   plan = planOf(setup.items, setup.config);
+  // Looked up again: started while the files were still being measured, it is not known yet which
+  // copies there are.
+  const before = await doneBefore(setup.items, setup.config);
+  useBatch.setState((s) => ({ items: s.items.map((i) => (i.state === "waiting" ? { ...i, existing: before.get(i.path) ?? false } : i)) }));
   written.clear();
   for (const item of useBatch.getState().items) {
     if (item.state === "done") {
@@ -478,27 +487,40 @@ async function run() {
   }
 }
 
+/** Files that were unticked: they stay so when they leave the list with their subfolder and come back. */
+const unticked = new Set<string>();
+
+/** The chosen folders again, with or without what is below them. */
+function rescan() {
+  const { config, roots, addPaths, scanning } = useBatch.getState();
+  // A scan that is still running looks at the switch itself when it is done.
+  if (scanning) return;
+  if (config.recursive) void addPaths(roots);
+  else useBatch.setState((s) => ({ items: s.items.filter((i) => subfolderOf(i) === "") }));
+}
+
 export const useBatch = create<BatchState>((set, get) => ({
   phase: "setup",
   items: [],
   config: defaultConfig(),
   stopping: null,
   scanning: false,
+  roots: [],
 
   addPaths: async (paths) => {
     if (paths.length === 0 || get().phase !== "setup") return;
-    set({ scanning: true });
+    set((s) => ({ scanning: true, roots: [...new Set([...s.roots, ...paths.filter((p) => !isAudioPath(p))])] }));
+    const { recursive } = get().config;
     try {
-      const found: MediaFile[] = await api.listMedia(paths, get().config.recursive, AUDIO_EXTENSIONS);
+      const found: MediaFile[] = withoutVideoCopies(await api.listMedia(paths, recursive, AUDIO_EXTENSIONS));
       const known = new Set(get().items.map((i) => i.path.toLowerCase()));
-      // Copies with subtitles from an earlier run over this folder are not new recordings.
-      const fresh = found.filter((f) => !known.has(f.path.toLowerCase()) && !(f.root && isVideoCopy(f.path)));
+      const fresh = found.filter((f) => !known.has(f.path.toLowerCase()));
       const added: BatchItem[] = fresh.map((f) => ({
         path: f.path,
         root: f.root,
         name: stemOf(f.path),
         duration: undefined,
-        include: true,
+        include: !unticked.has(f.path),
         existing: false,
         state: "waiting",
         fraction: 0,
@@ -514,6 +536,8 @@ export const useBatch = create<BatchState>((set, get) => ({
       useApp.getState().toast(errorMessage(e), "error");
     } finally {
       set({ scanning: false });
+      // Subfolders were switched on or off in the meantime.
+      if (get().config.recursive !== recursive) rescan();
     }
   },
 
@@ -523,21 +547,27 @@ export const useBatch = create<BatchState>((set, get) => ({
   },
   clear: () => {
     written.clear();
-    set({ items: [] });
+    unticked.clear();
+    set({ items: [], roots: [] });
   },
-  setInclude: (path, include) => update(path, { include }),
-  setAllIncluded: (include) => set((s) => ({ items: s.items.map((i) => ({ ...i, include: include && i.duration !== null })) })),
+  setInclude: (path, include) => {
+    if (include) unticked.delete(path);
+    else unticked.add(path);
+    update(path, { include });
+  },
+  setAllIncluded: (include) => {
+    for (const { path } of get().items) {
+      if (include) unticked.delete(path);
+      else unticked.add(path);
+    }
+    set((s) => ({ items: s.items.map((i) => ({ ...i, include: include && i.duration !== null })) }));
+  },
 
   setConfig: (patch) => {
     const config = { ...get().config, ...patch };
     set({ config });
     saveConfig(config);
-    // The folders in the list again, with or without what is below them.
-    if ("recursive" in patch) {
-      const roots = [...new Set(get().items.flatMap((i) => i.root ?? []))];
-      if (config.recursive) void get().addPaths(roots);
-      else set((s) => ({ items: s.items.filter((i) => subfolderOf(i) === "") }));
-    }
+    if ("recursive" in patch) rescan();
     if ("formats" in patch || "destination" in patch || "folder" in patch || "embed" in patch || "recursive" in patch) void refreshExisting();
   },
 
@@ -580,6 +610,7 @@ export const useBatch = create<BatchState>((set, get) => ({
 
   reset: () => {
     written.clear();
-    set({ phase: "setup", items: [], stopping: null });
+    unticked.clear();
+    set({ phase: "setup", items: [], roots: [], stopping: null });
   },
 }));

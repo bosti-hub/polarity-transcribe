@@ -360,10 +360,23 @@ fn without_background(frames: &mut [Frame], s: &mut Spectra) {
         })
         .collect();
     floor = s.smoothed(&floor, 40);
-    for f in frames {
+    for f in frames.iter_mut() {
         for (e, n) in f.env.iter_mut().zip(&floor) {
             // The quietest moments are below its average, so three times that is taken off.
             *e += (1.0 - 3.0 * (n - *e).exp()).max(0.01).ln();
+        }
+    }
+    // What is left between the words goes down further: the voices are made evenly loud afterwards,
+    // which would lift it again. Speech is within 25 dB of its loudest moments.
+    let loudness = |f: &Frame| f.env.iter().map(|e| e.exp()).sum::<f64>().max(1e-14).ln();
+    let mut all: Vec<f64> = frames.iter().map(loudness).collect();
+    let at = all.len() * 95 / 100;
+    let loud = *all.select_nth_unstable_by(at, f64::total_cmp).1;
+    const DB: f64 = std::f64::consts::LN_10 / 10.0;
+    for f in frames.iter_mut() {
+        let under = (loud - loudness(f)) / DB - 25.0;
+        if under > 0.0 {
+            f.env.iter_mut().for_each(|e| *e -= under.min(25.0) * DB);
         }
     }
 }

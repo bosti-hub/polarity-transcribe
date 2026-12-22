@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({ files: [] as { path: string; bytes: Uint8Array
 vi.mock("@/components/ui", () => import("./fakeUi"));
 vi.mock("@/lib/platform", () => ({
   pickFolder: async () => "/keuze",
+  isVideoPath: () => false,
   pickSavePath: async (name: string) => (state.files.push({ path: name, bytes: "" }), `/keuze/${name}`),
 }));
 vi.mock("@/lib/api", async () => {

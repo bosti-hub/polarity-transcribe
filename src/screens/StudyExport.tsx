@@ -17,7 +17,7 @@ import { loadLinkedTranscript, waitForLink } from "@/lib/link";
 import { translate, useT } from "@/lib/i18n";
 import { exportContext, isoDay, interviewDate, participantCodes, pseudonymisedStudy } from "@/lib/interviews";
 import { hasAudio } from "@/lib/manual";
-import { pickFolder } from "@/lib/platform";
+import { pickFolder, isVideoPath } from "@/lib/platform";
 import { exportShare } from "@/lib/share";
 import { loadStudyRules } from "@/lib/studyRules";
 import { useApp } from "@/lib/store";
@@ -90,7 +90,7 @@ export function StudyExportDialog({
     }),
     [quoteData, study, projects, studyRules, everyRule, totalRuleCount, t],
   );
-  const quoteExport = useQuoteExport(quoteSource, onClose);
+  const quoteExport = useQuoteExport(quoteSource, onClose, study !== null && tab === "quotes");
   const onQuotes = tab === "quotes";
   const onZip = !onQuotes && zip;
 
@@ -129,7 +129,10 @@ export function StudyExportDialog({
         const codes = participantCodes(project, safeStudy);
         const name = anonymizeText(project.name, rules);
         const base = codes ? `${codes} - ${name}` : name;
-        const result = await exportTranscript(transcript, { ...context, format, timestamps, numbering, uiLanguage, clean, anonymize: rules, notation });
+        // Times as a player shows them, also when the sound of a video starts later than the picture.
+        const original = project.sources.find((s) => s !== null)?.originalPath ?? "";
+        const lead = isVideoPath(original) ? ((await api.mediaInfo(original).catch(() => null))?.lead ?? 0) : 0;
+        const result = await exportTranscript(transcript, { ...context, offset: context.offset + lead, format, timestamps, numbering, uiLanguage, clean, anonymize: rules, notation });
         await api.writeFile(join(dir, uniqueName(base, EXTENSION[format], used)), result.bytes);
         if (originals && hasAudio(project)) {
           const original = project.sources.find((s) => s !== null);

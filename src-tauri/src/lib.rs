@@ -161,6 +161,7 @@ pub fn run() {
                 jobs::stop_all(&app.state::<AppState>());
                 // A recording is kept and becomes an interview at the next start.
                 recording::stop_on_exit(&app.state::<AppState>());
+                pt_core::subtitles::close();
             }
         });
 }

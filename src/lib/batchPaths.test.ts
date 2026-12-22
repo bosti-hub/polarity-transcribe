@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparePaths, isVideoCopy, numbered, outputPath, planOutputs, stemOf, subfolderOf, videoCopyPath } from "./batchPaths";
+import { comparePaths, numbered, outputPath, planOutputs, stemOf, subfolderOf, videoCopyPath, withoutVideoCopies } from "./batchPaths";
 
 const beside = { destination: "source" as const, folder: null };
 
@@ -40,8 +40,11 @@ describe("batch output paths", () => {
     expect(videoCopyPath({ path: "D:\\Colleges\\week 1.v2.MP4", root: null }, beside, "ondertiteld")).toBe("D:\\Colleges\\week 1.v2 (ondertiteld).mp4");
     expect(videoCopyPath({ path: "/a/les.webm", root: "/a" }, { destination: "folder", folder: "/uit" }, "subtitled")).toBe("/uit/les (subtitled).mkv");
     expect(videoCopyPath({ path: "/a/les.mov", root: null }, beside, "subtitled")).toBe("/a/les (subtitled).mov");
-    expect(["/a/les (ondertiteld).mp4", "/a/les (subtitled) (2).mkv"].map(isVideoCopy)).toEqual([true, true]);
-    expect(["/a/les.mp4", "/a/les ondertiteld.mp4", "/a/les (2).mp4"].map(isVideoCopy)).toEqual([false, false, false]);
+    const left = (...paths: string[]) => withoutVideoCopies(paths.map((path) => ({ path, root: "/a" }))).map((f) => f.path);
+    expect(left("/a/les.webm", "/a/les (ondertiteld).mkv", "/a/les (subtitled) (2).mkv")).toEqual(["/a/les.webm"]);
+    // Someone's own video with such a name, and one from another folder.
+    expect(left("/a/les (subtitled).mp4", "/a/sub/les.mp4", "/a/les 2.mp4")).toHaveLength(3);
+    expect(withoutVideoCopies([{ path: "/a/les.mp4", root: null }, { path: "/a/les (subtitled).mp4", root: null }])).toHaveLength(2);
   });
 
   it("plans a copy after the formats, only for the videos", () => {
@@ -50,6 +53,12 @@ describe("batch output paths", () => {
     expect(planned.get("/a/x.mkv")).toEqual(["/a/x.srt", "/a/x (subtitled).mkv"]);
     expect(planned.get("/a/x.mp4")).toEqual(["/a/x (2).srt", "/a/x (subtitled).mp4"]);
     expect(planned.get("/a/y.m4a")).toEqual(["/a/y.srt"]);
+  });
+
+  it("never plans a copy over a recording of the same run", () => {
+    const files = ["/a/x.mp4", "/a/x (subtitled).mp4"].map((path) => ({ path, root: null }));
+    const { planned } = planOutputs(files, ["srt"], beside, (f) => videoCopyPath(f, beside, "subtitled"));
+    expect(planned.get("/a/x.mp4")![1]).toBe("/a/x (subtitled) (2).mp4");
   });
 
   it("handles root-level files and sibling folders with shared prefixes", () => {

@@ -59,8 +59,8 @@ function safeName(name: string): string {
   return sanitizeFileName(name, "x").slice(0, -2);
 }
 
-/** The quotes tab: its form, and the action behind the dialog's main button. */
-export function useQuoteExport(source: QuoteSource | undefined, onDone: () => void) {
+/** The quotes tab: its form, and the action behind the dialog's main button. `shown`: it is on the screen. */
+export function useQuoteExport(source: QuoteSource | undefined, onDone: () => void, shown: boolean) {
   const t = useT();
   const lang = useApp((s) => s.settings.uiLanguage) as Language;
   const [format, setFormat] = useState<Format>("docx");
@@ -86,8 +86,9 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
     return api.previewClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, clipVoice, bleeps);
   });
   const { stop: stopSample } = sample;
-  // Another choice: the old sound says nothing about it.
-  useEffect(() => stopSample(), [clipVoice, bleep, margin, audio, stopSample]);
+  // Another choice, and the old sound says nothing about it; or the dialog or its tab is gone, and
+  // with it the button to stop it.
+  useEffect(() => stopSample(), [clipVoice, bleep, margin, audio, shown, stopSample]);
 
   const run = async () => {
     if (!source || source.count === 0) return;

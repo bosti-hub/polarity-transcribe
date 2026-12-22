@@ -74,7 +74,7 @@ export function comparePaths(a: string, b: string): number {
 }
 
 /** The container of a video's copy with subtitles (the same rule as crates/core/src/subtitles.rs). */
-const CONTAINER = new Map([["mp4", "mp4"], ["m4v", "mp4"], ["3gp", "mp4"], ["3g2", "mp4"], ["mov", "mov"]]);
+const CONTAINER = new Map([["mp4", "mp4"], ["m4v", "mp4"], ["mov", "mov"]]);
 
 /** What is put behind the name of a video's copy with subtitles, per interface language. */
 export const SUBTITLED = { nl: "ondertiteld", en: "subtitled" } as const;
@@ -85,14 +85,23 @@ export function videoCopyPath(file: SourceFile, place: OutputPlace, word: string
   return outputPath(file, "srt", place).replace(/\.srt$/, ` (${word}).${CONTAINER.get(ext) ?? "mkv"}`);
 }
 
-/** Whether a file is such a copy: a next run over the same folder leaves it alone. */
-export function isVideoCopy(path: string): boolean {
-  return /\((ondertiteld|subtitled)\)( \(\d+\))?$/.test(stemOf(path));
+/**
+ * The files without the copies with subtitles that an earlier run put beside their videos: a file
+ * is one when it has such a name and the video it was made from is there too.
+ */
+export function withoutVideoCopies<F extends SourceFile>(files: F[]): F[] {
+  const beside = (path: string, stem: string) => `${folderOf(path)}/${stem}`.toLowerCase();
+  const there = new Set(files.map((f) => beside(f.path, stemOf(f.path))));
+  return files.filter((f) => {
+    const of = /^(.*) \((?:ondertiteld|subtitled)\)(?: \(\d+\))?$/.exec(stemOf(f.path));
+    return !f.root || !of || !there.has(beside(f.path, of[1]));
+  });
 }
 
 /**
  * Assign names before any disk checks. Include unchecked rows and reserve real numbered stems.
- * `copies` names the video copy of a file that gets one; it comes after the formats.
+ * `copies` names the video copy of a file that gets one; it comes after the formats. Nothing is
+ * planned over a recording of the run itself.
  */
 export function planOutputs<F extends SourceFile>(files: F[], formats: BatchFormat[], place: OutputPlace, copies?: (file: F) => string | null) {
   const outputs = (file: F) => {
@@ -100,8 +109,8 @@ export function planOutputs<F extends SourceFile>(files: F[], formats: BatchForm
     return [...formats.map((format) => outputPath(file, format, place)), ...(copy ? [copy] : [])];
   };
   const planned = new Map<string, string[]>();
-  const reserved = new Set<string>();
-  const used = new Set<string>();
+  const reserved = new Set<string>(files.map((f) => f.path.toLowerCase()));
+  const used = new Set<string>(files.map((f) => f.path.toLowerCase()));
   const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   for (const file of sorted) {
     for (const path of outputs(file)) reserved.add(path.toLowerCase());

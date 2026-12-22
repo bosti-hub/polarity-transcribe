@@ -14,7 +14,7 @@ Polarity Transcribe turns a recording of an interview, a focus group or a lectur
 1. **Record or import.** Drop a recording into the app, record an online interview, or let the app process a folder of recordings. This works in 30 languages.
 2. **Transcribe.** Speech recognition runs on your own computer. The app keeps the speakers apart, also in a focus group of up to eight people.
 3. **Check.** Every word is tied to the recording. Click a word, listen along and type your correction.
-4. **Pseudonymise and keep quotes.** Replace names with pseudonyms and keep quotes, optionally with an audio clip in an unrecognisable voice.
+4. **Pseudonymise and keep quotes.** Replace names with pseudonyms and keep quotes, optionally with an audio clip in a disguised voice.
 5. **Code and analyse.** Make a codebook and code the text, also together with a second coder or with a language model of your choice. For small studies that is enough. For large projects you take the work to analysis software.
 6. **Export and share.** To Word, MAXQDA, ATLAS.ti, NVivo and REFI-QDA (.qdpx), as subtitles, or as a ZIP for a fellow student.
 

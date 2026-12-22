@@ -1,5 +1,5 @@
 import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Share2, Sheet, ShieldAlert, Subtitles, Table2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Callout, cx, Dialog, Segmented, Select, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
 import { printHtml } from "@/export/print";
@@ -260,37 +260,42 @@ export function ExportDialog({
   const [audioFormat, setAudioFormat] = useRemembered<AudioFormat>("pt.exportAudioFormat", "mp3");
   const [busy, setBusy] = useState(false);
   const context = exportContext(project, study);
-  // Subtitles for a video that is still there can also go into a copy of it.
+  // Of a video that is still there: when its sound starts (times count from the start of the file),
+  // and subtitles can also go into a copy of it.
   const subtitles = format === "srt" || format === "vtt";
   const recording = project.sources.find((s) => s)?.originalPath ?? "";
   const [media, setMedia] = useState<MediaInfo | null>(null);
+  const looking = useRef<Promise<MediaInfo | null>>(Promise.resolve(null));
   useEffect(() => {
-    if (!open || !subtitles || !isVideoPath(recording)) return;
+    if (!open || !isVideoPath(recording)) return;
     let alive = true;
-    void api.mediaInfo(recording).then((info) => alive && setMedia(info), () => {});
+    looking.current = api.mediaInfo(recording).catch(() => null);
+    void looking.current.then((info) => alive && setMedia(info));
     return () => {
       alive = false;
     };
-  }, [open, subtitles, recording]);
+  }, [open, recording]);
   const [embedWanted, setEmbed] = useRemembered<boolean>("pt.exportEmbed", false);
   const video = subtitles && !!media?.video;
-  const embed = embedWanted && video;
   // With the audio alongside, times count from the start of that file (it is trimmed already);
   // without it, they match the original recording.
-  const lead = video ? media.lead : 0;
-  const offset = withAudio ? 0 : context.offset + lead;
-  const quoteExport = useQuoteExport(quotes, () => onOpenChange(false));
+  const offset = withAudio ? 0 : context.offset + (media?.lead ?? 0);
+  const quoteExport = useQuoteExport(quotes, () => onOpenChange(false), open && tab === "quotes");
 
   const run = async () => {
     setBusy(true);
     try {
+      // Saved before the video was looked at: its times are needed first.
+      const seen = isVideoPath(recording) ? await looking.current : null;
+      const lead = seen?.lead ?? 0;
+      const embed = embedWanted && subtitles && !!seen?.video;
       // The study can be named after someone from another interview: every interview's rules. When
       // those cannot be read, the header goes without the study.
       const studyName = study && anonymize ? await loadStudyRules(study).then((all) => anonymizeText(study.name, all), () => undefined) : study?.name;
       const options = {
         ...context,
         meta: { ...context.meta, study: studyName },
-        offset,
+        offset: withAudio ? 0 : context.offset + lead,
         format,
         timestamps,
         numbering,
@@ -432,14 +437,14 @@ export function ExportDialog({
         )}
         {video && (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
-            <span className="cursor-default" onClick={() => setEmbed(!embed)}>
+            <span className="cursor-default" onClick={() => setEmbed(!embedWanted)}>
               {t("batch.embed")}
               <span className="block text-xs text-muted">{t("export.embedHint")}</span>
             </span>
-            <Switch checked={embed} onChange={setEmbed} label={t("batch.embed")} />
+            <Switch checked={embedWanted} onChange={setEmbed} label={t("batch.embed")} />
           </div>
         )}
-        {embed && anonymize && rules.length > 0 && (
+        {video && embedWanted && anonymize && rules.length > 0 && (
           <Callout tone="warn" icon={<ShieldAlert />}>
             {t("export.embedPrivacyWarning")}
           </Callout>

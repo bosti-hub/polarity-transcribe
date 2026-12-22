@@ -20,6 +20,7 @@ const backend = vi.hoisted(() => ({
   found: [] as { path: string; root: string | null }[],
   copies: [] as { from: string; srt: string; language: string; to: string }[],
   failCopy: false,
+  slow: 0,
 }));
 
 vi.mock("./api", () => ({
@@ -61,11 +62,15 @@ vi.mock("./api", () => ({
     },
     jobStatus: async () => null,
     listMedia: async (_paths: string[], recursive: boolean) => backend.found.filter((f) => recursive || !f.path.includes("/sub/")),
-    mediaInfo: async (path: string) => backend.media.get(path) ?? null,
+    mediaInfo: async (path: string) => {
+      if (backend.slow) await new Promise((resolve) => setTimeout(resolve, backend.slow));
+      return backend.media.get(path) ?? null;
+    },
     embedSubtitles: async (from: string, srt: string, language: string, to: string) => {
       if (backend.failCopy) throw new Error("odd video");
       backend.copies.push({ from, srt, language, to });
       backend.written.set(to, "video");
+      return to;
     },
   },
 }));
@@ -129,6 +134,7 @@ function setUp(keep: boolean, studyId: string | null) {
   ];
   backend.failWrite = false;
   backend.failCopy = false;
+  backend.slow = 0;
   backend.copies = [];
   backend.media.clear();
   backend.found = [];
@@ -221,7 +227,7 @@ describe("batch run", () => {
     backend.media.set("/m/les.mp4", { duration: 10, video: true, lead: 2 });
     backend.media.set("/m/sub/gast.mov", { duration: 10, video: true, lead: 0 });
     backend.media.set("/m/geluid.m4a", { duration: 10, video: false, lead: 0 });
-    useBatch.setState({ items: [] });
+    useBatch.getState().clear();
     await useBatch.getState().addPaths(["/m"]);
     await vi.waitFor(() => expect(useBatch.getState().items.every((i) => i.duration !== undefined)).toBe(true));
   }
@@ -253,6 +259,21 @@ describe("batch run", () => {
     await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.existing)).toEqual([true, false, true]));
   });
 
+  it("started while the files are measured, it still skips what is done", async () => {
+    setUp(false, null);
+    useBatch.getState().setConfig({ formats: ["srt"], embed: true, onExists: "skip" });
+    await aFolder();
+    for (const path of ["/m/les.srt", "/m/les (subtitled).mp4", "/m/geluid.srt", "/m/sub/gast.srt"]) backend.written.set(path, "old");
+    backend.slow = 20;
+    useBatch.getState().clear();
+    await useBatch.getState().addPaths(["/m"]);
+    await runBatch();
+    // Only the lecture without its copy.
+    expect(backend.queued).toBe(1);
+    expect(backend.copies.map((c) => c.from)).toEqual(["/m/sub/gast.mov"]);
+    expect(backend.written.get("/m/les.srt")).toBe("old");
+  });
+
   it("keeps the text when a video cannot take the subtitles, and says so", async () => {
     setUp(false, null);
     backend.failCopy = true;
@@ -280,6 +301,24 @@ describe("batch run", () => {
     expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/geluid.m4a", "/m/les.mp4"]);
     useBatch.getState().setConfig({ recursive: true });
     await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/geluid.m4a", "/m/les.mp4", "/m/sub/gast.mov"]));
+    // What was unticked stays so.
+    useBatch.getState().setInclude("/m/sub/gast.mov", false);
+    useBatch.getState().setConfig({ recursive: false });
+    useBatch.getState().setConfig({ recursive: true });
+    await vi.waitFor(() => expect(useBatch.getState().items).toHaveLength(3));
+    expect(useBatch.getState().items[2].include).toBe(false);
+  });
+
+  it("finds a folder that has recordings only in its subfolders once those are switched on", async () => {
+    setUp(false, null);
+    useBatch.getState().clear();
+    useBatch.getState().setConfig({ recursive: false });
+    backend.found = [{ path: "/m/sub/a.m4a", root: "/m" }];
+    backend.media.set("/m/sub/a.m4a", { duration: 10, video: false, lead: 0 });
+    await useBatch.getState().addPaths(["/m"]);
+    expect(useBatch.getState().items).toEqual([]);
+    useBatch.getState().setConfig({ recursive: true });
+    await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/sub/a.m4a"]));
   });
 
   it("uses the number of speakers and the language of the run, also in a study with another language", async () => {

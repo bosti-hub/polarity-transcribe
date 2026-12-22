@@ -130,8 +130,11 @@ export const api = {
     invoke<MediaFile[]>("list_media", { paths, recursive, extensions }),
   /** Length and kind of a recording, or null when it cannot be read. */
   mediaInfo: (path: string) => invoke<MediaInfo | null>("media_info", { path }),
-  /** A copy of the video at `path`, written to `dest`, with the text of an .srt file as a subtitle track. */
-  embedSubtitles: (path: string, srt: string, language: string, dest: string) => invoke<void>("embed_subtitles", { path, srt, language, dest }),
+  /**
+   * A copy of the video at `path`, written to `dest`, with the text of an .srt file as a subtitle
+   * track. Returns where it went: numbered when a video that the app did not make has that name.
+   */
+  embedSubtitles: (path: string, srt: string, language: string, dest: string) => invoke<string>("embed_subtitles", { path, srt, language, dest }),
   /** Size, modification time and whether it is still open for writing, per file; null where it does not exist. */
   fileStamps: (paths: string[]) => invoke<(FileStamp | null)[]>("file_stamps", { paths }),
   /** What the app remembers of a watched folder (beside settings.json); null when nothing. */

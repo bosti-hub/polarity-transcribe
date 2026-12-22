@@ -275,14 +275,17 @@ export function Home({ start }: { start?: "audio" | "text" }) {
         // A folder: that is what batch transcription is for.
         onOthers: (paths) => {
           void api.listMedia(paths, true, AUDIO_EXTENSIONS).then((found) => {
-            if (!found.some((f) => f.root) || useBatch.getState().phase !== "setup") return;
+            if (!found.some((f) => f.root)) return;
+            const { phase, reset, addPaths } = useBatch.getState();
             setImporting(false);
-            void useBatch.getState().addPaths(paths);
             go({ name: "batch" });
+            if (phase === "running") return useApp.getState().toast(t("batch.stillRunning"), "info");
+            if (phase === "finished") reset();
+            void addPaths(paths);
           }, fail);
         },
       }),
-    [handleFiles, importFiles, importArchives, go],
+    [handleFiles, importFiles, importArchives, go, t],
   );
 
   const create = () => setImporting(true);

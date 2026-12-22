@@ -659,7 +659,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       return "Polarity Transcribe 0.1.0 (mock)\nSystem: browser preview\nGraphics devices: none";
     case "embed_subtitles":
       await sleep(600);
-      return;
+      return args.dest;
     case "preview_clip": {
       await sleep(400);
       // Two seconds of a soft tone, 8 kHz.

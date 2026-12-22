@@ -15,8 +15,8 @@ release builds of the application; the source code is public and can be inspecte
   package that the user copies or saves and gives to a chat service of their own choosing. The
   application never connects to that service.
 - The application contains no telemetry, analytics or crash reporting.
-- Original recordings are read but never modified or moved. They are copied only when the user
-  asks for it in a study export, to a folder the user picks.
+- Original recordings are read but never modified or moved. They are copied only when the
+  user asks for it: in a study export, or as a copy of a video with subtitles in it.
 
 ## What is stored, and where
 
@@ -82,9 +82,10 @@ permissions. See [Recommendations](#recommendations).
 The application opens the original recording files read-only. It does not modify, move or rename
 them. The derived audio described above is a separate, re-encoded representation stored in the
 project folder. The project stores the path of the original file, not a copy of it. The original
-files are copied only on request: the study export's option "Copy the original recordings" puts a
-copy of each exported interview's recording in the folder the user picks for the export (see
-[Exports](#exports)).
+files are copied only on request, in two cases: the study export's option "Copy the original
+recordings" puts a copy of each exported interview's recording in the folder the user picks, and
+"Also put subtitles in the video" makes a copy of a video with a subtitle track in it, next to the
+subtitle file (in a batch: next to the video or in the chosen folder; see [Exports](#exports)).
 
 ## Recording interviews
 
@@ -309,7 +310,8 @@ the code matrix, coded passages, participants table and quotes; the codebook as 
 that option on; those copies hold the real voices and spoken names and are not pseudonymised. The
 same holds for the sound of an interview saved next to its transcript ("Include audio", off by
 default) and for a copy of a video with subtitles in it (off by default): only the subtitles are
-pseudonymised. Quotes can be exported with an audio fragment each (on by default): the names on the
+pseudonymised. What the video file says about itself (title, maker, place, date) is left out of the
+copy. Quotes can be exported with an audio fragment each (on by default): the names on the
 pseudonym list are bleeped by default, but the voice is the original one unless the user chooses a
 disguised voice (see below). The working copy (ZIP) for a colleague who also uses the application is
 never pseudonymised: it holds the full transcript, the playback audio, the notes, the log of a
@@ -318,10 +320,14 @@ rules of the study, with real names from its other interviews. The application w
 before it saves the file.
 
 **Disguised voices.** The neutral voice and the whisper are built anew from the speech sounds: the
-pitch, the intonation, the background noise and the fine detail of the voice are left out of the
-file, so they cannot be restored from it. The TV voice keeps the speaker's intonation on another
+pitch, the intonation and the fine detail of the voice are left out of the file, so they cannot be
+restored from it. Steady noise is reduced, but other sounds and voices in the background stay
+audible. The TV voice keeps the speaker's intonation on another
 pitch; undoing it is hard but not impossible. In all three, the words, the pronunciation, the tempo
-and the pauses stay, by which someone who knows the speaker may recognise them. The random settings
+and the pauses stay, by which someone who knows the speaker may recognise them. Speaker
+recognition software with another recording of the speaker can sometimes match a disguised voice as
+well; in the maker's own test the neutral voice was matched more often than the TV voice and the
+whisper. The random settings
 of a fragment are not stored. Listening to a voice before exporting happens in memory; no file is
 written.
 

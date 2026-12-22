@@ -247,6 +247,11 @@ fn parse_probe(text: &str) -> Probe {
 }
 
 pub fn probe(path: &Path) -> Result<Probe> {
+    Ok(parse_probe(&banner(path)?))
+}
+
+/// What FFmpeg says about a file: its container, streams and tags.
+pub fn banner(path: &Path) -> Result<String> {
     let mut cmd = Command::new(ffmpeg_path());
     cmd.args(["-hide_banner", "-nostdin", "-i"]).arg(path);
     #[cfg(windows)]
@@ -258,7 +263,7 @@ pub fn probe(path: &Path) -> Result<Probe> {
         .stdin(Stdio::null())
         .output()
         .with_context(|| format!("could not start FFmpeg ({})", ffmpeg_path().display()))?;
-    Ok(parse_probe(&String::from_utf8_lossy(&out.stderr)))
+    Ok(String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
 /// Length of the first audio track in seconds, `None` without one. Recordings made in a browser

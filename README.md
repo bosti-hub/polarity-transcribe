@@ -98,7 +98,8 @@ your computer unless you take it out yourself:
 - Projects are stored in the local, non-roaming application data folder, so they do not sync to a
   university roaming profile.
 - Deleting a project removes all audio and data the app derived from your recordings. Your
-  original recording files are never modified, and only copied when you ask for it in a study export.
+  original recording files are never modified, and only copied when you ask for it (in a study
+  export, or as a video with subtitles in it).
 
 For a precise statement you can give to an ethics committee or supervisor, see
 [docs/PRIVACY.md](docs/PRIVACY.md).

@@ -96,7 +96,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           points: [
             "Vervang namen, plaatsen en datums met regels voor je hele studie (bijvoorbeeld Jan → [collega 1]). Het origineel blijft bewaard en wordt pas bij het exporteren vervangen.",
             "Selecteer een sterke uitspraak en druk {Mod+U} om een genummerde citatenlijst op te bouwen.",
-            "Exporteer citaten als tekst én als losse audiofragmenten — desgewenst met onherkenbare stem en weggepiepte namen.",
+            "Exporteer citaten als tekst én als losse audiofragmenten — desgewenst met vervormde stem en weggepiepte namen.",
           ],
         },
         {
@@ -152,7 +152,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           pseudoNote: "Origineel blijft lokaal",
           quoteTitle: "Citaat 1 · 04:12",
           quoteLine: "“Dat heeft me er echt doorheen gesleept.”",
-          voiceBadge: "Onherkenbare stem",
+          voiceBadge: "Vervormde stem",
           bleepBadge: "Namen gepiept",
         },
         coding: {
@@ -211,7 +211,7 @@ export function tutorialContent(lang: Language): TutorialContent {
         points: [
           "Replace names, places and dates consistently across a study (for example John → [colleague 1]). Originals stay in the app and are only replaced on export.",
           "Select a key passage and press {Mod+U} to build a numbered quote list for your study.",
-          "Export quotes as text and individual audio clips — optionally with an unrecognisable voice and bleeped names.",
+          "Export quotes as text and individual audio clips — optionally in a disguised voice with bleeped names.",
         ],
       },
       {
