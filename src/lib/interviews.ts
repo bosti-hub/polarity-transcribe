@@ -49,6 +49,15 @@ export function progressState(job: JobProgress | null | undefined, project: Proj
   return { running, queued: waiting, failed, done, paused };
 }
 
+/**
+ * The screen an interview opens in. While it waits for a transcription or is in one, that is the
+ * progress screen, also when it has a text already: the new text would replace what is typed.
+ */
+export function screenFor(p: Project, job: JobProgress | undefined, queued: boolean): "editor" | "progress" | "setup" {
+  if (queued || job?.state === "running" || p.status === "processing") return "progress";
+  return p.status === "ready" ? "editor" : "setup";
+}
+
 export const STAGE_STYLE: Record<Stage,{ label: TKey; tone: "neutral" | "accent" | "ok" | "warn" | "danger" }> = {
   importing: { label: "library.importing", tone: "neutral" },
   setup: { label: "home.statusSetup", tone: "neutral" },
@@ -160,10 +169,10 @@ export function pseudonymisedTable(study: Study, projects: Project[], own: Map<s
 
 /**
  * Where the transcribed part starts in the original recording (the start trim of the main
- * recording), so exported times can match the file the researcher keeps.
+ * recording when it was transcribed), so exported times can match the file the researcher keeps.
  */
 export function recordingOffset(p: Project): number {
-  return p.sources.find((s) => s !== null)?.trimStart ?? 0;
+  return p.transcriptStart ?? p.sources.find((s) => s !== null)?.trimStart ?? 0;
 }
 
 /** Date, interview details and time offset for exporting an interview. */

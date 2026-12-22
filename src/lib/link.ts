@@ -40,12 +40,23 @@ export function linkPending(projectId: string): Promise<Linked | null> {
     if (!manual?.pending) return null;
     const project = await api.getProject(projectId);
     if (project.status !== "ready" || !hasAudio(project)) return null;
+    const save = async (transcript: Transcript, extras: ProjectExtras) => {
+      await api.saveTranscript(projectId, transcript);
+      await api.saveExtras(projectId, extras);
+      await api.saveManual(projectId, { transcript, pending: false });
+    };
+    if (manual.extras) {
+      // Cut short while it was being saved (see below): finished with what it had worked out.
+      await save(manual.transcript, manual.extras);
+      return { project, transcript: manual.transcript, extras: manual.extras, matched: 0, words: 0, missing: [], announced: true };
+    }
     const [recognised, loaded] = await Promise.all([api.loadTranscript(projectId), api.loadExtras(projectId)]);
     const synced = syncTranscript(manual.transcript, recognised);
     const extras = remapExtras(loaded, synced.remap);
-    await api.saveTranscript(projectId, synced.transcript);
-    await api.saveExtras(projectId, extras);
-    await api.saveManual(projectId, { transcript: synced.transcript, pending: false });
+    // Text and codings in one file first: these are three writes, and starting again after the
+    // second one would move the codings twice.
+    await api.saveManual(projectId, { transcript: synced.transcript, extras, pending: true });
+    await save(synced.transcript, extras);
     return { project, transcript: synced.transcript, extras, matched: synced.matched, words: synced.words, missing: synced.missing };
   })().finally(() => running.delete(projectId));
   running.set(projectId, run);

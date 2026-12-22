@@ -26,12 +26,24 @@ pub struct Manual {
     pub transcript: Option<Transcript>,
     /// True until the text has been linked to the transcription that followed it.
     pub pending: bool,
+    /// Set while the link is being saved: the interview's extras with the codings moved to the
+    /// recording's times (`transcript` has those times too then). A link cut short there is finished
+    /// with these; moving the codings a second time would put them somewhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extras: Option<serde_json::Value>,
+}
+
+impl Manual {
+    /// The marker of a text that was linked.
+    pub fn linked() -> Self {
+        Self { transcript: None, pending: false, extras: None }
+    }
 }
 
 /// Write an interview's `manual.json`: the text only while it waits to be linked, else the marker.
 pub fn write_manual(dir: &Path, mut manual: Manual) -> Result<(), String> {
     if !manual.pending {
-        manual.transcript = None;
+        manual = Manual::linked();
     } else if manual.transcript.is_none() {
         return Err("there is no text to link".into());
     }
@@ -64,7 +76,7 @@ pub fn read_manual(dir: &Path) -> Result<Option<Manual>, String> {
     if manual.transcript.is_none() {
         return Ok(Some(manual));
     }
-    let marker = Manual { transcript: None, pending: false };
+    let marker = Manual::linked();
     pt_core::fsutil::write_json(&path, &marker).map_err(err)?;
     Ok(Some(marker))
 }
@@ -110,15 +122,22 @@ pub fn read_file_bytes(path: String) -> CmdResult<tauri::ipc::Response> {
 }
 
 /// Before a transcription: when the interview's text was already linked once (and edited since),
-/// that text becomes the text to link again, so transcribing anew never replaces it.
-pub fn before_transcribe(dir: &Path) {
-    let Ok(Some(manual)) = read_manual(dir) else { return };
+/// that text becomes the text to link again, so transcribing anew never replaces it. Returns
+/// whether it did.
+pub fn before_transcribe(dir: &Path) -> bool {
+    let Ok(Some(mut manual)) = read_manual(dir) else { return false };
     if manual.pending {
-        // Not linked yet: the transcript file may be the recogniser's, not the researcher's.
-        return;
+        // Not linked yet: the transcript file may be the recogniser's, not the researcher's. The
+        // codings of a link cut short go with its text.
+        if let Some(extras) = manual.extras.take() {
+            if pt_core::fsutil::write_json(&dir.join(files::EXTRAS), &extras).is_ok() {
+                let _ = write_manual(dir, manual);
+            }
+        }
+        return false;
     }
-    let Ok(current) = pt_core::fsutil::read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) else { return };
-    let _ = write_manual(dir, Manual { transcript: Some(current), pending: true });
+    let Ok(current) = pt_core::fsutil::read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) else { return false };
+    write_manual(dir, Manual { transcript: Some(current), pending: true, extras: None }).is_ok()
 }
 
 /// The text of an interview as it was before a corrected version was read in, so that can be undone.
@@ -201,17 +220,26 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pt-manual-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // Linked before, then edited: the edited transcript becomes the text to link again.
-        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("typed")), pending: false }).unwrap();
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("typed")), pending: false, extras: None }).unwrap();
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("edited")).unwrap();
         before_transcribe(&dir);
         let m: Manual = pt_core::fsutil::read_json(&dir.join(MANUAL)).unwrap();
         assert!(m.pending);
         assert_eq!(word(m.transcript.as_ref().unwrap()), "edited");
+        // Stopped halfway (jobs.rs) that is undone, and starting again does the same once more.
+        write_manual(&dir, Manual::linked()).unwrap();
+        assert!(before_transcribe(&dir));
         // Not linked yet: the transcript file is the recogniser's, so the researcher's text stays.
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("recognised")).unwrap();
         before_transcribe(&dir);
         let m: Manual = pt_core::fsutil::read_json(&dir.join(MANUAL)).unwrap();
         assert_eq!(word(m.transcript.as_ref().unwrap()), "edited");
+        // A link cut short while it was saved: its codings go with the text into the next link.
+        let extras = serde_json::json!({ "codings": [{ "code": "A", "s": 12.0 }] });
+        write_manual(&dir, Manual { transcript: m.transcript, pending: true, extras: Some(extras.clone()) }).unwrap();
+        assert!(!before_transcribe(&dir));
+        assert!(read_manual(&dir).unwrap().unwrap().extras.is_none());
+        assert_eq!(pt_core::fsutil::read_json::<serde_json::Value>(&dir.join(files::EXTRAS)).unwrap(), extras);
         // No text of the researcher's own: nothing happens.
         std::fs::remove_file(dir.join(MANUAL)).unwrap();
         before_transcribe(&dir);
@@ -227,22 +255,22 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let on_disk = || std::fs::read_to_string(dir.join(MANUAL)).unwrap();
         // Waiting to be linked: the text is kept.
-        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true }).unwrap();
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true, extras: None }).unwrap();
         assert!(on_disk().contains("Petra"));
         // Linked (the editor, a corrected version read in, a recording removed): only the marker.
-        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false }).unwrap();
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false, extras: None }).unwrap();
         assert!(!on_disk().contains("Petra"));
         let m = read_manual(&dir).unwrap().unwrap();
         assert!(!m.pending && m.transcript.is_none());
         // A marker cannot wait for a link: there is no text to link.
-        assert!(write_manual(&dir, Manual { transcript: None, pending: true }).is_err());
+        assert!(write_manual(&dir, Manual { transcript: None, pending: true, extras: None }).is_err());
         // Transcribing kept the typed text as a backup too: gone once it is linked, and one an
         // older version left goes when the interview is opened.
         let backup = dir.join(files::TRANSCRIPT_BACKUP);
         std::fs::write(&backup, "Petra").unwrap();
-        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true }).unwrap();
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true, extras: None }).unwrap();
         assert!(read_manual(&dir).unwrap().unwrap().pending && backup.exists(), "not linked yet");
-        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false }).unwrap();
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false, extras: None }).unwrap();
         assert!(!backup.exists());
         std::fs::write(&backup, "Petra").unwrap();
         read_manual(&dir).unwrap();
@@ -269,7 +297,7 @@ mod tests {
         keep_before_import(&dir).unwrap();
         // The corrected version replaces the text and becomes the researcher's own.
         pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript("corrected")).unwrap();
-        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("corrected")), pending: false }).unwrap();
+        pt_core::fsutil::write_json(&dir.join(MANUAL), &Manual { transcript: Some(transcript("corrected")), pending: false, extras: None }).unwrap();
         assert!(restore_before_import(&dir).unwrap());
         let t: Transcript = pt_core::fsutil::read_json(&dir.join(files::TRANSCRIPT)).unwrap();
         assert_eq!(word(&t), "recognised");

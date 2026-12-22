@@ -5,7 +5,7 @@ use pt_core::study::StudyStore;
 use pt_core::voices::VoiceStore;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -78,6 +78,29 @@ impl Default for Settings {
             watch_transcribe: false,
             coder_name: String::new(),
             help_level: "beginner".into(),
+        }
+    }
+}
+
+/// The stored settings, or the defaults. A file that cannot be read is kept under another name: it
+/// holds the researcher's word list and coder name, and the next change writes a new one.
+fn read_settings(data_dir: &Path) -> Settings {
+    let path = data_dir.join("settings.json");
+    read_json(&path).unwrap_or_else(|_| {
+        if path.exists() {
+            let _ = std::fs::rename(&path, data_dir.join(format!("settings-not-read-{}.json", pt_core::fsutil::now_ms())));
+        }
+        Settings::default()
+    })
+}
+
+/// Remove the temporary files of writes that were cut short (see `fsutil::write_atomic`); the
+/// interviews' own folders are done by `Store::sweep`.
+fn sweep_unfinished(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|x| x == "tmp") && path.is_file() {
+            let _ = std::fs::remove_file(path);
         }
     }
 }
@@ -177,7 +200,10 @@ impl AppState {
         let store = Store::new(data_dir.join("projects"))?;
         let studies = StudyStore::new(data_dir.join("studies"))?;
         let voices = VoiceStore::new(data_dir.join("voices"));
-        let settings = read_json(&data_dir.join("settings.json")).unwrap_or_default();
+        for dir in [&data_dir, &data_dir.join("studies"), &data_dir.join("voices")] {
+            sweep_unfinished(dir);
+        }
+        let settings = read_settings(&data_dir);
         let state = Self {
             data_dir,
             models_dir,
@@ -217,5 +243,47 @@ impl AppState {
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {
         write_json(&self.data_dir.join("settings.json"), settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A settings.json that could not be read was replaced by the defaults at the next change of a
+    /// setting: the researcher's word list, coder name and watched folder were gone for good.
+    #[test]
+    fn settings_that_cannot_be_read_are_kept_aside() {
+        let root = std::env::temp_dir().join(format!("pt-settings-{}", pt_core::study::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("settings.json"), r#"{"glossary":["Kwalitatief"],"threads":"#).unwrap();
+        let state = AppState::new(root.clone()).unwrap();
+        state.save_settings(&Settings::default()).unwrap();
+        let kept: Vec<String> = std::fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("settings-not-read-"))
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect();
+        assert_eq!(kept, [r#"{"glossary":["Kwalitatief"],"threads":"#]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A write cut short (a power cut) leaves its temporary file: beside a study it holds the
+    /// pseudonym key, in `voices` a voice print. Only the interviews' folders were cleaned up.
+    #[test]
+    fn unfinished_writes_are_removed_everywhere_at_the_start() {
+        let root = std::env::temp_dir().join(format!("pt-unfinished-{}", pt_core::study::new_id()));
+        AppState::new(root.clone()).unwrap();
+        std::fs::create_dir_all(root.join("voices")).unwrap();
+        let left = ["studies/a.json.12-3.tmp", "voices/a.json.12-3.tmp", "pending-coding-edit.json.12-3.tmp", "settings.json.12-3.tmp"];
+        for name in left {
+            std::fs::write(root.join(name), "{").unwrap();
+        }
+        AppState::new(root.clone()).unwrap();
+        for name in left {
+            assert!(!root.join(name).exists(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

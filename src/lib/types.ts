@@ -57,6 +57,8 @@ export interface Project {
   model: string | null;
   status: ProjectStatus;
   duration: number;
+  /** Where the transcript starts in the main recording (seconds), when known apart from the start trim. */
+  transcriptStart?: number;
   error: string | null;
   /** Absolute path of the project folder. */
   dir: string;
@@ -433,7 +435,14 @@ export interface ProjectExtras {
  * has to be linked to the recording. Once linked only the marker is kept: the text given with
  * `pending: false` is not stored (it is in the transcript then).
  */
-export type ManualText = { transcript: Transcript; pending: true } | { transcript?: Transcript; pending: false };
+export type ManualText =
+  | {
+      transcript: Transcript;
+      pending: true;
+      /** Set while the link is being saved: the extras with the codings moved to the recording's times. */
+      extras?: ProjectExtras;
+    }
+  | { transcript?: Transcript; pending: false };
 
 /** What the app remembers of the watched folder (src/lib/watch.ts). */
 export interface WatchMemory {

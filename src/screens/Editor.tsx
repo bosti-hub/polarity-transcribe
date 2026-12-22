@@ -149,6 +149,12 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
 
   useEffect(() => {
     let alive = true;
+    // Opened from a quote, a search or a card while it is being transcribed again (see screenFor).
+    const { jobs, queue } = useApp.getState();
+    if (queue.includes(projectId) || jobs[projectId]?.state === "running") {
+      go({ name: "progress", id: projectId });
+      return;
+    }
     // The researcher's own transcript, transcribed only to link it: linked first (or waited for,
     // when the job's end is linking it right now), then read, so the old text is never shown.
     linkPending(projectId)
@@ -174,7 +180,7 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
     return () => {
       alive = false;
     };
-  }, [projectId, at, retry]);
+  }, [projectId, at, retry, go]);
   const again = () => {
     setError(null);
     setRetry((n) => n + 1);
@@ -719,13 +725,16 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
 
   const changeDetails = useCallback(
     async (next: Project) => {
-      if (next.studyId !== detailsRef.current.studyId) {
+      if ((next.studyId ?? "") !== (detailsRef.current.studyId ?? "")) {
         // Leaving a study, the backend wrote the codes this interview uses and the study's pseudonym
         // rules into its extras; without taking them over here, the next save would write them away
         // again (and the export would show the names).
         try {
           const { codes, anonymize } = await api.loadExtras(project.id);
-          saveExtras((current) => ({ ...current, codes, anonymize: anonymize ?? [] }));
+          saveExtras((current) => {
+            const own = current.codes ?? [];
+            return { ...current, codes: [...own, ...(codes ?? []).filter((c) => !own.some((x) => x.id === c.id))], anonymize: anonymize ?? [] };
+          });
         } catch (e) {
           toast(errorMessage(e), "error");
         }

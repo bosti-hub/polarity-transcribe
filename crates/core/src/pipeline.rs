@@ -170,6 +170,14 @@ struct Attribution {
     delay: Option<DelayReport>,
     #[serde(default)]
     voice: Option<VoiceReport>,
+    /// The number of speakers it was made for.
+    #[serde(default)]
+    speakers: u8,
+}
+
+/// The attribution of an interrupted or failed job, unless the number of speakers was changed since.
+fn kept_attribution(file: &Path, speakers: u8) -> Option<Attribution> {
+    read_json::<Attribution>(file).ok().filter(|a| a.speakers == speakers)
 }
 
 pub const REPORT_FILE: &str = "report.json";
@@ -475,6 +483,11 @@ pub fn has_resumable_job(project_dir: &Path) -> bool {
     job_dir(project_dir).join("job.json").exists()
 }
 
+/// Whether the interview has a transcript with its audio, from an earlier transcription.
+pub fn has_transcript(project_dir: &Path) -> bool {
+    project_dir.join(files::TRANSCRIPT).is_file() && project_dir.join(PLAYBACK_FILE).is_file()
+}
+
 /// Run (or resume) the transcription job of a project.
 pub fn run(
     store: &Store,
@@ -485,6 +498,8 @@ pub fn run(
 ) -> Result<Outcome> {
     let mut project = store.load(project_id)?;
     let dir = store.dir(project_id)?;
+    // Transcribed before: until this job is done, that transcript and its audio are untouched.
+    let has_transcript = has_transcript(&dir);
     let result = run_inner(&mut project, &dir, cfg, cancel, progress);
     // Reload-free status update: only the fields the job owns are touched, under the project's
     // lock so a change saved meanwhile (an import, a setting) is not overwritten.
@@ -495,14 +510,22 @@ pub fn run(
         Ok(Outcome::Done) => {
             fresh.status = Status::Ready;
             fresh.duration = project.duration;
+            fresh.transcript_start = project.tracks().first().map(|t| t.start);
             fresh.language = project.language;
             fresh.tag_language = project.tag_language;
             fresh.error = None;
         }
         Ok(Outcome::Cancelled) => {
-            fresh.status = Status::Processing;
+            // Stopped: an earlier transcript can be opened again, and starting again goes on
+            // from the checkpoint.
+            fresh.status = if has_transcript { Status::Ready } else { Status::Processing };
             fresh.language = project.language;
             fresh.tag_language = project.tag_language;
+            fresh.error = None;
+        }
+        Err(_) if has_transcript => {
+            // The job's last event says what went wrong.
+            fresh.status = Status::Ready;
             fresh.error = None;
         }
         Err(e) => {
@@ -565,10 +588,8 @@ fn run_inner(
     let job_file = job.join("job.json");
     let same = fs::read_to_string(&job_file).map(|s| s == fingerprint).unwrap_or(false);
     if !same {
-        let _ = fs::remove_dir_all(&job);
         // Made for other trims or recordings.
-        let _ = fs::remove_file(dir.join(PLAYBACK_FILE));
-        let _ = fs::remove_file(dir.join("playback_raw.m4a"));
+        let _ = fs::remove_dir_all(&job);
     }
     fs::create_dir_all(&job)?;
     if !same {
@@ -658,15 +679,15 @@ fn run_inner(
     // ---- 3. Who speaks when ------------------------------------------------------------
     rep.at(Stage::Speakers, 0.0);
     let attribution_file = job.join("attribution.json");
-    let attribution: Attribution = match read_json(&attribution_file) {
-        Ok(a) => a,
-        Err(_) => {
+    let attribution: Attribution = match kept_attribution(&attribution_file, project.speaker_count) {
+        Some(a) => a,
+        None => {
             let n_frames = probs[0].len();
             let wanted = (project.speaker_count as usize).clamp(2, diarize::MAX_VOICES);
             // One speaker chosen for a single recording (a lecture or presentation): nothing to
             // tell apart, so everything stays with that speaker.
             let one_speaker = n_tracks == 1 && project.speaker_count == 1;
-            let mut result = Attribution { method: Method::None, spans: vec![vad_spans[0].clone()], bleed: None, delay: None, voice: None };
+            let mut result = Attribution { method: Method::None, spans: vec![vad_spans[0].clone()], bleed: None, delay: None, voice: None, speakers: project.speaker_count };
             if one_speaker {
                 // Method::None with one span list: assembly gives every word to the one speaker.
             } else if n_tracks == 2 {
@@ -685,7 +706,7 @@ fn run_inner(
                 let act = activity::attribute([&p1, &p2], [&probs[0], &probs[1]], &covered);
                 rep.at(Stage::Speakers, 0.4);
                 if act.report.separable {
-                    result = Attribution { method: Method::OwnMic, spans: act.spans.to_vec(), bleed: Some(act.report), delay: None, voice: None };
+                    result = Attribution { method: Method::OwnMic, spans: act.spans.to_vec(), bleed: Some(act.report), ..result };
                 } else {
                     // Both microphones hear everyone equally (a stereo pair, two phones side
                     // by side). The arrival-time difference still tells the seats apart.
@@ -767,7 +788,8 @@ fn run_inner(
     // recognition. Imported / offline recordings are never altered; for in-app online recordings
     // (where a quiet USB mic sits next to loud digital computer audio), apply only a static,
     // peak-safe linear gain (capped at -6 dBFS robust peak / -1.4 dBFS max sample, no ducking).
-    let playback = dir.join(PLAYBACK_FILE);
+    // Made in the job folder: an earlier transcript keeps its own audio until this job is done.
+    let playback = job.join(PLAYBACK_FILE);
     let mut playback_render = PlaybackRender(None);
     let is_in_app_online = own_mic
         && audio.len() == 2
@@ -785,7 +807,7 @@ fn run_inner(
         [1.0, 1.0]
     };
     if !playback.exists() {
-        let (tracks, cancel) = (audio.clone(), cancel.clone());
+        let (tracks, cancel, playback) = (audio.clone(), cancel.clone(), playback.clone());
         playback_render.0 = Some(std::thread::spawn(move || render_playback(&tracks, &playback, n_samples, gains, &cancel)));
     }
     rep.at(Stage::Speakers, 1.0);
@@ -1106,6 +1128,8 @@ fn run_inner(
         &AssembleOpts { language: project.language, tags: project.tags(), pause_threshold: project.pause_threshold, speaker_count, mark_overlap: own_mic, verbatim: project.verbatim },
     );
 
+    fs::rename(&playback, dir.join(PLAYBACK_FILE)).context("could not store the playback audio")?;
+    let _ = fs::remove_file(dir.join("playback_raw.m4a"));
     replace_transcript(dir, &transcript)?;
     write_json(
         &dir.join(REPORT_FILE),
@@ -1246,6 +1270,108 @@ mod tests {
         assert_eq!(read_json::<serde_json::Value>(&dir.join(files::TRANSCRIPT)).unwrap()["new"], true);
         assert_eq!(fs::read(dir.join(files::TRANSCRIPT_BACKUP)).unwrap(), br#"{"old":true}"#);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A project with one recording as an earlier transcription left it: the transcript the
+    /// researcher corrected and its playback audio. The decoded audio is missing, so a new
+    /// transcription fails.
+    fn transcribed_before() -> (Store, String, PathBuf) {
+        let store = Store::new(std::env::temp_dir().join(format!("pt-again-{}", uuid::Uuid::new_v4()))).unwrap();
+        let mut p = store.create("R01", crate::asr::Language::Nl).unwrap();
+        p.sources[0] = Some(crate::project::Source {
+            file_name: "rec.m4a".into(),
+            original_path: "/rec.m4a".into(),
+            duration: 60.0,
+            channels: 1,
+            gain: 1.0,
+            preview_gain: 1.0,
+            stereo: crate::stereo::StereoVerdict {
+                kind: crate::stereo::StereoKind::Mono,
+                confidence: 1.0,
+                correlation: 1.0,
+                level_diff_db: 0.0,
+                left_dominant: 0.0,
+                right_dominant: 0.0,
+                clipped_left: 0.0,
+                clipped_right: 0.0,
+                mono_channel: Channel::Mix,
+            },
+            trim_start: 0.0,
+            trim_end: 60.0,
+            modified_ms: None,
+        });
+        p.status = Status::Processing; // as `claim` leaves it when the job starts
+        store.save(&mut p).unwrap();
+        let dir = store.dir(&p.id).unwrap();
+        fs::write(dir.join(files::TRANSCRIPT), br#"{"corrected":true}"#).unwrap();
+        fs::write(dir.join(PLAYBACK_FILE), b"audio").unwrap();
+        (store, p.id, dir)
+    }
+
+    fn no_models() -> JobConfig {
+        JobConfig {
+            model: "/none".into(),
+            model_id: "none".into(),
+            vad_model: "/none".into(),
+            voice_model: None,
+            threads: 1,
+            use_gpu: false,
+            fast: false,
+            extra_glossary: vec![],
+        }
+    }
+
+    /// Transcribing again that failed or was stopped left the interview "failed" or "interrupted",
+    /// without its playback audio: the corrected transcript was still on disk, but the only ways on
+    /// were to transcribe again (which replaces it) or to remove the recording.
+    #[test]
+    fn a_second_transcription_that_does_not_finish_leaves_the_interview_as_it_was() {
+        for stopped in [true, false] {
+            let (store, id, dir) = transcribed_before();
+            let outcome = run(&store, &id, &no_models(), &Arc::new(AtomicBool::new(stopped)), &mut |_| {});
+            assert_eq!(outcome.is_ok(), stopped, "{outcome:?}");
+            assert_eq!(fs::read(dir.join(files::TRANSCRIPT)).unwrap(), br#"{"corrected":true}"#);
+            assert_eq!(fs::read(dir.join(PLAYBACK_FILE)).ok().as_deref(), Some(&b"audio"[..]), "stopped: {stopped}");
+            assert_eq!(store.load(&id).unwrap().status, Status::Ready, "stopped: {stopped}");
+            // A first transcription has nothing to go back to.
+            fs::remove_file(dir.join(files::TRANSCRIPT)).unwrap();
+            let _ = run(&store, &id, &no_models(), &Arc::new(AtomicBool::new(stopped)), &mut |_| {});
+            assert_eq!(store.load(&id).unwrap().status, if stopped { Status::Processing } else { Status::Failed });
+            let _ = fs::remove_dir_all(store.root());
+        }
+    }
+
+    /// The whole job on a silent recording, which needs no speech model: only at its end do the new
+    /// transcript and its audio take the place of the old ones, together.
+    #[test]
+    fn a_finished_second_transcription_replaces_the_transcript_and_its_audio() {
+        if ffmpeg::ffmpeg_command().arg("-version").output().is_err() {
+            return;
+        }
+        let (store, id, dir) = transcribed_before();
+        store.update(&id, |p| p.sources[0].as_mut().unwrap().trim_start = 20.0).unwrap();
+        fs::write(dir.join(files::pcm(0, false)), vec![0u8; 60 * 16_000 * 2]).unwrap();
+        let cfg = JobConfig { vad_model: Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/ggml-silero-v5.1.2.bin"), ..no_models() };
+        let outcome = run(&store, &id, &cfg, &Arc::new(AtomicBool::new(false)), &mut |_| {}).unwrap();
+        assert_eq!(outcome, Outcome::Done);
+        assert_ne!(fs::read(dir.join(PLAYBACK_FILE)).unwrap(), b"audio");
+        assert!(read_json::<crate::transcript::Transcript>(&dir.join(files::TRANSCRIPT)).is_ok());
+        assert_eq!(fs::read(dir.join(files::TRANSCRIPT_BACKUP)).unwrap(), br#"{"corrected":true}"#);
+        assert!(!job_dir(&dir).exists());
+        let p = store.load(&id).unwrap();
+        assert_eq!((p.status, p.transcript_start), (Status::Ready, Some(20.0)));
+        let _ = fs::remove_dir_all(store.root());
+    }
+
+    /// The job of a failed transcription goes on when it is started again, also after the number of
+    /// speakers was changed: the voices were then still told apart for the old number.
+    #[test]
+    fn a_changed_number_of_speakers_is_not_ignored_when_a_job_goes_on() {
+        let file = std::env::temp_dir().join(format!("pt-attribution-{}.json", uuid::Uuid::new_v4()));
+        write_json(&file, &serde_json::json!({ "method": "voice", "spans": [[], []], "bleed": null, "delay": null, "speakers": 2 })).unwrap();
+        assert!(kept_attribution(&file, 2).is_some());
+        assert!(kept_attribution(&file, 4).is_none());
+        let _ = fs::remove_file(&file);
     }
 
     #[test]

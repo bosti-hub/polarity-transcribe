@@ -145,9 +145,7 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
     };
     let store = state.store.clone();
     // A text of the researcher's own that was linked before: link that text again afterwards.
-    if let Ok(dir) = store.dir(&id) {
-        crate::manual::before_transcribe(&dir);
-    }
+    let link_again = store.dir(&id).ok().filter(|dir| crate::manual::before_transcribe(dir));
 
     let spawned = std::thread::Builder::new()
         .name("transcription".into())
@@ -212,6 +210,9 @@ fn launch(app: &AppHandle, state: &AppState, id: String) -> CmdResult<()> {
             if matches!(result, Ok(Outcome::Done)) {
                 // In a study: the interviewer by voice (if learned), otherwise by role.
                 crate::voices::name_after_job(&app.state::<AppState>(), &id);
+            } else if let Some(dir) = &link_again {
+                // Nothing new to link to: the transcript is still the researcher's text.
+                let _ = crate::manual::write_manual(dir, crate::manual::Manual::linked());
             }
 
             let previous = last.lock().unwrap().clone();
@@ -267,9 +268,11 @@ fn after_panic(state: &AppState, id: &str) -> Option<JobProgress> {
     let previous = job.take().and_then(|j| j.last.lock().unwrap_or_else(|e| e.into_inner()).clone());
     drop(job);
     let message = "the transcription stopped unexpectedly; start it again to continue".to_string();
+    let has_transcript = state.store.dir(id).is_ok_and(|dir| pipeline::has_transcript(&dir));
     let _ = state.store.update(id, |p| {
-        p.status = Status::Failed;
-        p.error = Some(message.clone());
+        // Transcribed before: that transcript can be opened again (see `pipeline::run`).
+        p.status = if has_transcript { Status::Ready } else { Status::Failed };
+        p.error = (!has_transcript).then(|| message.clone());
     });
     let (stage, fraction) = previous.map(|p| (p.stage, p.fraction)).unwrap_or((Stage::Prepare, 0.0));
     Some(JobProgress {

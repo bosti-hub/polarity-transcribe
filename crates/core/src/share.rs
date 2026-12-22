@@ -21,7 +21,7 @@
 use crate::fsutil::now_ms;
 use crate::pipeline::{PLAYBACK_FILE, REPORT_FILE};
 use crate::project::{files, Project, Status, Store};
-use crate::study::{codebook_changes, log_codebook, new_id, stamp_codes, Pseudonym, Study, StudyStore};
+use crate::study::{codebook_changes, log_codebook, new_id, stamp_codes, Pseudonym, Study, StudyStore, MAX_CODES};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -189,6 +189,11 @@ fn waiting_text(bytes: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|v| v["pending"] == true && v["transcript"].is_object())
 }
 
+/// Whether a text of the researcher's own waits in this interview's folder to be linked.
+pub(crate) fn text_waits(dir: &Path) -> bool {
+    fs::read(dir.join(MANUAL)).is_ok_and(|b| waiting_text(&b))
+}
+
 fn read_limited(entry: impl Read, max: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     entry.take(max + 1).read_to_end(&mut out)?;
@@ -243,18 +248,25 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
         None => (None, false),
         Some(mut s) => {
             let _guard = study_lock.lock().unwrap_or_else(PoisonError::into_inner);
-            let existing = studies.load(&s.id).ok();
+            // A study here that cannot be read (damaged, or held by another program for a moment)
+            // is here all the same: never write over it.
+            let taken = studies.path(&s.id).is_ok_and(|p| p.exists());
+            let existing = if taken && m.kind == Kind::Interviews {
+                Some(studies.load(&s.id).context("the study these interviews belong to is on this computer, but it cannot be read")?)
+            } else {
+                None
+            };
             match (m.kind, existing) {
                 (Kind::Interviews, Some(mut here)) => {
-                    let (study, codes) = merge_study(&mut here, &s);
+                    let Merged { pseudonyms, codes, participants } = merge_study(&mut here, &s);
                     studies.save(&mut here)?;
-                    fit = Some(Fit { study, here: here.pseudonyms.clone(), codes });
+                    fit = Some(Fit { study: pseudonyms, here: here.pseudonyms.clone(), codes, participants });
                     (Some(here.id), false)
                 }
-                (_, existing) => {
+                _ => {
                     // Never accept biometric opt-in from an external archive.
                     s.voice_recognition = false;
-                    if existing.is_some() || s.id.is_empty() {
+                    if taken || s.id.is_empty() {
                         s.id = new_id();
                         s.name = format!("{}{copy_suffix}", s.name);
                         s.created_at = now_ms();
@@ -313,6 +325,9 @@ pub fn import(store: &Store, studies: &StudyStore, src: &Path, copy_suffix: &str
                 } else if let (true, Some(fit)) = (*name == files::EXTRAS, fit.as_mut()) {
                     let bytes = read_limited(entry, max)?;
                     fs::write(&part, fit_extras(bytes, fit))?;
+                } else if let (true, Some(codes)) = (*name == files::TRANSCRIPT, renamed_codes(fit.as_ref(), &p)) {
+                    let bytes = read_limited(entry, max)?;
+                    fs::write(&part, rename_speakers(bytes, &codes))?;
                 } else {
                     let mut out = BufWriter::new(File::create(&part)?);
                     let copied = std::io::copy(&mut entry.take(max + 1), &mut out)?;
@@ -415,6 +430,26 @@ struct Fit {
     here: Vec<Pseudonym>,
     /// Colleague code ids that matched an existing code here by name + parent (old id -> existing id).
     codes: HashMap<String, String>,
+    /// Participants whose code is another one here: id -> (code there, code here).
+    participants: HashMap<String, (String, String)>,
+}
+
+/// The participant codes that are different here in interview `p` (code there -> code here), if any.
+fn renamed_codes(fit: Option<&Fit>, p: &Project) -> Option<HashMap<String, String>> {
+    let codes: HashMap<String, String> = p.participant_ids.iter().filter_map(|id| fit?.participants.get(id).cloned()).collect();
+    (!codes.is_empty()).then_some(codes)
+}
+
+/// A transcript.json whose speakers named by a participant code in `codes` have the code used here.
+fn rename_speakers(bytes: Vec<u8>, codes: &HashMap<String, String>) -> Vec<u8> {
+    let Ok(mut transcript) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return bytes };
+    let Some(speakers) = transcript.get_mut("speakers").and_then(|v| v.as_array_mut()) else { return bytes };
+    for s in speakers {
+        if let Some(to) = s.get("name").and_then(|v| v.as_str()).and_then(|name| codes.get(name.trim())) {
+            s["name"] = to.clone().into();
+        }
+    }
+    serde_json::to_vec_pretty(&transcript).unwrap_or(bytes)
 }
 
 /// An interview's extras.json with its own pseudonym rules and code references fitted to the study
@@ -498,18 +533,28 @@ fn code_words(name: &str) -> String {
     out
 }
 
-/// Maximum number of codes kept in a study codebook (matches `studies::clean_codes`).
-const MAX_CODES: usize = 500;
-
 /// Add to `here` what an interview from `theirs` (the same study elsewhere) needs: its
 /// participants, and pseudonym rules, tags, terms, attributes and codes not known here yet.
 /// Nothing that is already here is changed; a numbered pseudonym that stands for someone else here
-/// is renumbered (see `renumbering`), and codes with the same name & parent reuse the existing id
-/// so the "one name per place" invariant holds. Returns `(renumbered_pseudonyms, remapped_codes)`.
-fn merge_study(here: &mut Study, theirs: &Study) -> (HashMap<String, String>, HashMap<String, String>) {
+/// is renumbered (see `renumbering`), a participant whose code is someone else's here gets the next
+/// free code, and codes with the same name & parent reuse the existing id so the "one name per
+/// place" invariant holds.
+fn merge_study(here: &mut Study, theirs: &Study) -> Merged {
+    let mut participants = HashMap::new();
     for p in &theirs.participants {
-        if !here.participants.iter().any(|x| x.id == p.id) {
-            here.participants.push(p.clone());
+        let code = match here.participant(&p.id) {
+            Some(known) => known.code.clone(),
+            None => {
+                let mut new = p.clone();
+                if !new.code.trim().is_empty() && here.participants.iter().any(|x| same_term(&x.code, &new.code)) {
+                    new.code = here.next_code();
+                }
+                here.participants.push(new.clone());
+                new.code
+            }
+        };
+        if code != p.code && !p.code.trim().is_empty() && !code.trim().is_empty() {
+            participants.insert(p.id.clone(), (p.code.trim().to_string(), code));
         }
     }
     let renumbered = renumbering(&here.pseudonyms, &theirs.pseudonyms);
@@ -575,7 +620,14 @@ fn merge_study(here: &mut Study, theirs: &Study) -> (HashMap<String, String>, Ha
     let now = now_ms();
     stamp_codes(&before_codes, &mut here.codes, now);
     log_codebook(&mut here.codebook_log, codebook_changes(&before_codes, &here.codes, now));
-    (renumbered, remapped_codes)
+    Merged { pseudonyms: renumbered, codes: remapped_codes, participants }
+}
+
+/// What of the colleague's study is called differently here (see `Fit`).
+struct Merged {
+    pseudonyms: HashMap<String, String>,
+    codes: HashMap<String, String>,
+    participants: HashMap<String, (String, String)>,
 }
 
 #[cfg(test)]
@@ -1008,6 +1060,79 @@ mod tests {
         let dir = a.store.dir(&p.id).unwrap();
         assert!(dir.join(files::TRANSCRIPT).is_file() && dir.join(PLAYBACK_FILE).is_file());
         let _ = fs::remove_dir_all(&a.root);
+    }
+
+    /// A study file here that cannot be read (damaged, or held by another program for a moment)
+    /// counted as "not here": the study in the ZIP was written over it, with one interview's
+    /// participants and a colleague's older codebook.
+    #[test]
+    fn an_import_never_replaces_a_study_here_that_cannot_be_read() {
+        let (a, b) = (place(), place());
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        a.studies.save(&mut study).unwrap();
+        let p = interview(&a, "R01", Some(&study));
+        let here = b.studies.path(&study.id).unwrap();
+        fs::write(&here, "{ my whole codebook").unwrap();
+
+        let single = a.root.join("R01.zip");
+        export(&a.store, Kind::Interviews, Some(&study), &[p.clone()], &single).unwrap();
+        assert!(import(&b.store, &b.studies, &single, " (copy)", &LOCK).is_err());
+        assert_eq!(fs::read_to_string(&here).unwrap(), "{ my whole codebook");
+        assert!(b.store.list().is_empty());
+
+        // A whole study arrives as a copy next to it, as when the study here can be read.
+        let whole = a.root.join("Werkdruk.zip");
+        export(&a.store, Kind::Study, Some(&study), &[p], &whole).unwrap();
+        let got = import(&b.store, &b.studies, &whole, " (copy)", &LOCK).unwrap();
+        assert_ne!(got.study_id.as_deref(), Some(study.id.as_str()));
+        assert_eq!(fs::read_to_string(&here).unwrap(), "{ my whole codebook");
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
+    }
+
+    /// Two students each go on with their own copy of a study: both give their next participant
+    /// the next code, R02. Joined, the study had two people called R02, and quotes, the matrix and
+    /// the participants table could not tell them apart.
+    #[test]
+    fn a_participant_code_taken_here_is_renumbered() {
+        let (a, b) = (place(), place());
+        let mut study = a.studies.create("Werkdruk", Language::Nl).unwrap();
+        study.add_participant();
+        a.studies.save(&mut study).unwrap();
+        let mut here = study.clone();
+        let mine = here.add_participant();
+        b.studies.save(&mut here).unwrap();
+        let theirs = study.add_participant();
+        a.studies.save(&mut study).unwrap();
+
+        let mut p = interview(&a, "Interview R02", Some(&study));
+        p.participant_ids = vec![theirs.clone()];
+        a.store.save(&mut p).unwrap();
+        let transcript = serde_json::json!({ "speakers": [{ "id": "S1", "name": "Interviewer" }, { "id": "S2", "name": "R02" }], "paragraphs": [] });
+        fs::write(a.store.dir(&p.id).unwrap().join(files::TRANSCRIPT), transcript.to_string()).unwrap();
+        let zip = a.root.join("R02.zip");
+        export(&a.store, Kind::Interviews, Some(&study), &[p.clone()], &zip).unwrap();
+        import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
+
+        let joined = b.studies.load(&study.id).unwrap();
+        let code = |id: &str| joined.participant(id).unwrap().code.clone();
+        assert_eq!(joined.participants.len(), 3);
+        assert_eq!(code(&mine), "R02", "a code already here stays");
+        assert_eq!(code(&theirs), "R03");
+        // The speaker is named by the code, so the transcript follows.
+        let read = |id: &str| -> serde_json::Value { serde_json::from_slice(&fs::read(b.store.dir(id).unwrap().join(files::TRANSCRIPT)).unwrap()).unwrap() };
+        assert_eq!(read(&p.id)["speakers"], serde_json::json!([{ "id": "S1", "name": "Interviewer" }, { "id": "S2", "name": "R03" }]));
+
+        // The same interview again: the participant is here by now, and its copy says R03 too.
+        import(&b.store, &b.studies, &zip, " (copy)", &LOCK).unwrap();
+        assert_eq!(b.studies.load(&study.id).unwrap().participants, joined.participants);
+        let copy = b.store.list().into_iter().find(|x| x.id != p.id).unwrap();
+        assert_eq!(read(&copy.id)["speakers"][1]["name"], "R03");
+
+        let _ = fs::remove_dir_all(&a.root);
+        let _ = fs::remove_dir_all(&b.root);
     }
 
     #[test]

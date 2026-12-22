@@ -1773,8 +1773,8 @@ export function adoptCodes(own: Code[], study: Code[], codings: Coding[], propos
 
 // ------------------------------------------------------------------ the study overview
 
-/** The most codes a study's codebook holds (`clean_codes` in src-tauri/src/studies.rs leaves out the rest). */
-export const MAX_CODES = 500;
+/** The most codes a study's codebook holds (`MAX_CODES` in crates/core/src/study.rs). */
+export const MAX_CODES = 5000;
 
 /** A coded passage in the study overview and its CSV. */
 export interface CodedRow {

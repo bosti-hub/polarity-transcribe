@@ -91,6 +91,10 @@ pub struct Project {
     pub status: Status,
     /// Length of the transcribed region in seconds (0 until known).
     pub duration: f64,
+    /// Where the transcript starts in the main recording (seconds). The start trim can be changed
+    /// after that, for another transcription. `None`: not known apart from the start trim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_start: Option<f64>,
     pub error: Option<String>,
 
     // ---- interview details (all optional; older projects have none)
@@ -286,6 +290,7 @@ impl Store {
             model: None,
             status: Status::Setup,
             duration: 0.0,
+            transcript_start: None,
             error: None,
             study_id: None,
             participant_ids: Vec::new(),
@@ -344,10 +349,18 @@ impl Store {
                 let _ = fs::remove_dir_all(&dir);
                 continue;
             }
-            // A batch file whose run was cut short (the app closed): nobody will export it now.
-            if read_json::<Project>(&dir.join(files::PROJECT)).is_ok_and(|p| p.batch) {
-                let _ = fs::remove_dir_all(&dir);
-                continue;
+            if let Ok(mut p) = read_json::<Project>(&dir.join(files::PROJECT)) {
+                // A batch file whose run was cut short (the app closed): nobody will export it now.
+                if p.batch {
+                    let _ = fs::remove_dir_all(&dir);
+                    continue;
+                }
+                // The app closed while it was being transcribed again: as when that is stopped, the
+                // transcript there is can be opened.
+                if p.status == Status::Processing && crate::pipeline::has_transcript(&dir) && !crate::share::text_waits(&dir) {
+                    p.status = Status::Ready;
+                    let _ = self.save(&mut p);
+                }
             }
             for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let p = f.path();
@@ -397,6 +410,27 @@ mod tests {
         store.sweep();
         let ids: Vec<String> = store.list().into_iter().map(|p| p.id).collect();
         assert_eq!(ids, [kept.id]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_second_transcription_cut_short_by_closing_the_app_gives_the_transcript_back() {
+        let (store, dir) = temp_store();
+        let interview = |name: &str, with: &[(&str, &str)]| {
+            let mut p = store.create(name, Language::Nl).unwrap();
+            p.status = Status::Processing;
+            store.save(&mut p).unwrap();
+            for (file, text) in with {
+                fs::write(store.dir(&p.id).unwrap().join(file), text).unwrap();
+            }
+            p.id
+        };
+        let again = interview("again", &[("transcript.json", "{}"), ("playback.m4a", "x")]);
+        let first = interview("first", &[]);
+        let linking = interview("linking", &[("transcript.json", "{}"), ("playback.m4a", "x"), ("manual.json", r#"{"transcript":{},"pending":true}"#)]);
+        store.sweep();
+        let status = |id: &str| store.load(id).unwrap().status;
+        assert_eq!((status(&again), status(&first), status(&linking)), (Status::Ready, Status::Processing, Status::Processing));
         let _ = fs::remove_dir_all(dir);
     }
 

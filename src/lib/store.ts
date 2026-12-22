@@ -176,6 +176,15 @@ export const useApp = create<AppState>((set, get) => ({
             }),
           )
           .catch((e) => get().toast(errorMessage(e), "error"));
+      // Transcribing again failed: the interview still has its earlier text and looks as before.
+      const { route } = get();
+      if (p.state === "error" && !(route.name === "progress" && route.id === p.projectId))
+        void Promise.all([api.getProject(p.projectId), import("./i18n")]).then(
+          ([project, { translate }]) => {
+            if (project.status === "ready") get().toast(`${project.name}: ${translate(get().settings.uiLanguage, "progress.failed")}${p.error ? ` (${p.error})` : ""}`, "error");
+          },
+          () => {},
+        );
     });
     void events.queueChanged((queue) => set({ queue }));
     void events.importProgress((p) => {

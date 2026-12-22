@@ -8,7 +8,7 @@ use crate::commands::ProjectExtras;
 use crate::state::AppState;
 use pt_core::asr::Language;
 use pt_core::project::files;
-use pt_core::study::{codebook_changes, log_codebook, Code, CodebookEvent, Participant, Pseudonym, Study};
+use pt_core::study::{codebook_changes, log_codebook, Code, CodebookEvent, Participant, Pseudonym, Study, MAX_CODES, MAX_PSEUDONYMS};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
@@ -97,11 +97,8 @@ pub struct StudyPatch {
     hidden_tags: Option<Vec<String>>,
 }
 
-/// The most codes a codebook holds.
-const MAX_CODES: usize = 500;
-
-/// Codes with a name and an id, one per id, at most [`MAX_CODES`]. A subcode's main code must exist
-/// and be a main code itself (one level of subcodes).
+/// Codes with a name and an id, one per id, at most [`MAX_CODES`]. A subcode's main code must exist and be
+/// a main code itself (one level of subcodes).
 pub(crate) fn clean_codes(codes: Vec<Code>) -> Vec<Code> {
     let mut out: Vec<Code> = Vec::new();
     for mut c in codes {
@@ -128,6 +125,19 @@ fn fits(codes: Option<&[Code]>) -> CmdResult<()> {
         return Err(format!("a codebook holds at most {MAX_CODES} codes"));
     }
     Ok(())
+}
+
+/// Keep rules being typed (empty replacement) but not empty terms; one rule per term.
+fn clean_rules(list: Vec<Pseudonym>) -> Vec<Pseudonym> {
+    let mut clean: Vec<Pseudonym> = Vec::new();
+    for r in list {
+        let find = r.find.trim().to_string();
+        if !find.is_empty() && !clean.iter().any(|c| c.find.eq_ignore_ascii_case(&find)) {
+            clean.push(Pseudonym { find, replace: r.replace });
+        }
+    }
+    clean.truncate(MAX_PSEUDONYMS);
+    clean
 }
 
 pub(crate) fn set_codes(s: &mut Study, codes: Option<Vec<Code>>, event: Option<CodebookEvent>) {
@@ -189,16 +199,7 @@ pub fn update_study(state: State<'_, AppState>, id: String, patch: StudyPatch) -
             s.notes = n;
         }
         if let Some(list) = patch.pseudonyms {
-            // Keep rules being typed (empty replacement) but not empty terms; one rule per term.
-            let mut clean: Vec<Pseudonym> = Vec::new();
-            for r in list {
-                let find = r.find.trim().to_string();
-                if !find.is_empty() && !clean.iter().any(|c| c.find.eq_ignore_ascii_case(&find)) {
-                    clean.push(Pseudonym { find, replace: r.replace });
-                }
-            }
-            clean.truncate(500);
-            s.pseudonyms = clean;
+            s.pseudonyms = clean_rules(list);
         }
         if let Some(list) = patch.keep_terms {
             s.keep_terms = clean_list(list, 2000);
@@ -530,6 +531,19 @@ mod tests {
         assert!(extras.contains("Sanne Bakker") && extras.contains("[naam 1]"), "the rules are gone: {extras:?}");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Coding openly in fifteen interviews makes hundreds of codes, and every pseudonym of a large
+    /// study is a rule. Past 500 the last ones were left out without a word: their passages stayed
+    /// behind without a code, and their names went into the next export.
+    #[test]
+    fn a_large_codebook_and_rule_list_are_kept_whole() {
+        let mut study = Study::default();
+        let codes: Vec<Code> = (0..700).map(|i| Code { id: format!("c{i}"), name: format!("Code {i}"), ..Default::default() }).collect();
+        set_codes(&mut study, Some(codes), None);
+        assert_eq!(study.codes.len(), 700);
+        let rules = (0..700).map(|i| Pseudonym { find: format!("Naam{i}"), replace: format!("[naam {i}]") }).collect();
+        assert_eq!(clean_rules(rules).len(), 700);
     }
 
     /// A study imported as a copy (before 1.0) kept its participants' ids: deleting a participant

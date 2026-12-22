@@ -7,7 +7,7 @@ import { Button, Dialog, IconButton, TextInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { csvCell } from "@/lib/csv";
 import { useT } from "@/lib/i18n";
-import { pseudonymisedTable } from "@/lib/interviews";
+import { pseudonymisedTable, screenFor } from "@/lib/interviews";
 import { pickSavePath } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import type { Participant, Project, Study } from "@/lib/types";
@@ -262,7 +262,10 @@ function ParticipantRow({
           {interviews.map((x) => (
             <button
               key={x.id}
-              onClick={() => go(x.status === "ready" ? { name: "editor", id: x.id } : { name: "setup", id: x.id })}
+              onClick={() => {
+                const { jobs, queue } = useApp.getState();
+                go({ name: screenFor(x, jobs[x.id], queue.includes(x.id)), id: x.id });
+              }}
               className="max-w-48 truncate rounded-full bg-surface-3 px-2 py-0.5 text-xs text-fg-2 hover:bg-accent-soft hover:text-accent"
             >
               {x.name}

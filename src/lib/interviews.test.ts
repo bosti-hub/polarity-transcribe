@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { progressState, pseudonymisedStudy, pseudonymisedTable, quoteParticipant } from "./interviews";
+import { progressState, pseudonymisedStudy, pseudonymisedTable, quoteParticipant, recordingOffset, screenFor } from "./interviews";
 import type { JobProgress, Project, Study } from "./types";
 
 describe("the progress screen of an interview waiting in the queue", () => {
@@ -29,6 +29,33 @@ describe("the progress screen of an interview waiting in the queue", () => {
     expect(progressState(null, project("processing"), true, false).paused).toBe(true);
     expect(progressState(job("running"), project("processing"), true, false).running).toBe(true);
     expect(progressState(job("error"), project("processing"), true, false).failed).toBe(true);
+  });
+});
+
+describe("the screen an interview opens in", () => {
+  const project = (status: Project["status"]) => ({ id: "p1", status }) as Project;
+  const running = { projectId: "p1", state: "running" } as JobProgress;
+  const done = { projectId: "p1", state: "done" } as JobProgress;
+
+  it("is not the editor while a new transcription waits or runs: that replaces what is typed", () => {
+    expect(screenFor(project("ready"), undefined, true)).toBe("progress");
+    // Marked ready a moment before the job is over: its speakers are still being named.
+    expect(screenFor(project("ready"), running, false)).toBe("progress");
+  });
+
+  it("is the editor, the setup or the progress screen otherwise", () => {
+    expect(screenFor(project("ready"), done, false)).toBe("editor");
+    expect(screenFor(project("processing"), undefined, false)).toBe("progress");
+    expect(screenFor(project("setup"), undefined, false)).toBe("setup");
+    expect(screenFor(project("failed"), undefined, false)).toBe("setup");
+  });
+});
+
+describe("where the transcript starts in the recording", () => {
+  it("does not follow a start trim chosen for another transcription", () => {
+    const project = (transcriptStart?: number) => ({ transcriptStart, sources: [{ trimStart: 65 }, null] }) as unknown as Project;
+    expect(recordingOffset(project(0))).toBe(0);
+    expect(recordingOffset(project())).toBe(65);
   });
 });
 

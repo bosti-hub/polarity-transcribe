@@ -10,6 +10,8 @@ const backend = vi.hoisted(() => ({
   extras: {} as ProjectExtras,
   status: "ready",
   saves: 0,
+  /** The app is closed (or the disk is full) when the marker is written. */
+  stopBeforeMarker: false,
 }));
 
 vi.mock("./api", () => ({
@@ -26,6 +28,7 @@ vi.mock("./api", () => ({
       backend.extras = e;
     },
     saveManual: async (_id: string, m: ManualText) => {
+      if (!m.pending && backend.stopBeforeMarker) throw new Error("disk full");
       backend.manual = m;
     },
   },
@@ -48,6 +51,7 @@ beforeEach(() => {
   backend.extras = { codings: [{ id: "c", code: "x", s: 1, e: 2, speaker: "S1", memo: "", createdAt: 0 }] } as unknown as ProjectExtras;
   backend.status = "ready";
   backend.saves = 0;
+  backend.stopBeforeMarker = false;
 });
 
 describe("linking the researcher's text", () => {
@@ -60,6 +64,16 @@ describe("linking the researcher's text", () => {
     // Asked again later: nothing waits any more, the codings stay where they are.
     expect(await linkPending("p")).toBeNull();
     expect(backend.extras.codings?.[0]).toMatchObject({ s: 11, e: 12 });
+  });
+
+  it("does not move the codings a second time when it was cut short after they were saved", async () => {
+    backend.stopBeforeMarker = true;
+    await expect(linkPending("p")).rejects.toThrow("disk full");
+    expect(backend.extras.codings?.[0]).toMatchObject({ s: 11, e: 12 });
+    backend.stopBeforeMarker = false;
+    await linkPending("p");
+    expect(backend.extras.codings?.[0]).toMatchObject({ s: 11, e: 12 });
+    expect(backend.manual).toMatchObject({ pending: false });
   });
 
   it("gives a study reader the researcher's text, not the recogniser's", async () => {

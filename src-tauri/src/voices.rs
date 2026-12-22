@@ -62,6 +62,15 @@ fn record(dir: &Path, naming: Option<VoiceNaming>) {
     }
 }
 
+/// Save the names given to the speakers, unless the transcript is no longer the one that was read
+/// (`read`): finding a voice takes many seconds, and an edit made meanwhile must stay.
+fn save_names(state: &AppState, id: &str, read: &[u8], named: &Transcript) -> bool {
+    let lock = state.store.lock(id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Ok(path) = state.store.dir(id).map(|d| d.join(files::TRANSCRIPT)) else { return false };
+    std::fs::read(&path).is_ok_and(|now| now == read) && write_json(&path, named).is_ok()
+}
+
 // ------------------------------------------------------------------ recognising
 
 /// Look for the study's interviewer among the speakers of `transcript`, and name them when the
@@ -118,8 +127,8 @@ pub fn name_after_job(state: &AppState, id: &str) {
     let Some(study) = project.study_id.as_deref().and_then(|s| state.studies.load(s).ok()) else { return };
     let respondent = respondent(&study, &project);
     let Ok(dir) = state.store.dir(id) else { return };
-    let path = dir.join(files::TRANSCRIPT);
-    let Ok(mut transcript) = read_json::<Transcript>(&path) else { return };
+    let Ok(read) = std::fs::read(dir.join(files::TRANSCRIPT)) else { return };
+    let Ok(mut transcript) = serde_json::from_slice::<Transcript>(&read) else { return };
     let by_voice = recognise(state, &dir, &project, &study, &mut transcript, &respondent);
     let auto = by_voice.as_ref().is_some_and(|(n, _)| n.decision == Decision::Auto);
     let mut changed = by_voice.as_ref().is_some_and(|(_, renamed)| *renamed);
@@ -127,7 +136,7 @@ pub fn name_after_job(state: &AppState, id: &str) {
         changed |= pt_core::transcript::name_by_role(&mut transcript, &study.interviewer_label, &respondent);
     }
     if changed {
-        let _ = write_json(&path, &transcript);
+        save_names(state, id, &read, &transcript);
     }
     if let Some((naming, _)) = by_voice {
         record(&dir, Some(naming));
@@ -170,13 +179,12 @@ pub async fn apply_voices(app: AppHandle, study_id: String) -> CmdResult<Vec<App
         let mut embedder = voice_model(&state).and_then(|m| Embedder::load(&m, THREADS).ok());
         for p in projects {
             let Ok(dir) = state.store.dir(&p.id) else { continue };
-            let Ok(mut transcript) = read_json::<Transcript>(&dir.join(files::TRANSCRIPT)) else { continue };
+            let Ok(read) = std::fs::read(dir.join(files::TRANSCRIPT)) else { continue };
+            let Ok(mut transcript) = serde_json::from_slice::<Transcript>(&read) else { continue };
             let respondent = respondent(&study, &p);
             let mut row = Applied { project_id: p.id.clone(), name: p.name.clone(), outcome: "none", speaker: None, speaker_name: None, score: None, renamed: false };
             if let Some((naming, renamed)) = recognise_with(&state, &dir, &p, &study, &mut transcript, &respondent, embedder.as_mut()) {
-                if renamed {
-                    write_json(&dir.join(files::TRANSCRIPT), &transcript).map_err(err)?;
-                }
+                let renamed = renamed && save_names(&state, &p.id, &read, &transcript);
                 row.outcome = match naming.decision {
                     Decision::Auto => "auto",
                     Decision::Ask => "ask",
@@ -416,6 +424,53 @@ pub fn forget_study(state: &AppState, study_id: &str) {
 mod tests {
     use super::*;
     use pt_core::asr::Language;
+
+    /// The speakers are named after the interview is marked ready, so it can be open by then (with
+    /// voice recognition the naming takes many seconds): the transcript as it was read before was
+    /// written back over what the researcher had typed, or over their own text just linked.
+    #[test]
+    fn naming_the_speakers_never_undoes_an_edit_made_meanwhile() {
+        let root = std::env::temp_dir().join(format!("pt-voices-race-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let study = state.studies.create("Studie", Language::Nl).unwrap();
+        let mut project = state.store.create("Interview", Language::Nl).unwrap();
+        project.study_id = Some(study.id.clone());
+        project.status = Status::Ready;
+        state.store.save(&mut project).unwrap();
+        // S1 asks, S2 answers: named by role.
+        let turns: Vec<_> = (0..4000)
+            .map(|i| {
+                let word = |t: &str, k: usize| serde_json::json!({ "k": "w", "t": t, "s": (i + k) as f64, "e": (i + k) as f64, "c": 1.0 });
+                let items = if i % 2 == 0 { vec![word("Waarom?", 0)] } else { (0..6).map(|k| word("Daarom.", k)).collect() };
+                serde_json::json!({ "id": format!("p{i}"), "speaker": if i % 2 == 0 { "S1" } else { "S2" }, "start": i as f64, "end": i as f64 + 1.0, "items": items })
+            })
+            .collect();
+        let recognised: Transcript = serde_json::from_value(serde_json::json!({
+            "version": 1, "language": "nl", "duration": 4000.0,
+            "speakers": [{ "id": "S1", "name": "Spreker 1" }, { "id": "S2", "name": "Spreker 2" }], "paragraphs": turns
+        }))
+        .unwrap();
+        let mut edited = recognised.clone();
+        edited.paragraphs.truncate(3);
+        let path = state.store.dir(&project.id).unwrap().join(files::TRANSCRIPT);
+
+        write_json(&path, &recognised).unwrap();
+        name_after_job(&state, &project.id);
+        let named: Transcript = read_json(&path).unwrap();
+        assert_eq!(named.speakers[0].name, "Interviewer", "named when nothing changed");
+
+        for wait in 0..40 {
+            write_json(&path, &recognised).unwrap();
+            std::thread::scope(|s| {
+                s.spawn(|| name_after_job(&state, &project.id));
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                crate::commands::save_transcript_inner(&state, &project.id, &edited).unwrap();
+            });
+            let now: Transcript = read_json(&path).unwrap();
+            assert_eq!(now.paragraphs.len(), 3, "the edit made {wait} ms after the naming started is gone");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn still_learnable_rejects_opted_out_or_deleted_studies_and_interviews() {

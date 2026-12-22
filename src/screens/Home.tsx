@@ -42,7 +42,7 @@ import { Badge, Button, Callout, cx, Dialog, IconButton, Menu, MenuItem, MenuSep
 import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import type { TFn, TKey } from "@/lib/i18n";
-import { canQueue, interviewDate, participantCodes, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
+import { canQueue, interviewDate, participantCodes, screenFor, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
 import { forgetProjectStorage } from "@/lib/localData";
 import { onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { addDemo, exportShare, importShare } from "@/lib/share";
@@ -772,10 +772,8 @@ function FilterChip({ active, onClick, label, count }: { active: boolean; onClic
 }
 
 function openRoute(p: Project) {
-  const { go } = useApp.getState();
-  if (p.status === "processing") go({ name: "progress", id: p.id });
-  else if (p.status === "ready") go({ name: "editor", id: p.id });
-  else go({ name: "setup", id: p.id });
+  const { go, jobs, queue } = useApp.getState();
+  go({ name: screenFor(p, jobs[p.id], queue.includes(p.id)), id: p.id });
 }
 
 /**

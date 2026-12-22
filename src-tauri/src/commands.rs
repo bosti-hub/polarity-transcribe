@@ -274,14 +274,7 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
     if let Some(m) = patch.model {
         p.model = if m.is_empty() { None } else { Some(m) };
     }
-    for t in patch.trims.unwrap_or_default() {
-        if let Some(Some(src)) = p.sources.get_mut(t.slot) {
-            let start = t.start.clamp(0.0, src.duration);
-            let end = t.end.clamp(start, src.duration);
-            src.trim_start = start;
-            src.trim_end = end;
-        }
-    }
+    set_trims(&mut p, patch.trims.unwrap_or_default());
 
     // ---- interview details
     if let Some(target) = patch.study_id {
@@ -349,6 +342,21 @@ pub fn update_project(app: AppHandle, state: State<'_, AppState>, id: String, pa
         crate::voices::learn_later(&app, p.id.clone());
     }
     view(&state, p)
+}
+
+fn set_trims(p: &mut Project, trims: Vec<TrimPatch>) {
+    // The transcript there is keeps its times, whatever is chosen for the next one.
+    if p.status == Status::Ready && p.transcript_start.is_none() && !trims.is_empty() {
+        p.transcript_start = p.sources.iter().flatten().next().map(|s| s.trim_start);
+    }
+    for t in trims {
+        if let Some(Some(src)) = p.sources.get_mut(t.slot) {
+            let start = t.start.clamp(0.0, src.duration);
+            let end = t.end.clamp(start, src.duration);
+            src.trim_start = start;
+            src.trim_end = end;
+        }
+    }
 }
 
 /// Off the main thread (`async`): it can wait seconds for an import or transcription to stop.
@@ -535,7 +543,7 @@ fn remove_audio_inner(state: &AppState, id: &str, slot: usize) -> CmdResult<(Pro
         // The transcript is the researcher's text again: what manual.json kept becomes the marker.
         if let Ok(Some(manual)) = crate::manual::read_manual(&dir) {
             if manual.pending {
-                let _ = crate::manual::write_manual(&dir, crate::manual::Manual { transcript: None, pending: false });
+                let _ = crate::manual::write_manual(&dir, crate::manual::Manual::linked());
             }
         }
     }
@@ -596,11 +604,17 @@ pub fn load_transcript(state: State<'_, AppState>, id: String) -> CmdResult<Tran
 /// leaves a half-written transcript.
 #[tauri::command]
 pub fn save_transcript(state: State<'_, AppState>, id: String, transcript: Transcript) -> CmdResult<()> {
-    let dir = state.store.dir(&id).map_err(err)?;
+    save_transcript_inner(&state, &id, &transcript)
+}
+
+pub(crate) fn save_transcript_inner(state: &AppState, id: &str, transcript: &Transcript) -> CmdResult<()> {
+    let lock = state.store.lock(id);
+    let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = state.store.dir(id).map_err(err)?;
     if !dir.join(files::PROJECT).exists() {
         return Err("this project no longer exists".into());
     }
-    pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), &transcript).map_err(err)
+    pt_core::fsutil::write_json(&dir.join(files::TRANSCRIPT), transcript).map_err(err)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -789,11 +803,28 @@ fn set_aside_extras_inner(state: &AppState, id: &str) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn save_extras(state: State<'_, AppState>, id: String, extras: ProjectExtras) -> CmdResult<()> {
-    save_extras_inner(&state, &id, &extras)
+pub fn save_extras(state: State<'_, AppState>, id: String, mut extras: ProjectExtras) -> CmdResult<()> {
+    save_extras_inner(&state, &id, &mut extras)
 }
 
-fn save_extras_inner(state: &AppState, id: &str, extras: &ProjectExtras) -> CmdResult<()> {
+/// Codes of the interview's own that its passages still use are never dropped by a save that does
+/// not know them: an editor that was open while the interview left its study (see
+/// `studies::preserve_from_study`). Unless they are in the codebook of the study it is in now.
+fn keep_used_codes(state: &AppState, id: &str, saved: Vec<pt_core::study::Code>, extras: &mut ProjectExtras) {
+    let uses = |code: &str| extras.codings.iter().any(|c| c.code == code) || extras.proposals.iter().any(|p| p.code == code);
+    let known = |list: &[pt_core::study::Code], code: &str| list.iter().any(|c| c.id == code);
+    let lost: Vec<&pt_core::study::Code> = saved.iter().filter(|c| uses(&c.id) && !known(&extras.codes, &c.id)).collect();
+    if lost.is_empty() {
+        return;
+    }
+    let study = state.store.load(id).ok().and_then(|p| p.study_id).and_then(|s| state.studies.load(&s).ok());
+    let in_study = |code: &str| study.as_ref().is_some_and(|s| known(&s.codes, code));
+    let needed: Vec<String> = lost.iter().filter(|c| !in_study(&c.id)).flat_map(|c| [c.id.clone(), c.parent.clone()]).collect();
+    let kept: Vec<_> = saved.into_iter().filter(|c| needed.contains(&c.id) && !known(&extras.codes, &c.id)).collect();
+    extras.codes.extend(kept);
+}
+
+fn save_extras_inner(state: &AppState, id: &str, extras: &mut ProjectExtras) -> CmdResult<()> {
     let lock = state.store.lock(id);
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = state.store.dir(id).map_err(err)?;
@@ -804,7 +835,8 @@ fn save_extras_inner(state: &AppState, id: &str, extras: &ProjectExtras) -> CmdR
     let path = dir.join(files::EXTRAS);
     crate::coding_edit::check_pending(state)?;
     // Also protect a file that became unreadable after the editor opened.
-    read_extras(&path)?;
+    let saved = read_extras(&path)?;
+    keep_used_codes(state, id, saved.codes, extras);
     pt_core::fsutil::write_json(&path, extras).map_err(err)
 }
 
@@ -1226,13 +1258,13 @@ mod tests {
         let state = crate::state::AppState::new(root.clone()).unwrap();
         let p = state.store.create("Temp", pt_core::asr::Language::Nl).unwrap();
         let path = state.store.dir(&p.id).unwrap().join(super::files::EXTRAS);
-        let empty = super::read_extras(&path).unwrap();
-        super::save_extras_inner(&state, &p.id, &empty).unwrap();
+        let mut empty = super::read_extras(&path).unwrap();
+        super::save_extras_inner(&state, &p.id, &mut empty).unwrap();
         assert!(super::read_extras(&path).is_ok());
         for broken in ["", "{", "null", "[]", r#"{"codings":false}"#] {
             std::fs::write(&path, broken).unwrap();
             assert!(super::read_extras(&path).is_err());
-            assert!(super::save_extras_inner(&state, &p.id, &empty).is_err());
+            assert!(super::save_extras_inner(&state, &p.id, &mut empty).is_err());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
         }
         // The way out: the damaged file is kept under another name, and only a damaged one.
@@ -1245,13 +1277,87 @@ mod tests {
         };
         let dir = state.store.dir(&p.id).unwrap();
         assert_eq!(kept(&dir), vec!["{"]);
-        super::save_extras_inner(&state, &p.id, &empty).unwrap();
+        super::save_extras_inner(&state, &p.id, &mut empty).unwrap();
         super::set_aside_extras_inner(&state, &p.id).unwrap();
         assert!(path.exists());
         assert_eq!(kept(&dir).len(), 1);
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         assert!(super::read_extras(&path).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Taking an interview out of its study while it is open in the editor: the backend puts the
+    /// study's codes its passages use into extras.json, but the editor still holds the extras it
+    /// read before. Its next save (a quote, "checked up to here") dropped those codes again, and the
+    /// passages were left with codes that have no name anywhere.
+    #[test]
+    fn a_save_by_an_open_editor_keeps_the_codes_an_interview_took_out_of_its_study() {
+        use pt_core::study::Code;
+        let root = std::env::temp_dir().join(format!("pt-extras-moved-{}", pt_core::study::new_id()));
+        let state = crate::state::AppState::new(root.clone()).unwrap();
+        let mut study = state.studies.create("Study", pt_core::asr::Language::Nl).unwrap();
+        study.codes = vec![
+            Code { id: "main".into(), name: "Emoties".into(), ..Default::default() },
+            Code { id: "sub".into(), name: "Boosheid".into(), parent: "main".into(), ..Default::default() },
+        ];
+        state.studies.save(&mut study).unwrap();
+        let mut p = state.store.create("R01", pt_core::asr::Language::Nl).unwrap();
+        p.study_id = Some(study.id.clone());
+        state.store.save(&mut p).unwrap();
+        let path = state.store.dir(&p.id).unwrap().join(super::files::EXTRAS);
+        std::fs::write(&path, r#"{"codings":[{"id":"1","code":"sub"}]}"#).unwrap();
+
+        let mut in_editor = super::read_extras(&path).unwrap();
+        // What `update_project` does with a new study id.
+        crate::studies::preserve_from_study(&state, &study, &p.id).unwrap();
+        state.store.update(&p.id, |p| p.study_id = None).unwrap();
+        in_editor.quotes.push(super::Quote { text: "saved in the editor".into(), ..Default::default() });
+        super::save_extras_inner(&state, &p.id, &mut in_editor).unwrap();
+
+        let names = || super::read_extras(&path).unwrap().codes.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(super::read_extras(&path).unwrap().quotes.len(), 1);
+        assert_eq!(names(), ["Emoties", "Boosheid"]);
+
+        // Codes that moved into another study's codebook are not kept twice, and neither is a code
+        // deleted with its passages.
+        study.id = pt_core::study::new_id();
+        state.studies.save(&mut study).unwrap();
+        state.store.update(&p.id, |p| p.study_id = Some(study.id.clone())).unwrap();
+        in_editor.codes.clear();
+        super::save_extras_inner(&state, &p.id, &mut in_editor).unwrap();
+        assert!(names().is_empty());
+        state.store.update(&p.id, |p| p.study_id = None).unwrap();
+        in_editor.codes = study.codes.clone();
+        super::save_extras_inner(&state, &p.id, &mut in_editor).unwrap();
+        in_editor.codes.pop();
+        in_editor.codings.clear();
+        super::save_extras_inner(&state, &p.id, &mut in_editor).unwrap();
+        assert_eq!(names(), ["Emoties"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Dragging the start trim before transcribing again, and then going back without doing so,
+    /// moved every time shown and exported for the transcript that is there.
+    #[test]
+    fn a_new_start_trim_leaves_the_times_of_the_transcript_there_is() {
+        let root = std::env::temp_dir().join(format!("pt-trims-{}", pt_core::study::new_id()));
+        let state = crate::state::AppState::new(root.clone()).unwrap();
+        let mut p = state.store.create("R01", pt_core::asr::Language::Nl).unwrap();
+        p.sources[0] = serde_json::from_value(serde_json::json!({
+            "fileName": "rec.m4a", "originalPath": "/rec.m4a", "duration": 600.0, "channels": 1, "trimStart": 5.0, "trimEnd": 600.0,
+            "stereo": { "kind": "mono", "confidence": 1.0, "correlation": 1.0, "levelDiffDb": 0.0, "leftDominant": 0.0,
+                "rightDominant": 0.0, "clippedLeft": 0.0, "clippedRight": 0.0, "monoChannel": "mix" }
+        }))
+        .unwrap();
+        let trim = |start: f64| vec![super::TrimPatch { slot: 0, start, end: 600.0 }];
+        super::set_trims(&mut p, trim(5.0));
+        assert_eq!(p.transcript_start, None, "nothing transcribed yet");
+        p.status = super::Status::Ready;
+        super::set_trims(&mut p, trim(65.0));
+        super::set_trims(&mut p, trim(90.0));
+        assert_eq!(p.sources[0].as_ref().unwrap().trim_start, 90.0);
+        assert_eq!(p.transcript_start, Some(5.0));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1263,7 +1369,7 @@ mod tests {
         let p = state.store.create("Temp", pt_core::asr::Language::Nl).unwrap();
         let dir = state.store.dir(&p.id).unwrap();
         state.store.delete(&p.id).unwrap();
-        assert!(super::save_extras_inner(&state, &p.id, &ProjectExtras::default()).is_ok());
+        assert!(super::save_extras_inner(&state, &p.id, &mut ProjectExtras::default()).is_ok());
         assert!(!dir.exists());
         let _ = std::fs::remove_dir_all(&root);
     }

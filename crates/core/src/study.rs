@@ -99,6 +99,11 @@ pub struct CodebookEvent {
     pub n: Option<u32>,
 }
 
+/// Most codes in a codebook, and most pseudonym rules in a study: far more than anyone makes, so
+/// nothing a researcher made is ever left out.
+pub const MAX_CODES: usize = 5000;
+pub const MAX_PSEUDONYMS: usize = 5000;
+
 /// How many events a codebook log keeps (the oldest go first), and how long a text in one may be.
 pub const CODEBOOK_LOG_MAX: usize = 2000;
 const CODEBOOK_LOG_TEXT_MAX: usize = 200_000;
