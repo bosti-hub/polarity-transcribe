@@ -97,4 +97,15 @@ describe("code matrix export", () => {
     expect(md).toContain("| **Werkdruk & tijd** | 4 |  | **4** |");
     expect(md).toContain("| &nbsp;&nbsp;Overuren | 1 | 2 | **3** |");
   });
+
+  it("names the sheet as Excel allows: no apostrophe at the end, no half character", () => {
+    const sheet = (title: string) => {
+      const xml = strFromU8(unzipSync(matrixXlsx({ title, codes: [], labels: [], counts: [], totals: [], codeHead: "Code", totalHead: "Totaal" }))["xl/workbook.xml"]);
+      return xml.match(/<sheet name="([^"]*)"/)![1];
+    };
+    expect(sheet("Codematrix: 'thuiszorg'")).toBe("Codematrix 'thuiszorg");
+    expect(sheet("Codematrix: de zorg in foto's")).toBe("Codematrix de zorg in foto's");
+    expect(sheet(`Codematrix: ${"a".repeat(19)}😀`)).toBe(`Codematrix ${"a".repeat(19)}`);
+    expect(sheet("''")).toBe("Matrix");
+  });
 });

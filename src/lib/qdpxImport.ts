@@ -8,7 +8,8 @@
 import { strFromU8, unzipSync } from "fflate";
 import { alignWords, wordKey } from "./align";
 import { CODE_COLORS, nameTaken, newCode, normalizeName } from "./coding";
-import type { Code, Coding, Transcript } from "./types";
+import { manualTranscript, parseTurns } from "./manual";
+import type { Code, Coding, InterviewLanguage, Transcript } from "./types";
 import { child, children, parseXml, type XmlElement } from "./xml";
 
 export interface QdaCode {
@@ -89,6 +90,31 @@ function normalizeInternalPath(raw: string): string {
   return s.replace(/^\/+/, "").replace(/^sources\//i, "").toLowerCase();
 }
 
+/**
+ * Where a position in a text file with Windows line ends is once each "\r\n" is "\n". The standard
+ * counts the characters of the file, so such a line end is two (MAXQDA, NVivo); ATLAS.ti and
+ * QualCoder count it as one. The reading that puts more selections on whole words is taken; when
+ * they do equally well, what the program is known to do.
+ */
+function linePositions(file: string, spans: { start: number; end: number }[], origin: string): (p: number) => number {
+  const chars = Array.from(file);
+  const plain: string[] = [];
+  /** For each position in the file, the one in the plain text. */
+  const at = new Int32Array(chars.length + 1);
+  chars.forEach((c, i) => {
+    at[i] = plain.length;
+    if (c !== "\r" || chars[i + 1] !== "\n") plain.push(c);
+  });
+  at[chars.length] = plain.length;
+  const inWord = (i: number) => /[\p{L}\p{N}]/u.test(plain[i] ?? "");
+  const edge = (p: number) => !(inWord(p - 1) && inWord(p));
+  const inFile = (p: number) => at[Math.max(0, Math.min(chars.length, p))];
+  const asIs = (p: number) => p;
+  const fit = (f: (p: number) => number) => spans.filter((s) => edge(f(s.start)) && edge(f(s.end))).length;
+  const more = fit(inFile) - fit(asIs);
+  return more > 0 || (more === 0 && !/atlas|qualcoder/i.test(origin)) ? inFile : asIs;
+}
+
 /** The codebook and the text sources with their coded passages. */
 export function readQdpx(bytes: Uint8Array): QdaProject {
   // Pass 1: unzip only the project XML so huge embedded audio/video/PDF sources are never unpacked into RAM.
@@ -142,12 +168,16 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
       continue;
     }
     let text = child(s, "PlainTextContent")?.text;
+    let file = "";
     const path = s.attrs.plainTextPath ?? "";
     if (text === undefined && path.toLowerCase().startsWith("internal://")) {
       const norm = normalizeInternalPath(path);
       const base = norm.split("/").pop() ?? "";
       const raw = byNorm.get(norm) ?? byBase.get(base);
-      if (raw) text = decode(raw).replace(/\r\n?/g, "\n");
+      if (raw) {
+        file = decode(raw);
+        text = file.replace(/\r\n?/g, "\n");
+      }
     }
     if (text === undefined) {
       skipped++;
@@ -167,6 +197,10 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
       }
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || refs.length === 0) continue;
       selections.push({ start, end, codes: refs, memo: (child(sel, "Description")?.text ?? "").trim() });
+    }
+    if (file.includes("\r\n")) {
+      const at = linePositions(file, selections, project.attrs.origin ?? "");
+      for (const sel of selections) [sel.start, sel.end] = [at(sel.start), at(sel.end)];
     }
     sources.push({ guid: s.attrs.guid ?? "", name: s.attrs.name ?? "", text, selections });
   }
@@ -206,12 +240,14 @@ export function withoutAnnotations(project: QdaProject): QdaProject {
 
 /**
  * The words of a text with where each starts and ends (in code points), leaving out a speaker's
- * name with a colon at the start of a line ("Interviewer: …"), which is not spoken.
+ * name with a colon at the start of a line ("Interviewer: …"), which is not spoken. `tag`: it is
+ * in square brackets, as silences, listening sounds and annotations are ("[stilte 3.5s]").
  */
-function tokens(text: string, speakers: string[]): { word: string; start: number; end: number }[] {
+function tokens(text: string, speakers: string[]): { word: string; start: number; end: number; tag: boolean }[] {
   const chars = Array.from(text);
   const labels = speakers.filter(Boolean).map((s) => `${s.toLowerCase()}:`);
-  const out: { word: string; start: number; end: number }[] = [];
+  const out: { word: string; start: number; end: number; tag: boolean }[] = [];
+  let inTag = false;
   let start = -1;
   let lineStart = true;
   for (let i = 0; i <= chars.length; i++) {
@@ -224,10 +260,15 @@ function tokens(text: string, speakers: string[]): { word: string; start: number
     }
     const space = i === chars.length || /\s/.test(chars[i]);
     if (space && start >= 0) {
-      out.push({ word: chars.slice(start, i).join(""), start, end: i });
+      const word = chars.slice(start, i).join("");
+      out.push({ word, start, end: i, tag: inTag || word.startsWith("[") });
+      if (/[[\]]/.test(word)) inTag = word.lastIndexOf("[") > word.lastIndexOf("]");
       start = -1;
     } else if (!space && start < 0) start = i;
-    if (i < chars.length && chars[i] === "\n") lineStart = true;
+    if (i < chars.length && chars[i] === "\n") {
+      lineStart = true;
+      inTag = false;
+    }
   }
   return out;
 }
@@ -264,8 +305,9 @@ export function placeSelections(text: string, selections: Pick<QdaSelection, "st
     const inside = src.map((_, i) => i).filter((i) => src[i].end > sel.start && src[i].start < sel.end);
     if (inside.length === 0) return null;
     // Too little of the passage found in this transcript (another interview, or rewritten): not
-    // placed rather than placed on words it may not be.
-    const countable = inside.filter((i) => wordKey(src[i].word) && !src[i].word.endsWith(":"));
+    // placed rather than placed on words it may not be. Silences and annotations are no words of
+    // the transcript, so they do not count against it.
+    const countable = inside.filter((i) => match[i] >= 0 || (wordKey(src[i].word) && !src[i].word.endsWith(":") && !src[i].tag));
     if (!countable.length || countable.filter((i) => match[i] >= 0).length < countable.length / 2) return null;
     const a = inside[0];
     const b = inside[inside.length - 1];
@@ -421,16 +463,47 @@ export function codingsFrom(
   return { codings: out, unplaced };
 }
 
-/** The interview a source most likely is: by its name, else by how much of its text is found. */
+/** The different words of each transcript, kept because every source is compared with it. */
+const vocabularies = new WeakMap<Transcript, Set<string>>();
+function vocabulary(t: Transcript): Set<string> {
+  let words = vocabularies.get(t);
+  if (!words) {
+    words = new Set(t.paragraphs.flatMap((p) => p.items.flatMap((it) => (it.k === "w" ? [wordKey(it.t)] : []))));
+    vocabularies.set(t, words);
+  }
+  return words;
+}
+
+/** Found this well, it is that interview: no need to compare the text with the others. */
+const SURE = 0.9;
+
+/**
+ * The interview a source most likely is: by its name, else by how much of its text is found.
+ * Matching two texts of an hour takes a quarter of a second, so the interviews with most of the
+ * source's different words come first, a sure one ends the search, and one that lacks more than
+ * half of them (and has another name) is not matched at all.
+ */
 export function suggestInterview(source: QdaSource, candidates: { id: string; name: string; transcript: Transcript }[]): { id: string; found: number } | null {
   const key = normalizeName(source.name);
+  const words = [...new Set(source.text.split(/\s+/).map(wordKey))].filter(Boolean);
+  const ranked = candidates
+    .map((c) => ({ c, share: words.filter((x) => vocabulary(c.transcript).has(x)).length }))
+    .sort((a, b) => b.share - a.share);
   let best: { id: string; found: number } | null = null;
-  for (const c of candidates) {
-    const found = placeSelections(source.text, [], c.transcript).found;
+  for (const { c, share } of ranked) {
+    if (best && best.found >= SURE) break;
     const named = key !== "" && normalizeName(c.name) === key;
+    if (!named && share < words.length / 2) continue;
+    const found = placeSelections(source.text, [], c.transcript).found;
     if ((named && found >= 0.3) || found >= 0.6) {
       if (!best || found > best.found) best = { id: c.id, found };
     }
   }
   return best;
+}
+
+/** A text source as a new interview without audio; the lines before its first turn go into the notes, after `intro`. */
+export function interviewFrom(source: QdaSource, language: InterviewLanguage, intro: string): { transcript: Transcript; notes: string } {
+  const doc = parseTurns(source.text.split(/\r?\n/));
+  return { transcript: manualTranscript(doc, language), notes: [intro, ...doc.header].join("\n") };
 }

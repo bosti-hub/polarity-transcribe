@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import type { Item, Transcript } from "./types";
-import { docxParagraphs, manualTranscript, parseTime, parseTurns, syncTranscript, textParagraphs } from "./manual";
+import { docxParagraphs, manualTranscript, parseTime, parseTurns, readTranscriptFile, syncTranscript, textParagraphs } from "./manual";
 
 /** A minimal Word document with the given body XML. */
 function docx(body: string): Uint8Array {
@@ -37,8 +37,54 @@ describe("reading Word documents", () => {
     expect(docxParagraphs(bytes)).toEqual(["00:01:23\tI\tHow are you?", "00:01:26\tR\tFine."]);
   });
 
+  it("reads several turns in one cell as lines of their own", () => {
+    const cell = (...t: string[]) => `<w:tc><w:tcPr/>${t.map((x) => p(r(x))).join("")}</w:tc>`;
+    const row = (...c: string[]) => `<w:tbl><w:tblGrid/><w:tr>${c.join("")}</w:tr></w:tbl>`;
+    expect(docxParagraphs(docx(row(cell("1", "2"), cell("I: Hoe gaat het?", "R: Goed.", "I: Echt?"), cell("welzijn"))))).toEqual(["I: Hoe gaat het?", "R: Goed.", "I: Echt?", "welzijn"]);
+    // One turn whose text has colons stays one turn.
+    expect(docxParagraphs(docx(row(cell("0:05"), cell("R"), cell("Twee dingen: werk.", "En dan: thuis."))))).toEqual(["0:05\tR\tTwee dingen: werk. En dan: thuis."]);
+  });
+
   it("reads a text file with a byte order mark and Windows line ends", () => {
     expect(textParagraphs(strToU8("﻿I: Hallo\r\nR: Dag\r\n"))).toEqual(["I: Hallo", "R: Dag", ""]);
+  });
+
+  it("reads text files that are not UTF-8: Word's plain text (Windows-1252), UTF-16, and old Mac line ends", () => {
+    const text = "I: Hoe ging het, René?\r\nR: Eén keer “goed” – €5, naïef.";
+    const lines = text.split("\r\n");
+    const windows: Record<string, number> = { "“": 0x93, "”": 0x94, "–": 0x96, "€": 0x80 };
+    expect(textParagraphs(Uint8Array.from(text, (ch) => windows[ch] ?? ch.charCodeAt(0)))).toEqual(lines);
+    const utf16 = (big: boolean) => {
+      const out = new Uint8Array(2 * text.length + 2);
+      const view = new DataView(out.buffer);
+      [..."\ufeff" + text].forEach((ch, i) => view.setUint16(2 * i, ch.charCodeAt(0), !big));
+      return out;
+    };
+    expect(textParagraphs(utf16(false))).toEqual(lines);
+    expect(textParagraphs(utf16(true))).toEqual(lines);
+    expect(textParagraphs(strToU8(text.replace("\r\n", "\r")))).toEqual(lines);
+    // UTF-8 with one damaged byte stays UTF-8.
+    const damaged = strToU8("René één naïef x");
+    damaged[damaged.length - 1] = 0xff;
+    expect(textParagraphs(damaged)).toEqual(["René één naïef \ufffd"]);
+  });
+
+  it("takes the backslashes of a Markdown export out of the text", () => {
+    expect(readTranscriptFile("a.md", strToU8("**R01**: jan\\_de\\_vries@mail.be \\<5%"))).toEqual(["**R01**: jan_de_vries@mail.be <5%"]);
+    expect(readTranscriptFile("a.txt", strToU8("R01: C:\\_map"))).toEqual(["R01: C:\\_map"]);
+  });
+
+  it("reads a document whose text is another part than word/document.xml (Word for the web)", () => {
+    const xml = `<w:document xmlns:w="x"><w:body>${p(r("I: Hallo"))}</w:body></w:document>`;
+    const rels = `<Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="/word/document2.xml"/></Relationships>`;
+    expect(docxParagraphs(zipSync({ "_rels/.rels": strToU8(rels), "word/document2.xml": strToU8(xml) }))).toEqual(["I: Hallo"]);
+  });
+
+  it("keeps non-breaking hyphens, and reads a text box once, after its paragraph", () => {
+    expect(docxParagraphs(docx(p(r("R: mijn e"), "<w:r><w:noBreakHyphen/><w:t>mail</w:t></w:r>")))).toEqual(["R: mijn e-mail"]);
+    const box = `<w:txbxContent>${p(r("Kader"))}</w:txbxContent>`;
+    const drawn = `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><wps:txbx>${box}</wps:txbx></mc:Choice><mc:Fallback><v:textbox>${box}</v:textbox></mc:Fallback></mc:AlternateContent></w:r>`;
+    expect(docxParagraphs(docx(p(r("R: Goed hoor,"), drawn, r(" dank je.")) + p(r("I: En verder?"))))).toEqual(["R: Goed hoor, dank je.", "Kader", "I: En verder?"]);
   });
 });
 

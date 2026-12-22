@@ -387,4 +387,20 @@ describe("reading a corrected version back in", () => {
     const mid = silences(changed.transcript)[1] as Extract<Item, { k: "p" }>;
     expect(mid.e - mid.s).toBeCloseTo(3.0, 2);
   });
+
+  it("keeps the listening sounds of a speaker with a long name", () => {
+    const name = "Interviewer (Anna van den Berg, KU Leuven)";
+    const t: Transcript = {
+      version: 1,
+      language: "nl",
+      duration: 5,
+      speakers: [{ id: "S1", name }, { id: "S2", name: "R01" }],
+      paragraphs: [
+        { id: "a", speaker: "S2", start: 0, end: 2, items: [{ k: "w", t: "Ja", s: 0, e: 1, c: 1 }, { k: "b", sp: "S1", t: "hm-hm", s: 1, e: 1.3 }, { k: "w", t: "goed.", s: 1.5, e: 2, c: 1 }] },
+        { id: "b", speaker: "S1", start: 3, end: 4, items: [{ k: "w", t: "Mooi.", s: 3, e: 4, c: 1 }] },
+      ],
+    };
+    const back = resyncTranscript([`R01: Ja [${name}: hm-hm] goed.`, `${name}: Mooi.`], t).transcript;
+    expect(back.paragraphs[0].items.map((it) => (it.k === "b" ? it.sp : it.k))).toEqual(["w", "S1", "w"]);
+  });
 });

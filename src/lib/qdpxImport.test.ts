@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { buildQdpx, codeGuids } from "../export/qdpx";
 import { anonymizeCodes, anonymizeTranscript } from "./anonymize";
-import { codingsFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
+import { codingsFrom, interviewFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
 import { unescapeXml } from "./xml";
 import type { Code, Item, Project, Study, Transcript } from "./types";
 
@@ -303,4 +303,50 @@ it("never guesses an absent short passage from neighbouring matches", () => {
   const target = { ...transcript, paragraphs: [{ ...transcript.paragraphs[0], items }] };
   expect(placeSelections(text, [{ start: 7, end: 11 }], target).places).toEqual([null]);
   expect(placeSelections(text, [{ start: 3, end: 6 }], target).places[0]).not.toBeNull();
+});
+
+describe("files of other programs", () => {
+  const text = "Interviewer: Hoe gaat het met Jan?\r\n\r\nR01: Jan is moe. [zucht] 😀 Hij werkt te veel.\r\n";
+  /** A project with one text with Windows line ends, "te veel." coded, counted in the file or in the text with "\n" only. */
+  const made = (origin: string, counted: string) => {
+    const start = Array.from(counted.slice(0, counted.indexOf("te veel."))).length;
+    const qde = `<Project xmlns="urn:QDA-XML:project:1.0" name="P" origin="${origin}"><CodeBook><Codes><Code guid="g" name="Druk" isCodable="true"/></Codes></CodeBook><Sources><TextSource guid="t" name="R01" plainTextPath="internal://t.txt"><PlainTextSelection guid="x" startPosition="${start}" endPosition="${start + 8}"><Coding guid="y"><CodeRef targetGUID="g"/></Coding></PlainTextSelection></TextSource></Sources></Project>`;
+    const [source] = readQdpx(zipSync({ "project.qde": strToU8(qde), "Sources/T.txt": strToU8("\ufeff" + text) })).sources;
+    const [sel] = source.selections;
+    return Array.from(source.text).slice(sel.start, sel.end).join("");
+  };
+
+  it("finds the coded words in a text with Windows line ends, however the program counts a line end", () => {
+    // The standard counts the characters of the file, so "\r\n" is two (MAXQDA, NVivo).
+    expect(made("MAXQDA 2024", text)).toBe("te veel.");
+    // ATLAS.ti and QualCoder count it as one.
+    expect(made("ATLAS.ti Win 24", text.replace(/\r\n/g, "\n"))).toBe("te veel.");
+    expect(made("", text.replace(/\r\n/g, "\n"))).toBe("te veel.");
+  });
+
+  it("puts a passage back that is mostly silences, sounds and other annotations", () => {
+    const t: Transcript = {
+      ...transcript,
+      paragraphs: [{ id: "b", speaker: "S2", start: 5, end: 20, items: [w("Tja.", 5), { k: "p", s: 6, e: 10 }, { k: "n", t: "[zucht]", s: 10 }, { k: "b", sp: "S1", t: "hm-hm", s: 10, e: 10.3 }, w("Moeilijk.", 11), w("Heel", 12), w("moeilijk.", 13)] }],
+    };
+    const bytes = buildQdpx(study, [{ project, transcript: t, date: "2026-12-01", codings: [{ code: "c1", s: 5, e: 11.4 }] }], { uiLanguage: "nl", projectName: "P", version: "" });
+    const [source] = readQdpx(bytes).sources;
+    expect(placeSelections(source.text, source.selections, t).places).toEqual([{ s: 5, e: 11.4, speaker: "S2" }]);
+  });
+
+  it("keeps the lines before the first turn when a document becomes a new interview", () => {
+    const { transcript: t, notes } = interviewFrom({ guid: "t", name: "x", text: "Veldnotities\nHet regende.\nI: Hallo?\nR: Dag.\nI: Goed?\nR: Ja.", selections: [] }, "nl", "Uit P");
+    expect(t.paragraphs).toHaveLength(4);
+    expect(notes).toBe("Uit P\nVeldnotities\nHet regende.");
+  });
+
+  it("does not compare a text with every interview of the study when one fits", () => {
+    const words = (n: number, seed: number) => Array.from({ length: n }, (_, i) => `w${((i * 7919 + seed * 104729) % 997).toString(36)}${(i * seed) % 13}`);
+    const candidates = Array.from({ length: 12 }, (_, k) => ({ id: `i${k}`, name: "", transcript: { ...transcript, paragraphs: [{ id: "a", speaker: "S1", start: 0, end: 9, items: words(3000, k + 1).map((x, i) => w(x, i)) }] } }));
+    let read = 0;
+    // Aligning reads the speakers' names, so this counts the interviews it was compared with.
+    const counted = candidates.map((c) => ({ ...c, transcript: Object.defineProperty({ ...c.transcript }, "speakers", { get: () => (read++, []) }) as Transcript }));
+    expect(suggestInterview({ guid: "t", name: "", text: words(3000, 12).join(" "), selections: [] }, counted)).toEqual({ id: "i11", found: 1 });
+    expect(read).toBe(1);
+  });
 });

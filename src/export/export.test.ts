@@ -447,6 +447,8 @@ describe("file names", () => {
     expect(sanitizeFileName('a<b>c:"d|e?*f. ', "txt")).toBe("a b c d e f.txt");
     expect(sanitizeFileName("CON", "md")).toBe("_CON.md");
     expect(sanitizeFileName("  ", "srt")).toBe("transcript.srt");
+    // Windows reserves these names with anything after a dot too.
+    expect(sanitizeFileName("Aux. verpleegkundige", "docx")).toBe("_Aux. verpleegkundige.docx");
   });
 
   it("numbers a name that is taken, also a long one, without running on forever", () => {
@@ -467,6 +469,8 @@ describe("file names", () => {
     const emoji = "a" + "😀".repeat(70);
     expect(uniqueFileName(emoji, "txt", used)).toMatch(/^a(?:\uD83D\uDE00)+\.txt$/u);
     expect(uniqueFileName(emoji, "txt", used)).toMatch(/^a(?:\uD83D\uDE00)+ \(2\)\.txt$/u);
+    // One name for a Mac, whether "é" is one character or a letter and an accent.
+    expect([uniqueFileName("René", "txt", used), uniqueFileName("Rene\u0301", "txt", used)]).toEqual(["René.txt", "René (2).txt"]);
   });
 });
 

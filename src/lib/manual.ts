@@ -13,23 +13,40 @@ import { unescapeXml } from "./xml";
 
 // ------------------------------------------------------------------ reading files
 
+/** The cell of a table row that holds several turns ("I: …", "R: …"), after nothing but line numbers; -1 without one. */
+function turnsCell(cells: string[]): number {
+  const k = cells.findIndex((c) => (c.match(/^[^\s:][^:\n]{0,31}:\s/gm)?.length ?? 0) >= 2);
+  return cells.slice(0, Math.max(0, k)).every((c) => /^[\d.\s]*$/.test(c)) ? k : -1;
+}
+
 /**
  * The paragraphs of a Word document as lines of text. Text that was deleted with track changes
  * is left out and inserted text is kept (as Word shows it with all changes accepted), and moved
- * text only at its new place; a table row becomes one line with its cells separated by tabs. With
+ * text only at its new place; a table row becomes one line with its cells separated by tabs, or,
+ * when it holds several turns (a transcript beside a column for codes), a line per paragraph. With
  * `skipStyles`, paragraphs in those paragraph styles (Word's style ids, lower case) are left out.
  */
 export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): string[] {
-  const files = unzipSync(bytes, { filter: (f) => f.name === "word/document.xml" });
-  const xml = files["word/document.xml"];
+  // The package says which part is the text: Word for the web can name it "word/document2.xml".
+  const rels = unzipSync(bytes, { filter: (f) => f.name === "_rels/.rels" })["_rels/.rels"];
+  const main = rels && strFromU8(rels).match(/<Relationship\b[^>]*\/officeDocument"[^>]*>/)?.[0].match(/\bTarget="\/?([^"]+)"/)?.[1];
+  const [xml] = Object.values(unzipSync(bytes, { filter: (f) => f.name === (main || "word/document.xml") }));
   if (!xml) throw new Error("not a Word document");
-  const doc = strFromU8(xml);
+  // Word writes a text box twice: as a drawing and, for old versions, as a fallback.
+  const doc = strFromU8(xml).replace(/<mc:Fallback\b[^>]*>[\s\S]*?<\/mc:Fallback>/g, "");
   const lines: string[] = [];
   let line = "";
   let cells: string[] | null = null;
   let cell = "";
   let style = "";
-  const tokens = /<(\/?)w:(pStyle|p|tr|tc|t|tab|br|cr|delText|del|moveFrom)\b([^>]*?)(\/?)>|([^<]+)/g;
+  // A text box stands inside the paragraph it is anchored to: its lines come after that paragraph.
+  let anchor: string | null = null;
+  const boxed: string[] = [];
+  const push = () => {
+    (anchor === null ? lines : boxed).push(line);
+    line = "";
+  };
+  const tokens = /<(\/?)w:(pStyle|p|tr|tc|t|tab|noBreakHyphen|br|cr|delText|del|moveFrom|txbxContent)\b([^>]*?)(\/?)>|([^<]+)/g;
   let inText = false;
   let deleted = 0;
   for (const m of doc.matchAll(tokens)) {
@@ -58,13 +75,25 @@ export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): str
         if (cells) cell += "\t";
         else line += "\t";
         break;
+      case "noBreakHyphen":
+        if (deleted > 0) break;
+        if (cells) cell += "-";
+        else line += "-";
+        break;
+      case "txbxContent":
+        if (cells) break;
+        if (opening) {
+          anchor = line;
+          line = "";
+        } else if (close && anchor !== null) {
+          line = anchor;
+          anchor = null;
+        }
+        break;
       case "br":
       case "cr":
         if (cells) cell += " ";
-        else {
-          lines.push(line);
-          line = "";
-        }
+        else push();
         break;
       case "pStyle":
         style = (attrs.match(/w:val="([^"]*)"/)?.[1] ?? "").toLowerCase();
@@ -72,17 +101,20 @@ export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): str
       case "p":
         if (opening) style = "";
         if (close) {
-          if (cells) cell += cell && !cell.endsWith(" ") ? " " : "";
+          if (cells) cell += "\n";
           else {
-            if (!skipStyles?.has(style)) lines.push(line);
+            if (!skipStyles?.has(style)) push();
             line = "";
+            if (anchor === null) lines.push(...boxed.splice(0));
           }
         }
         break;
       case "tr":
         if (opening) cells = [];
         else if (close && cells) {
-          lines.push(cells.join("\t"));
+          const k = turnsCell(cells);
+          if (k >= 0) lines.push(...cells.slice(k).join("\n").split("\n"));
+          else lines.push(cells.map((c) => c.replace(/\s*\n\s*/g, " ")).join("\t"));
           cells = null;
         }
         break;
@@ -96,13 +128,30 @@ export function docxParagraphs(bytes: Uint8Array, skipStyles?: Set<string>): str
   return lines.map((l) => l.replace(/[  ]+/g, " ").trim());
 }
 
-/** The lines of a plain text file (UTF-8, with or without a byte order mark). */
-export function textParagraphs(bytes: Uint8Array): string[] {
-  return new TextDecoder("utf-8")
-    .decode(bytes)
+/**
+ * The text of a plain text file: UTF-8, UTF-16 when it says so with a byte order mark, or else
+ * Windows-1252, which Word on Windows writes for "Plain text" and older editors for any text.
+ */
+function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // Damaged UTF-8 still has most of its accented letters; read as UTF-8, Windows-1252 has none.
+    const text = new TextDecoder("utf-8").decode(bytes);
+    const lost = text.match(/\ufffd/g)?.length ?? 0;
+    const read = text.match(/[^\x00-\x7f\ufffd]/g)?.length ?? 0;
+    return read >= lost ? text : new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+/** The lines of a plain text file; of a Markdown file without the backslashes the app's export writes. */
+export function textParagraphs(bytes: Uint8Array, markdown = false): string[] {
+  return decodeText(bytes)
     .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/[  ]+/g, " ").trim());
+    .split(/\r\n?|\n/)
+    .map((l) => (markdown ? l.replace(/\\([\\`*_<>])/g, "$1") : l).replace(/[  ]+/g, " ").trim());
 }
 
 // ------------------------------------------------------------------ turns
@@ -400,7 +449,7 @@ function pieces(text: string, speakerOf: (label: string) => string | null): Piec
       out.push({ item: { k: "p", s: 0, e: Number(pause[1]) }, word: false });
       continue;
     }
-    const said = inner.match(/^([^:]{1,32}):\s*(.+)$/);
+    const said = inner.match(/^([^:]{1,80}):\s*(.+)$/);
     const sp = said ? speakerOf(said[1].trim()) : null;
     if (said && sp) {
       out.push({ item: { k: "b", sp, t: said[2].trim(), s: 0, e: 0 }, word: false });
@@ -699,9 +748,10 @@ function nextTime(items: Item[], i: number): number | null {
 /** The file kinds that can be read as a transcript. */
 export const TRANSCRIPT_EXTENSIONS = ["docx", "txt", "md"];
 
-/** A transcript file's lines, by its extension. */
-export function readTranscriptFile(name: string, bytes: Uint8Array): string[] {
-  return name.toLowerCase().endsWith(".docx") ? docxParagraphs(bytes) : textParagraphs(bytes);
+/** A transcript file's lines, by its extension; of a Word file without the paragraphs in `skipStyles`. */
+export function readTranscriptFile(name: string, bytes: Uint8Array, skipStyles?: Set<string>): string[] {
+  const file = name.toLowerCase();
+  return file.endsWith(".docx") ? docxParagraphs(bytes, skipStyles) : textParagraphs(bytes, file.endsWith(".md"));
 }
 
 /** Codings, quotes, proposals and packages moved to the recording's clock after linking. */

@@ -6,11 +6,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, Dialog, Select, Spinner } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { loadLinkedTranscript } from "@/lib/link";
+import { MAX_CODES } from "@/lib/coding";
 import { useT } from "@/lib/i18n";
 import { lastInterviewLanguage } from "@/lib/languages";
-import { manualTranscript, parseTurns } from "@/lib/manual";
 import { pickQdpxFile } from "@/lib/platform";
-import { codingsFrom, mergeCodebook, placeSelections, readQdpx, suggestInterview, withoutAnnotations, type QdaProject } from "@/lib/qdpxImport";
+import { codingsFrom, interviewFrom, mergeCodebook, placeSelections, readQdpx, suggestInterview, withoutAnnotations, type QdaProject } from "@/lib/qdpxImport";
 import { useApp } from "@/lib/store";
 import type { Project, Study, Transcript } from "@/lib/types";
 
@@ -89,6 +89,9 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
     const { toast, putStudy, refreshStudies, bumpLibrary, settings } = useApp.getState();
     setBusy(true);
     try {
+      // The backend leaves out codes past its limit, and passages with them would vanish.
+      const total = mergeCodebook(study?.codes ?? [], qda.codes).codes.length;
+      if (total > MAX_CODES) throw new Error(t("qdpxImport.tooMany", { n: total, max: MAX_CODES }));
       let target = study;
       if (!target) target = await api.createStudy(qda.name || t("qdpxImport.studyName"), lastInterviewLanguage() ?? settings.uiLanguage);
       const merged = mergeCodebook(target.codes ?? [], qda.codes);
@@ -104,8 +107,9 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
         let id = where;
         let transcript = candidates.find((c) => c.id === where)?.transcript;
         if (where === NEW || !transcript) {
-          transcript = manualTranscript(parseTurns(source.text.split(/\r?\n/)), target.language);
-          const made = await api.importTextProject(source.name || t("qdpxImport.untitled"), target.language, target.id, transcript, t("qdpxImport.notes", { name: qda.name }));
+          const fresh = interviewFrom(source, target.language, t("qdpxImport.notes", { name: qda.name }));
+          transcript = fresh.transcript;
+          const made = await api.importTextProject(source.name || t("qdpxImport.untitled"), target.language, target.id, transcript, fresh.notes);
           id = made.id;
           interviews++;
         }

@@ -9,10 +9,9 @@ import { api, errorMessage } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import {
   dropExportHeader,
-  docxParagraphs,
   EXPORT_HEADER_STYLES,
+  readTranscriptFile,
   resyncTranscript,
-  textParagraphs,
   TRANSCRIPT_EXTENSIONS,
   type Resync,
 } from "@/lib/manual";
@@ -72,10 +71,8 @@ export function CorrectedImportDialog({
     setPath(picked);
     setError(null);
     try {
-      const bytes = await api.readFileBytes(picked);
-      const raw = picked.toLowerCase().endsWith(".docx") ? docxParagraphs(bytes, EXPORT_HEADER_STYLES) : textParagraphs(bytes);
       const lines = dropExportHeader(
-        raw,
+        readTranscriptFile(picked, await api.readFileBytes(picked), EXPORT_HEADER_STYLES),
         current.speakers.map((s) => s.name),
       );
       setResult(resyncTranscript(lines, current, codings, rules));

@@ -52,7 +52,7 @@ function esc(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "");
 }
 
 /** Column letters: 0 → A, 25 → Z, 26 → AA. */
@@ -142,8 +142,16 @@ export function matrixXlsx(m: MatrixTable): Uint8Array {
 <cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
-  // A sheet name: at most 31 characters, none of []:*?/\
-  const sheetName = (m.title.replace(/[[\]:*?/\\]/g, " ").replace(/\s+/g, " ").trim() || "Matrix").slice(0, 31);
+  // A sheet name: at most 31 characters, none of []:*?/\ and no apostrophe at either end (Excel
+  // calls the file damaged); not cut in the middle of a character.
+  const sheetName =
+    m.title
+      .replace(/[[\]:*?/\\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 31)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .replace(/^[' ]+|[' ]+$/g, "") || "Matrix";
   const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`),

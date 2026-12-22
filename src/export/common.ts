@@ -74,13 +74,16 @@ export function headerFields(transcript: Transcript, options: HeaderOptions): He
   ];
 }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+/** Device names in Windows, also with something after a dot ("aux.v2"). */
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 /** Longest file name before the extension, in UTF-16 units. */
 const MAX_FILE_NAME = 120;
 
 /** Turns a project name into a file name that is valid on Windows, macOS and Linux. */
 export function sanitizeFileName(name: string, extension: string): string {
   let base = name
+    // "é" as one character or as a letter with an accent is the same file name on a Mac.
+    .normalize("NFC")
     .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
