@@ -57,8 +57,18 @@ updater: install it by hand there.
 - Batch output detection, QDPX placement, ZIP warnings and agreement guidance. Windows builds
   require Vulkan and retain CPU fallback; use Metal with CPU fallback on macOS.
 
-Not yet tried by hand in 1.0.1: the startup message on Windows (tried on macOS only), and closing
-the window with a full disk in the built app (tried in the browser version, with unit tests).
+- A test round on 22 and 23 December fixed several dozen problems, most of them older than 1.0.1
+  (DEVLOG, "a test round before 1.0.1"; the commits "QA: ...").
+
+Not yet tried by hand in 1.0.1:
+
+- on Windows: everything new, first of all a normal start (the window is now made after the data is
+  open), the startup message, transcribing again, and the update from 1.0.0;
+- recording, with a real microphone, on both systems;
+- a coded .qdpx opened in MAXQDA and NVivo, and real projects from them read back in (only files
+  imitating theirs were tested). QualCoder adds a character per line for MAXQDA, so check there that
+  the codes are on the right words;
+- downloading a model and updating through a proxy.
 
 The tag `v1.0.0` was moved on GitHub when the files were replaced. A clone that fetched it before
 still has the old one (ffc55ed instead of 138a494): `git fetch --tags --force` first, and push only

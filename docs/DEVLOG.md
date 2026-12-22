@@ -3,6 +3,31 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 22 and 23 December 2026: a test round before 1.0.1
+
+Eight reviewers (AI agents), each with its own copy of the code and one part of the app, had to prove
+every finding with a failing test; what held up was checked again and merged. Beside that the built Mac
+app was driven by scripts through its own window and backend (start, practise, import, transcribe,
+cancel, resume, edit, code, export, ZIP, damaged and read-only files, closing with unsaved text). The
+commits "QA: ..." say what was fixed. What is worth remembering:
+
+- **What unit tests did not see.** Quotes with beeps as .m4a never worked (FFmpeg loses the channel
+  layout after `aeval`); only the real FFmpeg shows it. `quotes_can_be_saved_in_every_voice_and_format`
+  runs all 18 combinations where there is an FFmpeg.
+- **Rules belong to people, not to the export.** The transcript text was always pseudonymised well; the
+  leaks were in what surrounds it: a code or study named after someone from an interview that was not in
+  the export. `src/lib/studyRules.ts` is now the one place where study-wide rules come from, and
+  `src/qa` clicks through the export dialogs with names planted in every field.
+- **Leaving a study** must take along what the interview needs of it: its codes and its pseudonym rules.
+- **Transcribing again** works in the job folder and replaces text and audio together at the end, so
+  Stop, a failure or a crash leaves the corrected transcript as it was.
+- **A window that macOS hides is suspended** after a while (screen off, or covered by another
+  window), and batch runs and the watched folder are driven from the window. `backgroundThrottling` is
+  therefore off in `tauri.conf.json` (macOS 14 and later).
+- **Speed on an idle GPU** (Apple M5): 43 s of audio in 8.5 s for the whole job, short as it is.
+- **Large study** (60 interviews of 90 minutes, 9,000 passages): the codebook opens in 0.8 s and the
+  matrix in 6 s; the passages are drawn 400 at a time.
+
 ## 22 December 2026: checking 1.0.1 on the Mac
 
 - **The app could close at startup without a word.** `recover` returns an error when the journal of a

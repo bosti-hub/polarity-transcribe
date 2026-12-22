@@ -17,7 +17,12 @@ the download part). Written for students and researchers, not developers.
 - **A simpler start.** The first screen asks what you want to do: practise, transcribe a recording or
   code existing text. You only need the speech model for transcribing.
 - **Better on small screens**, and proposals from a language model are easier to find.
-- **Fixes** for corrected Word files, pseudonyms in the side panels, batch transcription and
-  exchanging projects with ATLAS.ti, MAXQDA and NVivo.
+- **Pseudonymising is stricter.** Names of people from other interviews are also replaced in code names,
+  the study's name and file names, and an interview you take out of a study keeps the study's pseudonyms.
+- **Reads more files correctly:** plain text saved by Word on Windows, Word for the web, and projects from
+  ATLAS.ti, MAXQDA, NVivo and QualCoder with Windows line ends.
+- **Stopping a second transcription** leaves your corrected transcript as it was.
+- **Fixes** for quotes with beeped names as .m4a, corrected Word files, agreement and kappa with a
+  language model as second coder, codes such as "Trust +" and "Trust -", and batch transcription.
 
 Your studies open as they are.
