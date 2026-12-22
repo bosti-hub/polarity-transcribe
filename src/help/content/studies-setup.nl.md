@@ -25,7 +25,7 @@ Nee. Voor een losse opname of hoorcollege kun je gewoon onder {ui:library.all} w
 :::
 
 ::: expert Verplaatsen, loskoppelen en verwijderen
-- **Interview verplaatsen of loskoppelen:** open {ui:home.more} achter een interview en kies {ui:library.moveTo} (of wijzig {ui:interview.study} in {ui:interview.title}). Kies een andere studie, of {ui:library.noStudy} om het interview los te koppelen. Codes die in dat interview gebruikt zijn blijven bewaard bij het loskoppelen, en gaan mee naar het codeboek als je een al gecodeerd interview aan een studie toevoegt.
+- **Interview verplaatsen of loskoppelen:** open {ui:home.more} achter een interview en kies {ui:library.moveTo} (of wijzig {ui:interview.study} in {ui:interview.title}). Kies een andere studie, of {ui:library.noStudy} om het interview los te koppelen. De gebruikte codes en de pseudoniemregels van de studie blijven bij het interview als je het loskoppelt. Voeg je een al gecodeerd interview aan een studie toe, dan gaan de codes mee naar het codeboek van die studie.
 - **Zijbalkmenu:** via {ui:home.more} naast een studie open je ook {ui:studyExport.title}, {ui:share.export}, {ui:studyExport.keyTitle} en {ui:methods.title}.
 - **Deelnemerskenmerken:** kolommen zoals leeftijd of functie voeg je niet in de instellingen toe, maar in het tabblad {ui:library.tabParticipants} ([[studies-interview-details]]).
 - **Taalmodel (AI):** met {ui:modelUse.setting} bepaal je of de studie een taalmodel aanbiedt bij het coderen (standaard uit; zie [[coding-llm]]).

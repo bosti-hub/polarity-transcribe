@@ -25,7 +25,7 @@ No. For a single recording or lecture you can simply work under {ui:library.all}
 :::
 
 ::: expert Moving, detaching and deleting
-- **Move or detach an interview:** open {ui:home.more} on an interview row and choose {ui:library.moveTo} (or change {ui:interview.study} in {ui:interview.title}). Pick another study, or {ui:library.noStudy} to detach it. Any codes used in that interview are kept when you detach it, and merged into the study's codebook when you add an already coded interview to a study.
+- **Move or detach an interview:** open {ui:home.more} on an interview row and choose {ui:library.moveTo} (or change {ui:interview.study} in {ui:interview.title}). Pick another study, or {ui:library.noStudy} to detach it. The codes used in that interview and the study's pseudonym rules stay with it when you detach it. Its codes are merged into the study's codebook when you add an already coded interview to a study.
 - **Sidebar menu:** {ui:home.more} next to a study also opens {ui:studyExport.title}, {ui:share.export}, {ui:studyExport.keyTitle} and {ui:methods.title}.
 - **Participant attributes:** columns such as age group or role are not added in study settings, but in the {ui:library.tabParticipants} tab ([[studies-interview-details]]).
 - **Language model (AI):** {ui:modelUse.setting} decides whether the study offers a language model for coding (off by default; see [[coding-llm]]).
