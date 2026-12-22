@@ -4,6 +4,7 @@
 
 import {
   AlertCircle,
+  Captions,
   CheckCircle2,
   Circle,
   CircleSlash,
@@ -25,8 +26,8 @@ import { HelpButton } from "@/help/HelpLink";
 import { InterviewLanguagePicker, rememberInterviewLanguage } from "@/components/InterviewLanguagePicker";
 import { Badge, Button, Callout, cx, IconButton, Progress, Segmented, Select, Switch, TextInput, Tooltip } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import { ACTIVE, runs, useBatch, type BatchItem, type ItemState, type OnExists } from "@/lib/batch";
-import { BATCH_FORMATS, folderOf, subfolderOf } from "@/lib/batchPaths";
+import { ACTIVE, embeds, runs, useBatch, type BatchItem, type ItemState, type OnExists } from "@/lib/batch";
+import { BATCH_FORMATS, folderOf, subfolderOf, SUBTITLED } from "@/lib/batchPaths";
 import { useT, type TFn } from "@/lib/i18n";
 import { onFileDrop, pickAudioFiles, pickFolder } from "@/lib/platform";
 import { activeModel, useApp, workFactor } from "@/lib/store";
@@ -77,12 +78,7 @@ export function BatchScreen() {
 
   return (
     <Frame
-      title={
-        <span className="flex items-center gap-2">
-          {t("batch.title")}
-          <Badge tone="accent">{t("batch.advanced")}</Badge>
-        </span>
-      }
+      title={t("batch.title")}
       subtitle={subtitle}
       onBack={() => go({ name: "home" })}
       actions={
@@ -316,6 +312,18 @@ function Options() {
       </div>
       {/* Stacked: the language picker's hints make it taller than the word list beside it. */}
       <div className="mt-3 flex flex-col gap-3">
+        {config.kind === "conversation" && (
+          <label className="flex items-center justify-between gap-3">
+            <span className="text-[13px] font-medium">{t("batch.speakers")}</span>
+            <Select className="w-20" value={String(config.speakers)} onChange={(e) => setConfig({ speakers: Number(e.target.value) })}>
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium">{t("batch.language")}</span>
           <InterviewLanguagePicker
@@ -349,6 +357,9 @@ function Options() {
 
 function Output() {
   const t = useT();
+  const lang = useApp((s) => s.settings.uiLanguage);
+  const known = useBatch((s) => s.items.length > 0 && s.items.every((i) => i.duration !== undefined));
+  const videos = useBatch((s) => s.items.some((i) => i.video));
   const config = useBatch((s) => s.config);
   const setConfig = useBatch((s) => s.setConfig);
   const toggle = (f: (typeof BATCH_FORMATS)[number]) =>
@@ -393,6 +404,19 @@ function Output() {
             <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-fg-2">
               <Switch checked={config.timestamps} onChange={(timestamps) => setConfig({ timestamps })} label={t("batch.timestamps")} />
               {t("batch.timestamps")}
+            </label>
+          )}
+          {config.formats.some((f) => f === "srt" || f === "vtt") && (
+            <label className="mt-1 flex cursor-pointer items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
+              <Switch checked={config.embed} onChange={(embed) => setConfig({ embed })} label={t("batch.embed")} />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                  <Captions className="size-4 text-muted" />
+                  {t("batch.embed")}
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{t("batch.embedHint", { name: `week 1 (${SUBTITLED[lang]}).mp4` })}</span>
+                {embeds(config) && known && !videos && <span className="mt-0.5 block text-xs font-medium text-warn">{t("batch.noVideos")}</span>}
+              </span>
             </label>
           )}
         </div>
@@ -501,6 +525,7 @@ function RunView() {
   const { total, done: doneSeconds } = tally(running);
   const doneCount = running.filter((i) => i.state === "done").length;
   const failed = running.filter((i) => i.state === "failed").length;
+  const plain = running.filter((i) => i.note).length;
   const leftOver = running.filter((i) => i.state === "failed" || i.state === "stopped" || i.state === "waiting").length;
   const finished = phase === "finished";
   const eta = (total - doneSeconds) * workFactor(info, settings);
@@ -557,6 +582,11 @@ function RunView() {
           {!finished && <p className="mt-3 text-xs text-muted">{t("batch.interviewsFirst")}</p>}
         </section>
 
+        {finished && plain > 0 && (
+          <Callout tone="warn" icon={<Captions />}>
+            {t("batch.plainNote", { n: plain })}
+          </Callout>
+        )}
         {finished && failed > 0 && (
           <Callout tone="danger" icon={<AlertCircle />}>
             {t("batch.failedNote")}
@@ -604,6 +634,11 @@ function RunRow({ item, skipped }: { item: BatchItem; skipped: boolean }) {
         {item.state === "done" && item.outputs.length > 0 && (
           <div className="mt-0.5 truncate text-xs text-muted" title={item.outputs.join("\n")}>
             {item.outputs.map((o) => o.split(/[\\/]/).pop()).join(" · ")}
+          </div>
+        )}
+        {item.state === "done" && item.note && (
+          <div className="selectable mt-0.5 text-xs text-warn" title={item.note}>
+            {t("batch.notEmbedded")} <span className="text-muted">{item.note}</span>
           </div>
         )}
         {(item.state === "importing" || item.state === "transcribing") && <Progress className="mt-1.5 max-w-xs" value={item.fraction} />}

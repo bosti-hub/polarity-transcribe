@@ -1,16 +1,17 @@
 import { AlertTriangle, BookOpen, FileCode2, FileText, FileType2, Info, Microscope, Printer, Share2, Sheet, ShieldAlert, Subtitles, Table2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Callout, cx, Dialog, Segmented, Select, Switch } from "@/components/ui";
 import { useQuoteExport, type QuoteSource } from "@/components/QuoteExport";
 import { printHtml } from "@/export/print";
 import { exportTranscript, HAS_LAYOUT, type ExportFormat, type ExportOptions } from "@/export";
 import type { PauseNotation } from "@/export/notation";
 import { HelpLink } from "@/help/HelpLink";
-import { api, errorMessage, sourceFolderOf } from "@/lib/api";
+import { api, errorMessage, sourceFolderOf, type MediaInfo } from "@/lib/api";
+import { numbered, SUBTITLED, videoCopyPath } from "@/lib/batchPaths";
 import { useT, type TKey } from "@/lib/i18n";
 import { anonymizeText } from "@/lib/anonymize";
 import { exportContext } from "@/lib/interviews";
-import { pickSavePath } from "@/lib/platform";
+import { isVideoPath, pickSavePath } from "@/lib/platform";
 import { exportShare } from "@/lib/share";
 import { loadStudyRules } from "@/lib/studyRules";
 import { useApp } from "@/lib/store";
@@ -259,9 +260,25 @@ export function ExportDialog({
   const [audioFormat, setAudioFormat] = useRemembered<AudioFormat>("pt.exportAudioFormat", "mp3");
   const [busy, setBusy] = useState(false);
   const context = exportContext(project, study);
+  // Subtitles for a video that is still there can also go into a copy of it.
+  const subtitles = format === "srt" || format === "vtt";
+  const recording = project.sources.find((s) => s)?.originalPath ?? "";
+  const [media, setMedia] = useState<MediaInfo | null>(null);
+  useEffect(() => {
+    if (!open || !subtitles || !isVideoPath(recording)) return;
+    let alive = true;
+    void api.mediaInfo(recording).then((info) => alive && setMedia(info), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [open, subtitles, recording]);
+  const [embedWanted, setEmbed] = useRemembered<boolean>("pt.exportEmbed", false);
+  const video = subtitles && !!media?.video;
+  const embed = embedWanted && video;
   // With the audio alongside, times count from the start of that file (it is trimmed already);
   // without it, they match the original recording.
-  const offset = withAudio ? 0 : context.offset;
+  const lead = video ? media.lead : 0;
+  const offset = withAudio ? 0 : context.offset + lead;
   const quoteExport = useQuoteExport(quotes, () => onOpenChange(false));
 
   const run = async () => {
@@ -270,7 +287,7 @@ export function ExportDialog({
       // The study can be named after someone from another interview: every interview's rules. When
       // those cannot be read, the header goes without the study.
       const studyName = study && anonymize ? await loadStudyRules(study).then((all) => anonymizeText(study.name, all), () => undefined) : study?.name;
-      const result = await exportTranscript(getTranscript(), {
+      const options = {
         ...context,
         meta: { ...context.meta, study: studyName },
         offset,
@@ -281,7 +298,8 @@ export function ExportDialog({
         clean,
         anonymize: anonymize ? rules : undefined,
         notation,
-      });
+      };
+      const result = await exportTranscript(getTranscript(), options);
       if (format === "pdf") {
         // The printable page goes to the system print dialog, which saves a PDF; nothing is written here.
         await printHtml(new TextDecoder().decode(result.bytes), result.fileName.replace(/\.[^.]+$/, ""));
@@ -293,6 +311,15 @@ export function ExportDialog({
       if (!path) return;
       await api.writeFile(path, result.bytes);
       if (withAudio) await api.exportRecording(project.id, `${path.replace(/\.[^.\\/]+$/, "")}.${audioFormat}`);
+      if (embed) {
+        // Next to the subtitle file, under its name; never over a file that is there.
+        const like = `${path.replace(/\.[^.\\/]+$/, "")}.${recording.split(".").pop()}`;
+        const base = videoCopyPath({ path: like, root: null }, { destination: "source", folder: null }, SUBTITLED[uiLanguage]);
+        const names = [base, ...Array.from({ length: 98 }, (_, i) => numbered(base, i + 2))];
+        const taken = await api.filesExist(names);
+        const srt = await exportTranscript(getTranscript(), { ...options, format: "srt", offset: context.offset + lead });
+        await api.embedSubtitles(recording, new TextDecoder().decode(srt.bytes), project.language, names[Math.max(0, taken.indexOf(false))]);
+      }
       onOpenChange(false);
       toast(t("export.saved", { path }), "ok", { label: t("export.show"), run: () => void api.revealInFolder(path) });
     } catch (e) {
@@ -402,6 +429,20 @@ export function ExportDialog({
               <Switch checked={withAudio} onChange={setWithAudio} label={t("export.withAudio")} />
             </span>
           </div>
+        )}
+        {video && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
+            <span className="cursor-default" onClick={() => setEmbed(!embed)}>
+              {t("batch.embed")}
+              <span className="block text-xs text-muted">{t("export.embedHint")}</span>
+            </span>
+            <Switch checked={embed} onChange={setEmbed} label={t("batch.embed")} />
+          </div>
+        )}
+        {embed && anonymize && rules.length > 0 && (
+          <Callout tone="warn" icon={<ShieldAlert />}>
+            {t("export.embedPrivacyWarning")}
+          </Callout>
         )}
         {withAudio && anonymize && rules.length > 0 && (
           <Callout tone="warn" icon={<ShieldAlert />}>

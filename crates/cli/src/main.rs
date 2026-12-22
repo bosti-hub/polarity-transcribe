@@ -124,6 +124,30 @@ enum Cmd {
         #[arg(long)]
         dump_chunks: Option<PathBuf>,
     },
+    /// Disguise the voice in a recording, as for a quote fragment, into a .wav.
+    Disguise {
+        input: PathBuf,
+        out: PathBuf,
+        /// tv, tv-low, tv-high, neutral or whisper.
+        #[arg(long, default_value = "tv")]
+        voice: String,
+        #[arg(long, default_value_t = 0.0)]
+        start: f64,
+        #[arg(long, default_value_t = 60.0)]
+        duration: f64,
+        /// The same number gives the same shifts (the app takes new ones every time).
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
+    /// The pitch of a recording every 5 ms, one number per line (0 = none).
+    Pitch { input: PathBuf },
+    /// How alike the voices in recordings are to the voice model (cosine, one voice per file).
+    Alike {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        #[arg(long, default_value = "models/wespeaker_en_voxceleb_resnet34_LM.onnx")]
+        voice_model: PathBuf,
+    },
     /// Voice prints of the speakers in app project folders, and how alike they are (reads only).
     Voices {
         /// Project folders (each with project.json, transcript.json and the decoded audio).
@@ -449,6 +473,42 @@ fn main() -> Result<()> {
             let t = Instant::now();
             let r = record::finish(&dir, &out)?;
             println!("{}: {} channel(s), {:.2}s, rendered in {:.2}s", out.display(), r.channels, r.seconds, t.elapsed().as_secs_f64());
+        }
+        Cmd::Disguise { input, out, voice, start, duration, seed } => {
+            let x = ffmpeg::decode_mono(&input, &DecodeOpts::mono(Channel::Mix).range(start, duration))?;
+            let t = Instant::now();
+            let y = pt_core::disguise::disguise(&x, voice.parse()?, (seed as u128).wrapping_mul(0x9E37_79B9_7F4A_7C15_F39C_C060_5CED_C835).to_le_bytes());
+            eprintln!("{:.1} s in {:.2} s", x.len() as f64 / 16000.0, t.elapsed().as_secs_f64());
+            let mut cmd = ffmpeg::ffmpeg_command();
+            cmd.args(["-y", "-f", "f32le", "-ar", "16000", "-ac", "1", "-i", "pipe:0", "-c:a", "pcm_s16le"]).arg(&out);
+            ffmpeg::feed_mono(cmd, &y)?;
+        }
+        Cmd::Pitch { input } => {
+            for p in pt_core::disguise::pitch_of(&ffmpeg::decode_mono(&input, &DecodeOpts::mono(Channel::Mix))?) {
+                println!("{p:.1}");
+            }
+        }
+        Cmd::Alike { files, voice_model } => {
+            let mut embedder = pt_core::diarize::Embedder::load(&voice_model, 8)?;
+            let mut prints: Vec<Vec<f32>> = Vec::new();
+            for f in &files {
+                let x = ffmpeg::decode_mono(f, &DecodeOpts::mono(Channel::Mix))?;
+                let rms = |w: &[f32]| (w.iter().map(|v| v * v).sum::<f32>() / w.len() as f32).sqrt();
+                let all = rms(&x);
+                // Three-second windows with speech in them.
+                let windows: Vec<&[f32]> = x.chunks_exact(48_000).filter(|w| rms(w) > 0.4 * all).collect();
+                let mut sum: Vec<f32> = Vec::new();
+                for e in embedder.embed(&windows)? {
+                    sum.resize(e.len(), 0.0);
+                    sum.iter_mut().zip(&e).for_each(|(s, v)| *s += v);
+                }
+                let n = sum.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
+                prints.push(sum.iter().map(|v| v / n).collect());
+            }
+            for (f, a) in files.iter().zip(&prints) {
+                let row: Vec<String> = prints.iter().map(|b| format!("{:6.2}", a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>())).collect();
+                println!("{:28}{}", f.file_stem().unwrap_or_default().to_string_lossy(), row.concat());
+            }
         }
         Cmd::Voices { dirs, voice_model, threads } => {
             use pt_core::fsutil::read_json;

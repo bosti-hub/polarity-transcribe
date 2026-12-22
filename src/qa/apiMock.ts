@@ -11,6 +11,7 @@ export const resetData = () => Object.assign(data, { study: fx.study(), projects
 
 export const platform = {
   AUDIO_EXTENSIONS: ["m4a"],
+  isVideoPath: () => true,
   pickFolder: async () => "/keuze",
   pickSavePath: async (name: string, ext: string) => {
     const path = `/keuze/${name.toLowerCase().endsWith(`.${ext}`) ? name : `${name}.${ext}`}`;
@@ -25,6 +26,9 @@ export const apiModule = {
   events: {},
   sourceFolderOf: async () => null,
   api: {
+    mediaInfo: async () => ({ duration: 120, video: true, lead: 0 }),
+    filesExist: async (paths: string[]) => paths.map(() => false),
+    embedSubtitles: async (_: string, srt: string, _language: string, path: string) => void written.push({ path, bytes: srt }),
     loadManual: async () => null,
     loadReport: async () => ({ model: "ggml-large-v3-turbo-q8_0.bin", method: "own_mic" }),
     loadTranscript: async (id: string) => data.transcript(id),

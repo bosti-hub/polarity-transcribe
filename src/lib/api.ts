@@ -29,6 +29,9 @@ import type {
   WatchMemory,
 } from "./types";
 
+/** The disguised voices of crates/core/src/disguise.rs. */
+export type ClipVoice = "tv" | "tv-low" | "tv-high" | "neutral" | "whisper";
+
 /** False when the UI runs in a plain browser for development; a mock backend is used then. */
 export const isTauri = "__TAURI_INTERNALS__" in window;
 
@@ -125,8 +128,10 @@ export const api = {
   /** The recordings among files and folders (subfolders too when `recursive`). */
   listMedia: (paths: string[], recursive: boolean, extensions: string[]) =>
     invoke<MediaFile[]>("list_media", { paths, recursive, extensions }),
-  /** Length of a recording in seconds, or null when it cannot be read. */
-  mediaDuration: (path: string) => invoke<number | null>("media_duration", { path }),
+  /** Length and kind of a recording, or null when it cannot be read. */
+  mediaInfo: (path: string) => invoke<MediaInfo | null>("media_info", { path }),
+  /** A copy of the video at `path`, written to `dest`, with the text of an .srt file as a subtitle track. */
+  embedSubtitles: (path: string, srt: string, language: string, dest: string) => invoke<void>("embed_subtitles", { path, srt, language, dest }),
   /** Size, modification time and whether it is still open for writing, per file; null where it does not exist. */
   fileStamps: (paths: string[]) => invoke<(FileStamp | null)[]>("file_stamps", { paths }),
   /** What the app remembers of a watched folder (beside settings.json); null when nothing. */
@@ -139,8 +144,11 @@ export const api = {
   /** The folder a recording was imported from, or null when it is gone. */
   sourceFolder: (path: string) => invoke<string | null>("source_folder", { path }),
   /** Cut a passage into its own audio file; `bleeps` are spans (transcript timeline) to beep out. */
-  exportClip: (id: string, start: number, end: number, dest: string, voice: "tv" | "whisper" | null, bleeps: [number, number][] = []) =>
+  exportClip: (id: string, start: number, end: number, dest: string, voice: ClipVoice | null, bleeps: [number, number][] = []) =>
     invoke<void>("export_clip", { id, start, end, dest, voice, bleeps }),
+  /** How (the first 15 seconds of) a passage sounds in a voice, as a .wav to play. */
+  previewClip: (id: string, start: number, end: number, voice: ClipVoice | null, bleeps: [number, number][] = []) =>
+    invoke<ArrayBuffer>("preview_clip", { id, start, end, voice, bleeps }),
   openProjectPage: (page: "home" | "issues" | "license") => invoke<void>("open_project_page", { page }),
   /** A description of this computer and the app for support, without research data. */
   systemInfo: () => invoke<string>("system_info"),
@@ -197,6 +205,13 @@ export interface FileStamp {
   size: number;
   modified: number;
   writing: boolean;
+}
+
+/** What a recording is: seconds of sound, and for a video how long after its start the sound starts. */
+export interface MediaInfo {
+  duration: number;
+  video: boolean;
+  lead: number;
 }
 
 /** A recording found by `listMedia`; `root` is the chosen folder it was found in. */

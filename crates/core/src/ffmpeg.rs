@@ -190,6 +190,8 @@ pub struct Probe {
     /// Duration in seconds, if the container reports one.
     pub duration: Option<f64>,
     pub has_audio: bool,
+    /// Whether there is a moving picture in it.
+    pub has_video: bool,
     /// The demuxer's format list, e.g. "mov,mp4,m4a,3gp,3g2,mj2".
     pub container: String,
     /// The first audio stream as FFmpeg describes it (the text after "Audio:"), e.g.
@@ -231,6 +233,8 @@ fn parse_probe(text: &str) -> Probe {
             }
         }
         if line.starts_with("Stream #") {
+            // A cover image is a picture too, but not a video.
+            p.has_video |= line.contains("Video: ") && !line.contains("(attached pic)");
             if let Some((_, desc)) = line.split_once("Audio: ") {
                 p.has_audio = true;
                 if p.audio.is_none() {
@@ -263,6 +267,27 @@ pub fn audio_duration(path: &Path) -> Option<f64> {
     let probe = probe(path).ok().filter(|p| p.has_audio)?;
     let counted = || decode_stream(path, &DecodeOpts::mono(Channel::Left), |_| true).ok().map(|n| n as f64 / ANALYSIS_RATE as f64);
     probe.duration.or_else(counted)
+}
+
+/// Run `cmd` (FFmpeg reading raw mono f32 from `pipe:0`) with `samples` as its input.
+pub fn feed_mono(cmd: Command, samples: &[f32]) -> Result<()> {
+    feed(cmd, samples.iter().flat_map(|v| v.to_le_bytes()).collect())
+}
+
+/// Run `cmd` (FFmpeg reading from `pipe:0`) with `bytes` as its input; an error says what it said.
+pub fn feed(mut cmd: Command, bytes: Vec<u8>) -> Result<()> {
+    use std::io::Write;
+    cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().context("could not start FFmpeg")?;
+    let mut stdin = child.stdin.take().context("FFmpeg has no input")?;
+    // On its own thread: FFmpeg can stop reading to report an error, and both would wait.
+    let feed = std::thread::spawn(move || stdin.write_all(&bytes));
+    let out = child.wait_with_output()?;
+    let fed = feed.join().map_err(|_| anyhow::anyhow!("feeding FFmpeg failed"))?;
+    if !out.status.success() {
+        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    fed.context("FFmpeg did not take all of it")
 }
 
 /// Decode a (range of a) file fully into memory as mono f32.

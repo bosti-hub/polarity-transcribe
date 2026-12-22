@@ -657,6 +657,29 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       return true;
     case "system_info":
       return "Polarity Transcribe 0.1.0 (mock)\nSystem: browser preview\nGraphics devices: none";
+    case "embed_subtitles":
+      await sleep(600);
+      return;
+    case "preview_clip": {
+      await sleep(400);
+      // Two seconds of a soft tone, 8 kHz.
+      const n = 16_000;
+      const wav = new DataView(new ArrayBuffer(44 + n * 2));
+      [..."RIFF"].forEach((c, i) => wav.setUint8(i, c.charCodeAt(0)));
+      wav.setUint32(4, 36 + n * 2, true);
+      [..."WAVEfmt "].forEach((c, i) => wav.setUint8(8 + i, c.charCodeAt(0)));
+      wav.setUint32(16, 16, true);
+      wav.setUint16(20, 1, true);
+      wav.setUint16(22, 1, true);
+      wav.setUint32(24, 8000, true);
+      wav.setUint32(28, 16_000, true);
+      wav.setUint16(32, 2, true);
+      wav.setUint16(34, 16, true);
+      [..."data"].forEach((c, i) => wav.setUint8(36 + i, c.charCodeAt(0)));
+      wav.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) wav.setInt16(44 + i * 2, Math.sin(i * 0.17) * 2500, true);
+      return wav.buffer;
+    }
     case "export_recording":
       await sleep(300);
       return;
@@ -804,11 +827,11 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       }
       return out;
     }
-    case "media_duration": {
+    case "media_info": {
       await sleep(150 + Math.random() * 300);
       const path = String(args.path);
       if (/kapot/.test(path)) return null;
-      return 2400 + ([...path].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) * 72;
+      return { duration: 2400 + ([...path].reduce((a, c) => a + c.charCodeAt(0), 0) % 50) * 72, video: /\.(mp4|mkv|mov|webm)$/i.test(path), lead: 0 };
     }
     case "load_manual":
       return manuals.get(id) ?? null;

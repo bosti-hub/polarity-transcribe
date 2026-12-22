@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { exportTranscript } from "../export";
 import { anonymizeText, mergeRules } from "./anonymize";
 import { api, errorMessage, events, type MediaFile } from "./api";
-import { BATCH_FORMATS, comparePaths, numbered, planOutputs, stemOf, type BatchFormat } from "./batchPaths";
+import { BATCH_FORMATS, comparePaths, isVideoCopy, numbered, planOutputs, stemOf, subfolderOf, SUBTITLED, videoCopyPath, type BatchFormat } from "./batchPaths";
 import { translate } from "./i18n";
 import { exportContext } from "./interviews";
 import { AUDIO_EXTENSIONS } from "./platform";
@@ -25,8 +25,12 @@ export type OnExists = "skip" | "overwrite" | "number";
 export interface BatchConfig {
   kind: BatchKind;
   language: InterviewLanguage;
+  /** How many people speak in a conversation. */
+  speakers: number;
   glossary: string[];
   formats: BatchFormat[];
+  /** With subtitles chosen: also a copy of every video with the subtitles in it. */
+  embed: boolean;
   /** Times at the start of every paragraph (txt, docx, md). */
   timestamps: boolean;
   destination: "source" | "folder";
@@ -49,6 +53,10 @@ export interface BatchItem {
   name: string;
   /** Seconds; undefined while still being measured, null when the file has no readable sound. */
   duration: number | null | undefined;
+  /** It has a moving picture. */
+  video?: boolean;
+  /** Seconds after the start of the video at which its sound starts. */
+  lead?: number;
   /** Ticked to be transcribed. */
   include: boolean;
   /** Every output file exists already. */
@@ -58,6 +66,8 @@ export interface BatchItem {
   fraction: number;
   projectId?: string;
   error?: string;
+  /** Done, but something did not work out: why the video has no subtitles in it. */
+  note?: string;
   /** The files written. */
   outputs: string[];
   /**
@@ -114,8 +124,10 @@ function defaultConfig(): BatchConfig {
   const base: BatchConfig = {
     kind: "lecture",
     language,
+    speakers: 2,
     glossary: [],
     formats: ["txt"],
+    embed: false,
     timestamps: true,
     destination: "source",
     folder: null,
@@ -162,13 +174,27 @@ async function measure(paths: string[]) {
   const worker = async () => {
     while (next < paths.length) {
       const path = paths[next++];
-      const duration = await api.mediaDuration(path).catch(() => null);
+      const info = await api.mediaInfo(path).catch(() => null);
       useBatch.setState((s) => ({
-        items: s.items.map((i) => (i.path === path ? { ...i, duration, include: duration === null ? false : i.include } : i)),
+        items: s.items.map((i) =>
+          i.path === path ? { ...i, duration: info?.duration ?? null, video: !!info?.video, lead: info?.lead ?? 0, include: info ? i.include : false } : i,
+        ),
       }));
     }
   };
   await Promise.all([worker(), worker(), worker()]);
+  // Now it is known which of them are videos, so which copies there will be.
+  if (embeds(useBatch.getState().config)) await refreshExisting();
+}
+
+/** Whether the run puts subtitles into the videos. */
+export function embeds(config: BatchConfig): boolean {
+  return config.embed && config.formats.some((f) => f === "srt" || f === "vtt");
+}
+
+function planOf(items: BatchItem[], config: BatchConfig) {
+  const word = SUBTITLED[useApp.getState().settings.uiLanguage];
+  return planOutputs(items, config.formats, config, (i) => (embeds(config) && i.video ? videoCopyPath(i, config, word) : null));
 }
 
 let lookup = 0;
@@ -182,12 +208,14 @@ async function refreshExisting() {
     return;
   }
   useBatch.setState({ items: items.map((i) => ({ ...i, existing: false })) });
-  const { planned } = planOutputs(items, config.formats, config);
+  const { planned } = planOf(items, config);
   const wanted = items.map((i) => planned.get(i.path)!);
   const exists = await api.filesExist(wanted.flat()).catch(() => wanted.flat().map(() => false));
   const done = new Map<string, boolean>();
+  let from = 0;
   for (const [n, item] of items.entries()) {
-    done.set(item.path, wanted[n].every((_, k) => exists[n * config.formats.length + k]));
+    done.set(item.path, exists.slice(from, from + wanted[n].length).every(Boolean));
+    from += wanted[n].length;
   }
   // Only before a run: during a run, files written by it must not turn into "done before".
   if (request !== lookup || useBatch.getState().phase !== "setup") return;
@@ -255,7 +283,7 @@ async function prepare(item: BatchItem) {
     update(item.path, { state: "stopped", fraction: 0 });
     return;
   }
-  update(item.path, { state: "importing", fraction: 0, error: undefined, outputs: [] });
+  update(item.path, { state: "importing", fraction: 0, error: undefined, note: undefined, outputs: [] });
   let projectId: string | undefined;
   try {
     const study = config.keep ? config.studyId : null;
@@ -263,7 +291,9 @@ async function prepare(item: BatchItem) {
     projectId = project.id;
     update(item.path, { projectId });
     if (stopped()) throw new Error("stopped");
-    const patch: ProjectPatch = config.kind === "lecture" ? { speakerCount: 1, verbatim: false } : {};
+    const patch: ProjectPatch = config.kind === "lecture" ? { speakerCount: 1, verbatim: false } : { speakerCount: config.speakers };
+    // In a study a new interview takes the study's language; here one was chosen for the run.
+    if (project.language !== config.language) patch.language = config.language;
     if (config.glossary.length > 0) patch.glossary = config.glossary;
     if (Object.keys(patch).length > 0) await api.updateProject(projectId, patch);
     if (stopped()) throw new Error("stopped");
@@ -300,9 +330,11 @@ async function finish(item: BatchItem, projectId: string, own = true) {
     // The study's name with every interview's rules; left out when those cannot be read.
     const studyName = study && (await loadStudyRules(study).then((all) => anonymizeText(study.name, all), () => undefined));
     const outputs: string[] = [];
-    for (const [index, format] of config.formats.entries()) {
-      const result = await exportTranscript(transcript, {
+    const render = (format: BatchFormat) =>
+      exportTranscript(transcript, {
         ...context,
+        // Times as the player shows them, also when the sound of a video starts later.
+        offset: (context.offset ?? 0) + (item.lead ?? 0),
         meta: { ...context.meta, study: studyName },
         format,
         timestamps: config.timestamps,
@@ -310,6 +342,8 @@ async function finish(item: BatchItem, projectId: string, own = true) {
         uiLanguage: settings.uiLanguage,
         anonymize,
       });
+    for (const [index, format] of config.formats.entries()) {
+      const result = await render(format);
       const path = await serializedWrite(async () => {
         const dest = await target(plan.planned.get(item.path)![index], config.onExists);
         if (!dest) return null;
@@ -319,9 +353,28 @@ async function finish(item: BatchItem, projectId: string, own = true) {
       });
       if (path) outputs.push(path);
     }
+    // The copy of the video comes last: when it does not work out, the text is there already.
+    let note: string | undefined;
+    const copy = plan.planned.get(item.path)![config.formats.length];
+    if (copy) {
+      try {
+        const dest = await serializedWrite(async () => {
+          const free = await target(copy, config.onExists);
+          if (free) written.add(free.toLowerCase());
+          return free;
+        });
+        if (dest) {
+          const srt = new TextDecoder().decode((await render("srt")).bytes);
+          await api.embedSubtitles(item.path, srt, project.language, dest);
+          outputs.push(dest);
+        }
+      } catch (e) {
+        note = errorMessage(e);
+      }
+    }
     if (own) await discard(projectId);
     if (config.keep) useApp.getState().bumpLibrary();
-    update(item.path, { state: "done", outputs, kept: undefined });
+    update(item.path, { state: "done", outputs, note, kept: undefined });
   } catch (e) {
     // Not written (a full disk, a folder that is gone or read-only): the transcription took
     // long, so it stays, as an interview in the library, instead of being deleted.
@@ -364,8 +417,10 @@ function onJob(p: JobProgress) {
 }
 
 async function run() {
+  // Which files are videos decides which copies are made: wait until that is known.
+  if (embeds(useBatch.getState().config)) await waitFor((s) => s.stopping !== null || !s.items.some((i) => i.duration === undefined));
   const setup = useBatch.getState();
-  plan = planOutputs(setup.items, setup.config.formats, setup.config);
+  plan = planOf(setup.items, setup.config);
   written.clear();
   for (const item of useBatch.getState().items) {
     if (item.state === "done") {
@@ -436,7 +491,8 @@ export const useBatch = create<BatchState>((set, get) => ({
     try {
       const found: MediaFile[] = await api.listMedia(paths, get().config.recursive, AUDIO_EXTENSIONS);
       const known = new Set(get().items.map((i) => i.path.toLowerCase()));
-      const fresh = found.filter((f) => !known.has(f.path.toLowerCase()));
+      // Copies with subtitles from an earlier run over this folder are not new recordings.
+      const fresh = found.filter((f) => !known.has(f.path.toLowerCase()) && !(f.root && isVideoCopy(f.path)));
       const added: BatchItem[] = fresh.map((f) => ({
         path: f.path,
         root: f.root,
@@ -476,7 +532,13 @@ export const useBatch = create<BatchState>((set, get) => ({
     const config = { ...get().config, ...patch };
     set({ config });
     saveConfig(config);
-    if ("formats" in patch || "destination" in patch || "folder" in patch) void refreshExisting();
+    // The folders in the list again, with or without what is below them.
+    if ("recursive" in patch) {
+      const roots = [...new Set(get().items.flatMap((i) => i.root ?? []))];
+      if (config.recursive) void get().addPaths(roots);
+      else set((s) => ({ items: s.items.filter((i) => subfolderOf(i) === "") }));
+    }
+    if ("formats" in patch || "destination" in patch || "folder" in patch || "embed" in patch || "recursive" in patch) void refreshExisting();
   },
 
   start: () => {

@@ -26,6 +26,8 @@ beforeEach(() => {
   take();
   resetData();
   localStorage.clear();
+  // With subtitles also the copy of the video: its subtitles and its name are looked through too.
+  localStorage.setItem("pt.exportEmbed", "1");
   useApp.setState({ toasts: [], studies: [data.study], info: { version: "1.0.1" } as never });
 });
 const dialog = async (tab: "transcript" | "quotes") => {
@@ -54,7 +56,8 @@ describe("export of one interview", () => {
       if (clean) root.all((n) => n.type === "switch" && String(n.props.label).startsWith("Leesversie"))[0]?.props.onChange(true);
       await root.settle();
       await root.click(format === "PDF" ? "Afdrukken…" : "Opslaan als…");
-      check(take());
+      // For subtitles: the save dialog's name, the file and the copy of the video.
+      check(take(), /SRT|VTT/.test(format) ? 3 : 1);
     });
   }
   it("quotes", async () => {

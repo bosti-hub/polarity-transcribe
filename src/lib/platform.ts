@@ -9,6 +9,11 @@ export const AUDIO_EXTENSIONS = [
   "mp4", "mov", "mkv", "webm", "m4v", "3gp", "3g2", "wmv", "avi", "ts", "mts", "m2ts", "mpg", "mpeg", "flv", "mxf",
 ];
 
+/** Whether a file can be a video by its name (some hold only sound). */
+export function isVideoPath(path: string): boolean {
+  return /\.(mp4|mov|mkv|webm|m4v|3gp|3g2|wmv|avi|ts|mts|m2ts|mpe?g|flv|mxf)$/i.test(path);
+}
+
 export function isAudioPath(path: string): boolean {
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   return AUDIO_EXTENSIONS.includes(ext);
@@ -72,7 +77,9 @@ export interface DropHandlers {
   onDrop?: (paths: string[]) => void;
   /** ZIP files (shared interviews or studies) dropped on the window. */
   onArchives?: (paths: string[]) => void;
-  /** Everything dropped, folders included; replaces `onDrop` and `onArchives` when given. */
+  /** Anything else, such as folders, when no recording was dropped with it. */
+  onOthers?: (paths: string[]) => void;
+  /** Everything dropped, folders included; replaces the other three when given. */
   onAnything?: (paths: string[]) => void;
 }
 
@@ -100,6 +107,8 @@ export function onFileDrop(handlers: DropHandlers): () => void {
         if (audio.length > 0) handlers.onDrop?.(audio);
         const archives = p.paths.filter(isArchivePath);
         if (archives.length > 0) handlers.onArchives?.(archives);
+        const others = p.paths.filter((path) => !isAudioPath(path) && !isArchivePath(path));
+        if (others.length > 0 && audio.length === 0) handlers.onOthers?.(others);
       }
     });
     if (cancelled) un();

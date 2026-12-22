@@ -2,7 +2,7 @@
 //! The run itself (one hidden project per file, exported and deleted) is driven by the UI
 //! through the ordinary project and job commands.
 
-use pt_core::ffmpeg;
+use pt_core::{ffmpeg, subtitles};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -84,13 +84,40 @@ pub async fn list_media(paths: Vec<String>, recursive: bool, extensions: Vec<Str
     .map_err(|e| e.to_string())
 }
 
-/// Length of a recording in seconds, if FFmpeg can tell (None for a file without sound).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaInfo {
+    /// Length of the sound in seconds.
+    duration: f64,
+    /// It has a moving picture, so subtitles can go into a copy of it.
+    video: bool,
+    /// For a video: how long after its start the sound starts (seconds; mostly 0). The
+    /// transcript counts from the first sound, the player from the start.
+    lead: f64,
+}
+
+/// What a recording is, if FFmpeg can tell (None for a file without sound).
 #[tauri::command]
-pub async fn media_duration(path: String) -> Option<f64> {
-    tauri::async_runtime::spawn_blocking(move || ffmpeg::audio_duration(Path::new(&path)))
+pub async fn media_info(path: String) -> Option<MediaInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&path);
+        let duration = ffmpeg::audio_duration(path)?;
+        let video = ffmpeg::probe(path).is_ok_and(|p| p.has_video);
+        Some(MediaInfo { duration, video, lead: if video { subtitles::start_of_sound(path) } else { 0.0 } })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Write a copy of the video at `path` to `dest` with the subtitles `srt` (the text of an .srt
+/// file) as a track in it.
+#[tauri::command]
+pub async fn embed_subtitles(path: String, srt: String, language: String, dest: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || subtitles::embed(Path::new(&path), &srt, &language, Path::new(&dest)))
         .await
-        .ok()
-        .flatten()
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("the subtitles could not be put into the video: {e:#}"))
 }
 
 /// Whether each path exists, to find files a batch has written already.
@@ -102,6 +129,17 @@ pub fn files_exist(paths: Vec<String>) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The names planned in the interface (src/lib/batchPaths.ts) and the container made here have
+    /// to agree, or the copy is refused.
+    #[test]
+    fn the_interface_plans_the_same_containers() {
+        let source = include_str!("../../src/lib/batchPaths.ts");
+        for (ext, kind) in [("mp4", "mp4"), ("m4v", "mp4"), ("3gp", "mp4"), ("3g2", "mp4"), ("mov", "mov")] {
+            assert_eq!(subtitles::container(Path::new(&format!("a.{ext}"))), kind);
+            assert!(source.contains(&format!("[\"{ext}\", \"{kind}\"]")), "{ext}");
+        }
+    }
 
     #[test]
     fn walk_finds_media_in_subfolders_only_when_asked() {

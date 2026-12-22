@@ -887,60 +887,12 @@ pub async fn copy_original(state: State<'_, AppState>, id: String, dest: String)
     .map_err(|e| e.to_string())?
 }
 
-/// FFmpeg's `vibrato` reads its delay line before it has written it, so its first few
-/// milliseconds can be whatever was in memory. Now and then that holds a NaN or an infinity,
-/// which the filters after it (high-pass, low-pass, compressor) carry forward for the rest of the
-/// fragment: the voice was then gone, leaving a pinned signal (silence) or, after `whisper`'s
-/// random phase, plain noise. Seen in about a third of the fragments (December 2026, FFmpeg 7.1).
-/// This silences the first 10 ms and any sample that is not a finite number.
-const VIBRATO_GUARD: &str = "aeval=exprs='if(lt(t,0.01)+isnan(val(0))+isinf(val(0)),0,max(-4,min(4,val(0))))'";
-
-/// Voice anonymisation for quote fragments. Both modes start from a random factor (0.80 to
-/// 0.88, different for every fragment and not stored anywhere) by which pitch and formants are
-/// lowered at the original speed.
-/// - `tv`: as on television: a deeper voice whose shift also drifts slowly over time (vibrato at
-///   a random rate), band-limited and compressed so it is clear and loud. Hard to undo because
-///   the shift is unknown and changes over time, but not impossible in principle. Measured on a
-///   Dutch interview: about 80% of the words still recognised.
-/// - `whisper`: additionally replaces the phase of every short frame with random values, so the
-///   fundamental frequency (pitch, intonation) is gone for good. Irreversible, less intelligible
-///   (about 60%).
-fn anonymise_filter(mode: &str) -> String {
-    // Use OS-CSPRNG bytes rather than subsec_nanos(): macOS clocks have microsecond resolution
-    // (subsec_nanos % 1000 == 0), which otherwise pins the pitch shift factor to 0.80.
-    let b = pt_core::fsutil::random_bytes();
-    let r1 = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f64 / u32::MAX as f64;
-    let r2 = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as f64 / u32::MAX as f64;
-    let factor = 0.80 + 0.08 * r1;
-    let drift = 0.25 + 0.25 * r2;
-    let mut chain = format!(
-        "aresample=44100,asetrate={rate},aresample=44100,atempo={tempo:.6},vibrato=f={drift:.3}:d=0.08,{VIBRATO_GUARD},\
-         highpass=f=150,lowpass=f=6000,\
-         acompressor=threshold=-26dB:ratio=5:attack=5:release=150:makeup=8,alimiter=limit=0.95",
-        rate = (44100.0 * factor).round() as u32,
-        tempo = 1.0 / factor,
-    );
-    if mode == "whisper" {
-        chain.push_str(",afftfilt=real='hypot(re,im)*cos(2*PI*random(0))':imag='hypot(re,im)*sin(2*PI*random(1))':win_size=512:overlap=0.75");
-    }
-    chain
-}
-
-/// The filters for one quote fragment: down to one channel, the disguised voice, the beeps.
-fn clip_filters(voice: Option<&str>, bleeps: &[(f64, f64)], start: f64, end: f64) -> String {
-    // Downmix to mono before any audio filter so dual-mic stereo recordings (left = speaker 1,
-    // right = speaker 2) keep both voices when bleep_filter's single-expression aeval runs.
-    let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
-    filters.extend(voice.map(anonymise_filter));
-    filters.extend(bleep_filter(bleeps, start, end, voice.is_some()));
-    filters.join(",")
-}
-
 /// Cut a passage out of an interview's playback audio into its own file (for quotes). `start`
 /// and `end` are seconds on the transcript's timeline; `dest` ends in .m4a (AAC), .mp3 or .wav.
 /// Re-encodes, so the cut is exact rather than snapped to the nearest audio frame. With `voice`
-/// ("tv" or "whisper"), the voice is anonymised (see `anonymise_filter`); `bleeps` are spans
-/// (transcript timeline) to beep out, such as pseudonymised names.
+/// ("tv", "tv-low", "tv-high", "neutral" or "whisper"), the voice is disguised (see
+/// `pt_core::disguise`); `bleeps` are spans (transcript timeline) to beep out, such as
+/// pseudonymised names.
 #[tauri::command]
 pub async fn export_clip(
     state: State<'_, AppState>,
@@ -951,36 +903,79 @@ pub async fn export_clip(
     voice: Option<String>,
     bleeps: Option<Vec<(f64, f64)>>,
 ) -> CmdResult<()> {
-    let dir = state.store.dir(&id).map_err(err)?;
-    let source = dir.join(pt_core::pipeline::PLAYBACK_FILE);
-    if !source.is_file() {
-        return Err("this interview has no playback audio".into());
-    }
-    if !start.is_finite() || !end.is_finite() {
-        return Err("the passage time is not valid".into());
-    }
-    let start = start.max(0.0);
-    if !(end > start) {
-        return Err("the passage is empty".into());
-    }
+    let source = playback_of(&state, &id)?;
+    let (start, end) = passage(start, end)?;
     let to = PathBuf::from(dest);
     tauri::async_runtime::spawn_blocking(move || cut_clip(&source, &to, start, end, voice.as_deref(), &bleeps.unwrap_or_default()))
         .await
         .map_err(|e| e.to_string())?
 }
 
+fn playback_of(state: &AppState, id: &str) -> CmdResult<PathBuf> {
+    let source = state.store.dir(id).map_err(err)?.join(pt_core::pipeline::PLAYBACK_FILE);
+    if source.is_file() { Ok(source) } else { Err("this interview has no playback audio".into()) }
+}
+
+fn passage(start: f64, end: f64) -> CmdResult<(f64, f64)> {
+    if !start.is_finite() || !end.is_finite() {
+        return Err("the passage time is not valid".into());
+    }
+    let start = start.max(0.0);
+    if end > start { Ok((start, end)) } else { Err("the passage is empty".into()) }
+}
+
+/// How the start of a passage sounds in a disguised voice, as a .wav for the player: to choose a
+/// voice by ear before exporting. The shifts are drawn again for the export.
+#[tauri::command]
+pub async fn preview_clip(
+    state: State<'_, AppState>,
+    id: String,
+    start: f64,
+    end: f64,
+    voice: Option<String>,
+    bleeps: Option<Vec<(f64, f64)>>,
+) -> CmdResult<tauri::ipc::Response> {
+    let source = playback_of(&state, &id)?;
+    let (start, end) = passage(start, end)?;
+    let end = end.min(start + 15.0);
+    // In the interview's own folder: nothing of it goes to the system's temporary files.
+    let to = source.with_file_name(format!("voice-preview-{}.wav", pt_core::study::new_id()));
+    tauri::async_runtime::spawn_blocking(move || {
+        let made = cut_clip(&source, &to, start, end, voice.as_deref(), &bleeps.unwrap_or_default());
+        let bytes = made.and_then(|()| std::fs::read(&to).map_err(|e| e.to_string()));
+        let _ = std::fs::remove_file(&to);
+        bytes.map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn cut_clip(source: &std::path::Path, to: &std::path::Path, start: f64, end: f64, voice: Option<&str>, bleeps: &[(f64, f64)]) -> CmdResult<()> {
+    use pt_core::{disguise, ffmpeg};
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("could not create {}: {e}", parent.display()))?;
     }
-    let mut cmd = pt_core::ffmpeg::ffmpeg_command();
-    cmd.arg("-y")
-        .args(["-ss", &format!("{start:.3}")])
-        .arg("-i")
-        .arg(source)
-        .args(["-t", &format!("{:.3}", end - start)])
-        .arg("-vn");
-    cmd.arg("-af").arg(clip_filters(voice, bleeps, start, end));
+    let mut cmd = ffmpeg::ffmpeg_command();
+    cmd.arg("-y");
+    // A disguised voice is made here and handed to FFmpeg for the beeps and the file format.
+    let spoken = match voice {
+        Some(voice) => {
+            let how: disguise::Disguise = voice.parse().map_err(err)?;
+            let opts = ffmpeg::DecodeOpts::mono(ffmpeg::Channel::Mix).range(start, end - start);
+            let samples = ffmpeg::decode_mono(source, &opts).map_err(|e| format!("FFmpeg could not cut the passage: {e:#}"))?;
+            cmd.args(["-f", "f32le", "-ar", &disguise::RATE.to_string(), "-ac", "1", "-i", "pipe:0"]);
+            Some(disguise::disguise(&samples, how, pt_core::fsutil::random_bytes()))
+        }
+        None => {
+            cmd.args(["-ss", &format!("{start:.3}")]).arg("-i").arg(source).args(["-t", &format!("{:.3}", end - start)]);
+            None
+        }
+    };
+    // Down to one channel before the beeps: their filter would otherwise keep only the first of
+    // two microphones.
+    let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
+    filters.extend(bleep_filter(bleeps, start, end, voice.is_some()));
+    cmd.arg("-vn").arg("-af").arg(filters.join(","));
     // The filters leave one channel, but aeval (the beeps) passes it on as "1 channels", without
     // saying which, and the AAC encoder (.m4a) refuses that. Naming it here settles it.
     cmd.args(["-ac", "1"]);
@@ -991,13 +986,20 @@ fn cut_clip(source: &std::path::Path, to: &std::path::Path, start: f64, end: f64
         "mp3" => cmd.args(["-ar", "44100", "-c:a", "libmp3lame", "-b:a", "128k"]),
         _ => cmd.args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]),
     };
-    let out = cmd.arg(to).output().map_err(|e| format!("could not start FFmpeg: {e}"))?;
-    if !out.status.success() {
+    cmd.arg(to);
+    let made = match &spoken {
+        Some(samples) => ffmpeg::feed_mono(cmd, samples).map_err(|e| format!("{e:#}")),
+        None => match cmd.output() {
+            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+            Err(e) => Err(format!("could not start FFmpeg: {e}")),
+        },
+    };
+    made.map_err(|e| {
         // FFmpeg leaves an empty file behind, which would look like an exported quote.
         let _ = std::fs::remove_file(to);
-        return Err(format!("FFmpeg could not cut the passage: {}", String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    Ok(())
+        format!("FFmpeg could not cut the passage: {e}")
+    })
 }
 
 /// How far the beep starts before the word's recognised start, and ends before its recognised
@@ -1117,7 +1119,7 @@ pub fn open_project_page(page: String) -> CmdResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{anonymise_filter, bleep_filter, cut_clip, original_file, ProjectExtras};
+    use super::{bleep_filter, cut_clip, original_file, ProjectExtras};
 
     /// Every voice in every format, with and without beeps, through the real FFmpeg: quotes with
     /// beeps could not be saved as .m4a (found in the built app, December 2026). Skipped where
@@ -1149,7 +1151,7 @@ mod tests {
         wav.extend_from_slice(&samples);
         let source = root.join("playback.wav");
         std::fs::write(&source, wav).unwrap();
-        for voice in [None, Some("tv"), Some("whisper")] {
+        for voice in [None, Some("tv"), Some("tv-low"), Some("tv-high"), Some("neutral"), Some("whisper")] {
             for ext in ["wav", "mp3", "m4a"] {
                 for bleeps in [&[][..], &[(0.8, 1.2)][..]] {
                     let to = root.join(format!("clip.{ext}"));
@@ -1161,6 +1163,8 @@ mod tests {
         // A fragment that cannot be cut leaves no empty file.
         let to = root.join("none.m4a");
         assert!(cut_clip(&root.join("gone.wav"), &to, 0.0, 1.0, None, &[]).is_err());
+        assert!(cut_clip(&root.join("gone.wav"), &to, 0.0, 1.0, Some("tv"), &[]).is_err());
+        assert!(cut_clip(&source, &to, 0.0, 1.0, Some("opera"), &[]).is_err());
         assert!(!to.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1234,22 +1238,6 @@ mod tests {
         assert_eq!(bleep_filter(&[(f64::NAN, 12.0), (11.0, f64::INFINITY)], 10.0, 20.0, false), None);
         let f = bleep_filter(&[(9.5, 10.5), (12.0, 12.4), (19.9, 21.0)], 10.0, 20.0, true).unwrap();
         assert_eq!(f, "aeval=exprs='if(between(t,0.000,0.480)+between(t,1.850,2.380)+between(t,9.750,10.000),0.18*sin(2*PI*1000*t),val(ch))'");
-    }
-
-    #[test]
-    fn anonymise_filter_varies_pitch_shift_across_calls() {
-        let samples: std::collections::HashSet<String> = (0..16).map(|_| anonymise_filter("tv")).collect();
-        assert!(samples.len() > 8, "expected distinct random filter chains, got {}", samples.len());
-    }
-
-    #[test]
-    fn anonymise_filter_guards_vibrato_before_the_filters_that_carry_its_output() {
-        for mode in ["tv", "whisper"] {
-            let chain = anonymise_filter(mode);
-            let vibrato = chain.find("vibrato=").unwrap();
-            let guard = chain.find(super::VIBRATO_GUARD).unwrap();
-            assert!(vibrato < guard && guard < chain.find("highpass=").unwrap(), "{chain}");
-        }
     }
 
     #[test]

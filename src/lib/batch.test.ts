@@ -15,6 +15,11 @@ const backend = vi.hoisted(() => ({
   bumped: 0,
   created: 0,
   queued: 0,
+  /** What the recordings are, by path. */
+  media: new Map<string, { duration: number; video: boolean; lead: number }>(),
+  found: [] as { path: string; root: string | null }[],
+  copies: [] as { from: string; srt: string; language: string; to: string }[],
+  failCopy: false,
 }));
 
 vi.mock("./api", () => ({
@@ -31,7 +36,7 @@ vi.mock("./api", () => ({
   api: {
     createProject: async () => {
       backend.created++;
-      return backend.project;
+      return { ...backend.project, id: `p${backend.created}` };
     },
     updateProject: async (_id: string, patch: unknown) => {
       backend.patches.push(patch);
@@ -43,7 +48,7 @@ vi.mock("./api", () => ({
       // The transcription is done as soon as it is queued.
       setTimeout(() => backend.onJob?.({ projectId: ids[0], stage: "transcribe", stageFraction: 1, fraction: 1, etaSeconds: null, preview: null, state: "done" } as JobProgress), 0);
     },
-    getProject: async () => backend.project,
+    getProject: async (id: string) => ({ ...backend.project, id }),
     loadTranscript: async () => backend.transcript,
     loadExtras: async () => ({ anonymize: [] }),
     filesExist: async (paths: string[]) => paths.map((path) => backend.written.has(path)),
@@ -55,6 +60,13 @@ vi.mock("./api", () => ({
       backend.deleted.push(id);
     },
     jobStatus: async () => null,
+    listMedia: async (_paths: string[], recursive: boolean) => backend.found.filter((f) => recursive || !f.path.includes("/sub/")),
+    mediaInfo: async (path: string) => backend.media.get(path) ?? null,
+    embedSubtitles: async (from: string, srt: string, language: string, to: string) => {
+      if (backend.failCopy) throw new Error("odd video");
+      backend.copies.push({ from, srt, language, to });
+      backend.written.set(to, "video");
+    },
   },
 }));
 
@@ -80,6 +92,7 @@ function setUp(keep: boolean, studyId: string | null) {
   backend.project = {
     id: "p1",
     name: "Gesprek Jan de Vries",
+    language: "nl",
     createdAt: 0,
     sources: [],
     studyId,
@@ -115,6 +128,10 @@ function setUp(keep: boolean, studyId: string | null) {
     } as unknown as Study,
   ];
   backend.failWrite = false;
+  backend.failCopy = false;
+  backend.copies = [];
+  backend.media.clear();
+  backend.found = [];
   backend.written.clear();
   backend.deleted = [];
   backend.patches = [];
@@ -125,7 +142,7 @@ function setUp(keep: boolean, studyId: string | null) {
     phase: "setup",
     stopping: null,
     items: [{ path: PATH, root: null, name: "Gesprek Jan de Vries", duration: 10, include: true, existing: false, state: "waiting", fraction: 0, outputs: [] }],
-    config: { ...useBatch.getState().config, formats: ["txt"], timestamps: false, destination: "source", folder: null, onExists: "overwrite", keep, studyId, kind: "conversation" },
+    config: { ...useBatch.getState().config, formats: ["txt"], timestamps: false, destination: "source", folder: null, onExists: "overwrite", keep, studyId, kind: "conversation", language: "nl", speakers: 2, embed: false, recursive: true },
   });
 }
 
@@ -194,8 +211,82 @@ describe("batch run", () => {
     expect(item.error).toContain("kept as an interview in the library");
     // Not deleted: made an ordinary interview, and the library is refreshed.
     expect(backend.deleted).toEqual([]);
-    expect(backend.patches).toEqual([{ batch: false }]);
+    expect(backend.patches.at(-1)).toEqual({ batch: false });
     expect(backend.bumped).toBeGreaterThan(0);
+  });
+
+  /** The files of a chosen folder: a lecture with a picture, one with only sound, and an earlier copy. */
+  async function aFolder() {
+    backend.found = ["/m/les.mp4", "/m/sub/gast.mov", "/m/geluid.m4a", "/m/les (subtitled).mp4"].map((path) => ({ path, root: "/m" }));
+    backend.media.set("/m/les.mp4", { duration: 10, video: true, lead: 2 });
+    backend.media.set("/m/sub/gast.mov", { duration: 10, video: true, lead: 0 });
+    backend.media.set("/m/geluid.m4a", { duration: 10, video: false, lead: 0 });
+    useBatch.setState({ items: [] });
+    await useBatch.getState().addPaths(["/m"]);
+    await vi.waitFor(() => expect(useBatch.getState().items.every((i) => i.duration !== undefined)).toBe(true));
+  }
+
+  it("puts the subtitles into a copy of every video, at the time the player shows", async () => {
+    setUp(false, null);
+    useBatch.getState().setConfig({ formats: ["srt"], embed: true, onExists: "skip" });
+    await aFolder();
+    // A copy from an earlier run is not a new recording.
+    expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/geluid.m4a", "/m/les.mp4", "/m/sub/gast.mov"]);
+    await runBatch();
+    const items = useBatch.getState().items;
+    expect(items.map((i) => [i.state, i.note])).toEqual([["done", undefined], ["done", undefined], ["done", undefined]]);
+    expect(backend.copies.map((c) => [c.from, c.to, c.language])).toEqual([
+      ["/m/les.mp4", "/m/les (subtitled).mp4", "nl"],
+      ["/m/sub/gast.mov", "/m/sub/gast (subtitled).mov", "nl"],
+    ]);
+    // The sound of this video starts two seconds late: both files say so.
+    expect(backend.copies[0].srt).toContain("00:00:02,000 -->");
+    expect(backend.written.get("/m/les.srt")).toBe(backend.copies[0].srt);
+    expect(backend.copies[1].srt).toContain("00:00:00,000 -->");
+
+    // Again over the same folder: everything is there, the copies count too.
+    useBatch.getState().reset();
+    await aFolder();
+    await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.existing)).toEqual([true, true, true]));
+    backend.written.delete("/m/les (subtitled).mp4");
+    useBatch.getState().setConfig({ embed: true });
+    await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.existing)).toEqual([true, false, true]));
+  });
+
+  it("keeps the text when a video cannot take the subtitles, and says so", async () => {
+    setUp(false, null);
+    backend.failCopy = true;
+    useBatch.getState().setConfig({ formats: ["srt"], embed: true });
+    await aFolder();
+    await runBatch();
+    const item = useBatch.getState().items[1];
+    expect([item.state, item.note, item.outputs]).toEqual(["done", "odd video", ["/m/les.srt"]]);
+    expect(backend.deleted).toHaveLength(3);
+  });
+
+  it("makes no copies without a subtitle format", async () => {
+    setUp(false, null);
+    useBatch.getState().setConfig({ formats: ["txt"], embed: true });
+    await aFolder();
+    await runBatch();
+    expect(backend.copies).toEqual([]);
+    expect(useBatch.getState().items.every((i) => i.outputs.length === 1)).toBe(true);
+  });
+
+  it("reads the folders again when subfolders are switched on or off", async () => {
+    setUp(false, null);
+    await aFolder();
+    useBatch.getState().setConfig({ recursive: false });
+    expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/geluid.m4a", "/m/les.mp4"]);
+    useBatch.getState().setConfig({ recursive: true });
+    await vi.waitFor(() => expect(useBatch.getState().items.map((i) => i.path)).toEqual(["/m/geluid.m4a", "/m/les.mp4", "/m/sub/gast.mov"]));
+  });
+
+  it("uses the number of speakers and the language of the run, also in a study with another language", async () => {
+    setUp(true, "s1");
+    useBatch.getState().setConfig({ speakers: 4, language: "de" });
+    await runBatch();
+    expect(backend.patches[0]).toMatchObject({ speakerCount: 4, language: "de" });
   });
 
   it("runs a file kept after a failed write again by writing it, not by transcribing it twice", async () => {

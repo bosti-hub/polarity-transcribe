@@ -3,9 +3,10 @@
 #
 #   scripts/build-ffmpeg.sh [rust-target-triple]
 #
-# Produces src-tauri/binaries/ffmpeg-<triple>[.exe]: a static, audio-only, LGPL-only FFmpeg
-# that can decode the common interview-recorder formats, resample/remix through libavfilter
-# and write PCM/WAV/AAC. Nothing GPL, nonfree or network-related is compiled in.
+# Produces src-tauri/binaries/ffmpeg-<triple>[.exe]: a static, LGPL-only FFmpeg that can decode
+# the common interview-recorder formats, resample/remix through libavfilter and write
+# PCM/WAV/AAC. It has no video decoders or encoders: video is only copied, to put a subtitle track
+# next to it. Nothing GPL, nonfree or network-related is compiled in.
 #
 # Supported build hosts:
 #   - macOS (Apple clang). Targets aarch64-apple-darwin and x86_64-apple-darwin.
@@ -152,21 +153,27 @@ mkdir -p "$BUILD_DIR"
 PROTOCOLS="file,pipe"
 # pcm_s16le: the app pipes raw aligned audio in when it renders the playback file.
 # dss/gsm: Olympus/Philips dictaphones and telephony; avi/mpegts/mpegps/flv/mxf: lab cameras, AVCHD camcorders, OBS .ts, studio cameras.
-DEMUXERS="mov,mp3,wav,w64,flac,ogg,aac,matroska,amr,aiff,caf,asf,dss,gsm,avi,mpegts,mpegps,flv,mxf,pcm_s16le,pcm_f32le"
+DEMUXERS="mov,mp3,wav,w64,flac,ogg,aac,matroska,amr,aiff,caf,asf,dss,gsm,avi,mpegts,mpegps,flv,mxf,pcm_s16le,pcm_f32le,srt"
+# Never read as files, but FFmpeg uses them to tell what is in an MPEG stream: without them the
+# picture of an .mpg was taken for MP3, and the file had no sound.
+DEMUXERS="$DEMUXERS,mpegvideo,h264,hevc,m4v,ac3,eac3"
 DECODERS="aac,aac_latm,mp3,mp3float,mp2,mp2float,flac,vorbis,opus,speex,alac,amrnb,amrwb,dss_sp,wmav1,wmav2,wmapro,wmavoice,ac3,eac3,gsm,gsm_ms,nellymoser"
 DECODERS="$DECODERS,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be,pcm_s32be,pcm_f32be,pcm_dvd"
-DECODERS="$DECODERS,pcm_alaw,pcm_mulaw,adpcm_ima_wav,adpcm_ima_qt,adpcm_ima_oki,adpcm_ms,adpcm_g722,adpcm_g726,adpcm_g726le"
+DECODERS="$DECODERS,pcm_alaw,pcm_mulaw,adpcm_ima_wav,adpcm_ima_qt,adpcm_ima_oki,adpcm_ms,adpcm_g722,adpcm_g726,adpcm_g726le,subrip"
 PARSERS="aac,aac_latm,mpegaudio,flac,vorbis,opus,ac3,gsm"
+# Copying video from one container to another (with subtitles added) takes the parsers and
+# bitstream filters of its codec, not a decoder.
+PARSERS="$PARSERS,h264,hevc,av1,vp8,vp9,mpeg4video,mpegvideo,h263,vc1,mjpeg"
+BSFS="aac_adtstoasc,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,vp9_superframe_split,av1_frame_merge,av1_frame_split,mpeg4_unpack_bframes,null"
 # libmp3lame: MP3 quote fragments.
-ENCODERS="aac,pcm_f32le,pcm_s16le,libmp3lame"
+# movtext (mov_text on the command line) and subrip: subtitles inside an MP4/MOV and an MKV.
+ENCODERS="aac,pcm_f32le,pcm_s16le,libmp3lame,movtext,subrip"
 # Raw PCM muxers are called pcm_* in configure (on the command line: -f f32le / -f s16le).
-MUXERS="mp4,ipod,pcm_f32le,pcm_s16le,wav,mp3"
-# Voice anonymisation for quote fragments: asetrate + atempo shift pitch and formants, vibrato
-# makes that shift vary over time, afftfilt randomises the phase (whisper mode), highpass/lowpass
-# limit the band and acompressor/alimiter make the result clear and loud. aeval puts a beep over
-# pseudonymised names.
-FILTERS="aformat,aresample,pan,anull,atrim,asetpts,amerge,volume,asetrate,atempo,afftfilt,highpass,lowpass"
-FILTERS="$FILTERS,vibrato,acompressor,alimiter,aeval"
+# framecrc prints when the first sound starts, for subtitles that match the picture.
+MUXERS="mp4,mov,matroska,ipod,pcm_f32le,pcm_s16le,wav,mp3,framecrc"
+# aeval puts a beep over pseudonymised names in quote fragments. (The disguised voices are made in
+# the app itself: crates/core/src/disguise.rs.)
+FILTERS="aformat,aresample,pan,anull,atrim,asetpts,amerge,volume,aeval"
 
 CONFIGURE_ARGS=(
   --prefix="$BUILD_DIR/install"
@@ -192,6 +199,7 @@ CONFIGURE_ARGS=(
   --enable-parser="$PARSERS"
   --enable-encoder="$ENCODERS"
   --enable-muxer="$MUXERS"
+  --enable-bsf="$BSFS"
   --enable-filter="$FILTERS"
   --enable-libmp3lame
 )
@@ -332,11 +340,18 @@ if "$OUT" -hide_banner -version >/dev/null 2>&1; then
   "$OUT" -hide_banner -nostdin -v error -i "$TEST_DIR/out.m4a" -map 0:a:0 -vn -sn -dn     -af "aformat=channel_layouts=stereo,pan=mono|c0=0.5*c0+0.5*c1,volume=1.5" -ar 16000 -f f32le "$TEST_DIR/out.f32"     || die "self-test failed: could not decode AAC/MP4 to float PCM"
   BYTES=$(wc -c <"$TEST_DIR/out.f32" | tr -d ' ')
   [ "$BYTES" -ge 60000 ] || die "self-test failed: decoded output is too short (${BYTES} bytes)"
-  #   3. a quote fragment: MP3 with the voice anonymisation filter chain (as in the app)
+  #   3. a quote fragment: MP3 with a beep in it (as in the app)
   "$OUT" -hide_banner -nostdin -v error -y -i "$TEST_DIR/out.m4a" -vn \
-    -af "aresample=44100,asetrate=37044,aresample=44100,atempo=1.190476,vibrato=f=0.35:d=0.08,highpass=f=150,lowpass=f=6000,acompressor=threshold=-26dB:ratio=5:attack=5:release=150:makeup=8,alimiter=limit=0.95,afftfilt=real='hypot(re,im)*cos(2*PI*random(0))':imag='hypot(re,im)*sin(2*PI*random(1))':win_size=512:overlap=0.75,aeval=exprs='if(between(t,0.2,0.5),0.2*sin(2*PI*1000*t),val(ch))'" \
-    -c:a libmp3lame -b:a 128k "$TEST_DIR/out.mp3" \
-    || die "self-test failed: could not encode an MP3 with the voice filter"
+    -af "aformat=channel_layouts=mono,aeval=exprs='if(between(t,0.2,0.5),0.2*sin(2*PI*1000*t),val(ch))'" \
+    -ac 1 -ar 44100 -c:a libmp3lame -b:a 128k "$TEST_DIR/out.mp3" \
+    || die "self-test failed: could not encode an MP3 with a beep"
+  #   4. subtitles beside the copied streams of a file, in both containers
+  printf '1\n00:00:00,100 --> 00:00:00,900\nEen ondertitel\n\n' >"$TEST_DIR/subs.srt"
+  for kind in "mp4 mov_text" "mkv subrip"; do
+    "$OUT" -hide_banner -nostdin -v error -y -i "$TEST_DIR/out.m4a" -f srt -i "$TEST_DIR/subs.srt" -map 0:a -map 1:0 \
+      -c copy -c:s "${kind#* }" "$TEST_DIR/subtitled.${kind% *}" \
+      || die "self-test failed: could not add subtitles (${kind% *})"
+  done
   log "self-test passed"
   rm -rf "$TEST_DIR"
 fi

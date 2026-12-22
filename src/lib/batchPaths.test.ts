@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparePaths, numbered, outputPath, stemOf, subfolderOf } from "./batchPaths";
+import { comparePaths, isVideoCopy, numbered, outputPath, planOutputs, stemOf, subfolderOf, videoCopyPath } from "./batchPaths";
 
 const beside = { destination: "source" as const, folder: null };
 
@@ -34,6 +34,22 @@ describe("batch output paths", () => {
   it("names and sorts like a person would", () => {
     expect(stemOf("C:\\x\\.hidden")).toBe(".hidden");
     expect(["week 10.mp4", "week 2.mp4", "Week 1.mp4"].sort(comparePaths)).toEqual(["Week 1.mp4", "week 2.mp4", "week 10.mp4"]);
+  });
+
+  it("names the copy of a video with subtitles, and knows it again", () => {
+    expect(videoCopyPath({ path: "D:\\Colleges\\week 1.v2.MP4", root: null }, beside, "ondertiteld")).toBe("D:\\Colleges\\week 1.v2 (ondertiteld).mp4");
+    expect(videoCopyPath({ path: "/a/les.webm", root: "/a" }, { destination: "folder", folder: "/uit" }, "subtitled")).toBe("/uit/les (subtitled).mkv");
+    expect(videoCopyPath({ path: "/a/les.mov", root: null }, beside, "subtitled")).toBe("/a/les (subtitled).mov");
+    expect(["/a/les (ondertiteld).mp4", "/a/les (subtitled) (2).mkv"].map(isVideoCopy)).toEqual([true, true]);
+    expect(["/a/les.mp4", "/a/les ondertiteld.mp4", "/a/les (2).mp4"].map(isVideoCopy)).toEqual([false, false, false]);
+  });
+
+  it("plans a copy after the formats, only for the videos", () => {
+    const files = ["/a/x.mp4", "/a/x.mkv", "/a/y.m4a"].map((path) => ({ path, root: null }));
+    const { planned } = planOutputs(files, ["srt"], beside, (f) => (/m4a$/.test(f.path) ? null : videoCopyPath(f, beside, "subtitled")));
+    expect(planned.get("/a/x.mkv")).toEqual(["/a/x.srt", "/a/x (subtitled).mkv"]);
+    expect(planned.get("/a/x.mp4")).toEqual(["/a/x (2).srt", "/a/x (subtitled).mp4"]);
+    expect(planned.get("/a/y.m4a")).toEqual(["/a/y.srt"]);
   });
 
   it("handles root-level files and sibling folders with shared prefixes", () => {

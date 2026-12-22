@@ -8,6 +8,7 @@ import {
   Download,
   FileArchive,
   FileText,
+  Files,
   FileInput,
   FileAudio,
   FileVideo,
@@ -44,7 +45,8 @@ import { useT } from "@/lib/i18n";
 import type { TFn, TKey } from "@/lib/i18n";
 import { canQueue, interviewDate, participantCodes, screenFor, STAGE_GROUPS, STAGE_STYLE, stageOf, type Stage } from "@/lib/interviews";
 import { forgetProjectStorage } from "@/lib/localData";
-import { onFileDrop, pickAudioFiles } from "@/lib/platform";
+import { useBatch } from "@/lib/batch";
+import { AUDIO_EXTENSIONS, onFileDrop, pickAudioFiles } from "@/lib/platform";
 import { addDemo, exportShare, importShare } from "@/lib/share";
 import { activeModel, useApp } from "@/lib/store";
 import { formatDuration } from "@/lib/transcript";
@@ -270,8 +272,17 @@ export function Home({ start }: { start?: "audio" | "text" }) {
           setImporting(false);
           void importArchives(paths);
         },
+        // A folder: that is what batch transcription is for.
+        onOthers: (paths) => {
+          void api.listMedia(paths, true, AUDIO_EXTENSIONS).then((found) => {
+            if (!found.some((f) => f.root) || useBatch.getState().phase !== "setup") return;
+            setImporting(false);
+            void useBatch.getState().addPaths(paths);
+            go({ name: "batch" });
+          }, fail);
+        },
       }),
-    [handleFiles, importFiles, importArchives],
+    [handleFiles, importFiles, importArchives, go],
   );
 
   const create = () => setImporting(true);
@@ -362,6 +373,7 @@ export function Home({ start }: { start?: "audio" | "text" }) {
         onMethods={setMethodsOf}
         onShare={(s) => void exportShare(t, { study: s, inStudy: counts[s.id] ?? 0 })}
         onImport={() => void importArchives()}
+        onBatch={() => go({ name: "batch" })}
         onExportKey={(s) => {
           const lang = useApp.getState().settings.uiLanguage;
           void exportPseudonymKey(s, (projects ?? []).filter((p) => p.studyId === s.id), lang).catch(fail);
@@ -541,6 +553,7 @@ function Sidebar({
   onMethods,
   onShare,
   onImport,
+  onBatch,
   onDelete,
 }: {
   studies: Study[];
@@ -554,6 +567,7 @@ function Sidebar({
   onMethods: (s: Study) => void;
   onShare: (s: Study) => void;
   onImport: () => void;
+  onBatch: () => void;
   onDelete: (s: Study) => void;
 }) {
   const t = useT();
@@ -568,6 +582,10 @@ function Sidebar({
         <Layers className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("library.all")}</span>
         <span className="text-xs text-muted tabular-nums">{counts.all ?? 0}</span>
+      </button>
+      <button className={item(false)} onClick={onBatch} title={t("batch.entryHint")}>
+        <Files className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{t("batch.entry")}</span>
       </button>
 
       <div className="mt-4 mb-1 flex items-center justify-between pr-1 pl-2.5">
@@ -1044,26 +1062,22 @@ function ImportDialog({
           <span className="mt-1.5 text-xs text-muted">{t("library.importFormats")}</span>
         </button>
         <p className="text-xs leading-relaxed text-muted">{t(kind === "conversation" ? "library.importTwoMics" : "library.importSeveral")}</p>
-        {kind === "conversation" && (
-          <button
-            type="button"
-            onClick={onRecord}
-            className="-mt-1 flex items-center gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2"
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
-              <Circle className="size-3.5 fill-current" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-semibold">{t("record.entry")}</span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{t("record.entryHint")}</span>
-            </span>
-          </button>
-        )}
-        <button type="button" onClick={onBatch} className="-mt-2 flex items-center gap-2 self-start text-xs font-medium text-accent hover:underline">
-          <Layers className="size-3.5" />
-          {t("batch.entry")}
-          <span className="font-normal text-muted">{t("batch.entryHint")}</span>
-        </button>
+        <div className={cx("-mt-1 grid gap-2", kind === "conversation" && "sm:grid-cols-2")}>
+          {[
+            ...(kind === "conversation"
+              ? [{ onClick: onRecord, icon: <Circle className="size-3.5 fill-current" />, tone: "bg-danger-soft text-danger", label: t("record.entry"), hint: t("record.entryHint") }]
+              : []),
+            { onClick: onBatch, icon: <Files className="size-4" />, tone: "bg-accent-soft text-accent", label: t("batch.entry"), hint: t("batch.entryHint") },
+          ].map((x) => (
+            <button key={x.label} type="button" onClick={x.onClick} className="flex items-start gap-3 rounded-xl border border-line p-3 text-left transition-colors hover:bg-surface-2">
+              <span className={cx("flex size-8 shrink-0 items-center justify-center rounded-lg", x.tone)}>{x.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold">{x.label}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-fg-2">{x.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
 
         {/* The second group: work made elsewhere, brought in. */}
         <div className="border-t border-line pt-3">

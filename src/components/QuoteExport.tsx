@@ -2,16 +2,16 @@
 // in the format the researcher wants, optionally with an audio fragment per quote cut from the
 // interview's recording, with or without an anonymised voice. Everything goes into one new folder.
 
-import { BookOpen, FileText, FileType2, Sheet, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, FileText, FileType2, Play, Sheet, ShieldAlert, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sanitizeFileName } from "@/export/common";
 import { quoteLabel, quotesCsv, quotesDocx, quotesMarkdown, quotesText, type QuoteLine } from "@/export/quotes";
-import { api } from "@/lib/api";
+import { api, errorMessage, type ClipVoice } from "@/lib/api";
 import { useT, type TKey } from "@/lib/i18n";
 import { pickFolder } from "@/lib/platform";
 import { useApp } from "@/lib/store";
 import type { Language } from "@/lib/types";
-import { Callout, cx, Segmented, Select, Switch } from "./ui";
+import { Button, Callout, cx, Segmented, Select, Switch } from "./ui";
 
 /** One quote to export: where it is in which interview, and its text as it should appear. */
 export interface QuoteExportItem {
@@ -43,7 +43,9 @@ export interface QuoteSource {
 
 type Format = "docx" | "csv" | "txt" | "md";
 type AudioFormat = "mp3" | "m4a" | "wav";
-type Voice = "original" | "tv" | "whisper";
+type Voice = "original" | "tv" | "neutral" | "whisper";
+/** The television voice's direction: by the speaker's own voice, or chosen. */
+type TvPitch = "tv" | "tv-low" | "tv-high";
 
 const FORMATS: { id: Format; label: TKey; icon: React.ReactNode }[] = [
   { id: "docx", label: "export.docx", icon: <FileType2 className="size-4" /> },
@@ -67,6 +69,7 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
   const [audioFormat, setAudioFormat] = useState<AudioFormat>("mp3");
   const [margin, setMargin] = useState(0.5);
   const [voice, setVoice] = useState<Voice>("original");
+  const [tvPitch, setTvPitch] = useState<TvPitch>("tv");
   const [pseudonymise, setPseudonymise] = useState(true);
   const [bleep, setBleep] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -74,8 +77,21 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
   const canAudio = source?.hasAudio !== false;
   const audio = canAudio && audioWanted;
 
+  const clipVoice: ClipVoice | null = voice === "original" ? null : voice === "tv" ? tvPitch : voice;
+  // The first quote with sound, as it would be exported.
+  const sample = useSample(async () => {
+    const it = (await source?.build(false))?.find((q) => !q.noAudio);
+    if (!it) return null;
+    const bleeps = source?.hasPseudonyms && bleep ? it.spans : [];
+    return api.previewClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, clipVoice, bleeps);
+  });
+  const { stop: stopSample } = sample;
+  // Another choice: the old sound says nothing about it.
+  useEffect(() => stopSample(), [clipVoice, bleep, margin, audio, stopSample]);
+
   const run = async () => {
     if (!source || source.count === 0) return;
+    stopSample();
     const folder = await pickFolder(await source.startFolder?.());
     if (!folder) return;
     const sep = folder.includes("\\") ? "\\" : "/";
@@ -101,7 +117,7 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
           const it = items[i];
           if (it.noAudio) continue;
           const bleeps = source.hasPseudonyms && bleep ? it.spans : [];
-          await api.exportClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, `${dir}${sep}${lines[i].audio}`, voice === "original" ? null : voice, bleeps);
+          await api.exportClip(it.projectId, Math.max(0, it.s - margin), it.e + margin, `${dir}${sep}${lines[i].audio}`, clipVoice, bleeps);
           setProgress({ done: ++done, total: audioItems });
         }
       }
@@ -183,11 +199,39 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
                   options={[
                     { value: "original", label: t("quoteExport.voiceOriginal") },
                     { value: "tv", label: t("quoteExport.voiceTv") },
+                    { value: "neutral", label: t("quoteExport.voiceNeutral") },
                     { value: "whisper", label: t("quoteExport.voiceWhisper") },
                   ]}
                 />
               </div>
-              <span className="text-xs leading-relaxed text-muted">{t(`quoteExport.voiceHint_${voice}`)}</span>
+              <div className="flex items-start gap-3">
+                <span className="flex-1 text-xs leading-relaxed text-muted">{t(`quoteExport.voiceHint_${voice}`)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={sample.state === "loading"}
+                  icon={sample.state === "playing" ? <Square className="size-3 fill-current" /> : <Play className="size-3.5" />}
+                  title={t("quoteExport.listenHint")}
+                  onClick={() => (sample.state === "playing" ? sample.stop() : void sample.play())}
+                >
+                  {t(sample.state === "playing" ? "quoteExport.listenStop" : "quoteExport.listen")}
+                </Button>
+              </div>
+              {voice === "tv" && (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  {t("quoteExport.tvPitch")}
+                  <Segmented
+                    size="sm"
+                    value={tvPitch}
+                    onChange={setTvPitch}
+                    options={[
+                      { value: "tv", label: t("quoteExport.tvAuto") },
+                      { value: "tv-low", label: t("quoteExport.tvLow") },
+                      { value: "tv-high", label: t("quoteExport.tvHigh") },
+                    ]}
+                  />
+                </div>
+              )}
             </div>
           </>
         )}
@@ -221,6 +265,44 @@ export function useQuoteExport(source: QuoteSource | undefined, onDone: () => vo
 
   const busyLabel = progress && progress.total > 0 ? t("quoteExport.progress", { done: progress.done, total: progress.total }) : null;
   return { form, run, busy: progress !== null, busyLabel };
+}
+
+/** Plays a short piece of sound that `make` fetches; one at a time, silent again when it is gone. */
+function useSample(make: () => Promise<ArrayBuffer | null>) {
+  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
+  const player = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
+  const turn = useRef(0);
+  const stop = useCallback(() => {
+    turn.current++;
+    if (player.current) {
+      player.current.audio.pause();
+      URL.revokeObjectURL(player.current.url);
+      player.current = null;
+    }
+    setState("idle");
+  }, []);
+  const play = async () => {
+    stop();
+    const mine = turn.current;
+    setState("loading");
+    try {
+      const bytes = await make();
+      if (turn.current !== mine) return;
+      if (!bytes) return setState("idle");
+      const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+      const audio = new Audio(url);
+      player.current = { audio, url };
+      audio.onended = () => turn.current === mine && stop();
+      await audio.play();
+      if (turn.current === mine) setState("playing");
+    } catch (e) {
+      if (turn.current !== mine) return;
+      stop();
+      useApp.getState().toast(errorMessage(e), "error");
+    }
+  };
+  useEffect(() => stop, [stop]);
+  return { state, play, stop };
 }
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
