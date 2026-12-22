@@ -27,7 +27,7 @@ the app and to [PRIVACY.md](PRIVACY.md); the limits in brackets are Partner Cent
 - System requirements:
   - Minimum memory 8 GB; recommended 16 GB.
   - Minimum processor: "x64 with AVX2 (Intel or AMD, 2013 or newer)".
-  - Hardware: Microphone (recommended, only for recording online interviews), Keyboard, Mouse.
+  - Hardware: Microphone (recommended, only for recording interviews), Keyboard, Mouse.
 
 ## Age ratings (IARC questionnaire)
 

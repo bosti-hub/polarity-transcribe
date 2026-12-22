@@ -33,6 +33,8 @@ Projects, playback audio copies, settings and models live in the local data fold
 
 Imported recordings are opened read-only and never modified; they are copied only when you ask for it ({ui:studyExport.originals} in a study export). Only an online interview recorded inside the app lives as the sole copy (`recording.m4a`) in its project folder. Nothing is written to the system temporary directory.
 
+When you transcribe an interview again, or read in a corrected version, the app keeps the text from before in the project folder. That copy never goes into an export or ZIP, and is gone when you delete the interview.
+
 ## Deleting data and disk encryption
 
 Deleting a project removes its folder (transcript and derived audio) while leaving imported originals and exports untouched (an in-app online recording is deleted). This uses standard OS deletion, not forensic erasure on an SSD.

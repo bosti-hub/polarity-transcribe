@@ -256,14 +256,14 @@ dependencies): unoptimised inference is unusably slow.
 ## Continuous integration
 
 - `.github/workflows/ci.yml` runs on every push and pull request on Windows and macOS (Apple
-  Silicon): typecheck, frontend tests, `cargo test -p pt-core` and `cargo check` of the app crate.
-- `.github/workflows/release.yml` runs on `v*` tags (and manually). It builds the FFmpeg sidecar,
+  Silicon): typecheck, frontend tests, and `cargo test` of the engine and the app crate.
+- `.github/workflows/release.yml` runs on `v*` tags (and manually). It first runs the checks of `ci.yml`, then builds the FFmpeg sidecar,
   collects the Windows runtime DLLs, builds the NSIS installer (Windows) and DMG (macOS) and
   attaches them to a draft GitHub Release. The version lives in one place, `version` under
   `[workspace.package]` in the root `Cargo.toml`, and the tag must match it, for example
   `v0.1.0`. Windows builds always include Vulkan with CPU fallback.
 
-Neither workflow has run on GitHub yet. The FFmpeg source tarball is pinned by SHA-256 in
+The FFmpeg source tarball is pinned by SHA-256 in
 `scripts/build-ffmpeg.sh`; when changing the version, check the new tarball's signature first
 (the comment above `FFMPEG_SHA256_PINNED` says how).
 

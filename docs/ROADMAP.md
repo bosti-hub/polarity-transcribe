@@ -512,9 +512,8 @@ What a small study cannot do without, kept small:
   and pseudonyms. English only for now. How it was made, what it cost and the licence of the
   voices: DEVLOG.md.
 - Made as the app's own study export, so `share::import` loads it and it follows no app version.
-  Offered on the tour's last slide with a ticked box (so it is added unless the user unticks it,
-  and never silently into a researcher's real library); the tour can be reopened to add it again
-  after deleting it.
+  Opened with **Practise** on the first screen or in the sidebar, and offered on the tour's last
+  slide with a box to tick; never added silently into a researcher's real library.
 - Later: a Dutch version (same script translated; the audio costs about the same again), and a
   second participant as a text-only interview (no audio, no cost) so the Analysis tab has something
   to compare.

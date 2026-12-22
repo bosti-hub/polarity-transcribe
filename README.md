@@ -68,7 +68,7 @@ your computer unless you take it out yourself:
 - Projects are stored in the local, non-roaming application data folder, so they do not sync to a
   university roaming profile.
 - Deleting a project removes all audio and data the app derived from your recordings. Your
-  original recording files are never modified or copied.
+  original recording files are never modified, and only copied when you ask for it in a study export.
 
 For a precise statement you can give to an ethics committee or supervisor, see
 [docs/PRIVACY.md](docs/PRIVACY.md).
@@ -312,7 +312,7 @@ explain how to continue. If you prefer, you can build the app yourself from the 
 ### First run: model download
 
 The speech recognition model is not included in the installer, which keeps the download small.
-On first start the app downloads it once (Whisper large-v3-turbo, about 0.9 GB) from Hugging Face,
+Before the first transcription the app downloads it once (Whisper large-v3-turbo, about 0.9 GB) from Hugging Face,
 together with a small model for telling voices apart (27 MB, from GitHub). The download can be
 paused and resumed, and the files are checked against known checksums. After that, the app works
 completely offline.

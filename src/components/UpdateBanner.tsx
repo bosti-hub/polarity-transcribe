@@ -7,25 +7,30 @@ import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { useUpdates } from "@/lib/updates";
 
+// Installing closes the app: wait until no transcription, recording, batch run or import is active.
+const appBusy = (s: ReturnType<typeof useApp.getState>) =>
+  s.recordingActive || Object.values(s.jobs).some((j) => j.state === "running") || Object.keys(s.importing).length > 0;
+
+/** Nothing runs and the start screen is showing, so no text is being typed either. */
+const mayClose = () => {
+  const s = useApp.getState();
+  return !appBusy(s) && useBatch.getState().phase !== "running" && s.route.name === "home";
+};
+
 export function UpdateBanner() {
   const t = useT();
-  const { phase, version, progress, error, dismissed, install, dismiss } = useUpdates();
-  // Installing closes the app: wait until no transcription, recording, batch run or import is active.
-  const appBusy = useApp(
-    (s) =>
-      s.recordingActive ||
-      Object.values(s.jobs).some((j) => j.state === "running") ||
-      Object.keys(s.importing).length > 0,
-  );
+  const { phase, version, progress, error, dismissed, dismiss } = useUpdates();
+  const install = () => void useUpdates.getState().install(mayClose);
+  const runs = useApp(appBusy);
   const batchBusy = useBatch((s) => s.phase === "running");
-  const busy = appBusy || batchBusy;
+  const busy = runs || batchBusy;
 
   if (phase === "error") {
     return (
       <Callout tone="danger" icon={<Download />}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="flex-1">{t("update.failed", { e: error ?? "" })}</span>
-          <Button size="sm" variant="soft" onClick={install}>
+          <Button size="sm" variant="soft" onClick={install} disabled={busy}>
             {t("common.retry")}
           </Button>
         </div>

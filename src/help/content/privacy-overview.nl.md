@@ -33,6 +33,8 @@ Projecten, werkkopieën, instellingen en modellen staan in de lokale opslagmap (
 
 Geïmporteerde opnames blijven onaangeroerd (alleen-lezen); ze worden alleen gekopieerd als je daarom vraagt ({ui:studyExport.originals} bij een studie-export). Alleen een in de app opgenomen online interview staat als enige kopie (`recording.m4a`) in de projectmap. Er gaan geen bestanden naar de tijdelijke systeemmap.
 
+Transcribeer je een interview opnieuw, of lees je een gecorrigeerde versie in, dan bewaart de app de tekst van daarvóór in de projectmap. Die kopie gaat niet mee in een export of ZIP, en verdwijnt als je het interview verwijdert.
+
 ## Verwijderen en schijfversleuteling
 
 Een project verwijderen wist de projectmap (transcript en werkkopieën), maar laat geïmporteerde originelen en exports staan (een online opname uit de app is dan wel weg). Dit is gewone bestandsverwijdering, geen forensisch wissen op een SSD.

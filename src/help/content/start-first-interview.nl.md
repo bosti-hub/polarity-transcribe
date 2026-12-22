@@ -26,7 +26,7 @@ Reken erop dat je het transcript altijd nog moet nakijken naast de audio. Namen,
 :::
 
 ::: tip Eerst rondkijken in een voorbeeld
-Kies {ui:welcome.practice} bij de eerste start of in de zijbalk. Je krijgt een Engelstalig interview met computerstemmen, transcript en codes. Voor dit voorbeeld en voor {ui:welcome.text} is geen spraakmodel nodig. De rondleiding verschijnt na je eerste keuze en is daarna via {ui:help.title} te bekijken.
+Kies {ui:welcome.practice} bij de eerste start of in de zijbalk. Je krijgt een Engelstalig interview met computerstemmen, transcript en codes. Voor dit voorbeeld en voor {ui:welcome.text} is geen spraakmodel nodig. De rondleiding verschijnt als je eerst gaat oefenen of naar de bibliotheek gaat, en is altijd te bekijken via {ui:tutorial.open} in de zijbalk.
 :::
 
 ::: tip Begin met een kort proefstukje

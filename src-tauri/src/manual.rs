@@ -35,18 +35,33 @@ pub fn write_manual(dir: &Path, mut manual: Manual) -> Result<(), String> {
     } else if manual.transcript.is_none() {
         return Err("there is no text to link".into());
     }
-    pt_core::fsutil::write_json(&dir.join(MANUAL), &manual).map_err(err)
+    pt_core::fsutil::write_json(&dir.join(MANUAL), &manual).map_err(err)?;
+    if !manual.pending {
+        drop_backup(dir);
+    }
+    Ok(())
+}
+
+/// Transcribing keeps the transcript it replaces as a backup. Here that is the researcher's own
+/// text, which is in the transcript again once it is linked: like the copy in `manual.json`, the
+/// backup would keep a passage deleted or a name replaced since.
+fn drop_backup(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(files::TRANSCRIPT_BACKUP));
 }
 
 /// An interview's `manual.json`, if it has one. One that was linked but still holds its text
-/// (written by an older version) is made a marker on the way.
+/// (written by an older version) is made a marker on the way, and a backup of that text goes.
 pub fn read_manual(dir: &Path) -> Result<Option<Manual>, String> {
     let path = dir.join(MANUAL);
     if !path.exists() {
         return Ok(None);
     }
     let manual: Manual = pt_core::fsutil::read_json(&path).map_err(err)?;
-    if manual.pending || manual.transcript.is_none() {
+    if manual.pending {
+        return Ok(Some(manual));
+    }
+    drop_backup(dir);
+    if manual.transcript.is_none() {
         return Ok(Some(manual));
     }
     let marker = Manual { transcript: None, pending: false };
@@ -221,6 +236,17 @@ mod tests {
         assert!(!m.pending && m.transcript.is_none());
         // A marker cannot wait for a link: there is no text to link.
         assert!(write_manual(&dir, Manual { transcript: None, pending: true }).is_err());
+        // Transcribing kept the typed text as a backup too: gone once it is linked, and one an
+        // older version left goes when the interview is opened.
+        let backup = dir.join(files::TRANSCRIPT_BACKUP);
+        std::fs::write(&backup, "Petra").unwrap();
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: true }).unwrap();
+        assert!(read_manual(&dir).unwrap().unwrap().pending && backup.exists(), "not linked yet");
+        write_manual(&dir, Manual { transcript: Some(transcript("Petra")), pending: false }).unwrap();
+        assert!(!backup.exists());
+        std::fs::write(&backup, "Petra").unwrap();
+        read_manual(&dir).unwrap();
+        assert!(!backup.exists());
         // Written by an older version: the text goes when the file is read.
         pt_core::fsutil::write_json(&dir.join(MANUAL), &serde_json::json!({ "transcript": transcript("Petra"), "pending": false })).unwrap();
         assert!(read_manual(&dir).unwrap().unwrap().transcript.is_none());

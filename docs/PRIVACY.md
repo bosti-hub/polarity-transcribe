@@ -46,7 +46,15 @@ The folder contains:
   recordings, speaker names and trim points), audio derived from the recordings (decoded,
   resampled working copies used for playback, waveform display and transcription), the transcript
   including edits and annotations, and intermediate state that allows an interrupted transcription
-  to resume.
+  to resume. When an interview is transcribed again, the transcript it replaces stays next to it in
+  `transcript.backup.json` until the interview is transcribed once more or deleted (for a typed
+  transcript: until it is linked to the recording again); it is not part of an export or a shared
+  project.
+- **A change of codes in progress.** While codes are merged or deleted across a study, the
+  study's codebook and the coding data of the interviews involved are kept in
+  `pending-coding-edit.json`, so an interrupted change can be undone at the next start. The file is
+  deleted when the change is done. If it cannot be undone and the user chooses "Open anyway", it is
+  kept as `coding-edit-not-restored-….json`; a deleted interview or study is taken out of it.
 - **Recordings in progress.** While an interview is being recorded in the app, its track(s)
   (microphone, and computer sound for online interviews) in the `recordings` folder. They are
   removed as soon as the recording has become an interview; see
@@ -210,14 +218,16 @@ anywhere.
 ## The example project
 
 The app comes with an example study (one interview, written for the purpose and read by
-computer-generated voices; nobody real is in it). It is only added when the user leaves its box
-ticked on the tour's last slide: it is then imported from the app's own installation folder into
-the local data folder, like any shared study. Nothing is downloaded or sent. It can be deleted like
+computer-generated voices; nobody real is in it). It is only added when the user asks for it, with
+"Practise" on the first screen or in the sidebar, or by ticking its box on the tour's last slide:
+it is then imported from the app's own installation folder into the local data folder, like any
+shared study. Nothing is downloaded or sent. It can be deleted like
 any other study.
 
 ## Coding with a language model
 
-This is off by default: a study offers it only after the researcher switches it on.
+This is off by default: a study (or an interview outside a study) offers it only after the
+researcher switches it on.
 
 The coding feature can prepare a package for a chat-based language model (for example Microsoft
 Copilot with a university account, ChatGPT or Claude). The application does not contact any

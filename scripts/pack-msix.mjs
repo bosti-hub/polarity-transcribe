@@ -75,6 +75,11 @@ const demo = join(root, "src-tauri", "resources", "demo", "polarity-demo.zip");
 if (!existsSync(demo)) fail("src-tauri/resources/demo/polarity-demo.zip is missing");
 mkdirSync(join(pkg, "demo"), { recursive: true });
 copyFileSync(demo, join(pkg, "demo", "polarity-demo.zip"));
+// The licences (bundle.resources too).
+mkdirSync(join(pkg, "licenses"), { recursive: true });
+copyFileSync(join(root, "src-tauri", "resources", "licenses", "LGPL-2.1.txt"), join(pkg, "licenses", "LGPL-2.1.txt"));
+copyFileSync(join(root, "LICENSE"), join(pkg, "licenses", "LICENSE.txt"));
+copyFileSync(join(root, "THIRD-PARTY-NOTICES.md"), join(pkg, "licenses", "THIRD-PARTY-NOTICES.md"));
 const msixDir = join(root, "src-tauri", "windows", "msix");
 cpSync(join(msixDir, "Assets"), join(pkg, "Assets"), { recursive: true });
 const manifest = readFileSync(join(msixDir, "AppxManifest.xml"), "utf8").replaceAll("{{VERSION}}", msixVersion);

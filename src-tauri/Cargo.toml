@@ -27,10 +27,11 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 # The same library the dialog plugin uses, for the one message shown before there is a window.
 rfd = { version = "0.17", default-features = false, features = ["common-controls-v6"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls"] }
+# system-proxy: university and hospital computers often reach the internet only through one.
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
 keepawake = "0.6"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
-tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
 tauri-plugin-process = "2"
 # One window at a time: a second start (or the other build) brings the open window forward.
 tauri-plugin-single-instance = "2"

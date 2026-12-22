@@ -20,12 +20,18 @@ interface UpdateState {
   dismissed: boolean;
   /** Look for a newer version. Resolves to whether one was found ("error" if the check failed). */
   check: () => Promise<"none" | "available" | "error">;
-  /** Download, verify and install the update, then restart the app. */
-  install: () => Promise<void>;
+  /**
+   * Download, verify and install the update, then restart the app. Installing closes the app, so
+   * `mayClose` is asked again after the download: when something was started meanwhile (a
+   * recording, an interview opened) the downloaded update waits for the next click.
+   */
+  install: (mayClose: () => boolean) => Promise<void>;
   dismiss: () => void;
 }
 
 let pending: Update | null = null;
+/** The pending update is downloaded and only has to be installed. */
+let downloaded = false;
 
 export const useUpdates = create<UpdateState>((set, get) => ({
   phase: "idle",
@@ -46,6 +52,7 @@ export const useUpdates = create<UpdateState>((set, get) => ({
         return "none";
       }
       pending = update;
+      downloaded = false;
       set({ phase: "available", version: update.version, dismissed: false });
       return "available";
     } catch (e) {
@@ -54,20 +61,27 @@ export const useUpdates = create<UpdateState>((set, get) => ({
     }
   },
 
-  install: async () => {
-    if (!pending) return;
+  install: async (mayClose) => {
+    if (!pending || !mayClose()) return;
     set({ phase: "downloading", progress: null, error: null });
     try {
-      let total = 0;
-      let received = 0;
-      await pending.downloadAndInstall((event) => {
-        if (event.event === "Started") total = event.data.contentLength ?? 0;
-        if (event.event === "Progress") {
-          received += event.data.chunkLength;
-          if (total > 0) set({ progress: Math.min(1, received / total) });
-        }
-        if (event.event === "Finished") set({ phase: "installing", progress: 1 });
-      });
+      if (!downloaded) {
+        let total = 0;
+        let received = 0;
+        await pending.download((event) => {
+          if (event.event === "Started") total = event.data.contentLength ?? 0;
+          if (event.event === "Progress") {
+            received += event.data.chunkLength;
+            if (total > 0) set({ progress: Math.min(1, received / total) });
+          }
+        });
+        downloaded = true;
+      }
+      if (!mayClose()) return set({ phase: "available", progress: null, dismissed: false });
+      set({ phase: "installing", progress: 1 });
+      // Install uses the download up, also when it fails.
+      downloaded = false;
+      await pending.install();
       // On Windows the installer closes the app itself; elsewhere restart into the new version.
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();

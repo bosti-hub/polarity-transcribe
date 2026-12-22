@@ -6,9 +6,8 @@ measured and decided).
 
 ## Version
 
-Everything below is part of **1.0.0** (version in `package.json` and `Cargo.toml`; it was 0.1.4
-until 9 December 2026, when the next public release was made the first final one). **Released
-on GitHub on 12 December 2026** (tag `v1.0.0`; first build 181, ffc55ed, and the same evening
+The version in `package.json` and `Cargo.toml` is **1.0.1**, on main and not published yet (see
+"1.0.1" below). **1.0.0 was released on GitHub on 12 December 2026** (tag `v1.0.0`; first build 181, ffc55ed, and the same evening
 its files were replaced by build 185, 138a494, with three fixes, see DEVLOG); the Microsoft Store version
 is still to be submitted. See "Launch of 1.0" below for what is left. Pushing a `v*` tag starts the
 release build (`.github/workflows/release.yml`); every other push starts CI
@@ -17,7 +16,7 @@ Started by hand (Actions → Release → Run workflow) the release workflow is a
 the Windows installer, the Mac DMG and the Store package are kept as the run's artifacts and no
 release is made, so installed apps are not offered anything.
 
-**Build numbers.** The version stays 1.0.0 between releases; a build is told apart by its build
+**Build numbers.** The version stays the same between releases; a build is told apart by its build
 number, the number of commits (`git rev-list --count HEAD`), with the short commit hash and the
 build time. Settings, the macOS About panel and System information all show it ("build 98
 (abc1234)"; a `*` after the hash means it was built with uncommitted changes), and the release
@@ -28,8 +27,8 @@ number when handing over a build.
 
 ## Launch of 1.0 (released on GitHub 12 December 2026)
 
-Still to do: step 5 (the Store; the MSIX is the artifact `microsoft-store-msix` of release run
-49029888312, build 185, kept 30 days; not the one of run 49010976557), step 13 (the update from 0.1.3 on Windows and Mac) and step 14
+Still to do: step 5 (the Store; the first submission is 1.0.1: take the artifact
+`microsoft-store-msix` of the v1.0.1 release run, kept 30 days), step 13 (the update from 0.1.3 on Windows and Mac) and step 14
 (backups). The researcher chose to release before every hand test in step 3 and in "Not yet tested
 by hand" was done; those stay open.
 
@@ -60,6 +59,10 @@ updater: install it by hand there.
 
 Not yet tried by hand in 1.0.1: the startup message on Windows (tried on macOS only), and closing
 the window with a full disk in the built app (tried in the browser version, with unit tests).
+
+The tag `v1.0.0` was moved on GitHub when the files were replaced. A clone that fetched it before
+still has the old one (ffc55ed instead of 138a494): `git fetch --tags --force` first, and push only
+the new tag (`git push origin v1.0.1`), not `--tags`.
 
 Every public fix gets a new patch version and matching tag. Never replace published installers,
 update files or signatures. The release workflow runs CI on the same revision before building,

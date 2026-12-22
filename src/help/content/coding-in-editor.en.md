@@ -21,13 +21,13 @@ You code an interview right in the editor, next to the recording. Coded passages
 8. Click the memo icon ({ui:coding.passageMemo}) next to a passage to write a short note on that specific passage, or the cross ({ui:coding.removeCoding}) to remove the coding.
 
 ::: beginner One passage, several codes
-You can code the same piece of text as many times as you need, with different codes. The background tint in the transcript shows that a code is attached. If the colours feel distracting while reading, switch off {ui:coding.show} at the top of the panel. Your codings stay saved.
+You can code the same piece of text as many times as you need, with different codes. The background tint in the transcript shows that a code is attached. If the colours feel distracting while reading, switch off {ui:coding.show}, at the top of the panel under {ui:coding.moreTools}. Your codings stay saved.
 :::
 
 ::: expert Subcodes, studies and several coders
 - **Quick subcode:** type `Main code / Subcode` in the new-code box. `Subcode` is placed straight under `Main code`, which is made too when it does not exist yet. Without spaces around the slash (`Work/home`) and no main code of that name, it is one code name.
 - **Inside or outside a study:** in a study, all interviews share one codebook. Outside a study, codes belong to that interview only; if you move it into a study later, its codes are automatically added to the study's codebook.
 - **Coder name:** your name is stored with every coding and can be changed later in {ui:common.settings} under {ui:settings.coderName}.
-- **Several coders in one interview:** once more than one coder has coded an interview, {ui:coding.showOf} appears so you can filter by one coder or show {ui:studyCoding.allCoders}.
+- **Several coders in one interview:** once more than one coder has coded an interview, {ui:coding.showOf} appears under {ui:coding.moreTools}, so you can filter by one coder or show {ui:studyCoding.allCoders}.
 - **Without a recording:** on an imported transcript without word timings, precise coding is limited; link the recording first if you have it ([[export-import-transcript]]).
 :::

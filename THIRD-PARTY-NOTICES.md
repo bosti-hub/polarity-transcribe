@@ -22,7 +22,7 @@ installers and the models the app downloads contain or use the following third-p
 FFmpeg (with LAME) is shipped as a separate executable and is not linked into the Polarity
 Transcribe binary. It is distributed under the GNU Lesser General Public License v2.1 or later
 (<https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html>). The unmodified corresponding source
-code is available from <https://ffmpeg.org/releases/> and
+code (the licence is in the installed app's `licenses` folder, as `LGPL-2.1.txt`) is available from <https://ffmpeg.org/releases/> and
 <https://sourceforge.net/projects/lame/files/lame/>; the exact versions and build options are in
 `scripts/build-ffmpeg.sh`.
 
@@ -33,5 +33,5 @@ code is available from <https://ffmpeg.org/releases/> and
 | Whisper large-v3-turbo, large-v3 and small (OpenAI), in GGML format | `huggingface.co/ggerganov/whisper.cpp` | MIT |
 | WeSpeaker ResNet34-LM speaker embedding model, trained on VoxCeleb | `github.com/k2-fsa/sherpa-onnx` release files | Apache-2.0 (model code); the VoxCeleb data it was trained on is licensed CC BY 4.0 |
 
-Checked against `cargo metadata` and `package-lock.json` for version 1.0.0 (no GPL/AGPL or
+Checked against `cargo metadata` and `package-lock.json` for version 1.0.1 (no GPL/AGPL or
 non-free dependencies; `lightningcss` is MPL-2.0 build-time only via `@tailwindcss/vite`).

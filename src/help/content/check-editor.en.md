@@ -11,7 +11,7 @@ In the editor you check the transcript alongside the recording. Every recognised
 
 ## Layout of the screen
 
-1. **Top bar.** On the left is the interview's name. Click the name to change it ({ui:editor.rename}). Below it you see the save status ({ui:editor.autoSaved}). On the right are {ui:help.title}, {ui:common.settings}, the {ui:home.more} menu (including {ui:editor.retranscribe}, {ui:coding.withModel} and {ui:share.export}) and {ui:editor.export}.
+1. **Top bar.** On the left is the interview's name. Click the name to change it ({ui:editor.rename}). Below it you see the save status ({ui:editor.autoSaved}). On the right are {ui:help.title}, {ui:common.settings}, the {ui:home.more} menu (including {ui:editor.retranscribe}, {ui:corrected.menu} and {ui:share.export}) and {ui:editor.export}.
 2. **Toolbar.** On the left are your first nine annotations, ready to click or drag into the text. On the right are buttons for {ui:editor.clickPlays}, uncertain words, checked up to here, {ui:common.undo}, {ui:common.redo}, {ui:quotes.add} and {ui:editor.find}.
 3. **Transcript.** In the centre are the speaker turns, with the speaker's name and start time on the left. Click a word or a timestamp to listen from there.
 4. **Side panel.** On the right you switch between seven tabs: {ui:editor.speakers}, {ui:editor.tags}, {ui:editor.anonymize}, {ui:quotes.title}, {ui:coding.title}, {ui:interview.title} and {ui:editor.info}.

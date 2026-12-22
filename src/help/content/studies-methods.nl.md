@@ -30,7 +30,7 @@ Heb je gecodeerd, dan volgt een tweede alinea:
 
 - Hoeveel hoofdcodes en subcodes je codeboek telt, en hoeveel fragmenten in hoeveel interviews gecodeerd zijn.
 - Met hoeveel codeurs je werkte. Bij twee codeurs kun je {ui:methods.withAgreement} aanvinken voor de overeenstemming en Cohens kappa. Doe dat voordat je verschillen bijlegt: daarna is het cijfer te hoog ([[coding-two-coders]]).
-- Of er een taalmodel gebruikt is. Zo ja: welk model je opgaf, bij hoeveel interviews, en hoeveel voorstellen je aanvaardde en verwierp ([[coding-llm]]). Zo nee, dan staat er dat de app geen gebruik vermeldt. Haalde je het werk van een taalmodel weer weg, dan staat er dat het er was, maar dat geen codering van nu daaruit komt.
+- Of er een taalmodel gebruikt is. Zo ja: welk model je opgaf, bij hoeveel interviews, en hoeveel voorstellen je aanvaardde en verwierp ([[coding-llm]]). Zo nee, en staat het taalmodel uit voor de studie, dan staat er dat de app geen gebruik vermeldt. Haalde je het werk van een taalmodel weer weg, dan staat er dat het er was, maar dat geen codering van nu daaruit komt.
 
 ::: beginner Vergeet niet aan te vullen
 De app telt alleen wat erin staat. Vul zelf aan volgens welke methode je codeerde (bijvoorbeeld thematische analyse), hoe je van codes naar thema's kwam, en of je buiten de app nog een taalmodel gebruikte.

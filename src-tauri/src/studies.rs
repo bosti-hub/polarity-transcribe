@@ -311,7 +311,7 @@ pub fn delete_study(app: AppHandle, state: State<'_, AppState>, id: String, dele
 
 /// The interviews first, every one of them even when one fails; the study itself only when all
 /// went well, so no interview is left pointing to a study that is gone.
-fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResult<()> {
+pub(crate) fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResult<()> {
     // Capture the study so kept interviews retain their codes and pseudonym rules, and delete the
     // biometric voice prints straight away.
     let study = {
@@ -350,6 +350,7 @@ fn remove_study(state: &AppState, id: &str, delete_interviews: bool) -> CmdResul
     let _guard = state.study_lock.lock().unwrap();
     // Again under the lock: a print learned while the interviews were handled goes too.
     crate::voices::forget_study(state, id);
+    crate::coding_edit::forget(&state.data_dir, id).map_err(err)?;
     state.studies.delete(id).map_err(err)
 }
 
@@ -435,6 +436,29 @@ mod tests {
         with_study(&state, &logged.0, |s| s.language_model = Some(false)).unwrap();
         settle_model_use(&state);
         assert_eq!(now(&logged.0), Some(false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A ZIP from someone else can hold an extras.json made to exhaust the stack (serde_json before
+    /// 1.0.157, RUSTSEC-2026-0650). It is read at every start, so the app could never open again.
+    #[test]
+    fn nested_json_in_a_shared_interview_does_not_crash_the_start() {
+        let mut nested = "1".to_string();
+        for _ in 0..400 {
+            let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        let root = std::env::temp_dir().join(format!("pt-nested-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let mut study = state.studies.create("Shared", Language::Nl).unwrap();
+        study.language_model = None;
+        state.studies.save(&mut study).unwrap();
+        let mut p = state.store.create("R01", Language::Nl).unwrap();
+        p.study_id = Some(study.id.clone());
+        state.store.save(&mut p).unwrap();
+        std::fs::write(state.store.dir(&p.id).unwrap().join(files::EXTRAS), format!(r#"{{"modelLog":[{nested}]}}"#)).unwrap();
+        drop(state);
+        assert!(AppState::new(root.clone()).is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 

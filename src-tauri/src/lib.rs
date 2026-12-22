@@ -68,6 +68,11 @@ pub fn run() {
                 app.on_menu_event(|app, event| menu::handle(app, event.id().as_ref()));
             }
             app.manage(state);
+            // Only now ("create": false in tauri.conf.json): while `startup::open` asks what to do,
+            // Windows keeps handling the window's messages, so a page that was already there asked
+            // for its settings too early, got an error and never tried again.
+            let window = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

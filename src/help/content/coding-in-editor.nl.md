@@ -21,13 +21,13 @@ Je codeert een interview rechtstreeks in de editor, naast de opname. Gecodeerde 
 8. Klik naast een fragment op het memopictogram ({ui:coding.passageMemo}) om een korte notitie bij precies dat fragment te schrijven, of op het kruisje ({ui:coding.removeCoding}) om de codering weg te halen.
 
 ::: beginner Eén fragment, meerdere codes
-Je kunt hetzelfde stuk tekst zo vaak coderen als je wilt, met verschillende codes. De achtergrondtint in het transcript laat zien dat er een code op staat. Vind je de kleuren tijdens het lezen onrustig, zet dan bovenaan het paneel {ui:coding.show} even uit. De coderingen blijven gewoon bewaard.
+Je kunt hetzelfde stuk tekst zo vaak coderen als je wilt, met verschillende codes. De achtergrondtint in het transcript laat zien dat er een code op staat. Vind je de kleuren tijdens het lezen onrustig, zet dan {ui:coding.show} even uit, bovenaan het paneel onder {ui:coding.moreTools}. De coderingen blijven gewoon bewaard.
 :::
 
 ::: expert Subcodes, studies en meerdere codeurs
 - **Snel een subcode maken:** typ `Hoofdcode / Subcode` in het vakje voor een nieuwe code. `Subcode` komt meteen onder `Hoofdcode`, die er ook bij komt als ze nog niet bestaat. Zonder spaties rond de schuine streep (`Werk/thuis`) en zonder hoofdcode met die naam is het één codenaam.
 - **Binnen of buiten een studie:** in een studie deel je één codeboek over alle interviews. Buiten een studie gelden de codes alleen voor dat interview; voeg je het later toe aan een studie, dan verhuizen de codes automatisch mee naar het codeboek van de studie.
 - **Naam van de codeur:** je naam wordt opgeslagen bij elke codering en kun je later wijzigen bij {ui:common.settings} onder {ui:settings.coderName}.
-- **Meerdere codeurs in één interview:** zodra meer dan één codeur in dit interview heeft gecodeerd, verschijnt {ui:coding.showOf} waarmee je kunt filteren op één codeur of {ui:studyCoding.allCoders}.
-- **Zonder opname:** bij een geïmporteerd transcript zonder audio zonder woordtijden is precies coderen beperkt; koppel zo mogelijk de opname eerst ([[export-import-transcript]]).
+- **Meerdere codeurs in één interview:** zodra meer dan één codeur in dit interview heeft gecodeerd, verschijnt onder {ui:coding.moreTools} {ui:coding.showOf}, waarmee je kunt filteren op één codeur of {ui:studyCoding.allCoders}.
+- **Zonder opname:** bij een geïmporteerd transcript zonder audio, en dus zonder woordtijden, is precies coderen beperkt; koppel zo mogelijk de opname eerst ([[export-import-transcript]]).
 :::

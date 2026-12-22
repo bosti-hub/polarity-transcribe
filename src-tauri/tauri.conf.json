@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Polarity Transcribe",
         "width": 1320,
         "height": 860,
@@ -44,7 +45,10 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/demo/polarity-demo.zip": "demo/polarity-demo.zip"
+      "resources/demo/polarity-demo.zip": "demo/polarity-demo.zip",
+      "resources/licenses/LGPL-2.1.txt": "licenses/LGPL-2.1.txt",
+      "../LICENSE": "licenses/LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.md": "licenses/THIRD-PARTY-NOTICES.md"
     },
     "category": "Productivity",
     "copyright": "© 2026 Floris Bos, OnPolarity.com",

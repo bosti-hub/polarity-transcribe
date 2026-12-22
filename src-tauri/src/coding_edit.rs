@@ -12,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const JOURNAL: &str = "pending-coding-edit.json";
+/// How the name of a journal starts that was set aside to open the app without restoring it.
+const SET_ASIDE: &str = "coding-edit-not-restored-";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,9 +63,35 @@ pub fn is_pending(data_dir: &Path) -> bool {
 /// Keep the journal under another name, so the app can open without restoring it. Only when the
 /// researcher chooses that: some interviews may then have the new codes and others the old ones.
 pub fn set_aside(data_dir: &Path) -> Result<PathBuf> {
-    let kept = data_dir.join(format!("coding-edit-not-restored-{}.json", pt_core::fsutil::now_ms()));
+    let kept = data_dir.join(format!("{SET_ASIDE}{}.json", pt_core::fsutil::now_ms()));
     fs::rename(data_dir.join(JOURNAL), &kept)?;
     Ok(kept)
+}
+
+/// Take a deleted interview, or everything of a deleted study, out of the journals set aside:
+/// they hold its codings, quotes and pseudonym rules, and deleting leaves nothing of it behind.
+pub fn forget(data_dir: &Path, id: &str) -> Result<()> {
+    for entry in fs::read_dir(data_dir)?.flatten() {
+        let path = entry.path();
+        if !entry.file_name().to_string_lossy().starts_with(SET_ASIDE) {
+            continue;
+        }
+        let bytes = fs::read(&path)?;
+        if !bytes.windows(id.len()).any(|w| w == id.as_bytes()) {
+            continue;
+        }
+        // One that cannot be read cannot be taken apart either.
+        let rest = serde_json::from_slice::<Backup>(&bytes).ok().and_then(|mut b| {
+            let study = serde_json::from_str::<Study>(&b.study).ok()?;
+            b.interviews.retain(|(interview, _)| interview != id);
+            (study.id != id && !b.interviews.is_empty()).then_some(b)
+        });
+        match rest {
+            Some(b) => write_json(&path, &b)?,
+            None => fs::remove_file(&path)?,
+        }
+    }
+    Ok(())
 }
 
 pub fn recover(state: &AppState) -> Result<()> {
@@ -410,6 +438,33 @@ mod tests {
         assert_eq!(fs::read_to_string(kept).unwrap(), "{");
         AppState::new(f.root.clone()).unwrap();
         assert_eq!(original, f.files());
+    }
+
+    /// "Open anyway" keeps the journal, with the codings, quotes and pseudonym rules of every
+    /// interview in it: deleting an interview or the study left those behind.
+    #[test]
+    fn deleting_leaves_nothing_in_a_journal_that_was_set_aside() {
+        let f = Fixture::new();
+        let journal = |quote: &str| {
+            let study = fs::read_to_string(f.state.studies.path(&f.study.id).unwrap()).unwrap();
+            let interviews = f.ids.iter().map(|id| (id.clone(), format!(r#"{{"quotes":[{{"text":"{quote} {id}"}}]}}"#))).collect();
+            write_json(&f.root.join(JOURNAL), &Backup { study, interviews }).unwrap();
+            set_aside(&f.root).unwrap()
+        };
+        let kept = journal("said by");
+        crate::commands::delete_project_files(&f.state, &f.ids[0]).unwrap();
+        let text = fs::read_to_string(&kept).unwrap();
+        assert!(!text.contains(&f.ids[0]), "the deleted interview is gone from it");
+        assert!(text.contains(&f.ids[1]) && text.contains(&f.ids[2]), "the others are still there");
+        crate::studies::remove_study(&f.state, &f.study.id, false).unwrap();
+        assert!(!kept.exists());
+        // A damaged one cannot be taken apart: it goes when it names the interview.
+        fs::write(f.root.join(JOURNAL), format!(r#"{{"study":"","interviews":[["{}","#, f.ids[1])).unwrap();
+        let kept = set_aside(&f.root).unwrap();
+        crate::commands::delete_project_files(&f.state, &f.ids[2]).unwrap();
+        assert!(kept.exists());
+        crate::commands::delete_project_files(&f.state, &f.ids[1]).unwrap();
+        assert!(!kept.exists());
     }
 
     #[test]

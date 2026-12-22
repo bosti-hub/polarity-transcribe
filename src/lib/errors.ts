@@ -6,6 +6,8 @@
 const WINDOWS = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 const KNOWN_ERRORS: [RegExp, nl: string, en: string][] = [
   [WINDOWS ? /os error (112|39)\)/ : /os error 28\)/, "De schijf is vol. Maak ruimte en probeer het opnieuw.", "The disk is full. Free up space and try again."],
+  // Replacing a file that Word has open fails with this number too, not with 32.
+  [WINDOWS ? /could not replace [\s\S]*os error 5\)/ : /(?!)/, "Dit bestand kan niet worden vervangen. Is het nog open in een ander programma, zoals Word? Sluit het daar en probeer het opnieuw.", "This file cannot be replaced. Is it still open in another program, such as Word? Close it there and try again."],
   [WINDOWS ? /os error 5\)/ : /os error (13|1)\)/, "Geen toegang tot dit bestand of deze map.", "No access to this file or folder."],
   // Windows only: a number that does not occur elsewhere, so it never matches there.
   [WINDOWS ? /os error 32\)/ : /(?!)/, "Dit bestand is nog open in een ander programma. Sluit het daar en probeer het opnieuw.", "This file is still open in another program. Close it there and try again."],

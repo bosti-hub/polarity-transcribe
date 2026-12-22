@@ -26,7 +26,7 @@ Always plan to proofread the transcript against the audio. Names, accents and ov
 :::
 
 ::: tip Look around in an example first
-Choose {ui:welcome.practice} on first launch or in the sidebar. The English interview includes synthetic voices, a transcript and codes. Neither this example nor {ui:welcome.text} needs a speech model. The tour opens after your first choice and can be replayed from {ui:help.title}.
+Choose {ui:welcome.practice} on first launch or in the sidebar. The English interview includes synthetic voices, a transcript and codes. Neither this example nor {ui:welcome.text} needs a speech model. The tour opens when you start by practising or go to the library, and you can always open it with {ui:tutorial.open} in the sidebar.
 :::
 
 ::: tip Start with a short test clip

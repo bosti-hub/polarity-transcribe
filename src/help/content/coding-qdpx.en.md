@@ -14,7 +14,7 @@ REFI-QDA (`.qdpx`) is an open exchange format for qualitative research. Use it t
 ### Exporting
 
 1. Open your study and go to {ui:library.tabCodes}, {ui:library.tabAnalysis} or {ui:library.tabCoders}.
-2. Keep {ui:export.anonymize} on (on by default when rules exist) and click {ui:studyCoding.exportWork}.
+2. Keep {ui:export.anonymize} on (on by default when rules exist) and click {ui:studyCoding.exportWork} (in {ui:library.tabCodes} under {ui:codebook.more}).
    This also works before anything is coded: the codebook and the interviews go along, so a fellow coder can start with the same codebook.
 3. Save the `.qdpx` file. You can also include `.qdpx` via {ui:studyExport.title} with {ui:studyExport.qdpx} switched on ([[export-study]]).
 4. Only need the codebook? In {ui:library.tabCodes}, choose {ui:codebookExport.button} and then {ui:codebookExport.qdc}. That file holds the codes, subcodes, descriptions and memos, without interviews.

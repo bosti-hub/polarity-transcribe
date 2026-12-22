@@ -407,6 +407,7 @@ pub fn delete_project_files(state: &AppState, id: &str) -> CmdResult<()> {
     let lock = state.store.lock(&id);
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     crate::coding_edit::check_pending(state)?;
+    crate::coding_edit::forget(&state.data_dir, &id).map_err(err)?;
     state.store.delete(&id).map_err(err)
 }
 
