@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Polarity Transcribe in your research, please cite it as below, with the version you used (Settings > About)."
+type: software
+title: "Polarity Transcribe"
+abstract: "A free, open-source desktop app for light qualitative research: transcribing, coding and analysing interviews on your own computer."
+authors:
+  - family-names: Bos
+    given-names: Floris
+version: 1.0.1
+license: MIT
+repository-code: "https://github.com/bosti-hub/polarity-transcribe"
+url: "https://github.com/bosti-hub/polarity-transcribe"
+keywords:
+  - qualitative research
+  - interview transcription
+  - coding
+  - REFI-QDA
+  - speech recognition

@@ -207,6 +207,15 @@ export function readQdpx(bytes: Uint8Array): QdaProject {
   return { name: project.attrs.name ?? "", origin: project.attrs.origin ?? "", codes, sources, skipped, coders };
 }
 
+/** Reads a REFI-QDA codebook (.qdc): only codes, as a project without texts. `name`: of the file. */
+export function readQdc(bytes: Uint8Array, name: string): QdaProject {
+  const book = parseXml(decode(bytes));
+  if (book.name !== "CodeBook") throw new Error("not a REFI-QDA codebook");
+  const codes: QdaCode[] = [];
+  flattenCodes(child(book, "Codes"), undefined, "", codes);
+  return { name, origin: book.attrs.origin ?? "", codes, sources: [], skipped: 0, coders: [] };
+}
+
 /**
  * Leaves out the codes that only mark annotations such as "[lacht]" (as this app exports them):
  * they are already in the text, and do not belong in the codebook.

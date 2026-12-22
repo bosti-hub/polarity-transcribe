@@ -63,6 +63,9 @@ export function Recordings({
     );
   }
 
+  // The transcript runs along the first recording's selection (see pipeline.rs).
+  const [first, second] = project.sources;
+  const longer = first && second ? second.trimEnd - second.trimStart - (first.trimEnd - first.trimStart) : 0;
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -92,6 +95,12 @@ export function Recordings({
           </button>
         )}
       </div>
+
+      {longer >= 60 && (
+        <Callout tone="warn" icon={<AlertTriangle />}>
+          {t("setup.secondLonger", { min: Math.round(longer / 60) })}
+        </Callout>
+      )}
 
       {stereo && stereo.stereo.kind !== "mono" && (
         <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4 sm:flex-row sm:items-center">

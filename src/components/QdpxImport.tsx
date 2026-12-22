@@ -7,10 +7,11 @@ import { Button, Callout, Dialog, Select, Spinner } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { loadLinkedTranscript } from "@/lib/link";
 import { MAX_CODES } from "@/lib/coding";
+import { stemOf } from "@/lib/batchPaths";
 import { useT } from "@/lib/i18n";
 import { lastInterviewLanguage } from "@/lib/languages";
 import { pickQdpxFile } from "@/lib/platform";
-import { codingsFrom, interviewFrom, mergeCodebook, placeSelections, readQdpx, suggestInterview, withoutAnnotations, type QdaProject } from "@/lib/qdpxImport";
+import { codingsFrom, interviewFrom, mergeCodebook, placeSelections, readQdc, readQdpx, suggestInterview, withoutAnnotations, type QdaProject } from "@/lib/qdpxImport";
 import { useApp } from "@/lib/store";
 import type { Project, Study, Transcript } from "@/lib/types";
 
@@ -57,8 +58,11 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
     setError(null);
     setQda(null);
     try {
-      const project = withoutAnnotations(readQdpx(await api.readFileBytes(picked)));
-      if (project.sources.length === 0) throw new Error(t("qdpxImport.noText"));
+      const bytes = await api.readFileBytes(picked);
+      // A codebook on its own (.qdc) is plain XML, a project a ZIP file.
+      const codebook = /\.qdc$/i.test(picked);
+      const project = withoutAnnotations(codebook ? readQdc(bytes, stemOf(picked)) : readQdpx(bytes));
+      if (codebook ? project.codes.length === 0 : project.sources.length === 0) throw new Error(t(codebook ? "qdpxImport.noCodes" : "qdpxImport.noText"));
       setQda(project);
       setApart(project.coders.some((c) => !looksLikeDefaultSelf(c)));
       const loaded = study ? await Promise.all(inStudy.map(async (p) => ({ id: p.id, name: p.name, transcript: await loadLinkedTranscript(p.id) }))) : [];
@@ -130,7 +134,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
       }
       void refreshStudies();
       bumpLibrary();
-      toast(t("qdpxImport.done", { codes: merged.added, codings, interviews }), "ok");
+      toast(qda.sources.length ? t("qdpxImport.done", { codes: merged.added, codings, interviews }) : t("qdpxImport.doneCodes", { codes: merged.added }), "ok");
       if (unplaced > 0) toast(t("qdpxImport.unplaced", { n: unplaced }), "info");
       onClose();
     } catch (e) {
@@ -140,6 +144,7 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
     }
   };
 
+  const onlyCodes = qda?.sources.length === 0;
   const selections = qda?.sources.reduce((n, s) => n + s.selections.length, 0) ?? 0;
   return (
     <Dialog
@@ -172,7 +177,9 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
         {qda && candidates && (
           <>
             <Callout tone="ok">
-              {t("qdpxImport.summary", { name: qda.name || "—", origin: qda.origin || "?", codes: qda.codes.length, sources: qda.sources.length, selections })}
+              {onlyCodes
+                ? t("qdpxImport.summaryCodes", { name: qda.name || "—", origin: qda.origin || "?", codes: qda.codes.length })
+                : t("qdpxImport.summary", { name: qda.name || "—", origin: qda.origin || "?", codes: qda.codes.length, sources: qda.sources.length, selections })}
               {qda.skipped > 0 && <> {t("qdpxImport.skipped", { n: qda.skipped })}</>}
             </Callout>
             {qda.coders.length > 0 && (
@@ -184,8 +191,12 @@ export function QdpxImportDialog({ open, study, projects, onClose }: { open: boo
                 </span>
               </label>
             )}
-            <p className="text-[13px] text-fg-2">{study ? t("qdpxImport.intoStudy", { name: study.name }) : t("qdpxImport.newStudy", { name: qda.name || t("qdpxImport.studyName") })}</p>
-            <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
+            <p className="text-[13px] text-fg-2">
+              {study
+                ? t(onlyCodes ? "qdpxImport.intoCodebook" : "qdpxImport.intoStudy", { name: study.name })
+                : t(onlyCodes ? "qdpxImport.newCodebook" : "qdpxImport.newStudy", { name: qda.name || t("qdpxImport.studyName") })}
+            </p>
+            <ul className={onlyCodes ? "hidden" : "flex flex-col divide-y divide-line rounded-xl border border-line"}>
               {qda.sources.map((s) => (
                 <li key={s.guid} className="flex items-center gap-3 px-3 py-2">
                   <div className="min-w-0 flex-1">

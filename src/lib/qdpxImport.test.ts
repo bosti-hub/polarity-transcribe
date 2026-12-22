@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { buildQdpx, codeGuids } from "../export/qdpx";
+import { buildQdc, buildQdpx, codeGuids } from "../export/qdpx";
 import { anonymizeCodes, anonymizeTranscript } from "./anonymize";
-import { codingsFrom, interviewFrom, mergeCodebook, nearestColor, placeSelections, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
+import { codingsFrom, interviewFrom, mergeCodebook, nearestColor, placeSelections, readQdc, readQdpx, suggestInterview, withoutAnnotations } from "./qdpxImport";
 import { unescapeXml } from "./xml";
 import type { Code, Item, Project, Study, Transcript } from "./types";
 
@@ -190,6 +190,7 @@ describe("reading a REFI-QDA project back", () => {
 
   it("refuses a file that is not a REFI-QDA project", () => {
     expect(() => readQdpx(zipSync({ "a.txt": strToU8("x") }))).toThrow(/REFI-QDA/);
+    expect(() => readQdc(strToU8("<Project/>"), "x")).toThrow(/codebook/);
   });
 
   it("keeps a code's description when it has one", () => {
@@ -348,5 +349,27 @@ describe("files of other programs", () => {
     const counted = candidates.map((c) => ({ ...c, transcript: Object.defineProperty({ ...c.transcript }, "speakers", { get: () => (read++, []) }) as Transcript }));
     expect(suggestInterview({ guid: "t", name: "", text: words(3000, 12).join(" "), selections: [] }, counted)).toEqual({ id: "i11", found: 1 });
     expect(read).toBe(1);
+  });
+});
+
+describe("a codebook on its own (.qdc)", () => {
+  it("comes back as it was exported", () => {
+    const code = (id: string, name: string, parent = ""): Code => ({ id, name, description: `Over ${name} & <meer>`, color: 3, memo: "", parent }) as Code;
+    const book = [code("a", "Werkdruk"), code("b", "Nachtdienst", "a"), code("c", "Waardering")];
+    const read = readQdc(buildQdc(book, "1.0.1"), "Mijn codeboek");
+    expect([read.name, read.sources, read.coders]).toEqual(["Mijn codeboek", [], []]);
+    const merged = mergeCodebook([code("z", "waardering")], withoutAnnotations(read).codes);
+    // The one that was there already is not doubled.
+    expect(merged.added).toBe(2);
+    expect(merged.codes.map((c) => c.name)).toEqual(["waardering", "Werkdruk", "Nachtdienst"]);
+    expect(merged.codes[2].parent).toBe(merged.codes[1].id);
+    expect(merged.codes[1].description).toBe("Over Werkdruk & <meer>");
+  });
+
+  it("reads one from another program, with a byte order mark and deeper levels", () => {
+    const xml = '\ufeff<?xml version="1.0" encoding="utf-8"?><CodeBook xmlns="urn:QDA-XML:codebook:1.0" origin="ATLAS.ti"><Codes><Code guid="1" name="A" isCodable="true"><Description>x</Description><Code guid="2" name="B" isCodable="true"><Code guid="3" name="C" isCodable="true"/></Code></Code></Codes><Sets/></CodeBook>';
+    const read = readQdc(strToU8(xml), "x");
+    expect(read.origin).toBe("ATLAS.ti");
+    expect(read.codes.map((c) => [c.name, c.parent])).toEqual([["A", undefined], ["B", "1"], ["B / C", "1"]]);
   });
 });

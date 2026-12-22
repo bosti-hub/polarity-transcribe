@@ -52,7 +52,7 @@ export async function pickFolder(start?: string | null): Promise<string | null> 
 export async function pickQdpxFile(): Promise<string | null> {
   if (!isTauri) return "C:/mock/Werkdruk uit MAXQDA.qdpx";
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ multiple: false, filters: [{ name: "REFI-QDA", extensions: ["qdpx"] }] });
+  const picked = await open({ multiple: false, filters: [{ name: "REFI-QDA", extensions: ["qdpx", "qdc"] }] });
   return typeof picked === "string" ? picked : null;
 }
 
