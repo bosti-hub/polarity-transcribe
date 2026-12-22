@@ -46,7 +46,7 @@ Polarity Transcribe covers the essentials of qualitative coding for small studie
 
 - A shared codebook per study with descriptions, colours, one level of subcodes and memos ([[coding-codebook]]).
 - Coding in the transcript while listening to the recording ([[coding-in-editor]]).
-- Help from a language model of your choice by copy and paste, where you review every proposal ([[coding-llm]]).
+- Help from a language model of your choice by copy and paste, where you review every proposal. This is off until you switch it on yourself ([[coding-llm]]).
 - Coding with a second coder, computing agreement and Cohen's kappa, and settling differences ([[coding-two-coders]]).
 - Reading passages per code, viewing a matrix, checking co-occurring codes and running queries ([[coding-analysis]]).
 

@@ -32,7 +32,7 @@ Naast de status kan een tweede, omlijnd label staan. Dat zet de app zelf, uit de
 - **{ui:codingStage.codebook}** — het hele interview is gecodeerd met het codeboek en van eerdere modelrondes staat er niets meer.
 - **{ui:codingStage.coded}** — met de hand gecodeerd, of door een taalmodel aangevuld. Of dat af is, kan de app niet weten: zet het interview dan op {ui:interview.review_done}.
 
-Staan er meer dan drie interviews in het overzicht of in een studie, dan verschijnt bovenaan automatisch een filterbalk. Je filtert daar op status (of kiest {ui:library.filterAll}), op {ui:library.tags} en met het vak {ui:home.search}. Met {ui:library.clearFilters} zie je weer alles.
+Staan er meer dan drie interviews in het overzicht of in een studie, dan verschijnt bovenaan automatisch een filterbalk. Je filtert daar op status (of kiest {ui:library.filterAll}), op {ui:library.tags} en met het vak {ui:home.search}. Vindt het filter niets, dan zie je met {ui:library.clearFilters} weer alles.
 
 ::: beginner Verschil tussen de twee markeringen
 {ui:editor.scReviewed} is een boekenlegger *binnen* één interview, zodat je de volgende dag meteen ziet waar je moet verderlezen. {ui:interview.review} is de status van het *hele* interview in de bibliotheek en in je studie.

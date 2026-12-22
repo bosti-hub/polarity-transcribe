@@ -15,7 +15,7 @@ On a single recording, Polarity Transcribe can tell up to eight speakers apart. 
 2. In {ui:setup.title}, under {ui:setup.speakers}, choose {ui:setup.group}.
 3. In the dropdown next to it, pick the total number of speakers (4 to 8). **Count the moderator too.**
 4. Trim away small talk before and after the discussion under {ui:setup.trimTitle}, then click {ui:setup.toOptions}.
-5. If you are working inside a study, you can link multiple participants under {ui:interview.title} using {ui:interview.addParticipant}.
+5. If you are working inside a study, you can link multiple participants under {ui:interview.title} using {ui:interview.addParticipantHint}.
 6. Click {ui:setup.start}, then review and rename the speakers in the editor's {ui:editor.speakers} panel ([[check-speakers]]).
 
 ::: beginner Why do I have to enter the number of speakers myself?

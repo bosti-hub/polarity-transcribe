@@ -22,7 +22,7 @@ Via het tandwiel ({ui:common.settings}) pas je de app aan. Elke wijziging werkt 
 
 ## Updates
 
-Bij het opstarten controleert de app via GitHub of er een nieuwe versie is. Verschijnt er een melding op het startscherm, klik dan op {ui:update.now} (niet tijdens een lopende transcriptie). De update wordt op handtekening gecontroleerd; projecten en instellingen blijven bewaard. Zet {ui:settings.checkUpdates} uit om volledig offline te werken.
+Bij het opstarten controleert de app via GitHub of er een nieuwe versie is. Verschijnt er een melding op het startscherm, klik dan op {ui:update.now} (niet terwijl er een transcriptie, opname, batch of import loopt). De update wordt op handtekening gecontroleerd; projecten en instellingen blijven bewaard. Zet {ui:settings.checkUpdates} uit om volledig offline te werken.
 
 Heb je de app uit de **Microsoft Store**? Dan houdt de Store hem bij en zoekt de app zelf niet naar updates.
 
@@ -30,15 +30,15 @@ Heb je de app uit de **Microsoft Store**? Dan houdt de Store hem bij en zoekt de
 
 Projecten, afgeleide audiokopieën, modellen en instellingen staan lokaal in de {ui:settings.dataFolder}:
 
-- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een roaming profile). De Store-versie gebruikt dezelfde map: je studies blijven staan als je de app verwijdert of overstapt tussen de versie van GitHub en die uit de Store. Wil je alles weg, verwijder dan ook deze map ({ui:settings.openFolder}).
+- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (lokaal, synchroniseert niet met een roaming profile). De Store-versie gebruikt dezelfde map: je studies blijven staan als je de app verwijdert of overstapt tussen de versie van GitHub en die uit de Store. Alleen als je bij het verwijderen van de GitHub-versie aanvinkt dat ook de app-gegevens weg moeten, verdwijnt alles, ook opnames die nergens anders staan. Wil je alles weg, verwijder dan ook deze map ({ui:settings.openFolder}).
 - **Mac:** `~/Library/Application Support/nl.polarity.transcribe`.
 
-Geïmporteerde opnames worden nooit verplaatst of aangepast. Alleen bij een in de app opgenomen online interview is het bestand in de projectmap de enige kopie; exporteer die eerst als je hem wilt bewaren.
+Geïmporteerde opnames worden nooit verplaatst of aangepast. Alleen bij een opname die je in de app maakte, online of in dezelfde ruimte, is het bestand in de projectmap de enige kopie; exporteer die eerst als je hem wilt bewaren.
 
 ## Interviews, opnames en studies verwijderen
 
-1. **Interview:** open {ui:home.more} naast het interview > {ui:common.delete} > {ui:home.deleteConfirm}. Het transcript en de afgeleide audiokopieën verdwijnen; originele geïmporteerde opnames en exports blijven staan (bij een in de app opgenomen online interview verdwijnt de opname wel mee).
-2. **Opname vóór transcriberen:** klik in {ui:setup.title} op {ui:setup.removeFile} (het origineel blijft staan; bij een online interview dat in de app is opgenomen vraagt de app het eerst, want die opname is de enige kopie).
+1. **Interview:** open {ui:home.more} naast het interview > {ui:common.delete} > {ui:home.deleteConfirm}. Het transcript en de afgeleide audiokopieën verdwijnen; originele geïmporteerde opnames en exports blijven staan (een opname die je in de app maakte, verdwijnt wel mee).
+2. **Opname vóór transcriberen:** klik in {ui:setup.title} op {ui:setup.removeFile} (het origineel blijft staan; bij een opname die je in de app maakte vraagt de app het eerst, want die opname is de enige kopie).
 3. **Studie:** open {ui:home.more} naast de studie (of {ui:library.studySettings}) > {ui:study.delete}. Kies {ui:library.deleteStudyOnly} (interviews blijven onder {ui:library.all}, met hun codes) of {ui:library.deleteStudyAll}. Dat laatste vraagt de app nog een keer, met de mogelijkheid om eerst een ZIP te bewaren.
 
 ::: privacy Schijfversleuteling

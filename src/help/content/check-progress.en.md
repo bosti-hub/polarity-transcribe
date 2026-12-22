@@ -32,7 +32,7 @@ Next to the status there may be a second, outlined label. The app sets it itself
 - **{ui:codingStage.codebook}** — the whole interview is coded with the codebook and nothing of earlier model rounds is left.
 - **{ui:codingStage.coded}** — coded by hand, or filled in by a language model. Whether that is finished the app cannot know: set the interview to {ui:interview.review_done} then.
 
-Whenever the library or a study holds more than three interviews, a filter bar appears automatically at the top. Filter by status (or choose {ui:library.filterAll}), by {ui:library.tags} and with {ui:home.search}. Click {ui:library.clearFilters} to show everything again.
+Whenever the library or a study holds more than three interviews, a filter bar appears automatically at the top. Filter by status (or choose {ui:library.filterAll}), by {ui:library.tags} and with {ui:home.search}. When the filter finds nothing, click {ui:library.clearFilters} to show everything again.
 
 ::: beginner Difference between the two markers
 {ui:editor.scReviewed} is a bookmark *inside* one interview so you know where to pick up tomorrow. {ui:interview.review} tracks the stage of the *whole* interview across the library and your study.

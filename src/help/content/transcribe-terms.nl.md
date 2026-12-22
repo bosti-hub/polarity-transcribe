@@ -29,6 +29,6 @@ Zie je tijdens het controleren van je eerste interview een vakterm of plaatsnaam
 ::: expert Prioriteit en de promptlimiet
 - **Volgorde en ruimte:** Whisper leest per fragment hooguit 224 prompt-tokens en laat het begin van een te lange prompt stilzwijgend weg. Daarom houdt de app een budget van ongeveer **330 tekens** aan voor termen (zodat er genoeg ruimte overblijft voor de voorgaande zin en het woordelijk voorbeeld).
 - **Specifiek gaat voor:** de app vult dat budget op volgorde van specifiek naar algemeen: eerst de termen van het interview, dan die van de studie, en als laatste {ui:settings.wordList}. Past een lange term niet meer, dan wordt die overgeslagen; een kortere term erna kan nog wel meekomen.
-- **Selectie in de editor:** de knop {ui:editor.addTerm} verschijnt bij een selectie van maximaal 4 woorden (tot 40 tekens) met een hoofdletter, een cijfer of minstens 6 tekens.
+- **Selectie in de editor:** de knop {ui:editor.addTerm} verschijnt bij een selectie van maximaal 4 woorden (tot 40 tekens) met een hoofdletter, een cijfer of minstens 6 tekens. Staat het paneel {ui:coding.title} open, dan zie je bij een selectie alleen {ui:coding.pick}. Open een ander paneel, zoals {ui:editor.speakers}, om {ui:editor.addTerm} te zien.
 - **Pseudonimiseren en batch:** termen uit de namenlijst worden ook meegenomen bij {ui:check.title} ([[privacy-pseudonyms]]). In {ui:batch.title} kun je een eigen {ui:batch.glossary} voor de hele batch invullen.
 :::

@@ -15,7 +15,7 @@ Op één opname kan Polarity Transcribe tot acht sprekers uit elkaar houden. Zo 
 2. Kies in {ui:setup.title} onder {ui:setup.speakers} voor {ui:setup.group}.
 3. Kies in de keuzelijst ernaast het totale aantal sprekers (4 tot en met 8). **Tel de gespreksleider mee.**
 4. Snijd eventueel het binnenkomen en napraten weg onder {ui:setup.trimTitle} en klik op {ui:setup.toOptions}.
-5. Werk je in een studie, dan kun je onder {ui:interview.title} met {ui:interview.addParticipant} meerdere deelnemers aan hetzelfde interview koppelen.
+5. Werk je in een studie, dan kun je onder {ui:interview.title} met {ui:interview.addParticipantHint} meerdere deelnemers aan hetzelfde interview koppelen.
 6. Start de transcriptie met {ui:setup.start} en controleer daarna in de editor de sprekerlabels via het paneel {ui:editor.speakers} ([[check-speakers]]).
 
 ::: beginner Waarom moet ik het aantal sprekers zelf invullen?

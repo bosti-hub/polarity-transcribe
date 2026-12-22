@@ -20,13 +20,13 @@ In the editor you can rename speakers and fix turns or short replies that ended 
 
 - **Split a turn.** Place the cursor where the next speaker begins and press {Enter}. The paragraph splits into two turns; click the new turn's speaker label to pick the right speaker.
 - **Merge turns.** Place the cursor at the very start of a turn and press {Backspace}. Its text merges into the turn above it.
-- **Reassign part of a turn with {ui:editor.saidBy}.** Select one or more words inside another speaker's turn. A {ui:editor.saidBy} button appears below your selection. Pick the right speaker:
+- **Reassign part of a turn with {ui:editor.saidBy}.** Select one or more words inside another speaker's turn. A {ui:editor.saidBy} button appears below your selection (not while the {ui:coding.title} panel is open: {ui:coding.pick} is there instead). Pick the right speaker:
   - **One sentence** stays inline as a bracketed reply, for example `[Interviewer: yes, right]`. Annotations, pauses and other replies in the selection stay too, right after it; filler sounds such as `[um]` in it are left out.
   - **More than one sentence** is split out into a turn of its own.
   - **The whole paragraph** selected? That changes the speaker of the entire turn.
 
 ::: beginner How speakers are named automatically in a study
-When a two-speaker interview belongs to a study, the app names the speakers automatically after transcribing: whoever asks the questions gets the {ui:study.interviewerLabel} from {ui:library.studySettings} (by default `Interviewer`), and the other speaker gets the interview's participant code (such as `P01`). Always check while proofreading that the two roles are not swapped.
+When a two-speaker interview belongs to a study, the app names the speakers automatically after transcribing when it is clear who asks the questions: that speaker gets the {ui:study.interviewerLabel} from {ui:library.studySettings} (by default `Interviewer`), and the other speaker gets the interview's participant code (such as `P01`). When it is not clear, they stay `Speaker 1` and `Speaker 2` and you fill in the names yourself. Always check while proofreading that the two roles are not swapped.
 :::
 
 ::: expert Details and voice recognition

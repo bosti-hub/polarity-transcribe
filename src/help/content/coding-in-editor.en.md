@@ -12,7 +12,7 @@ You code an interview right in the editor, next to the recording. Coded passages
 ## Steps
 
 1. Open an interview and click the {ui:coding.title} panel on the right.
-2. Add a code in the box at the bottom and click the plus button ({ui:coding.add}), if your codebook is still empty.
+2. Add a code in the box above the list of codes and click the plus button ({ui:coding.add}), if your codebook is still empty.
 3. Select a stretch of text in the transcript. The app automatically expands your selection to whole words.
 4. Click {ui:coding.pick}, which appears next to your selection, and pick a code (the codes are in codebook order; type to search, or type a new name to make that code at once). You can also click **+** next to the code in the panel. The first time you code, the app asks for {ui:coding.askTitle}. Enter your name and click {ui:coding.askSave}, or choose {ui:coding.askSkip}.
 5. Click a code's name to expand it. There you can edit its {ui:coding.name}, {ui:coding.description}, {ui:coding.color}, {ui:coding.memo} and {ui:coding.under}, and see all {ui:coding.passages}.
@@ -29,5 +29,5 @@ You can code the same piece of text as many times as you need, with different co
 - **Inside or outside a study:** in a study, all interviews share one codebook. Outside a study, codes belong to that interview only; if you move it into a study later, its codes are automatically added to the study's codebook.
 - **Coder name:** your name is stored with every coding and can be changed later in {ui:common.settings} under {ui:settings.coderName}.
 - **Several coders in one interview:** once more than one coder has coded an interview, {ui:coding.showOf} appears under {ui:coding.moreTools}, so you can filter by one coder or show {ui:studyCoding.allCoders}.
-- **Without a recording:** on an imported transcript without word timings, precise coding is limited; link the recording first if you have it ([[export-import-transcript]]).
+- **Without a recording:** you code an imported transcript without a recording just as precisely, on the words you select. Only listening along has to wait until you link the recording; your codes then stay ([[export-import-transcript]]).
 :::

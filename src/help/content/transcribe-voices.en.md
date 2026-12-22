@@ -33,5 +33,5 @@ A voice print is 256 numbers (not audio; speech cannot be played back from it), 
 ::: expert Requirements and thresholds
 - **Requirements:** the local speaker model (27 MB) and decoded audio (not available for ZIP-imported interviews without recordings).
 - **Learning:** at least 20 s of clean interviewer speech with consistency ≥ 0.80. Up to the 30 newest prints per study are kept.
-- **Matching:** automatic naming requires score ≥ 0.60, at least 30 s of speech and a 0.15 margin over other speakers; scores from 0.45 to 0.60 ask for confirmation in the editor. In two-speaker interviews, the other speaker receives the participant code automatically.
+- **Matching:** automatic naming requires score ≥ 0.60, at least 30 s of speech and a 0.15 margin over other speakers; a score of at least 0.45 that does not meet all three asks for confirmation in the editor. In two-speaker interviews, the other speaker receives the participant code automatically.
 :::

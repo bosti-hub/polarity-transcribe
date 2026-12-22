@@ -31,7 +31,7 @@ Languages marked {ui:common.lessReliable} do work, but the speech model makes no
 :::
 
 ::: expert Automatic language check and unsupported scripts
-- **Automatic language check:** at the start of every new transcription, the app listens to the opening speech chunks and checks them against all 30 languages. If the interview was accidentally set to the wrong language, the app switches automatically and shows a notice in the editor while keeping the label language unchanged.
+- **Automatic language check:** at the start of every new transcription, the app listens to the opening speech chunks and checks them against all 30 languages. If the interview was accidentally set to the wrong language, the app switches automatically and says so in the editor's {ui:editor.info} panel, while keeping the label language unchanged.
 - **Why are some languages missing?** The app currently supports only languages written left-to-right with spaces between words. Languages without word spaces (such as Chinese, Japanese and Thai) and right-to-left scripts (such as Arabic, Hebrew, Persian and Urdu) are not supported yet.
 - **Spell check:** the optional spell check in the editor depends on the dictionaries installed on your operating system.
 :::

@@ -21,7 +21,7 @@ Together with the speech model, the app downloads a small speaker model (27 MB) 
 
 ## Steps
 
-1. Open {ui:common.settings} and scroll to {ui:settings.transcription} under {ui:models.title}. (On the welcome screen, click {ui:models.moreOptions} to reveal the other models alongside {ui:models.standard}.)
+1. Open {ui:common.settings} and scroll to {ui:models.title} under {ui:settings.transcription}. (On the welcome screen, click {ui:models.moreOptions} to reveal the other models alongside {ui:models.standard}.)
 2. Click {ui:models.download} on the model you want. While downloading, you can click {ui:models.pause} and continue later with {ui:models.resume}.
 3. Once downloaded, the app checks the file automatically ({ui:models.verifying}).
 4. If you have more than one model installed, click {ui:models.use} to switch. To free disk space, open {ui:models.more} > {ui:models.remove}.
@@ -35,5 +35,5 @@ The app downloads speech models from Hugging Face and the speaker model from Git
 :::
 
 ::: expert Installing without internet access
-Working on a computer that must stay offline? Download the `.bin` speech model and the `.onnx` speaker model on another computer, copy them over and click {ui:models.importFile} under {ui:models.title} twice — once for each file. Direct download URLs are listed in the project README. Transcription requires a 64-bit processor with AVX2 on Windows, or an Apple Silicon Mac (M1 or newer).
+Working on a computer that must stay offline? Download the `.bin` speech model and the `.onnx` speaker model on another computer, copy them over and click {ui:models.importFile} under {ui:models.title} twice — once for each file. Direct download URLs for the {ui:models.standard} model and the speaker model are listed in the project README. Transcription requires a 64-bit processor with AVX2 on Windows, or an Apple Silicon Mac (M1 or newer).
 :::

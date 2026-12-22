@@ -46,7 +46,7 @@ Polarity Transcribe dekt de basis van kwalitatief coderen voor kleine studies (z
 
 - Een gedeeld codeboek per studie met beschrijvingen, kleuren, één laag subcodes en memo's ([[coding-codebook]]).
 - Coderen in het transcript terwijl je meeluistert met de opname ([[coding-in-editor]]).
-- Hulp van een taalmodel naar keuze via kopiëren en plakken, waarbij jij elk voorstel beoordeelt ([[coding-llm]]).
+- Hulp van een taalmodel naar keuze via kopiëren en plakken, waarbij jij elk voorstel beoordeelt. Dit staat uit tot je het zelf aanzet ([[coding-llm]]).
 - Samen coderen met een tweede codeur, overeenstemming en Cohens kappa berekenen en verschillen bijleggen ([[coding-two-coders]]).
 - Fragmenten lezen, een matrix bekijken, samen voorkomende codes opzoeken en zoeken met voorwaarden ([[coding-analysis]]).
 

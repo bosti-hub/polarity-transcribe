@@ -34,6 +34,6 @@ This stops incoming calls or notification chimes from interrupting the recording
 ::: expert Bleed, overlap and limits
 - **One microphone per speaker:** the app removes bleed picked up from the other speaker (down to a single word) and marks genuinely simultaneous speech as `[overlapping]`.
 - **Both microphones hear everyone equally** (for example two phones sitting close together on a table): the app separates speakers by which microphone the sound reaches first, and notifies you in the editor.
-- **Single-track stretch:** any part covered by only one of the two recordings is assigned to speaker 1.
+- **Single-track stretch:** a part that only the first recording covers is assigned to speaker 1. A part that only the second recording covers (the first one started later or stopped earlier) is not transcribed: in that case open the longest recording first and add the other with {ui:setup.addSecond}. The app warns you when the second recording is at least a minute longer.
 - **Checking in the editor:** the {ui:editor.info} panel shows sync offset, clock drift (ppm) and microphone separation (dB). During playback you can listen to track 1, track 2 or {ui:editor.listenBoth}.
 :::

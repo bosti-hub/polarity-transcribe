@@ -11,7 +11,7 @@ Want to transcribe a recording right away and see how the app works? Follow thes
 
 ## Steps
 
-1. **Install a speech model** (first time only). Choose {ui:welcome.audio}. The app offers the {ui:models.standard} model. Click {ui:models.download}. If you skipped that step, open {ui:common.settings} and install a model there (see [[start-model]]).
+1. **Install a speech model** (first time only). Choose {ui:welcome.audio}. The app offers the {ui:models.standard} model. Click {ui:models.download} and then {ui:welcome.start}; the {ui:home.new} window then opens by itself and you continue at step 3. If you skipped that step, open {ui:common.settings} and install a model there (see [[start-model]]).
 2. **Add your recording.** On the start screen, click {ui:home.new} (or {ui:library.newInterview} inside a study). You can also drag an audio or video file straight onto the window.
 3. **Choose the kind of recording.** Pick {ui:library.kindConversation} for an interview or {ui:library.kindLecture} for a single speaker, then select your file.
 4. **Check audio and speakers.** In {ui:setup.title}, adjust {ui:setup.speakers} if needed and trim any small talk at the start or end on the waveform. Then click {ui:setup.toOptions}.

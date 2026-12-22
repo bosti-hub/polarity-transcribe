@@ -20,13 +20,13 @@ In de editor kun je namen van sprekers aanpassen en beurten rechtzetten die bij 
 
 - **Splitsen.** Zet de cursor waar de andere spreker begint en druk op {Enter}. De alinea splitst in twee beurten; klik daarna op de sprekernaam van de nieuwe beurt om de spreker te kiezen.
 - **Samenvoegen.** Zet de cursor helemaal aan het begin van een beurt en druk op {Backspace}. De tekst voegt samen met de beurt erboven.
-- **Een stukje toewijzen met {ui:editor.saidBy}.** Selecteer één of meer woorden in een beurt van iemand anders. Onder de selectie verschijnt {ui:editor.saidBy}. Kies de juiste spreker:
+- **Een stukje toewijzen met {ui:editor.saidBy}.** Selecteer één of meer woorden in een beurt van iemand anders. Onder de selectie verschijnt {ui:editor.saidBy} (niet als het paneel {ui:coding.title} open staat: daar staat dan {ui:coding.pick}). Kies de juiste spreker:
   - **Eén zin** blijft in de alinea staan als korte reactie tussen haken, bijvoorbeeld `[Interviewer: ja, klopt]`. Notaties, stiltes en andere reacties in de selectie blijven ook staan, direct erachter; opvulklanken zoals `[uhm]` erin vallen weg.
   - **Meer dan één zin** wordt automatisch uit de alinea geknipt tot een eigen beurt.
   - **De hele alinea** geselecteerd? Dan verandert de spreker van de hele beurt.
 
 ::: beginner Hoe namen automatisch worden ingevuld in een studie
-Hoort een interview met twee sprekers bij een studie, dan vult de app de sprekernamen al na het transcriberen in: wie de meeste vragen stelt krijgt de {ui:study.interviewerLabel} uit {ui:library.studySettings} (standaard `Interviewer`), en de ander krijgt de deelnemercode van het interview (zoals `R01`). Controleer bij het nakijken altijd even of de rollen goed om staan.
+Hoort een interview met twee sprekers bij een studie, dan vult de app de sprekernamen al na het transcriberen in als duidelijk is wie de vragen stelt: die krijgt de {ui:study.interviewerLabel} uit {ui:library.studySettings} (standaard `Interviewer`), en de ander krijgt de deelnemercode van het interview (zoals `R01`). Is het niet duidelijk, dan blijven het `Spreker 1` en `Spreker 2` en vul je de namen zelf in. Controleer bij het nakijken altijd even of de rollen goed om staan.
 :::
 
 ::: expert Details en stemherkenning

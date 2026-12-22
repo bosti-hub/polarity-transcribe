@@ -34,7 +34,7 @@ De vorige tekst wordt bewaard. Klik op {ui:corrected.undo} in de melding, of lat
 
 ## Een REFI-QDA-project (.qdpx) importeren
 
-1. Kies onder {ui:library.bringIn} voor {ui:qdpxImport.entryShort} (of klik in een studie op {ui:qdpxImport.button} onder {ui:library.tabCodes} of {ui:library.tabCoders}).
+1. Kies onder {ui:library.bringIn} voor {ui:qdpxImport.entryShort} (of klik in een studie op {ui:qdpxImport.button}, bovenaan {ui:library.tabCoders} of in {ui:library.tabCodes} onder {ui:codebook.more}).
 2. Kies met {ui:qdpxImport.choose} een `.qdpx`-bestand uit ATLAS.ti, MAXQDA, NVivo, QualCoder of deze app.
 3. Controleer per tekstdocument de koppeling aan een bestaand interview, of kies {ui:qdpxImport.asNew} of {ui:qdpxImport.skip}. Geef bij andere codeurs aan of je ze apart wilt bewaren (zie [[coding-two-coders]]) en klik op {ui:qdpxImport.run}.
 

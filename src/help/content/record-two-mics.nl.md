@@ -34,6 +34,6 @@ Zo voorkom je dat een binnenkomend telefoontje of melding de opname onderbreekt 
 ::: expert Overspraak, overlap en grenzen
 - **Elke spreker bij eigen microfoon:** de app filtert woorden weg die een microfoon alleen van de ander opving (tot op één woord) en markeert tegelijk spreken als `[door elkaar]`.
 - **Beide microfoons horen iedereen even hard** (bijvoorbeeld twee telefoons dicht bij elkaar op tafel): de app onderscheidt sprekers dan op basis van waar het geluid het eerst aankomt, en meldt dat in de editor.
-- **Eenzijdig stuk:** een gedeelte dat maar op één van beide opnames staat, wordt aan spreker 1 toegewezen.
+- **Eenzijdig stuk:** wat alleen op de eerste opname staat, wordt aan spreker 1 toegewezen. Wat alleen op de tweede opname staat (de eerste begon later of stopte eerder), wordt niet getranscribeerd: open dan de langste opname als eerste en voeg de andere toe met {ui:setup.addSecond}. De app waarschuwt als de tweede opname minstens een minuut langer is.
 - **Controle in de editor:** in het paneel {ui:editor.info} zie je het synchronisatieverschil, de klokafwijking (ppm) en het scheidingsverschil in dB. Bij het afspelen kies je per spoor of {ui:editor.listenBoth}.
 :::

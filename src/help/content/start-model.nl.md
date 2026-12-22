@@ -21,7 +21,7 @@ Samen met het spraakmodel downloadt de app een klein stemmodel (27 MB) om spreke
 
 ## Stappen
 
-1. Open {ui:common.settings} en ga naar {ui:settings.transcription} onder {ui:models.title}. (Bij de eerste start klik je op {ui:models.moreOptions} om naast {ui:models.standard} ook de andere modellen te zien.)
+1. Open {ui:common.settings} en ga naar {ui:models.title} onder {ui:settings.transcription}. (Bij de eerste start klik je op {ui:models.moreOptions} om naast {ui:models.standard} ook de andere modellen te zien.)
 2. Klik bij het gewenste model op {ui:models.download}. Tijdens het downloaden kun je op {ui:models.pause} klikken en later doorgaan met {ui:models.resume}.
 3. Na het downloaden controleert de app het bestand automatisch ({ui:models.verifying}).
 4. Heb je meerdere modellen geïnstalleerd, klik dan op {ui:models.use} om te wisselen. Via {ui:models.more} > {ui:models.remove} verwijder je een model weer om schijfruimte vrij te maken.
@@ -35,5 +35,5 @@ De app downloadt spraakmodellen van Hugging Face en het stemmodel van GitHub, ov
 :::
 
 ::: expert Offline installeren zonder internet
-Werk je op een computer die nooit aan internet mag? Download het gewenste `.bin`-modelbestand en het stemmodel (`.onnx`) op een andere computer, zet ze over en klik in {ui:models.title} twee keer op {ui:models.importFile} — één keer voor elk bestand. De directe links staan in de README van het project. De app vereist op Windows een 64-bits processor met AVX2 en op Mac een Apple Silicon-chip (M1 of nieuwer).
+Werk je op een computer die nooit aan internet mag? Download het gewenste `.bin`-modelbestand en het stemmodel (`.onnx`) op een andere computer, zet ze over en klik in {ui:models.title} twee keer op {ui:models.importFile} — één keer voor elk bestand. De directe links voor het model {ui:models.standard} en het stemmodel staan in de README van het project. De app vereist op Windows een 64-bits processor met AVX2 en op Mac een Apple Silicon-chip (M1 of nieuwer).
 :::

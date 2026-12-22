@@ -29,6 +29,6 @@ When you spot a recurring term or place name spelled wrongly in your first inter
 ::: expert Priority order and the prompt limit
 - **Prompt budget:** Whisper reads at most 224 prompt tokens per chunk and silently drops the start of a longer prompt. To keep your terms from being dropped, the app budgets roughly **330 characters** for terms (leaving room for the verbatim primer and the previous chunk's tail).
 - **Most specific first:** the app fills that budget in order: first the interview's own terms, then the study's, and finally {ui:settings.wordList}. A term that no longer fits is skipped, while a shorter term after it may still fit.
-- **Editor selection:** {ui:editor.addTerm} appears for selections of up to 4 words (at most 40 characters) containing a capital letter, a digit, or at least 6 characters.
+- **Editor selection:** {ui:editor.addTerm} appears for selections of up to 4 words (at most 40 characters) containing a capital letter, a digit, or at least 6 characters. While the {ui:coding.title} panel is open, a selection only offers {ui:coding.pick}. Open another panel, such as {ui:editor.speakers}, to see {ui:editor.addTerm}.
 - **Pseudonymising and batch:** terms from the names list are also flagged during {ui:check.title} ([[privacy-pseudonyms]]). In {ui:batch.title}, you can supply a separate {ui:batch.glossary} for the whole batch.
 :::

@@ -3,7 +3,7 @@ title: Welk formaat voor welk programma?
 category: export
 order: 10
 summary: Kies het juiste exportformaat voor één interview: Word, PDF, analysesoftware, ondertitels of data.
-keywords: exporteren, word, docx, pdf, afdrukken, maxqda, atlas.ti, nvivo, refi-qda, qdpx, srt, vtt, ondertitels, csv, json, leesversie, dresing, jefferson
+keywords: exporteren, word, docx, pdf, afdrukken, maxqda, atlas.ti, nvivo, refi-qda, qdpx, srt, vtt, ondertitels, ondertitels in video, csv, json, leesversie, dresing, jefferson
 related: export-study, privacy-pseudonyms, quotes-make-export, coding-qdpx
 ---
 
@@ -26,7 +26,8 @@ Vanuit de editor exporteer je één interview naar Word, analysesoftware, ondert
 | {ui:export.maxqda} | Word met f4-tijdstempels (`#00:12:31-4#`) achter elke alinea, zoals MAXQDA en ATLAS.ti lezen om tekst aan audio te koppelen. |
 | {ui:export.nvivo} | Word-tabel met tijdsduur, spreker en inhoud, afgestemd op de transcriptimport van NVivo. |
 | {ui:export.csv} | Eén beurt per rij (nummer, begin, einde, spreker, tekst) voor Excel of SPSS. Tijden staan er als u:mm:ss (`0:25:10`), zodat Excel ze als tijd leest. |
-| {ui:export.srt} / {ui:export.vtt} | Ondertitels (max. 2 regels van 42 tekens, 1 tot 7 seconden, ca. 20 tekens/s). |
+| {ui:export.zip} | Een werkkopie om in Polarity Transcribe mee verder te werken, niet gepseudonimiseerd ([[export-share-zip]]). |
+| {ui:export.srt} / {ui:export.vtt} | Ondertitels (max. 2 regels van 42 tekens, 1 tot 7 seconden, ca. 20 tekens/s). Was de opname een video, dan kun je ze met {ui:batch.embed} ook in een kopie van die video laten zetten ([[record-batch]]). |
 | {ui:export.json} | Ruwe transcriptgegevens met alle woordtijden. |
 
 ::: beginner Welke opties kies ik?

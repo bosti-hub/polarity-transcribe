@@ -33,5 +33,5 @@ Een stemafdruk bestaat uit 256 getallen (geen audio; spraak is er niet uit terug
 ::: expert Voorwaarden en drempelwaarden
 - **Benodigdheden:** het lokale stemmodel (27 MB) en gedecodeerde audio (niet beschikbaar bij ZIP-interviews zonder opname).
 - **Leren:** minstens 20 s zuivere spraak van de interviewer met een onderlinge overeenkomst van minstens 0,80. Maximaal de 30 nieuwste afdrukken per studie worden bewaard.
-- **Herkennen:** automatisch benoemen vanaf score 0,60, minstens 30 s spraak en een voorsprong van 0,15 op andere sprekers; tussen 0,45 en 0,60 vraagt de editor om bevestiging. Bij twee sprekers krijgt de ander direct de deelnemercode.
+- **Herkennen:** automatisch benoemen vanaf score 0,60, minstens 30 s spraak en een voorsprong van 0,15 op andere sprekers; is de score minstens 0,45 maar is niet aan alle drie voldaan, dan vraagt de editor om bevestiging. Bij twee sprekers krijgt de ander direct de deelnemercode.
 :::

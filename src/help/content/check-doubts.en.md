@@ -32,5 +32,5 @@ No. Yellow highlights help you find the weakest spots quickly, but speech recogn
 :::
 
 ::: tip Add corrected names to your word list
-When you select a name or term you just corrected, an {ui:editor.addTerm} button appears below the selection. Clicking it helps the app spell that word right in later interviews.
+When you select a name or term you just corrected, an {ui:editor.addTerm} button appears below the selection (not while the {ui:coding.title} panel is open). Clicking it helps the app spell that word right in later interviews.
 :::

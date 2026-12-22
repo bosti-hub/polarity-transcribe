@@ -32,5 +32,5 @@ Nee. De gele markering helpt je om de zwakste plekken snel te vinden, maar spraa
 :::
 
 ::: tip Namen meteen aan je woordenlijst toevoegen
-Selecteer je een naam of vakterm die je net hebt verbeterd, dan verschijnt er onder de selectie een knop {ui:editor.addTerm}. Daarmee onthoudt de app de spelling voor volgende interviews.
+Selecteer je een naam of vakterm die je net hebt verbeterd, dan verschijnt er onder de selectie een knop {ui:editor.addTerm} (niet als het paneel {ui:coding.title} open staat). Daarmee onthoudt de app de spelling voor volgende interviews.
 :::

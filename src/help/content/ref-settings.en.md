@@ -22,7 +22,7 @@ Click the gear icon ({ui:common.settings}) to configure the app. Every change ap
 
 ## Updates
 
-At startup the app checks GitHub for a newer release. When a banner appears on the start screen, click {ui:update.now} (not while transcribing). Updates are signature-checked before installing; projects and settings are kept. Turn off {ui:settings.checkUpdates} for a fully offline setup.
+At startup the app checks GitHub for a newer release. When a banner appears on the start screen, click {ui:update.now} (not while a transcription, recording, batch run or import is running). Updates are signature-checked before installing; projects and settings are kept. Turn off {ui:settings.checkUpdates} for a fully offline setup.
 
 Installed from the **Microsoft Store**? Then the Store keeps the app up to date and the app does not look for updates itself.
 
@@ -30,15 +30,15 @@ Installed from the **Microsoft Store**? Then the Store keeps the app up to date 
 
 Projects, derived audio copies, models and settings live locally in the {ui:settings.dataFolder}:
 
-- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (local, not synced to a roaming profile). The Store version uses the same folder: your studies stay when you uninstall the app or switch between the GitHub and the Store version. To remove everything, delete this folder too ({ui:settings.openFolder}).
+- **Windows:** `%LOCALAPPDATA%\nl.polarity.transcribe` (local, not synced to a roaming profile). The Store version uses the same folder: your studies stay when you uninstall the app or switch between the GitHub and the Store version. Only when you tick the box to delete the application data while uninstalling the GitHub version is everything removed, including recordings that are nowhere else. To remove everything, delete this folder too ({ui:settings.openFolder}).
 - **Mac:** `~/Library/Application Support/nl.polarity.transcribe`.
 
-Imported recordings are never moved or altered. Only for an online interview recorded inside the app is the project folder's recording the sole copy; export it first if you need to keep it.
+Imported recordings are never moved or altered. Only for a recording made in the app, online or in the same room, is the file in the project folder the sole copy; export it first if you need to keep it.
 
 ## Deleting interviews, recordings and studies
 
-1. **Interview:** open {ui:home.more} next to the interview > {ui:common.delete} > {ui:home.deleteConfirm}. The transcript and derived audio copies are removed; original imported recordings and exports stay untouched (for an online interview recorded in the app, the recording is deleted with it).
-2. **Recording before transcribing:** on {ui:setup.title}, click {ui:setup.removeFile} (the original stays on disk; for an online interview recorded in the app the app asks first, because that recording is the only copy).
+1. **Interview:** open {ui:home.more} next to the interview > {ui:common.delete} > {ui:home.deleteConfirm}. The transcript and derived audio copies are removed; original imported recordings and exports stay untouched (a recording made in the app is deleted with it).
+2. **Recording before transcribing:** on {ui:setup.title}, click {ui:setup.removeFile} (the original stays on disk; for a recording made in the app the app asks first, because that recording is the only copy).
 3. **Study:** open {ui:home.more} next to the study (or {ui:library.studySettings}) > {ui:study.delete}. Choose {ui:library.deleteStudyOnly} (keeps interviews under {ui:library.all}, with their codes) or {ui:library.deleteStudyAll}. The app asks about the latter once more, with a way to save a ZIP first.
 
 ::: privacy Disk encryption

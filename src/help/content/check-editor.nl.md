@@ -19,7 +19,7 @@ In de editor kijk je het transcript na naast de opname. Elk herkend woord is gek
 
 ## Opslaan en ongedaan maken
 
-De app bewaart wijzigingen automatisch. Bij {ui:editor.saveFailed} blijft de editor open. Controleer de vrije ruimte en probeer opnieuw met {Mod+S}. Als extras.json onleesbaar is, blijft het origineel staan. Herstel een geldige kopie en kies {ui:common.retry}.
+De app bewaart wijzigingen automatisch. Bij {ui:editor.saveFailed} blijft de editor open. Controleer de vrije ruimte en probeer opnieuw met {Mod+S}. Kan de app het bestand met je codes, citaten en pseudoniemen (`extras.json`) niet lezen, dan blijft dat bestand bewaard. Zet een goede kopie terug en kies {ui:common.retry}, of kies {ui:unreadable.without}: je transcript opent dan met lege codes, citaten en pseudoniemen.
 
 Met {Mod+Z} (of {ui:common.undo}) maak je tot 300 stappen ongedaan; met {Mod+Shift+Z} (of {ui:common.redo}) zet je ze weer terug.
 

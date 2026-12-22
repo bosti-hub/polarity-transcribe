@@ -19,7 +19,7 @@ In the editor you check the transcript alongside the recording. Every recognised
 
 ## Saving and undoing
 
-The app saves automatically. If you see {ui:editor.saveFailed}, the editor stays open. Check free disk space and retry with {Mod+S}. If extras.json cannot be read, the original stays intact. Restore a valid copy and choose {ui:common.retry}.
+The app saves automatically. If you see {ui:editor.saveFailed}, the editor stays open. Check free disk space and retry with {Mod+S}. If the app cannot read the file with your codes, quotes and pseudonyms (`extras.json`), that file is kept. Put a good copy back and choose {ui:common.retry}, or choose {ui:unreadable.without}: your transcript then opens with empty codes, quotes and pseudonyms.
 
 Press {Mod+Z} (or {ui:common.undo}) to undo up to 300 steps; press {Mod+Shift+Z} (or {ui:common.redo}) to redo them.
 

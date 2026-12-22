@@ -13,7 +13,7 @@ In the {ui:editor.anonymize} side panel you create replacement rules for names a
 
 1. Open the {ui:editor.anonymize} panel on the right.
 2. Optionally select a name in the text first (up to five words), then click {ui:editor.addRule} under {ui:editor.anonStudy} (for all interviews in the study) or under {ui:editor.anonInterview}.
-3. Enter the original in {ui:editor.find} and its pseudonym in {ui:editor.replaceWith}, such as `[colleague 1]` or `[hospital]`.
+3. Enter the original in the top field and its pseudonym in the field below it, such as `[colleague 1]` or `[hospital]`.
 4. Jump through matches with {ui:editor.prevMatch} and {ui:editor.nextMatch}. If someone comes up in more than one interview, move the rule to the study with {ui:editor.anonToStudy}: an interview rule does not replace the name in the text of the other interviews. In the codebook and in your own notes and memos, exports apply every rule of the study.
 5. Keep {ui:editor.anonShowInText} on to see pseudonyms inline. Hover over one to see the original, or click it to edit the text.
 

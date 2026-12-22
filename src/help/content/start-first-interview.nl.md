@@ -11,7 +11,7 @@ Wil je meteen een opname uitschrijven en kijken hoe de app werkt? Met deze stapp
 
 ## Stappen
 
-1. **Installeer een spraakmodel** (alleen de eerste keer). Kies {ui:welcome.audio}. De app biedt het model {ui:models.standard} aan. Klik op {ui:models.download}. Heb je dat overgeslagen, ga dan naar {ui:common.settings} en kies daar een model (zie [[start-model]]).
+1. **Installeer een spraakmodel** (alleen de eerste keer). Kies {ui:welcome.audio}. De app biedt het model {ui:models.standard} aan. Klik op {ui:models.download} en daarna op {ui:welcome.start}; het venster {ui:home.new} opent dan vanzelf en je gaat verder bij stap 3. Heb je dat overgeslagen, ga dan naar {ui:common.settings} en kies daar een model (zie [[start-model]]).
 2. **Voeg je opname toe.** Klik op het startscherm op {ui:home.new} (of binnen een studie op {ui:library.newInterview}). Je kunt een audio- of videobestand ook rechtstreeks op het venster slepen.
 3. **Kies het soort opname.** Kies {ui:library.kindConversation} voor een interview of {ui:library.kindLecture} voor één spreker, en selecteer je bestand.
 4. **Controleer audio en sprekers.** In {ui:setup.title} kies je zo nodig {ui:setup.speakers} en knip je het voor- en napraatje weg op de waveform. Klik daarna op {ui:setup.toOptions}.

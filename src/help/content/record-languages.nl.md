@@ -31,7 +31,7 @@ Talen met de aanduiding {ui:common.lessReliable} werken wel, maar het spraakmode
 :::
 
 ::: expert Automatische taalcontrole en ontbrekende talen
-- **Automatische taalcontrole:** bij de start van elke nieuwe transcriptie luistert de app naar de eerste spraakfragmenten en vergelijkt ze met alle 30 talen. Stond het interview per ongeluk op een andere taal ingesteld dan wat er wordt gesproken, dan schakelt de app zelf over en meldt ze dat boven in de editor. De taal van de labels blijft daarbij ongewijzigd.
+- **Automatische taalcontrole:** bij de start van elke nieuwe transcriptie luistert de app naar de eerste spraakfragmenten en vergelijkt ze met alle 30 talen. Stond het interview per ongeluk op een andere taal ingesteld dan wat er wordt gesproken, dan schakelt de app zelf over en meldt ze dat in het paneel {ui:editor.info} van de editor. De taal van de labels blijft daarbij ongewijzigd.
 - **Waarom ontbreken sommige talen?** De app ondersteunt voorlopig alleen talen die van links naar rechts worden geschreven met spaties tussen woorden. Talen zonder spaties (zoals Chinees, Japans en Thais) en rechts-naar-linkstalen (zoals Arabisch, Hebreeuws, Perzisch en Urdu) zitten er nog niet in.
 - **Spellingcontrole:** de optionele spellingcontrole in de editor gebruikt de woordenboeken die op je besturingssysteem geïnstalleerd zijn.
 :::

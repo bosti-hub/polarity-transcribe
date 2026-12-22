@@ -19,10 +19,10 @@ With {ui:studyExport.title} you write every transcribed interview of a study int
 
 ## What goes into the folder
 
-- **One transcript per interview**, sorted by date, prefixed with the participant code when assigned. With {ui:studyExport.onlyChecked}, interviews marked {ui:interview.review_todo} are skipped.
+- **One transcript per interview**, with the participant code at the start of the file name when assigned. With {ui:studyExport.onlyChecked}, interviews marked {ui:interview.review_todo} are skipped.
 - **{ui:studyExport.qdpx}** (optional): one file with all interviews as text, participants and attributes as cases, tags as groups, and the codebook with coded passages (see [[coding-qdpx]]).
 - **{ui:studyExport.csv}** (optional): participants and attributes for Excel or analysis software.
-- **{ui:studyExport.audioFolder} folder** (optional): copies of the original recordings (for an interview recorded in the app, its recording); timestamps in the export match these files.
+- **{ui:studyExport.audioFolder} folder** (optional): copies of the original recordings (for an interview recorded in the app, its recording; for an interview with two files, only the first); timestamps in the export match these files.
 
 ::: beginner Which options should I pick?
 For MAXQDA, ATLAS.ti or NVivo you can keep the defaults: you get individual timestamped Word files, the `.qdpx` project and the participants table. Turn on {ui:studyExport.onlyChecked} to include only interviews you have already checked.

@@ -20,7 +20,7 @@ Kom je ergens niet uit? Hieronder staan de meest voorkomende problemen met direc
 Gebruik vóór elk gesprek {ui:record.testRun} op het opnamescherm (zie [[record-online]]).
 
 - **Microfoon blijft stil:** controleer of de juiste microfoon is gekozen en niet gedempt is, en geef de app toestemming. Op een Mac: **Systeeminstellingen > Privacy en beveiliging > Microfoon**. Op Windows: **Instellingen > Privacy en beveiliging > Microfoon** (zet toegang voor desktop-apps aan).
-- **Geen computergeluid:** controleer of het volume aan staat en of je de ander hoort op je actieve koptelefoon of luidsprekers (op Windows 10/11 en macOS 14.6+ neemt de app het actieve computergeluid automatisch op; zie je toch een keuzemenu bij {ui:record.output}, kies dan het apparaat waarop je de ander hoort). Op een Mac heb je **macOS 14.6 of nieuwer** nodig én toestemming onder **Systeeminstellingen > Privacy en beveiliging > Schermopname en systeemaudio**. Gebruik altijd oortjes of een koptelefoon zodat je microfoon de ander niet opvangt.
+- **Geen computergeluid:** controleer of het volume aan staat en of je de ander hoort op je actieve koptelefoon of luidsprekers (op Windows 10/11 en macOS 14.6+ neemt de app het actieve computergeluid automatisch op; je hoeft geen apparaat te kiezen). Op een Mac heb je **macOS 14.6 of nieuwer** nodig én toestemming onder **Systeeminstellingen > Privacy en beveiliging > Schermopname en systeemaudio**. Gebruik altijd oortjes of een koptelefoon zodat je microfoon de ander niet opvangt.
 
 ## Spraakmodel ontbreekt of download mislukt
 
@@ -47,6 +47,8 @@ Open {ui:common.settings} > {ui:settings.transcription} > {ui:models.title}.
 
 - **{ui:unsaved.title}:** meestal is de schijf vol. Maak ruimte en klik op {ui:common.retry}. Lukt dat niet, bewaar dan met {ui:unsaved.export} een kopie op een andere plek, zoals een USB-stick. Met {ui:unsaved.discard} gaan alleen je laatste wijzigingen verloren.
 - **Melding bij het opstarten over je codes:** de vorige keer werd een wijziging van je codes onderbroken en de app kan die niet terugdraaien. Je opnames en transcripten zijn niet veranderd. Maak ruimte en kies **Opnieuw proberen**. Met **Toch openen** kunnen sommige interviews de oude codes hebben en andere de nieuwe; de app bewaart het herstelbestand in de gegevensmap.
+- **Een interview kan niet worden gelezen:** is het bestand met de codes van een interview beschadigd, dan ontbreekt dat interview in {ui:library.tabCodes}, {ui:library.tabAnalysis} en {ui:library.tabCoders}, met een melding erboven. Open het interview en kies {ui:unreadable.without}: je begint daar met lege codes, citaten en pseudoniemen, en de app bewaart het beschadigde bestand. Zolang dat niet gebeurd is, maakt de app geen gepseudonimiseerde export van het codeerwerk, omdat er dan namen in kunnen blijven staan.
+- **Een opname is nog niet verwerkt:** meestal is de schijf vol. De opname is bewaard. Maak ruimte, sluit de app en open haar opnieuw: ze probeert het dan nog een keer en zet de opname bij je interviews.
 
 ## Importeren lukt niet
 

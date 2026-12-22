@@ -26,7 +26,8 @@ From the editor you export one interview to Word, analysis software, subtitles o
 | {ui:export.maxqda} | Word with f4 timestamps (`#00:12:31-4#`) after each paragraph, which MAXQDA and ATLAS.ti read to link text to audio. |
 | {ui:export.nvivo} | Word table with timespan, speaker and content columns, matching NVivo's transcript import. |
 | {ui:export.csv} | One turn per row (number, start, end, speaker, text) for Excel or SPSS. Times are written as h:mm:ss (`0:25:10`), so Excel reads them as times. |
-| {ui:export.srt} / {ui:export.vtt} | Subtitles (up to 2 lines of 42 characters, 1 to 7 seconds, about 20 characters/s). |
+| {ui:export.zip} | A working copy to go on with in Polarity Transcribe, not pseudonymised ([[export-share-zip]]). |
+| {ui:export.srt} / {ui:export.vtt} | Subtitles (up to 2 lines of 42 characters, 1 to 7 seconds, about 20 characters/s). If the recording was a video, {ui:batch.embed} can also put them into a copy of that video ([[record-batch]]). |
 | {ui:export.json} | Raw transcript data with all word timings. |
 
 ::: beginner Which options should I choose?
