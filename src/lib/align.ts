@@ -262,8 +262,9 @@ export function timesFor(
         const after = turn >= 0 ? turn : pauseSplit >= 0 ? pauseSplit : gap;
         const leftNeed = after * pace + sumPauses(1, after - 1);
         const rightNeed = (gap - after) * pace + sumPauses(after + 1, gap);
-        if (to - from > leftNeed + rightNeed + gap * pace * 3 + 2) {
-          // Too much room: keep the words together, next to the side they belong to.
+        if (to - from > leftNeed + rightNeed + gap * pace * 3 + 2 || (turn >= 0 && to < from)) {
+          // Too much room, or a new turn that starts before the one before it ends (two people at
+          // once): keep the words together, next to the side they belong to.
           let fwd = from;
           for (let k = 0; k < after; k++) {
             if (k > 0) fwd += slotPauses[k];
@@ -272,7 +273,7 @@ export function timesFor(
           }
           let bwd = to - slotPauses[gap];
           for (let k = gap - 1; k >= after; k--) {
-            const s = bwd - pace;
+            const s = Math.max(0, bwd - pace);
             out[last + 1 + k] = { s, e: s + pace * 0.9 };
             bwd = s - (k > after ? slotPauses[k] : 0);
           }

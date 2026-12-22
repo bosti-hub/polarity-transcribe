@@ -7,7 +7,7 @@
 
 import { Mark, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { PAUSE_RE, pauseLabel } from "@/lib/transcript";
+import { BRACKET, PAUSE_RE, pauseLabel } from "@/lib/transcript";
 import type { Item, Paragraph, Speaker, Transcript } from "@/lib/types";
 import { tagLanguage } from "@/lib/languages";
 
@@ -216,9 +216,11 @@ export function toDoc(transcript: Transcript): JSONNode {
 
 // ------------------------------------------------------------------ document → model
 
-const TOKEN_RE = /\[[^\]\n]*\]\S*|\S+/g;
+const TOKEN_RE = new RegExp(`${BRACKET}\\S*|\\S+`, "g");
 /** A bracketed part with the punctuation right after it: "[lacht].", "[uhm],". */
-const BRACKET_HEAD_RE = /^\[[^\]\n]*\][.,;:!?…]*/;
+const BRACKET_HEAD_RE = new RegExp(`^(${BRACKET})[.,;:!?…]*`);
+/** A listening sound of a speaker with another name than now, split at its first colon. */
+const SAID_RE = /^\[(?:[^:[\]]|\[[^[\]]*\])+: ([^\]]*)\]$/;
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -230,7 +232,7 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 export function backchannelSaid(bracket: string, name: string): string | null {
   const prefix = `[${name}: `;
   if (bracket.startsWith(prefix) && bracket.endsWith("]") && !bracket.slice(prefix.length, -1).includes("]")) return bracket.slice(prefix.length, -1);
-  return /^\[[^:\]]+: ([^\]]*)\]$/.exec(bracket)?.[1] ?? null;
+  return SAID_RE.exec(bracket)?.[1] ?? null;
 }
 
 function turnItems(turn: PMNode, initialClock: number, nameOf: (id: string) => string): Item[] {
@@ -267,14 +269,13 @@ function turnItems(turn: PMNode, initialClock: number, nameOf: (id: string) => s
   const take = (from: number, token: string) => {
     // A bracketed part is an item of its own; what is glued to it after its punctuation is read
     // as a token of its own, so it is not lost.
-    const head = token.startsWith("[") ? (BRACKET_HEAD_RE.exec(token)?.[0] ?? "") : "";
+    const [head, bracket] = BRACKET_HEAD_RE.exec(token) ?? ["", ""];
     const own = head || token;
     let at = from;
     while (at < from + own.length && !marks[at]) at++;
     const attrs = at < from + own.length ? marks[at] : null;
 
     if (head) {
-      const bracket = head.slice(0, head.indexOf("]") + 1);
       const punct = head.slice(bracket.length);
       let rest = token.slice(head.length);
       const said = attrs?.k === "b" && attrs.sp ? backchannelSaid(bracket, nameOf(attrs.sp)) : null;

@@ -6,6 +6,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { BRACKET } from "@/lib/transcript";
 
 export interface CodedSpan {
   id: string;
@@ -111,15 +112,35 @@ export const Codings = Extension.create({
   },
 });
 
-/** The words of the document with the middle of their audio time, sorted by time. */
+const TAG_RE = new RegExp(BRACKET, "g");
+
+/**
+ * The words of the document with the middle of their audio time, sorted by time. Typed words
+ * without a time get the position reached so far, as when the text is saved (`fromDoc`).
+ */
 export function wordIndex(doc: PMNode): { mid: number; text: string }[] {
   const out: { mid: number; text: string }[] = [];
-  doc.descendants((node) => {
-    if (!node.isText) return;
-    const mark = node.marks.find((m) => m.type.name === "timing");
-    if (!mark) return;
-    const { s, e, k } = mark.attrs as { s: number; e: number; k: string };
-    if (k === "w" || k === "f" || k === "b") out.push({ mid: (s + e) / 2, text: node.text ?? "" });
+  let clock = 0;
+  doc.forEach((turn) => {
+    let at: number | null = null;
+    const early: string[] = [];
+    turn.forEach((node) => {
+      const mark = node.marks.find((m) => m.type.name === "timing");
+      if (!mark) {
+        const text = (node.text ?? "").replace(TAG_RE, " ").trim();
+        if (text && at === null) early.push(text);
+        else if (text) out.push({ mid: at!, text });
+        return;
+      }
+      const { s, e, k } = mark.attrs as { s: number; e: number; k: string };
+      if (k === "n") return;
+      for (const text of early.splice(0)) out.push({ mid: s, text });
+      if (k !== "p") out.push({ mid: (s + e) / 2, text: node.text ?? "" });
+      if (k !== "b") at = e;
+      else at ??= s;
+      clock = Math.max(clock, e);
+    });
+    for (const text of early) out.push({ mid: clock, text });
   });
   return out.sort((a, b) => a.mid - b.mid);
 }

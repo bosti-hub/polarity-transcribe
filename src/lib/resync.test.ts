@@ -403,4 +403,31 @@ describe("reading a corrected version back in", () => {
     const back = resyncTranscript([`R01: Ja [${name}: hm-hm] goed.`, `${name}: Mooi.`], t).transcript;
     expect(back.paragraphs[0].items.map((it) => (it.k === "b" ? it.sp : it.k))).toEqual(["w", "S1", "w"]);
   });
+
+  it("keeps every word's time where two people talk at once", () => {
+    // As the app writes it with a microphone each: the interrupted turn is split, and what Anna says
+    // on (from 12.2 s) stands after the interruption (12.1-15.2 s).
+    const say = (line: string, at: number): Item[] => line.split(" ").map((t, i) => ({ k: "w", t, s: Math.round((at + i * 0.4) * 10) / 10, e: Math.round((at + i * 0.4 + 0.3) * 10) / 10, c: 1 }));
+    const turn = (id: string, speaker: string, line: string, at: number): Paragraph => {
+      const items = say(line, at);
+      return { id, speaker, start: at, end: (items[items.length - 1] as { e: number }).e, items };
+    };
+    const t: Transcript = {
+      ...build([], [{ id: "S1", name: "Interviewer" }, { id: "S2", name: "Anna" }]),
+      paragraphs: [
+        turn("a", "S2", "Toen werd mijn moeder ziek", 10),
+        turn("b", "S1", "Sorry was dat voor of na corona dan?", 12.1),
+        turn("c", "S2", "thuis en moest ik iedere dag vroeg naar huis toe.", 12.2),
+      ],
+    };
+    const lines = ["Anna: Toen werd mijn moeder ziek", "Interviewer: Sorry was dat voor of na corona dan?", "Anna: thuis en moest ik iedere dag vroeg naar huis toe."];
+    const back = resyncTranscript(lines, t);
+    expect(back.matched).toBe(back.words);
+    expect(back.transcript.paragraphs.map((p) => p.items)).toEqual(t.paragraphs.map((p) => p.items));
+    // A corrected first word of the turn that goes on: right before the next word, not after the interruption.
+    const [first, second] = resyncTranscript([lines[0], lines[1], lines[2].replace("thuis en", "Thuisgekomen")], t).transcript.paragraphs[2].items as Extract<Item, { k: "w" }>[];
+    expect(second).toMatchObject({ t: "moest", s: 13 });
+    expect(first.s).toBeGreaterThan(12.1);
+    expect(first.e).toBeLessThanOrEqual(13);
+  });
 });

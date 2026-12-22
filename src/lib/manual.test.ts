@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import type { Item, Transcript } from "./types";
 import { docxParagraphs, manualTranscript, parseTime, parseTurns, readTranscriptFile, syncTranscript, textParagraphs } from "./manual";
+import { paragraphText } from "./transcript";
 
 /** A minimal Word document with the given body XML. */
 function docx(body: string): Uint8Array {
@@ -306,5 +307,25 @@ describe("linking to the recording", () => {
     const pauseItem = synced.transcript.paragraphs[0].items.find((x) => x.k === "p") as Extract<Item, { k: "p" }>;
     expect(pauseItem.e - pauseItem.s).toBeCloseTo(4.5, 1);
     expect(synced.transcript.paragraphs[1].start).toBeGreaterThanOrEqual(31.5);
+  });
+});
+
+describe("text written against a tag", () => {
+  const read = (text: string) => {
+    const t = manualTranscript(parseTurns(["Interviewer: Hoi.", `Anna: ${text}`, "Interviewer: Dag.", "Anna: Dag."]), "nl");
+    return { text: paragraphText(t.paragraphs[1], t), items: t.paragraphs[1].items };
+  };
+
+  it.each([
+    ["Ja [lacht]maar dat was zo.", "Ja [lacht] maar dat was zo."],
+    ["Dat was mooi [lacht]. En toen", "Dat was mooi [lacht]. En toen"],
+    ["Ik dacht [stilte 3.0s]nou goed", "Ik dacht [stilte 3.0s] nou goed"],
+    ["Ik dacht [stilte 3.0s]. Nou goed", "Ik dacht. [stilte 3.0s] Nou goed"],
+    ["Ja [Interviewer: hm]maar goed", "Ja [Interviewer: hm] maar goed"],
+    ["Ja [uhm]maar goed", "Ja [uhm] maar goed"],
+  ])("keeps every word of %j", (given, kept) => expect(read(given).text).toBe(kept));
+
+  it("does not take the words after a bracket that was never closed into the annotation", () => {
+    expect(read("Ja [lacht dat was heel mooi [stilte 3.0s] en toen").items.map((it) => it.k)).toEqual(["w", "w", "w", "w", "w", "w", "p", "w", "w"]);
   });
 });

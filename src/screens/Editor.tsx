@@ -114,7 +114,7 @@ import { anonymizeText, mergeRules, pseudonymSpans, wholeWord, type OutsideText 
 import type { QuoteExportItem } from "@/components/QuoteExport";
 import { quoteParticipant, recordingOffset } from "@/lib/interviews";
 import { altArrowAction, digitKey, isModifierOnly, keyCombo } from "@/lib/keys";
-import { EditorSaves, protectEditor } from "@/lib/editorSaves";
+import { EditorSaves, protectEditor, withEditorSaved } from "@/lib/editorSaves";
 import { api, errorMessage, projectFileUrl, sourceFolderOf } from "@/lib/api";
 import { exportShare } from "@/lib/share";
 import { DEFAULT_TAGS, translate, useT } from "@/lib/i18n";
@@ -123,7 +123,7 @@ import { linkedMessage, linkPending } from "@/lib/link";
 import { safeGetItem, safeSetItem } from "@/lib/localData";
 import { pickAudioFiles } from "@/lib/platform";
 import { useApp } from "@/lib/store";
-import { formatClock } from "@/lib/transcript";
+import { BRACKET, formatClock } from "@/lib/transcript";
 import type { AnonymizeRule, Code, Coding, ModelLogEntry, Project, ProjectExtras, Proposal, Round, Speaker, StudyPatch, Transcript } from "@/lib/types";
 import { bcp47, tagLanguage } from "@/lib/languages";
 
@@ -204,6 +204,8 @@ export function Editor({ projectId, at, model }: { projectId: string; at?: numbe
   }
   return <EditorScreen {...data} openModel={model} />;
 }
+
+const BRACKET_START = new RegExp(`^${BRACKET}`);
 
 type PanelId = "speakers" | "tags" | "anonymize" | "quotes" | "codes" | "details" | "info";
 
@@ -788,7 +790,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
         ed.state.doc.descendants((node, pos) => {
           const mark = node.marks.find((m) => m.type === type);
           if (node.isText && node.text && mark && mark.attrs.k === "b" && mark.attrs.sp === id) {
-            const bracket = /^\[[^\]\n]*\]/.exec(node.text)?.[0];
+            const bracket = BRACKET_START.exec(node.text)?.[0];
             const said = bracket ? backchannelSaid(bracket, old) : null;
             if (bracket && said !== null) edits.push({ from: pos, to: pos + bracket.length, text: `[${name}: ${said}]`, attrs: mark.attrs as TimingAttrs });
           }
@@ -963,7 +965,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
     const text = state.doc.textBetween(from, to, " ").trim();
     const span = selectionSpan(state);
     if (!text || !span) {
-      toast(t("quotes.selectFirst"), "info");
+      toast(t(text ? "editor.noTime" : "quotes.selectFirst"), "info");
       return;
     }
     const speaker = (state.doc.resolve(from).node(1)?.attrs.speaker as string | undefined) ?? "";
@@ -1147,7 +1149,8 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   const undoCorrected = async () => {
     const { go: goTo, toast: say } = useApp.getState();
     try {
-      if (await api.undoImport(project.id)) {
+      // Typed a moment ago in the corrected text: saved first, or it would be written over the text put back.
+      if (await withEditorSaved(() => api.undoImport(project.id))) {
         goTo({ name: "editor", id: project.id, reload: Date.now() });
         say(translate(useApp.getState().settings.uiLanguage, "corrected.undone"), "ok");
       }
@@ -1367,7 +1370,7 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
       }
       const span = state.selection.empty ? null : selectionSpan(state);
       if (!span) {
-        toast(t("coding.selectFirst"), "info");
+        toast(t(state.selection.empty ? "coding.selectFirst" : "editor.noTime"), "info");
         return;
       }
       const codings = extrasRef.current.codings ?? [];

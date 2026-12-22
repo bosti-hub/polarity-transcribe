@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { history, undo } from "@tiptap/pm/history";
 import { prepare } from "@/export/index";
 import { paragraphText } from "@/lib/transcript";
 import type { Item, Speaker, Transcript } from "@/lib/types";
-import { confirmOnEdit, replyInsertion, tagInsertion } from "./plugins";
+import { confirmOnEdit, mergeTurns, pastedTurns, replyInsertion, tagInsertion } from "./plugins";
 import { backchannelSaid, createTurn, fromDoc, Timing, toDoc } from "./schema";
 
 // The editor's own schema: turns of text with timing marks, as in screens/Editor.tsx.
@@ -152,6 +152,72 @@ describe("saving the editor's text", () => {
   });
 });
 
+describe("brackets in the text", () => {
+  it("keeps the words after a bracket that was never closed, each with its time", () => {
+    let state = open(transcript([{ speaker: "S2", items: [w("Ja.", 1), w("Dat", 2), w("was", 3), w("mooi", 4), { k: "p", s: 6, e: 9 }, w("en", 10)] }]));
+    state = type(state, after(state.doc, "Ja."), " [lacht");
+    const items = save(state.doc).paragraphs[0].items;
+    expect(texts(save(state.doc))).toEqual(["Ja. [lacht Dat was mooi [stilte 3.0s] en"]);
+    expect(items.slice(2)).toEqual([w("Dat", 2), w("was", 3), w("mooi", 4), { k: "p", s: 6, e: 9 }, w("en", 10)]);
+  });
+
+  it("keeps the listening sounds of a speaker whose name has brackets", () => {
+    for (const name of ["[naam 1]", "Jan [int]"]) {
+      const speakers: Speaker[] = [{ id: "S1", name }, SPEAKERS[1]];
+      const reply: Item = { k: "b", sp: "S1", t: "ja", s: 1.5, e: 1.8 };
+      const state = open(transcript([{ speaker: "S2", items: [w("Dat", 1), reply, w("klopt.", 2)] }], speakers));
+      expect(save(state.doc, speakers).paragraphs[0].items).toEqual([w("Dat", 1), reply, w("klopt.", 2)]);
+    }
+  });
+});
+
+describe("turns pasted and merged", () => {
+  const two = () => open(transcript([{ speaker: "S1", items: [w("Hoe?", 1)] }, { speaker: "S2", items: [w("Goed", 3), w("hoor.", 3.5), w("Echt", 4), w("waar.", 4.5)] }]));
+
+  it("gives paragraphs pasted from elsewhere, and the rest of the turn, to the speaker of that turn", () => {
+    let state = two();
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, after(state.doc, "hoor. "))));
+    const { transformPastedText, transformPastedHTML, transformPasted } = pastedTurns().props as unknown as Record<string, (x: unknown, view: unknown) => unknown>;
+    // As prosemirror-view reads two paragraphs from the clipboard: turns with the default speaker.
+    const turn = (text: string, speaker?: string) => schema.node("turn", speaker ? { speaker } : null, [schema.text(text)]);
+    const slice = new Slice(Fragment.fromArray([turn("een zin"), turn("nog een ")]), 1, 1);
+    transformPastedText("een zin\nnog een ", { state });
+    const pasted = state.apply(state.tr.replaceSelection(transformPasted(slice, { state }) as Slice));
+    expect(save(pasted.doc).paragraphs.map((p) => p.speaker)).toEqual(["S1", "S2", "S2"]);
+    expect(texts(save(pasted.doc))).toEqual(["Hoe?", "Goed hoor. een zin", "nog een Echt waar."]);
+    // Turns copied in the editor keep their own speakers.
+    transformPastedHTML('<div data-speaker="S1">een</div>', { state });
+    expect(transformPasted(slice, { state })).toBe(slice);
+  });
+
+  it("puts a space between the texts of two turns that are merged", () => {
+    const state = two();
+    const start = state.apply(state.tr.setSelection(TextSelection.create(state.doc, after(state.doc, "Hoe?") + 2)));
+    const end = state.apply(state.tr.setSelection(TextSelection.create(state.doc, after(state.doc, "Hoe?"))));
+    for (const tr of [mergeTurns(start, "Backspace"), mergeTurns(end, "Delete")]) {
+      expect(save(tr!.doc).paragraphs[0].items.slice(0, 2)).toEqual([w("Hoe?", 1), w("Goed", 3)]);
+      expect(texts(save(tr!.doc))).toEqual(["Hoe? Goed hoor. Echt waar."]);
+    }
+    expect(mergeTurns(end, "Backspace")).toBeNull();
+  });
+});
+
+describe("inserting an annotation", () => {
+  it("goes after the word the cursor is in, and after a tag, not inside them", () => {
+    const doc = () => open(transcript([{ speaker: "S2", items: [w("heel", 1), w("mooi.", 2), { k: "p", s: 3, e: 6 }] }]));
+    const at = (needle: string) => {
+      const state = doc();
+      return state.apply(state.tr.setSelection(TextSelection.create(state.doc, after(state.doc, needle))));
+    };
+    const insert = (needle: string, tag = "[lacht]") => texts(save(tagInsertion(at(needle), tag, 0, 0)!.doc))[0];
+    // A click on a word plays it and leaves the cursor in it.
+    expect(insert("he")).toBe("heel [lacht] mooi. [stilte 3.0s]");
+    expect(insert("he", "[onverstaanbaar]")).toBe("heel [onverstaanbaar 0:01] mooi. [stilte 3.0s]");
+    expect(insert("[stil")).toBe("heel mooi. [stilte 3.0s] [lacht]");
+    expect(insert("heel ")).toBe("heel [lacht] mooi. [stilte 3.0s]");
+  });
+});
+
 describe("inserting [inaudible]", () => {
   const two = () =>
     open(
@@ -216,5 +282,23 @@ describe("correcting an uncertain word", () => {
     expect(save(state.doc).paragraphs[0].items[1]).toMatchObject({ t: "hello", c: 1 });
     undo(state, (tr) => (state = state.apply(tr)));
     expect(save(state.doc).paragraphs[0].items[1]).toMatchObject({ t: "helo", c: 0.2 });
+  });
+
+  it("leaves uncertain words next to an edit uncertain", () => {
+    const t = transcript([{ speaker: "S1", items: [w("Ja", 1), w("goet", 1.5, 0.2)] }, { speaker: "S2", items: [w("helo", 2, 0.2), w("daar", 2.5), w("vrind", 3, 0.2)] }]);
+    const start = EditorState.create({ doc: schema.nodeFromJSON(toDoc(t)), plugins: [confirmOnEdit()] });
+    const second = start.doc.child(0).nodeSize;
+    const daar = after(start.doc, "helo ");
+    const edits = {
+      "another speaker": start.tr.setNodeMarkup(second, undefined, { speaker: "S1" }),
+      split: start.tr.split(daar + 5),
+      merge: start.tr.insert(second - 1, schema.text(" ")).join(second + 1),
+      "a word typed before it": start.tr.insertText("mijn ", daar + 5),
+      "the word before it deleted": start.tr.delete(daar, daar + 5),
+    };
+    for (const [name, tr] of Object.entries(edits)) {
+      const doubts = save(start.applyTransaction(tr).state.doc).paragraphs.flatMap((p) => p.items).filter((it) => it.k === "w" && it.c < 0.5);
+      expect(doubts.map((it) => "t" in it && it.t), name).toEqual(["goet", "helo", "vrind"]);
+    }
   });
 });

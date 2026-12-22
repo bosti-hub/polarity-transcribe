@@ -215,6 +215,15 @@ describe("pseudonymSpans", () => {
     expect(pseudonymSpans(alone, mareike, 0, 20)).toEqual([[2, 10]]);
   });
 
+  it("beeps a name typed in a phrase over the whole gap, not only the time of the first word", () => {
+    const mareike = mergeRules([{ find: "Mareike", replace: "[naam 1]" }], []);
+    const said = (...items: ReturnType<typeof w>[]) => ({ paragraphs: [{ id: "a", speaker: "S1", start: 0, end: 9, items }] });
+    // "maar rijke tante" (2.0-4.0 s) retyped as "dat Mareike toen": all three keep the first word's time.
+    expect(pseudonymSpans(said(w("Ik", 1.5, 1.9), w("dat", 2, 2.4), w("Mareike", 2, 2.4), w("toen", 2, 2.4), w("zei", 4, 4.3)), mareike, 0, 9)).toEqual([[1.9, 4]]);
+    // Typed where nothing was recognised: none of them has a time.
+    expect(pseudonymSpans(said(w("Ik", 1.5, 1.9), w("dat", 1.9, 1.9), w("Mareike", 1.9, 1.9), w("toen", 1.9, 1.9), w("zei", 4, 4.3)), mareike, 0, 9)).toEqual([[1.9, 4]]);
+  });
+
   it("matches multi-word names across fillers, drops empty replacements, and avoids trailing dots on emails", () => {
     const withFiller: import("./types").Transcript = {
       version: 1,

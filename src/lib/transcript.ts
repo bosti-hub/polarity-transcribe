@@ -10,6 +10,13 @@ export function pauseLabel(lang: Language, seconds: number): string {
 /** Matches a pause tag in either language and captures the duration. */
 export const PAUSE_RE = /^\[(?:stilte|silence) (\d+(?:\.\d+)?)s\]$/;
 
+/**
+ * A bracketed part of the text ("[lacht]", "[Anna: ja]") in a pattern. What it holds may have brackets
+ * of its own (a speaker called "[naam 1]"); a bracket that was never closed is not one, or it would
+ * take every word up to the next tag with it.
+ */
+export const BRACKET = String.raw`\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]`;
+
 export function speakerName(transcript: Pick<Transcript, "speakers">, id: string): string {
   return transcript.speakers.find((s) => s.id === id)?.name ?? id;
 }

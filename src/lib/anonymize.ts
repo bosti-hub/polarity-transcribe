@@ -257,10 +257,17 @@ export function pseudonymSpans(t: Pick<Transcript, "paragraphs">, rules: Anonymi
         let e = words[last].e;
         // A name typed over other words keeps only the first one's time, and one typed where
         // nothing was recognised has none: too short to be said in, so the beep covers the gap
-        // up to the words around it (at most 4 s each way), where it was said.
-        if (e - s < NAME_SECONDS_PER_CHARACTER * m[0].length) {
-          s = Math.min(s, Math.max(first > 0 ? words[first - 1].e : p.start, s - 4));
-          e = Math.max(e, Math.min(last + 1 < words.length ? words[last + 1].s : p.end, e + 4));
+        // up to the words around it (at most 4 s each way), where it was said. Words typed
+        // together with it start at the same moment and say no more about where that is: they are
+        // passed over, or a name in a typed phrase would get no beep.
+        let before = first - 1;
+        while (before >= 0 && words[before].s === words[first].s) before--;
+        let after = last + 1;
+        while (after < words.length && words[after].s === words[last].s) after++;
+        const together = before < first - 1 || after > last + 1;
+        if (together || e - s < NAME_SECONDS_PER_CHARACTER * m[0].length) {
+          s = Math.min(s, Math.max(before >= 0 ? words[before].e : p.start, s - 4));
+          e = Math.max(e, Math.min(after < words.length ? words[after].s : p.end, e + 4));
         }
         spans.push([s, e]);
       }

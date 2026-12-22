@@ -56,6 +56,39 @@ describe("editor saves", () => {
     }
   });
 
+  it("saves the text also when codes or quotes keep failing, and does not write codings before their codes", async () => {
+    const failed = vi.fn();
+    const saves = new EditorSaves(failed);
+    const [text, extras] = [vi.fn().mockResolvedValue(undefined), vi.fn().mockResolvedValue(undefined)];
+    saves.put("codes:s1", vi.fn().mockRejectedValue(new Error("Coding recovery pending")));
+    saves.put("extras", extras);
+    saves.put("transcript", text);
+    expect(await saves.flush()).toBe(false);
+    expect(text).toHaveBeenCalledOnce();
+    expect(extras).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(new Error("Coding recovery pending"));
+    expect(saves.dirty).toBe(true);
+  });
+
+  it("saves a memo still being typed when leaving with the keyboard or closing the window", async () => {
+    const saves = new EditorSaves(vi.fn());
+    const memo = vi.fn().mockResolvedValue(undefined);
+    // Saved when the field loses the focus, as the memo fields do.
+    vi.stubGlobal("document", { activeElement: { tagName: "TEXTAREA", blur: () => saves.put("extras", memo) } });
+    const off = protectEditor(() => saves.flush());
+    try {
+      const leave = vi.fn();
+      afterEditorSave(leave);
+      await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+      expect(memo).toHaveBeenCalledOnce();
+      await handleEditorClose({ preventDefault: vi.fn() });
+      expect(memo).toHaveBeenCalledTimes(2);
+    } finally {
+      off();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("drains edits made during a write and keeps the latest rules on retry", async () => {
     const saves = new EditorSaves(vi.fn());
     const events: string[] = [];

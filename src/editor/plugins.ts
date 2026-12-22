@@ -3,10 +3,11 @@
 // someone has edited is no longer "uncertain".
 
 import { Extension } from "@tiptap/core";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Mapping } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { formatClock } from "@/lib/transcript";
+import { BRACKET, formatClock } from "@/lib/transcript";
 import { backchannelSaid, type TimingAttrs } from "./schema";
 
 export interface Range {
@@ -69,7 +70,9 @@ export const highlightKey = new PluginKey<HighlightState>("highlights");
 /** Transactions carrying this meta are programmatic and must not confirm words. */
 export const SYSTEM = "system-change";
 
-const NOTE_RE = /\[[^\]\n]*\]/g;
+const NOTE_RE = new RegExp(BRACKET, "g");
+const WORD_CHAR = /[\p{L}\p{N}'’-]/u;
+const ONE_NOTE_RE = new RegExp(`^${BRACKET}$`);
 
 function timingOf(node: PMNode): TimingAttrs | null {
   const mark = node.marks.find((m) => m.type.name === "timing");
@@ -162,7 +165,7 @@ function highlightPlugin(initial: { showDoubts: boolean; threshold: number }) {
 export function confirmOnEdit() {
   return new Plugin({
     key: new PluginKey("confirm-on-edit"),
-    appendTransaction(transactions, _old, state) {
+    appendTransaction(transactions, old, state) {
       const ranges: Range[] = [];
       for (const tr of transactions) {
         if (!tr.docChanged || tr.getMeta(SYSTEM) || tr.getMeta("history$")) continue;
@@ -174,6 +177,20 @@ export function confirmOnEdit() {
         });
       }
       if (ranges.length === 0) return null;
+      // A word next to the edit is not edited: splitting or merging turns, giving a turn to another
+      // speaker or typing a word before it leaves its text as it was, and it stays uncertain.
+      const back = new Mapping(transactions.flatMap((tr) => tr.mapping.maps)).invert();
+      const untouched = (node: PMNode, pos: number) => {
+        const end = old.doc.content.size;
+        const from = Math.max(0, Math.min(back.map(pos, -1), end));
+        const to = Math.max(from, Math.min(back.map(pos + node.nodeSize, 1), end));
+        let same = false;
+        old.doc.nodesBetween(Math.max(0, from - 1), Math.min(end, to + 1), (before) => {
+          if (before.isText && before.text === node.text && before.sameMarkup(node)) same = true;
+          return !same;
+        });
+        return same;
+      };
       const type = state.schema.marks.timing;
       let out: Transaction | null = null;
       const size = state.doc.content.size;
@@ -183,15 +200,80 @@ export function confirmOnEdit() {
         state.doc.nodesBetween(Math.max(0, from - 1), Math.min(size, to + 1), (node, pos) => {
           if (!node.isText) return;
           const t = timingOf(node);
-          if (t && t.k === "w" && t.c < 1) {
+          if (t && t.k === "w" && t.c < 1 && !untouched(node, pos)) {
             out = (out ?? state.tr).addMark(pos, pos + node.nodeSize, type.create({ ...t, c: 1 }));
           }
         });
       }
       // Recorded in the same undo step as the edit (the history groups an appended transaction
       // with the one it follows), so undoing the correction makes the word uncertain again.
-      if (out) (out as Transaction).setMeta(SYSTEM, true);
+      // The time of a word that was just deleted waits for what is typed in its place: keep it.
+      if (out) (out as Transaction).setStoredMarks(state.storedMarks).setMeta(SYSTEM, true);
       return out;
+    },
+  });
+}
+
+/** The turns of a slice, all of one speaker. */
+export function withSpeaker(slice: Slice, speaker: string): Slice {
+  const turns: PMNode[] = [];
+  slice.content.forEach((n) => turns.push(n.type.name === "turn" ? n.type.create({ ...n.attrs, speaker }, n.content, n.marks) : n));
+  return new Slice(Fragment.fromArray(turns), slice.openStart, slice.openEnd);
+}
+
+/**
+ * Paragraphs pasted from elsewhere (Word, a web page) have no speaker. They belong to whoever's
+ * turn they are pasted in; without this they, and the rest of that turn, which ends up in the
+ * last of them, would go to the first speaker. Turns copied in the editor keep their own.
+ */
+export function pastedTurns() {
+  let foreign = false;
+  return new Plugin({
+    key: new PluginKey("pasted-turns"),
+    props: {
+      transformPastedText: (text) => {
+        foreign = true;
+        return text;
+      },
+      transformPastedHTML: (html) => {
+        foreign = !/\bdata-speaker=/.test(html);
+        return html;
+      },
+      transformPasted: (slice, view) => {
+        const here = foreign ? (view.state.selection.$from.node(1)?.attrs.speaker as string | undefined) : undefined;
+        foreign = false;
+        return here ? withSpeaker(slice, here) : slice;
+      },
+    },
+  });
+}
+
+/**
+ * Backspace at the start of a turn merges it with the turn above, Delete at the end with the one
+ * below. A space goes between the two texts: "het?" and "Goed" would become one word, and "Goed"
+ * would lose its place in the audio. Null when there is nothing to merge or no space is needed.
+ */
+export function mergeTurns(state: EditorState, key: string): Transaction | null {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth !== 1) return null;
+  const at = key === "Backspace" && $from.parentOffset === 0 ? $from.before() : key === "Delete" && $from.parentOffset === $from.parent.content.size ? $from.after() : -1;
+  if (at < 0) return null;
+  const { nodeBefore, nodeAfter } = state.doc.resolve(at);
+  const [above, below] = [nodeBefore?.textContent, nodeAfter?.textContent];
+  if (!above || !below || /\s$/.test(above) || /^\s/.test(below)) return null;
+  return state.tr.insert(at - 1, state.schema.text(" ")).join(at + 1).scrollIntoView();
+}
+
+function mergeKeys() {
+  return new Plugin({
+    key: new PluginKey("merge-turns"),
+    props: {
+      handleKeyDown: (view, event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey || view.composing) return false;
+        const tr = mergeTurns(view.state, event.key);
+        if (tr) view.dispatch(tr);
+        return !!tr;
+      },
     },
   });
 }
@@ -202,7 +284,7 @@ export const Highlights = Extension.create<{ showDoubts: boolean; threshold: num
     return { showDoubts: true, threshold: 0.5 };
   },
   addProseMirrorPlugins() {
-    return [highlightPlugin(this.options), confirmOnEdit()];
+    return [highlightPlugin(this.options), confirmOnEdit(), pastedTurns(), mergeKeys()];
   },
 });
 
@@ -275,13 +357,25 @@ export function tagInsertion(state: EditorState, tag: string, time: number, offs
   const inaudible = /^\[(onverstaanbaar|inaudible)\]$/i.test(tag);
   // Any other tag never replaces what is selected (the "next doubt" key selects a whole
   // word): it goes right after it.
-  const to = state.selection.to;
-  const from = inaudible ? state.selection.from : to;
+  let to = state.selection.to;
+  const near = timingAt(state, inaudible && !state.selection.empty ? state.selection.from + 1 : to);
+  // Never inside a word or another tag: a click on a word to hear it leaves the cursor in it.
+  if (!inaudible || state.selection.empty) {
+    const $to = state.doc.resolve(to);
+    const inTag = $to.textOffset > 0 && $to.nodeAfter ? timingOf($to.nodeAfter) : null;
+    if (inTag && inTag.k !== "w") to += $to.nodeAfter!.nodeSize;
+    else {
+      const text = $to.parent.textContent;
+      let i = $to.parentOffset;
+      if (i > 0 && WORD_CHAR.test(text[i - 1])) while (i < text.length && WORD_CHAR.test(text[i])) i++;
+      to = $to.start() + i;
+    }
+  }
+  const from = inaudible && !state.selection.empty ? state.selection.from : to;
   const $from = state.doc.resolve(from);
   if (inaudible && !($from.sameParent(state.doc.resolve(to)) && $from.parent.inlineContent)) return null;
   const before = from > 0 ? state.doc.textBetween(from - 1, from, "\n") : "\n";
   const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1, "\n") : "\n";
-  const near = timingAt(state, inaudible && from < to ? from + 1 : from);
   const at = near ? (near.k === "n" || inaudible ? near.s : near.e) : time;
   const mark = state.schema.marks.timing.create({ s: at, e: at, c: 1, k: "n", sp: null });
   const text = inaudible ? `${tag.slice(0, -1)} ${formatClock(at + offset)}]` : tag;
@@ -313,8 +407,8 @@ export function replyInsertion(state: EditorState, from: number, to: number, sp:
   // An inline reply that was given to the wrong person keeps its words (its speaker's name may
   // hold a colon).
   const reply = inside.find((x) => x.t?.k === "b")?.t;
-  const again = /^\[[^\]]*\]$/.test(picked) ? backchannelSaid(picked, reply?.sp ? nameOf(reply.sp) : "") : null;
-  const said = (again ?? picked.replace(/\[[^\]]*\]/g, " ")).replace(/\s+/g, " ").trim();
+  const again = ONE_NOTE_RE.test(picked) ? backchannelSaid(picked, reply?.sp ? nameOf(reply.sp) : "") : null;
+  const said = (again ?? picked.replace(NOTE_RE, " ")).replace(/\s+/g, " ").trim();
   if (!said) return null;
   // The reply's audio: from its first to its last recognised word; typed text takes the
   // position of the word before it.
@@ -328,7 +422,7 @@ export function replyInsertion(state: EditorState, from: number, to: number, sp:
     }
     if (again !== null || t?.k === "f" || !node.text) continue;
     const part = node.text.slice(Math.max(0, from - pos), to - pos);
-    for (const m of part.matchAll(/\[[^\]\n]*\]/g)) kept.push(state.schema.text(m[0], node.marks));
+    for (const m of part.matchAll(NOTE_RE)) kept.push(state.schema.text(m[0], node.marks));
   }
   if (!Number.isFinite(s)) s = e = before;
   const mark = state.schema.marks.timing.create({ s, e, c: 1, k: "b", sp } satisfies TimingAttrs);
@@ -357,8 +451,6 @@ export function selectionSpan(state: EditorState): { s: number; e: number; from:
   });
   return Number.isFinite(s) && e > s ? { s, e, from: first, to: last } : null;
 }
-
-const WORD_CHAR = /[\p{L}\p{N}'’-]/u;
 
 /** `from`..`to` widened to whole words: a selection that starts or ends halfway through a word is a slip. */
 export function wholeWords(doc: PMNode, from: number, to: number): Range {

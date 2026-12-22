@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "@tiptap/pm/model";
-import { buildCodings, spansAt, timeAt } from "./codings";
+import { buildCodings, passageFrom, spansAt, timeAt, wordIndex } from "./codings";
 
 // Turns of words carrying their audio time, like the editor's "timing" mark.
 const schema = new Schema({
@@ -40,4 +40,9 @@ describe("the passage at a place in the text", () => {
     const classes = decos.find().map((x) => (x as unknown as { type: { attrs: { class: string } } }).type.attrs.class);
     expect(classes.sort()).toEqual(["coded", "coded active"]);
   });
+});
+
+it("shows typed words in a coded passage before the text is opened again", () => {
+  const typed = schema.node("doc", null, [schema.node("turn", null, [word("ik", 10), schema.text(" echt "), word("werk", 11), schema.text(" [lacht] hier dus")])]);
+  expect(passageFrom(wordIndex(typed), 10, 11.4)).toBe("ik echt werk hier dus");
 });

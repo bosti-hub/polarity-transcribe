@@ -7,7 +7,7 @@
 import { unzipSync, strFromU8 } from "fflate";
 import { alignWords, clockMap, timesFor, type Span } from "./align";
 import { anonymizeText } from "./anonymize";
-import { PAUSE_RE } from "./transcript";
+import { BRACKET, PAUSE_RE } from "./transcript";
 import type { AnonymizeRule, Coding, Item, Language, Paragraph, Project, ProjectExtras, Speaker, Transcript } from "./types";
 import { unescapeXml } from "./xml";
 
@@ -432,39 +432,58 @@ const ANNOTATIONS = new Set([
 /** Hesitation fillers in brackets (e.g. "[uhm]", "[eh]", "[u-huh]", "[mm-hmm]", "[ähm]"). */
 const FILLER_RE = /^(?:[euäöa]+h*m*|[hm]+(?:-[hm]+)?|u-?h[au]h?|m-?hm+|er+m?|euhm?|ähm?)$/i;
 
+const PIECE_RE = new RegExp(`${BRACKET}[^\\s[]*|\\S+`, "g");
+/** A bracketed part, the punctuation right after it, and what is glued to that ("[lacht]maar"). */
+const PIECE_PARTS = new RegExp(`^(${BRACKET})([.,;:!?…]*)(.*)$`);
+
 function pieces(text: string, speakerOf: (label: string) => string | null): Piece[] {
   const out: Piece[] = [];
-  for (const m of text.matchAll(/\[[^\]]*\][^\s[]*|\S+/g)) {
+  // A silence or listening sound has no text outside its brackets: punctuation after it goes to the text before it.
+  const punctuate = (punct: string) => {
+    const before = punct ? [...out].reverse().find((p) => p.item.k === "w" || p.item.k === "n") : undefined;
+    if (before && "t" in before.item) before.item.t += punct;
+  };
+  for (const m of text.matchAll(PIECE_RE)) {
     const token = m[0];
     // Times written in the text ("#00:01:23-4#", "[12:31]", "00:12:31") are not words; "12:30" in a sentence is.
     if (/^(?:[#[(]\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,-]\d{1,3})?\s*[#\])]|\d{1,2}:\d{2}:\d{2}(?:[.,-]\d{1,3})?)[.,]?$/.test(token)) continue;
-    const closeIdx = token.indexOf("]");
-    if (!token.startsWith("[") || closeIdx < 0) {
+    const [, bracket, punct, glued] = PIECE_PARTS.exec(token) ?? [];
+    if (!bracket) {
       out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1 }, word: true });
       continue;
     }
-    const inner = token.slice(1, closeIdx).trim();
+    // Text written against a tag is a word of its own, not part of it.
+    const rest = () => {
+      if (glued) out.push({ item: { k: "w", t: glued, s: 0, e: 0, c: 1 }, word: true });
+    };
+    const inner = bracket.slice(1, -1).trim();
     const pause = `[${inner}]`.match(PAUSE_RE);
     if (pause) {
+      punctuate(punct);
       out.push({ item: { k: "p", s: 0, e: Number(pause[1]) }, word: false });
+      rest();
       continue;
     }
     const said = inner.match(/^([^:]{1,80}):\s*(.+)$/);
     const sp = said ? speakerOf(said[1].trim()) : null;
     if (said && sp) {
+      punctuate(punct);
       out.push({ item: { k: "b", sp, t: said[2].trim(), s: 0, e: 0 }, word: false });
+      rest();
       continue;
     }
     const lower = inner.toLowerCase();
     // A known annotation, or a description of several words ("[spreekt over haar moeder]").
     if (ANNOTATIONS.has(lower) || ANNOTATIONS.has(lower.split(/\s+/)[0]) || lower.split(/\s+/).length > 2) {
-      out.push({ item: { k: "n", t: `[${inner}]` }, word: false });
+      out.push({ item: { k: "n", t: `[${inner}]${punct}` }, word: false });
+      rest();
       continue;
     }
     // Only mark genuine hesitation fillers as `f: true` so pseudonym placeholders like "[naam 1]"
     // or "[ziekenhuis]" stay ordinary words and are never stripped by Clean Reading export.
     if (FILLER_RE.test(lower)) {
-      out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1, f: true }, word: true });
+      out.push({ item: { k: "w", t: bracket + punct, s: 0, e: 0, c: 1, f: true }, word: true });
+      rest();
       continue;
     }
     out.push({ item: { k: "w", t: token, s: 0, e: 0, c: 1 }, word: true });
@@ -603,10 +622,15 @@ export function syncTranscript(manual: Transcript, asr: Transcript): Synced {
   return syncWords(manual, asr);
 }
 
-/** `syncTranscript`, with the match of each typed word among the recogniser's words in time order (or -1). */
-function syncWords(manual: Transcript, asr: Transcript): Synced & { match: Int32Array; theirs: WordRef[] } {
+/**
+ * `syncTranscript`, with the match of each typed word among the recogniser's words (or -1). Those are
+ * compared in time order, or, with `inTextOrder`, as they stand in the text: a corrected version has
+ * the order of the text it was made from, where people who talk at the same time each have their own
+ * turn. In time order their words alternate, so half of them would find no match.
+ */
+function syncWords(manual: Transcript, asr: Transcript, inTextOrder = false): Synced & { match: Int32Array; theirs: WordRef[] } {
   const mine = wordItems(manual);
-  const theirs = wordItems(asr).sort((a, b) => a.s - b.s);
+  const theirs = inTextOrder ? wordItems(asr) : wordItems(asr).sort((a, b) => a.s - b.s);
   const match = alignWords(
     mine.map((w) => w.text),
     theirs.map((w) => w.text),
@@ -1004,7 +1028,7 @@ export function resyncTranscript(lines: string[], current: Transcript, codings: 
   };
   if (doc.turns.length === 0) throw new Error("no text");
   const manual = manualTranscript(doc, current.language, current.tagLanguage);
-  const synced = syncWords(manual, current);
+  const synced = syncWords(manual, current, true);
   const paragraphs = synced.transcript.paragraphs;
   restoreShared(paragraphs, rules, new Set(shared.keys()), synced.match, synced.theirs);
 
