@@ -25,10 +25,19 @@ the download part). Written for students and researchers, not developers.
   recordings), the last word before a silence could be missing, and long speech without a pause could
   give a doubled word. Interviews you transcribed before stay as they are; transcribe them again to
   benefit.
-- **Recordings are safer:** recording goes on after a full disk, and a soft microphone beside a loud call is
+- **Recordings are safer:** if the disk fills up, the recording goes on as soon as there is room again, and a soft microphone beside a loud call is
   no longer taken for silence.
+- **Better disguised voices for quotes.** The TV voice now sounds like one, for low and high voices
+  alike. New is a neutral voice: the real pitch and intonation are not in the file, so nobody can
+  bring them back, and it is easier to follow than the whisper. Listen to your first quote in a voice
+  before you export.
+- **Subtitles inside the video.** For a single interview and in batch: next to the .srt you can get a
+  copy of the video with the subtitles in it, to switch on and off in the player.
+- **Batch transcription is easier to find** (in the sidebar, or drop a folder on the window), and you can
+  choose the number of speakers.
+- **Import a codebook** (.qdc) from ATLAS.ti, MAXQDA, NVivo or a fellow student.
 - **Stopping a second transcription** leaves your corrected transcript as it was.
 - **Fixes** for quotes with beeped names as .m4a, corrected Word files, agreement and kappa with a
-  language model as second coder, codes such as "Trust +" and "Trust -", and batch transcription.
+  language model as second coder, codes such as "Trust +" and "Trust -", .mpg videos, and batch transcription.
 
 Your studies open as they are.

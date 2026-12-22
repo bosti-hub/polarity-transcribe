@@ -119,10 +119,10 @@ order:
 For development, any reasonably recent FFmpeg on `PATH` works (for example `winget install ffmpeg`
 or `brew install ffmpeg`), or point `PT_FFMPEG` at one.
 
-Release builds ship a minimal, audio-only, LGPL-only FFmpeg as a Tauri sidecar. It includes
-LAME (LGPL) for MP3 quote fragments and the filters for voice anonymisation (`asetrate`, `atempo`,
-`vibrato`, `afftfilt`, `highpass`, `lowpass`, `acompressor`, `alimiter`), plus `aeval` to beep
-pseudonymised names out of fragments; both source tarballs are
+Release builds ship a minimal, LGPL-only FFmpeg as a Tauri sidecar. It has no video decoders or
+encoders: video is only copied, to put a subtitle track next to it. It includes LAME (LGPL) for MP3
+quote fragments and `aeval` to beep pseudonymised names out of them (the disguised voices are made
+in the app itself, `crates/core/src/disguise.rs`); both source tarballs are
 pinned by SHA-256. Build it with:
 
 ```sh
@@ -224,7 +224,7 @@ Installers are written to `target/release/bundle/` (or `target/<triple>/release/
 For example, to transcribe the first 60 seconds of a file:
 
 ```sh
-cargo run --release -p pt-cli -- bench <file> --start 0 --duration 60
+cargo run --release -p pt-cli -- bench <file> --start 0 --duration 60 --model models/ggml-large-v3-turbo-q8_0.bin
 ```
 
 To run the complete pipeline on one or two recordings and print the transcript:
@@ -257,11 +257,14 @@ dependencies): unoptimised inference is unusably slow.
 
 - `.github/workflows/ci.yml` runs on every push and pull request on Windows and macOS (Apple
   Silicon): typecheck, frontend tests, and `cargo test` of the engine and the app crate.
-- `.github/workflows/release.yml` runs on `v*` tags (and manually). It first runs the checks of `ci.yml`, then builds the FFmpeg sidecar,
-  collects the Windows runtime DLLs, builds the NSIS installer (Windows) and DMG (macOS) and
-  attaches them to a draft GitHub Release. The version lives in one place, `version` under
-  `[workspace.package]` in the root `Cargo.toml`, and the tag must match it, for example
-  `v0.1.0`. Windows builds always include Vulkan with CPU fallback.
+- `.github/workflows/release.yml` runs on `v*` tags, or by hand. It first runs the checks of
+  `ci.yml`, then builds the FFmpeg sidecar, collects the Windows runtime DLLs and builds the NSIS
+  installer (Windows), the DMG (macOS) and the Microsoft Store package (MSIX, always kept as an
+  artifact of the run). For a tag it attaches the installers to a draft GitHub Release. Started by
+  hand it is a test build: the installers are kept as artifacts and no release is made, unless
+  `draft_release` is ticked. The version is in `version` under `[workspace.package]` in the root
+  `Cargo.toml`, in `package.json` and in `CITATION.cff`; the tests check that they are the same. The
+  tag must match it, for example `v1.0.1`. Windows builds always include Vulkan with CPU fallback.
 
 The FFmpeg source tarball is pinned by SHA-256 in
 `scripts/build-ffmpeg.sh`; when changing the version, check the new tarball's signature first
@@ -293,7 +296,7 @@ copy its new template (`tauri-bundler`'s `src/bundle/windows/nsis/installer.nsi`
 change marked "Polarity Transcribe:" again.
 
 To try the update flow locally, build a newer version with
-`--config '{"version":"0.1.2"}'` and `createUpdaterArtifacts`, serve its installer and a
+`--config '{"version":"1.0.2"}'` (any number above the installed version) and `createUpdaterArtifacts`, serve its installer and a
 `latest.json` from a local web server, and point a test build's `endpoints` at it (with
 `"dangerousInsecureTransportProtocol": true` for plain http).
 
@@ -357,8 +360,15 @@ audio permission, because the app's signature changed.
 ├── src/               React + TypeScript frontend
 ├── scripts/
 │   ├── build-ffmpeg.sh           builds the minimal LGPL FFmpeg sidecar
-│   └── collect-runtime.mjs       gathers the DLLs the Windows installer ships
-├── docs/              BUILDING.md, PRIVACY.md
+│   ├── collect-runtime.mjs       gathers the DLLs the Windows installer ships
+│   ├── pack-msix.mjs             packs the Microsoft Store package
+│   ├── mac-signing.sh            sets up signing and notarising on the Mac
+│   ├── build-win-local.ps1       local Windows test build
+│   ├── check-release.mjs         checks version and tag before a release
+│   └── screenshots.mjs           takes the Store and README screenshots again
+├── demo/              sources of the example study
+├── docs/              STATUS.md (start here), ROADMAP, DEVLOG, BUILDING, PRIVACY, HELP-AUTHORING,
+│                      STORE-LISTING, release notes and screenshots
 ├── .cargo/config.example.toml    template for local build environment variables
 └── .github/workflows/            CI and release pipelines
 ```

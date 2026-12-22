@@ -105,11 +105,8 @@ recording with several conversations.
 
 - Highlights and comments in the transcript; a quote list with participant code and timestamp.
 - Quote export: numbered, as Word, CSV, text or Markdown, with an audio fragment per quote (MP3,
-  M4A or WAV) and optional voice anonymisation: a TV voice (clear and loud, about 80% of words
-  still recognised by the speech model) or an irreversible whisper (about 60%), and a beep over
-  pseudonymised names, placed by the word timings (done, November 2026). A fault in FFmpeg's
-  `vibrato` that made about a third of the voice-anonymised fragments noise or silence is guarded
-  against since December 2026 (DEVLOG.md).
+  M4A or WAV) and an optional disguised voice: TV, neutral or whisper, made in the app since
+  December 2026 (DEVLOG.md), and a beep over pseudonymised names, placed by the word timings.
 - Search across all interviews of a study, with the hit in context and a click to the audio.
 - Coding came later (sections 13 and 15): a light version for small studies, including two-coder
   comparison. Full qualitative analysis (networks, word clouds, large teams) still belongs in QDA
@@ -568,8 +565,7 @@ What a small study cannot do without, kept small:
   2026 (DEVLOG.md). Feasible as an opt-in download (a 4B model, about 3 GB) with llama.cpp as a
   separate program next to the app; quote translation first. Every quoted phrase in a summary
   must be checked against the transcript.
-- Coding, further steps after sections 13–15: importing a standalone codebook (.qdc), memos on
-  an interview, and exporting coded passages to Word. (Importing .qdpx back, subcodes, passage
+- Coding, further steps after sections 13–15: memos on an interview, and exporting coded passages to Word. (Importing .qdpx back, subcodes, passage
   memos and two-coder comparison were built in sections 14 and 15.) A direct link with the Copilot
   API is not planned: it needs a paid licence per user and the university's IT department
   (docs/research/2026-12-coding-editor-copilot.md).

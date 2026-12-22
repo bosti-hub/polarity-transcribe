@@ -4,6 +4,20 @@ Polarity Transcribe is a free, open-source desktop app for light qualitative res
 interview from recording to coded analysis on your own computer. It is made for students and
 researchers who interview people in Dutch, English or one of 28 other languages.
 
+[Download](../../releases/latest) · [Short video](https://youtu.be/hTztozwMaT4) ·
+[Installing](#installing) · [Quick start](#quick-start) · [Privacy](#privacy) ·
+[Citing](#citing) · [Something not working?](#something-not-working)
+
+![The editor: the transcript next to the recording, with coded passages](docs/store/screenshots/en-01-editor.png)
+
+| Code passages with your own codebook | See every coded passage of a study per code |
+| --- | --- |
+| ![Coding with a codebook in the editor](docs/store/screenshots/en-03-codes.png) | ![The Analysis tab of a study](docs/store/screenshots/en-02-analysis.png) |
+| **Record an online interview on two tracks** | **Export quotes, also in a disguised voice** |
+| ![The recording screen](docs/store/screenshots/en-05-record.png) | ![Exporting quotes](docs/store/screenshots/en-04-quotes.png) |
+| **Turn a whole folder into text or subtitles** | **Practise first, without a recording of your own** |
+| ![Batch transcription](docs/store/screenshots/en-07-batch.png) | ![The first screen](docs/store/screenshots/en-06-welcome.png) |
+
 - **Transcribe.** Record an interview or import one, and get a verbatim transcript that you check,
   correct and pseudonymise next to the audio. This works completely offline.
 - **Code and analyse.** Build a codebook per study, code passages, compare two coders, and look at
@@ -41,6 +55,15 @@ researchers who interview people in Dutch, English or one of 28 other languages.
 >   informatie** en dan op **Toch uitvoeren**. Je hebt geen beheerdersrechten nodig. Meer opties
 >   staan hieronder bij [Installing](#installing).
 >
+> **Eerst even proberen?** Kies bij de eerste start **Oefenen**: je krijgt een Engelstalig
+> voorbeeldinterview met transcript, codes en citaten. Daar heb je geen eigen opname en geen
+> spraakmodel voor nodig. In de app zit ook een uitgebreide handleiding (het vraagteken rechtsboven),
+> in het Nederlands en het Engels, ook voor wie nog nooit heeft getranscribeerd of gecodeerd.
+>
+> **Verwijzen naar de app.** Bos, F. (2026). *Polarity Transcribe* (versie 1.0.1) [Computersoftware].
+> https://github.com/bosti-hub/polarity-transcribe. Vul de versie in die je gebruikte
+> (Instellingen > Over). De app maakt per studie ook een methodeparagraaf die je kunt aanpassen.
+>
 > **Hulp nodig?** In de app: **Instellingen > Over > Systeeminformatie**. Kopieer die tekst en
 > stuur hem mee met je vraag; er staan geen opnames, transcripten of namen in.
 
@@ -48,6 +71,13 @@ researchers who interview people in Dutch, English or one of 28 other languages.
 > and Apple Silicon macOS (Metal). Some newer features, such as recording the computer's sound on
 > Windows and real focus-group recordings, have seen less use than the rest: please report what
 > goes wrong (Settings > About > System information tells what to include).
+
+## Try it first
+
+Choose **Practise** on the first screen (or later in the sidebar): it opens an example interview in
+English with transcript, codes and quotes. You need no recording of your own and no speech model
+for that. The app also has a full manual (the question mark at the top right), in Dutch and English,
+with extra explanation for people who have never transcribed or coded before.
 
 ## Privacy
 
@@ -86,7 +116,9 @@ For a precise statement you can give to an ethics committee or supervisor, see
   filters in the study.
 - Search all transcripts of a study at once; every hit opens the transcript at that moment.
 - Save quotes while you read (Ctrl+U, ⌘U on a Mac) and get one list per study, with participant code and time,
-  as Word or CSV.
+  as Word, CSV, plain text or Markdown. If you like with an audio fragment per quote, with the names
+  on your list bleeped and in a disguised voice: a TV voice, or a neutral voice or whisper from
+  which the real pitch and intonation cannot be brought back.
 - A generated methods paragraph (Dutch or English) that describes how the study was transcribed and
   coded, including whether a language model was used.
 - Drop several recordings at once: each becomes its own interview. "Transcribe all" queues them,
@@ -97,11 +129,18 @@ For a precise statement you can give to an ethics committee or supervisor, see
 - **Watch a folder** (Settings): recordings that arrive in a folder, for example from your phone
   through OneDrive, iCloud or Google Drive, become interviews by themselves while the app is
   open, in the study you choose, and are transcribed straight away if you like.
-- Share a study or an interview with a fellow student as one ZIP file (transcript, recording,
-  quotes, participants and pseudonymisation rules), named after it with the date and time.
+- Share a study or an interview with a fellow student as one ZIP file: transcript, the app's playback
+  audio, quotes, coding, participants and pseudonymisation rules, named after it with the date and
+  time. It is a working copy with the real names in it, so only share it in a way your institution
+  allows. The original recording is not in it: keep that yourself.
   **Import ZIP** adds it on the other computer; what is already there arrives as a copy next to it.
 
 **Importing audio and video**
+- **Batch transcription** (in the sidebar): turn a whole folder of recordings, for example lectures,
+  into text (.txt, .docx, .md) or subtitles (.srt, .vtt) in one go, with one set of options. The
+  subtitles can also go into a copy of each video. Files are written next to the recordings or in
+  one folder, and recordings done before are skipped. Nothing is kept in the library unless you ask
+  for it.
 - Import audio or video (mp3, m4a, wav, flac, ogg, mp4, mov, mkv, webm and more; from a video
   the app takes the sound). **New transcription** asks what kind of recording it is: a
   conversation or interview, or a lecture or presentation. A lecture has one speaker, so the app
@@ -138,10 +177,11 @@ For a precise statement you can give to an ethics committee or supervisor, see
   Child"), and the coded passages go back onto the interviews they belong to, found by name or by
   their text, also when the export was pseudonymised or a clean reading version. Other text
   documents can become interviews without a recording. Annotation codes such as `[laughs]` that
-  this app exported are not taken back as codes.
+  this app exported are not taken back as codes. A codebook on its own (.qdc), for example from your
+  supervisor, can be imported too.
 
 **Recording interviews**
-- **Record an interview** (in **New transcription**) supports both **online interviews** (Teams,
+- **Record an (online) interview** (in **New transcription**) supports both **online interviews** (Teams,
   Zoom or Meet: your microphone on one track and the computer's sound on another, so the app knows
   who said what instead of guessing from voices) and **in-room interviews** (microphone only). No
   meeting bot joins the call and nothing leaves the computer.
@@ -198,6 +238,9 @@ The app chooses the most reliable method the recording allows, and tells you whi
 - Find and replace (Ctrl+F), optionally whole words only.
 - "Checked up to here" marker with a percentage, so you know where you stopped.
 - Optional spell check.
+- Prefer to correct in Word? Export the transcript, correct it there and read it back into the same
+  interview (**Import corrected version…** in the editor's menu). The text gets the recording's times
+  again, and you can undo it.
 - Autosave.
 
 **Pseudonymisation**
@@ -207,8 +250,10 @@ The app chooses the most reliable method the recording allows, and tells you whi
   e-mail addresses and phone numbers. For each one you see it in the text (and can listen to it),
   then replace it with a numbered pseudonym (`[naam 3]`), keep it, or leave it for later. Kept
   terms are not asked about again in the study.
-- Applied when exporting: the transcript in the app stays complete, everything that leaves the
-  app is pseudonymised (text, speaker names, titles, notes).
+- Applied when exporting: the transcript in the app stays complete, the files you export are
+  pseudonymised (text, speaker names, titles, notes) as long as **Pseudonymise** is on. Not
+  pseudonymised: the ZIP working copy for a colleague, and sound and video (copied recordings,
+  exported audio, a video with subtitles).
 - A separate pseudonym key (CSV) to store apart from the transcripts.
 
 **Coding (for small studies)**
@@ -232,7 +277,7 @@ The app chooses the most reliable method the recording allows, and tells you whi
   matrix and query results also as CSV. The REFI-QDA export takes the codebook (with subcodes) and
   the coded passages along to ATLAS.ti, MAXQDA or NVivo.
 - **Two coders**: each fills in their name, codes on their own computer and exports their coding
-  work (.qdpx); the other imports it, keeping the coders apart. **Compare** shows the agreement
+  work (.qdpx); the other imports it, keeping the coders apart. The **Coders** tab shows the agreement
   per code and overall (agreement, Cohen's kappa and positive agreement, per fragment of the
   transcript), lists the differences with the passage, and lets you keep or remove each one; then
   merge the two codings into one. A language model can be the second coder (read its answer as a
@@ -260,7 +305,8 @@ The app chooses the most reliable method the recording allows, and tells you whi
   PDF" or "Microsoft Print to PDF"), with the same header, timestamps and numbering as Word.
 - Subtitles (SRT, WebVTT) that follow common broadcast rules: at most two lines of 42 characters,
   balanced line breaks, between about one and seven seconds per subtitle, and no more than about
-  20 characters a second to read. And the raw data (JSON).
+  20 characters a second to read; for a video also inside a copy of it, as a track you switch on
+  and off. And the raw data (JSON).
 
 **Languages**
 - Interviews in Dutch and English, and in 28 other languages written from left to right with
@@ -332,8 +378,9 @@ projects and settings are kept. You can turn the automatic check off in Settings
 
 ## Quick start
 
-1. **Import.** Create a project and add your recording: one file, two files (one per speaker), or
-   one split-stereo file. Check the detected channel layout and change it if needed.
+1. **Import.** Click **New transcription**, choose what kind of recording it is and drop your
+   recording: one file, two files (one per speaker), or one split-stereo file. Check the detected
+   channel layout and change it if needed.
 2. **Trim.** Set in and out points on the waveform to skip small talk or silence before and after
    the interview.
 3. **Transcribe.** Start the transcription. You can keep working on other things; the app
@@ -395,7 +442,8 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
   using whichever was faster. Settings shows which graphics chip is used, if any.
 - **Fast mode** (in Settings) trades a little accuracy for roughly 30% more speed.
 - The **Light** model is about three times faster but makes clearly more mistakes in Dutch.
-- Apple Silicon Macs use the graphics chip and are much faster than their processor alone.
+- Apple Silicon Macs use the graphics chip. On an Apple M5 the whole job ran at about 11 times real
+  time: 5 to 6 minutes for a 60-minute interview. Older M chips take longer.
 
 ## Known limitations
 
@@ -406,7 +454,9 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
 - Transcribe one conversation at a time (use the start and end markers). If a long recording
   holds several conversations, the app follows the change of seats, but "Speaker 2" is then a
   different person in each, and up to a few minutes around a change can be attributed wrongly.
-- A part of the interview that only one of two recordings covers is attributed to speaker 1.
+- With two recordings, the transcript follows the first: a part that only the first covers is
+  attributed to speaker 1, and a part that only the second covers is not transcribed. Add the
+  longest one first.
 - The audio you hear while editing is a compact working copy (16 kHz), not the original recording.
 - The pause threshold is applied while transcribing; changing it afterwards means transcribing
   again.
@@ -420,8 +470,7 @@ with an AMD Ryzen 7 7700 and an NVIDIA RTX 5060 Ti:
   than a passage's description are not taken along.
 - A language model's coding suggestions depend on the model: in a test a small model coded about
   half as many passages as a large one, and two good models agreed on only about two thirds of
-  the codes. Treat them as a second opinion, not a result. Passages coded in typed text that has
-  no word timings cannot be coded precisely.
+  the codes. Treat them as a second opinion, not a result.
 - Filler words are captured well but not perfectly; some will be missed or misheard.
 - Automatic transcription makes mistakes, especially with names, jargon, accents, overlapping
   speech and poor recordings. **Always proofread the transcript against the audio** before you use
@@ -435,6 +484,14 @@ the figures of your most recent transcriptions and any error messages). Intervie
 names and folders are replaced, and recordings and transcripts are not in it. Nothing is sent:
 click **Copy** and paste it into your question or into a
 [problem report](../../issues).
+
+## Citing
+
+Bos, F. (2026). *Polarity Transcribe* (Version 1.0.1) [Computer software].
+https://github.com/bosti-hub/polarity-transcribe
+
+Use the version you worked with (Settings > About). GitHub's **Cite this repository** gives the same
+in BibTeX. For each study the app can also write a methods paragraph that you can copy and edit.
 
 ## Building from source
 

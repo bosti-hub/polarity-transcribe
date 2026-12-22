@@ -91,7 +91,7 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 > [Interviewer: hm-hm]; or a clean reading text.
 > • Tells the speakers apart: from a microphone per speaker, from two phones on the table, or from
 > their voices, up to eight people in a focus group.
-> • Names and terms you give it are spelled right. Uses your graphics card when it can.
+> • Give it names and terms, and it spells them right more often. Uses your graphics card when it can.
 >
 > CHECK AND CORRECT
 > • Click a word to hear it; the text follows playback. Loop, slow down and a voice-clarity
@@ -102,6 +102,9 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 > ANALYSE
 > • Group interviews in a study with participants, attributes and tags, and search all
 > transcripts at once.
+> • You code yourself by default. If you want help from a language model (AI), you switch it on per
+> study: you copy a pseudonymised text to a service of your choice yourself and decide on every
+> proposal. The app never connects to one.
 > • Code passages with your own codebook, save quotes, and export quotes as audio fragments in a
 > disguised voice.
 > • Export to Word, PDF, text, subtitles, CSV and REFI-QDA (ATLAS.ti, MAXQDA, NVivo), and import
@@ -120,7 +123,7 @@ Unrestricted internet access: no. The expected result is 3+ / PEGI 3 / Everyone.
 
 **What's new in this version** [1,500]:
 
-> Version 1.0, the first release in the Microsoft Store. Includes an example study to try every feature, recording
+> Version 1.0.1, the first release in the Microsoft Store. Includes an example study to try every feature, recording
 > of online interviews on two tracks, coding with your own codebook, and quotes exported as audio
 > in a disguised voice.
 
@@ -176,7 +179,7 @@ their licences: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD
 > [Interviewer: hm-hm]; of een opgeschoonde leestekst.
 > • Houdt de sprekers uit elkaar: met een microfoon per spreker, met twee telefoons op tafel, of
 > op stem, tot acht mensen in een focusgroep.
-> • Namen en termen die je opgeeft worden goed gespeld. Gebruikt je videokaart als dat kan.
+> • Geef namen en termen op, dan worden ze vaker goed gespeld. Gebruikt je videokaart als dat kan.
 >
 > NAKIJKEN EN VERBETEREN
 > • Klik op een woord om het te horen; de tekst loopt mee met het afspelen. Herhalen, vertragen
@@ -187,8 +190,11 @@ their licences: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD
 > ANALYSEREN
 > • Bundel interviews in een studie met deelnemers, kenmerken en labels, en doorzoek alle
 > transcripten tegelijk.
+> • Standaard codeer je zelf. Wil je hulp van een taalmodel (AI), dan zet je dat per studie aan: je
+> kopieert zelf een gepseudonimiseerde tekst naar een dienst naar keuze en beslist over elk
+> voorstel. De app maakt er nooit verbinding mee.
 > • Codeer passages met je eigen codeboek, bewaar citaten, en exporteer citaten als audiofragment
-> met een onherkenbare stem.
+> in een vervormde stem.
 > • Exporteer naar Word, PDF, tekst, ondertitels, CSV en REFI-QDA (ATLAS.ti, MAXQDA, NVivo), en
 > importeer projecten weer terug.
 >
@@ -205,9 +211,9 @@ their licences: https://github.com/bosti-hub/polarity-transcribe/blob/main/THIRD
 
 **Nieuw in deze versie** [1.500]:
 
-> Versie 1.0, de eerste in de Microsoft Store. Met een voorbeeldstudie om alles uit te proberen, online
+> Versie 1.0.1, de eerste in de Microsoft Store. Met een voorbeeldstudie om alles uit te proberen, online
 > interviews opnemen op twee sporen, coderen met je eigen codeboek, en citaten als audio met een
-> onherkenbare stem.
+> vervormde stem.
 
 **Productkenmerken** [20 × 200]:
 
@@ -244,15 +250,12 @@ for the English listing, `nl-…` for the Dutch one):
 | `01-editor` | Editor: transcript, speakers, coded passages, player | Check the transcript while you listen: click any word to hear it | Kijk het transcript na terwijl je luistert: klik op een woord om het te horen |
 | `02-analysis` | Study, Analysis tab: passages per code | See every coded passage of a study together, per code | Zie alle gecodeerde passages van een studie bij elkaar, per code |
 | `03-codes` | Editor with the codebook panel | Code passages with your own codebook | Codeer passages met je eigen codeboek |
-| `04-quotes` | Quotes export: Word, audio fragments, whisper voice | Export quotes to Word, or as audio in a disguised voice | Exporteer citaten naar Word, of als audio met een onherkenbare stem |
+| `04-quotes` | Quotes export: Word, audio fragments, disguised voices | Export quotes to Word, or as audio in a disguised voice | Exporteer citaten naar Word, of als audio in een vervormde stem |
 | `05-record` | Recording an online interview | Record online interviews on two tracks, without a meeting bot | Neem online interviews op twee sporen op, zonder meeting-bot |
 | `06-welcome` | First start | No cloud, no account: everything stays on your computer | Geen cloud, geen account: alles blijft op je computer |
+| `07-batch` | Batch transcription | Turn a whole folder of recordings into text or subtitles, also inside the video | Zet een hele map met opnames om naar tekst of ondertitels, ook in de video zelf |
 
-How they were made (to make them again after a redesign): the app in dev mode with its own data
-folder (`npm run tauri -- dev --config '{"identifier":"nl.polarity.transcribe.screens"}'` with
-`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`), the example study added
-from the tour, and Playwright over CDP rendering the page at 1920 × 1080
-(`Emulation.setDeviceMetricsOverride`). Two things were tidied for the pictures: the "download a
-speech model first" banner (there was no model in that folder) was hidden, and the computer's own
-audio device names on the recording screen were replaced by "Headset microphone" and
-"Headphones".
+Last made on 23 December 2026 for 1.0.1; the README shows the English ones. To make them again
+after a redesign: `node scripts/screenshots.mjs`. It builds the browser preview with the example
+study in it, opens that in a separate, empty Chrome at 1920 × 1080 and clicks to each screen in
+both languages; no data of your own is used.

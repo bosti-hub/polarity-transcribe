@@ -1,6 +1,6 @@
 # Where things stand
 
-A short note to pick up the work in a new session. Last updated 22 December 2026. The details are
+A short note to pick up the work in a new session. Last updated 23 December 2026. The details are
 in [ROADMAP.md](ROADMAP.md) (what is built, by section) and [DEVLOG.md](DEVLOG.md) (what was tried,
 measured and decided).
 
@@ -57,6 +57,15 @@ updater: install it by hand there.
 - Batch output detection, QDPX placement, ZIP warnings and agreement guidance. Windows builds
   require Vulkan and retain CPU fallback; use Metal with CPU fallback on macOS.
 
+- *Disguised voices* for quotes are made in the app (`crates/core/src/disguise.rs`): TV (past an
+  ordinary voice, up or down), neutral (new, a made-up pitch) and whisper, with a button to listen
+  first. FFmpeg's voice filters are gone from its build.
+- *Subtitles inside a copy of the video* (`crates/core/src/subtitles.rs`), for a batch and for one
+  interview. *Batch* is in the sidebar, takes a dropped folder and asks how many people speak.
+- *A codebook on its own* (.qdc) can be imported. The setup warns when the second of two recordings
+  is longer than the first, because only what the first covers is transcribed.
+- The manual, README, privacy statement and Store text were compared with the code page by page
+  (23 December); the screenshots are new (`node scripts/screenshots.mjs`).
 - A test round on 22 and 23 December fixed several dozen problems, most of them older than 1.0.1
   (DEVLOG, "a test round before 1.0.1"; the commits "QA: ...").
 
@@ -70,7 +79,9 @@ Not yet tried by hand in 1.0.1:
 - a coded .qdpx opened in MAXQDA and NVivo, and real projects from them read back in (only files
   imitating theirs were tested). QualCoder adds a character per line for MAXQDA, so check there that
   the codes are on the right words;
-- downloading a model and updating through a proxy.
+- downloading a model and updating through a proxy;
+- the disguised voices with real people (measured with computer voices only; how they sound is for a
+  person to judge) and a video with subtitles in the player of Windows, QuickTime and VLC.
 
 The tag `v1.0.0` was moved on GitHub when the files were replaced. A clone that fetched it before
 still has the old one (ffc55ed instead of 138a494): `git fetch --tags --force` first, and push only
@@ -99,7 +110,7 @@ tagged before the steps marked **before tagging** are done.
 3. **The hand tests** (before tagging): "Not yet tested by hand" and "Testing on Windows" below,
    with the installer and the Store package of the same build, and the Bluetooth earphones
    (recording test with the laptop microphone, and with the earphones' own microphone).
-4. ~~Screenshots~~ **done 9 December 2026**: six per language in `docs/store/screenshots`,
+4. ~~Screenshots~~ **done again 23 December 2026**: seven per language in `docs/store/screenshots`,
    captions in [STORE-LISTING.md](STORE-LISTING.md).
 5. **Submit to the Store** (after the tag's build): upload the release's MSIX (artifact
    `microsoft-store-msix`), paste the listing, and choose "available but not discoverable" if
@@ -250,9 +261,6 @@ has Apple notarise it; without them it builds as before (ad hoc).
     virtual output, (5) in-room mode, and (6) the build number in About Polarity Transcribe;
   - on Windows: live mid-call Bluetooth headset connect/disconnect and desktop mic/speaker test in
     the built app (with OBS/VB-Cable running too).
-- Open decision (queue review, 11 December 2026): two recordings of one name in one batch folder
-  ("x.m4a" and "x.mp4") write "x.txt" and "x (2).txt"; if a run stops after the first, a later run
-  with "skip existing" takes both as done. Fixing it changes how output files are named.
 
 - In the built app on macOS: recording an (online) interview (see above), the build number in the
   About panel, importing `participant 2.docx` with its recording (sync), Print / PDF, copying to
@@ -319,9 +327,6 @@ has Apple notarise it; without them it builds as before (ad hoc).
   between its interviews, so its counts were doubled there).
 - The layers (hide, merge, delete), colour shades, main codes and the log in the built app
   with a real model's answer (only tested with the mock backend and unit tests).
-- Quote export with the whisper and TV voice in the built app after the `vibrato` guard (tested with
-  the same FFmpeg build on the command line, 60 runs, and with the macOS app's own FFmpeg on the
-  demo interview, 24 runs).
 - With "Clicking a word plays it" off: a click on a word while paused moves the play position
   there (Play starts at that word); while playing, nothing jumps.
 - Added 9 December 2026 (evening), only tested with unit tests and the mock backend: the codebook
@@ -391,8 +396,7 @@ whose tenant does not allow it): name "Polarity Transcribe", Store ID 9NLP1J76H5
 - Everything to paste into Partner Center (descriptions in English and Dutch, features, search
   terms, the `runFullTrust` justification, notes for certification, age rating answers, the
   screenshot list) is in [STORE-LISTING.md](STORE-LISTING.md).
-- Store screenshots are in `docs/store/screenshots/` (note: retake `en-05-record.png` and
-  `nl-05-record.png` for the new Online / In-room recording UI before submitting). First submission
+- Store screenshots are in `docs/store/screenshots/`. First submission
   still to do.
 - macOS signing and notarisation: certificate and secrets are set in GitHub Actions; still to
   verify on real macOS hardware with a dry-run notarised DMG (see "Launch of 1.0").
@@ -444,7 +448,7 @@ Results on it are in DEVLOG ("typed transcripts linked to the recording").
 
 - Whether to build the local language model (quote translation first): measured, not built
   (DEVLOG, "a local language model").
-- Coding follow-ups in ROADMAP "Later": a .qdc codebook import, memos beyond a passage's,
+- Coding follow-ups in ROADMAP "Later": memos beyond a passage's,
   exporting coded passages to Word. A direct link with the Copilot API is not planned.
 - Coding without copy and paste, looked into 10 December 2026 and set aside for now. Copilot has
   no API for student accounts (the Chat API needs the paid Microsoft 365 Copilot licence per

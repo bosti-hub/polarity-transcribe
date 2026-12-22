@@ -3,6 +3,55 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 23 December 2026: disguised voices that cannot be turned back, and a TV voice that sounds like one
+
+**Why.** The TV voice of 1.0 lowered pitch and formants together by 12 to 20% (FFmpeg `asetrate`). That
+is about the difference between women and men: a woman became an ordinary man, and a man too low to
+follow. It is also one hidden number, and the literature says such a shift can be searched for and
+undone (Zheng et al. 2020, arXiv 2009.06863; the McAdams and warping baselines of the VoicePrivacy
+Challenges). What throws information away cannot be undone: the pitch, the phase, the fine shape of
+the spectrum, the long-term average.
+
+**What.** `crates/core/src/disguise.rs` takes speech apart like the WORLD vocoder (pitch by YIN and a
+best path; CheapTrick envelope) and builds a new voice from the envelope only. *TV*: aimed at a
+height past the other sex, in pitch and in mouth, with the speaker's melody flattened by a third and
+a second voice a fourth lower. *Neutral*: a made-up pitch around 150 Hz for everyone. *Whisper*:
+noise only. For the last two the envelope is reduced to 24 bands, its long-term average replaced by
+that of average speech, and the vocal tract moved to the other side of the middle and bent by a
+random amount.
+
+**Measured** with eight computer voices (macOS voices in Dutch and English, and the two of the example
+interview); real voices are still to be judged by ear. *Words wrong*: Whisper turbo's errors with
+pink noise and echo added (without those, all stay between 1 and 2%). *Like the speaker*: cosine
+with another recording of the same voice in the app's voice model; the app calls 0.45 to 0.60 a
+question and above that the same person. *Found*: how many of the eight are most like themselves.
+
+| | Words wrong | Like the speaker | Found |
+|---|---|---|---|
+| original | 5.2% | 0.97 | 8 of 8 |
+| old TV | 6.5% | 0.43 | 5 |
+| old whisper | 9.3% | 0.28 | 1 |
+| **TV** | 7.9% | 0.25 | 1 |
+| **neutral** | 8.6% | 0.36 | 5 |
+| **whisper** | 12.3% | 0.29 | 2 |
+
+- Bringing everyone's vocal tract *to* the middle, the first idea, left too much: 0.61 and 7 of 8
+  found. Moving it *past* the middle, with fewer bands, is what helped.
+- A whisper of a noisy recording whispers the noise too: 26% of the words were wrong until the
+  background is taken out first (`without_background`).
+- The neutral voice is found more often than the whisper because its small movements still sound
+  like speech of a person; no disguise by signal processing makes someone unrecognisable to who
+  knows them. The app says so.
+- A recogniser is not a listener: the whisper is probably harder for people than the figures say.
+
+To measure again: `pt disguise`, `pt alike` and `pt pitch` (crates/cli).
+
+**Subtitles in the video.** A track next to the copied picture and sound (`mov_text` in MP4/MOV,
+SubRip in MKV), not burned in: that needs a video encoder, and the free one (x264) is GPL. Tried
+with H.264, HEVC, VP9, ProRes, MPEG-2, MPEG-4 and WMV in MP4, MOV, MKV, WebM, TS, AVI, WMV, FLV and
+MPG. Found on the way: `.mpg` files had never worked, because FFmpeg without its MPEG video probe took
+the picture for MP3.
+
 ## 22 and 23 December 2026: a test round before 1.0.1
 
 Eight reviewers (AI agents), each with its own copy of the code and one part of the app, had to prove

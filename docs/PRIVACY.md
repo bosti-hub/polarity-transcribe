@@ -50,6 +50,10 @@ The folder contains:
   `transcript.backup.json` until the interview is transcribed once more or deleted (for a typed
   transcript: until it is linked to the recording again); it is not part of an export or a shared
   project.
+- **Studies.** One file per study in the `studies` folder: its settings and notes, the participants
+  with their code, attributes and notes, the names and terms, the codebook with its log, and the
+  study's list of pseudonyms (which real name became which pseudonym). It therefore needs the same
+  protection as the transcripts. It is deleted when the study is deleted.
 - **A change of codes in progress.** While codes are merged or deleted across a study, the
   study's codebook and the coding data of the interviews involved are kept in
   `pending-coding-edit.json`, so an interrupted change can be undone at the next start. The file is
@@ -193,7 +197,8 @@ names, the title, the interviewer, notes, tags, quotes and their notes, coding m
 codebook with its memos as well as the text. The pseudonym key (which real name became which
 pseudonym) is exported only on request, as a separate file; it should be stored apart from the
 transcripts. Pseudonymisation is text-based: spelling variants must be added as separate rules,
-and the audio is not altered. A name of several words is also replaced when a filler, pause tag,
+and audio is not altered, except in exported quote fragments: there the names on the list are
+bleeped (on by default) and the voice can be disguised (off by default). A name of several words is also replaced when a filler, pause tag,
 note or listening sound stands between its words ("Jan [uhm] de Vries"), in transcripts as well
 as in quotes, coded passages and packages for a language model. A batch run (a folder of
 recordings written straight to files) whose recordings are kept in a study applies that study's
@@ -301,7 +306,25 @@ and only through a service their institution allows.
 Exports (transcripts as DOCX, TXT, Markdown, JSON, SRT, VTT, CSV or through the print dialog;
 the code matrix, coded passages, participants table and quotes; the codebook as a document or
 .qdc; a study as REFI-QDA .qdpx; all pseudonymised by default when there are rules) are written only to the location the user selects in a save dialog. A study export can also copy the original recordings, only when the user switches
-that option on; those copies hold the real voices and spoken names and are not pseudonymised.
+that option on; those copies hold the real voices and spoken names and are not pseudonymised. The
+same holds for the sound of an interview saved next to its transcript ("Include audio", off by
+default) and for a copy of a video with subtitles in it (off by default): only the subtitles are
+pseudonymised. Quotes can be exported with an audio fragment each (on by default): the names on the
+pseudonym list are bleeped by default, but the voice is the original one unless the user chooses a
+disguised voice (see below). The working copy (ZIP) for a colleague who also uses the application is
+never pseudonymised: it holds the full transcript, the playback audio, the notes, the log of a
+language model and the pseudonymisation rules. For a single interview from a study those are all the
+rules of the study, with real names from its other interviews. The application warns about this
+before it saves the file.
+
+**Disguised voices.** The neutral voice and the whisper are built anew from the speech sounds: the
+pitch, the intonation, the background noise and the fine detail of the voice are left out of the
+file, so they cannot be restored from it. The TV voice keeps the speaker's intonation on another
+pitch; undoing it is hard but not impossible. In all three, the words, the pronunciation, the tempo
+and the pauses stay, by which someone who knows the speaker may recognise them. The random settings
+of a fragment are not stored. Listening to a voice before exporting writes a short sound file in the
+interview's folder and removes it at once.
+
 Once exported, those files are outside the application's control and are not removed when a
 project is deleted.
 
@@ -316,7 +339,8 @@ The original recordings and any exported files are not affected.
 When a change to the codes of a whole study was cut short and could not be rolled back, and the
 user chose to open the application anyway, the recovery file `coding-edit-not-restored-….json`
 stays in the local data folder. It holds that study's file and the notes, quotes and
-pseudonymisation rules of the interviews concerned, and is not removed with them: delete it by hand
+pseudonymisation rules of the interviews concerned. Deleting one of those interviews also takes it
+out of this file, and deleting the study deletes the file. To remove it sooner, delete it by hand
 (Settings > Open folder).
 
 **Limitation:** deletion uses the operating system's normal file deletion. It is not forensic

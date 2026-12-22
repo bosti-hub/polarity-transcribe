@@ -75,7 +75,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           title: "Van opname naar tekst, volledig offline",
           points: [
             "Sleep audio- of videobestanden in de app, neem direct een (online) interview op (microfoon en computergeluid apart, of in dezelfde ruimte) of verwerk een hele map tegelijk met Batch.",
-            "De app herkent 30 talen en onderscheidt tot 8 sprekers — ook bij een focusgroep of met twee microfoons.",
+            "De app herkent 30 talen en houdt sprekers uit elkaar: met een microfoon per spreker, of op stem, tot 8 mensen in een focusgroep.",
             "Laat de app een map in de gaten houden voor nieuwe opnames. Alles blijft op je eigen computer.",
           ],
         },
@@ -114,7 +114,7 @@ export function tutorialContent(lang: Language): TutorialContent {
           kicker: "Exporteren & delen",
           title: "Verder werken in Word, QDA-software of samen",
           points: [
-            "Exporteer naar Word, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx), ondertitels of Print / PDF — met gesynchroniseerde audio en een kant-en-klare methodetekst.",
+            "Exporteer naar Word, MAXQDA, ATLAS.ti, NVivo, REFI-QDA (.qdpx), ondertitels of Afdrukken / PDF — met gesynchroniseerde audio en een kant-en-klare methodetekst.",
             "Importeer ook zelf getypte transcripten (.docx, .txt, .md) om te coderen of te synchroniseren met een opname, of haal codes terug uit .qdpx.",
             "Deel een interview of hele studie als één ZIP-bestand met een medestudent of collega.",
           ],
@@ -190,7 +190,7 @@ export function tutorialContent(lang: Language): TutorialContent {
         title: "From recording to text, completely offline",
         points: [
           "Drop audio or video files into the app, record an (online) interview directly (microphone and computer sound apart, or in the same room) or transcribe a whole folder at once in Batch.",
-          "The app recognises 30 languages and tells up to 8 speakers apart — including focus groups and two-microphone setups.",
+          "The app recognises 30 languages and tells speakers apart: with a microphone per speaker, or by voice, up to 8 people in a focus group.",
           "Watch a folder so new recordings appear automatically. Everything stays on your own computer.",
         ],
       },
