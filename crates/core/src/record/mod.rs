@@ -32,7 +32,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -901,15 +901,17 @@ fn run_recorder_thread(
                     if let Some((_, Some(msg))) = &mic_needs_reopen {
                         r.shared.set_problem(Some(msg.clone()));
                     }
-                    // If following the default mic and the OS default changed, switch cleanly.
-                    if reason.is_none() && (topology_changed || polled) && r.pinned_id.is_none() {
+                    // If following the default mic and the OS default changed, switch cleanly. The
+                    // stand-in for a pinned mic that is gone follows the default as well.
+                    if reason.is_none() && (topology_changed || polled) && (r.pinned_id.is_none() || r.pinned_id != r.current_id) {
                         let def_id = host.default_input_device().and_then(|d| d.id().ok()).map(|i| i.to_string());
                         if def_id.is_some() && def_id != r.current_id {
                             reason = Some(SwitchReason::DefaultChanged);
                         }
                     }
                     // If a pinned mic disappeared on topology change, fall back to system default.
-                    if reason.is_none() && topology_changed {
+                    // Once: the stand-in keeps running whatever else is plugged in or out.
+                    if reason.is_none() && topology_changed && r.pinned_id == r.current_id {
                         if let Some(pid) = &r.pinned_id {
                             let still_there = host.input_devices().ok().and_then(|d| find(d, pid)).is_some();
                             if !still_there {
@@ -967,7 +969,11 @@ fn run_recorder_thread(
                         #[cfg(windows)]
                         if reason.is_none() && (topology_changed || polled) && r.pinned_id.is_none() {
                             let sig = windows::default_output_signature();
-                            if sig.is_some() && sig != r.current_id {
+                            // An output that could not be opened is tried again now and then, not
+                            // at every look: each try interrupts the one that does work.
+                            let missing = matches!((&sig, &r.current_id), (Some(want), Some(have)) if only_missing(have, want));
+                            let wait = missing && !topology_changed && r.last_retry.elapsed() < Duration::from_secs(30);
+                            if sig.is_some() && sig != r.current_id && !wait {
                                 reason = Some(SwitchReason::DefaultChanged);
                             }
                         }
@@ -1014,6 +1020,13 @@ fn run_recorder_thread(
             active.close();
         }
     }
+}
+
+/// Whether the outputs being recorded (`have`, ids joined by "|") are the wanted ones, less one
+/// that could not be opened.
+#[cfg(any(windows, test))]
+fn only_missing(have: &str, want: &str) -> bool {
+    have != want && have.split('|').all(|id| want.split('|').any(|w| w == id))
 }
 
 fn spawn_topology_watcher(tx: mpsc::Sender<RecorderEvent>) -> Option<Box<dyn Send>> {
@@ -1517,39 +1530,132 @@ where
     }
 }
 
-/// Writes one segment's samples and arrival times as they come, flushed every second.
+/// A file that only grows. A write that fails half way leaves it as it was.
+trait Grow: Send {
+    fn append(&mut self, bytes: &[u8]) -> std::io::Result<()>;
+}
+
+struct Growing {
+    file: File,
+    len: u64,
+}
+
+impl Grow for Growing {
+    fn append(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        let written = self.file.seek(SeekFrom::Start(self.len)).and_then(|_| self.file.write_all(bytes));
+        match written {
+            Ok(()) => self.len += bytes.len() as u64,
+            Err(_) => drop(self.file.set_len(self.len)),
+        }
+        written
+    }
+}
+
+/// Adds up the sound of outputs that play at the same time (Windows: the default output and the
+/// one for calls). Each hands over its packets at its own moments, so one look finds two of the
+/// one and one of the other. What is ahead waits for the rest: adding up what happens to be there
+/// cuts silences into the voices and makes the track longer than the call.
+#[cfg(any(windows, test))]
+pub(super) struct Mixer {
+    waiting: Vec<std::collections::VecDeque<f32>>,
+    /// When each output last had sound (seconds since the start).
+    heard: Vec<f64>,
+}
+
+#[cfg(any(windows, test))]
+impl Mixer {
+    /// An output without a packet for this long (seconds) is not playing.
+    const IDLE: f64 = 0.06;
+    /// More than this ahead of the others is a faster clock, not an early packet.
+    const MOST_AHEAD: usize = OUTPUT_RATE as usize / 10;
+
+    pub(super) fn new(outputs: usize) -> Self {
+        Self { waiting: vec![Default::default(); outputs], heard: vec![f64::NEG_INFINITY; outputs] }
+    }
+
+    pub(super) fn push(&mut self, output: usize, samples: &[f32], wall: f64) {
+        if !samples.is_empty() {
+            self.waiting[output].extend(samples);
+            self.heard[output] = wall;
+        }
+    }
+
+    /// Whether any output is playing at `wall`.
+    pub(super) fn playing(&self, wall: f64) -> bool {
+        self.heard.iter().any(|h| wall - h < Self::IDLE)
+    }
+
+    /// The sound that every playing output has handed over by `wall`.
+    pub(super) fn mix(&mut self, wall: f64, out: &mut Vec<f32>) {
+        let ready = self.waiting.iter().zip(&self.heard).filter(|(_, h)| wall - **h < Self::IDLE).map(|(w, _)| w.len()).min();
+        let n = ready.unwrap_or_else(|| self.waiting.iter().map(|w| w.len()).max().unwrap_or(0));
+        out.clear();
+        out.resize(n, 0.0);
+        for waiting in &mut self.waiting {
+            let take = n.min(waiting.len());
+            for (sum, v) in out.iter_mut().zip(waiting.drain(..take)) {
+                *sum += v;
+            }
+            if waiting.len() > Self::MOST_AHEAD {
+                waiting.drain(..waiting.len() - Self::MOST_AHEAD / 5);
+            }
+        }
+    }
+}
+
+/// Most sound kept in memory while it cannot be written: about ten minutes of one track.
+const MOST_UNWRITTEN: usize = 60 << 20;
+
+/// Writes one segment's samples and arrival times as they come, every second. What cannot be
+/// written (a full disk) is kept and tried again, so the recording goes on once there is room.
 fn spawn_writer(dir: &Path, stem: &str, rx: mpsc::Receiver<Chunk>, shared: Arc<Shared>) -> Result<JoinHandle<()>> {
-    let pcm = File::create(dir.join(format!("{stem}.pcm")))?;
-    let times = File::create(dir.join(format!("{stem}.times")))?;
+    let open = |ext: &str| -> Result<Growing> { Ok(Growing { file: File::create(dir.join(format!("{stem}.{ext}")))?, len: 0 }) };
+    let (pcm, times) = (open("pcm")?, open("times")?);
     let name = format!("recorder-{stem}");
-    Ok(std::thread::Builder::new().name(name).spawn(move || {
-        let mut pcm = BufWriter::with_capacity(1 << 20, pcm);
-        let mut times = BufWriter::new(times);
-        let mut frame = 0u64;
-        let mut flushed = Instant::now();
-        let mut bytes = Vec::new();
-        let result = (|| -> std::io::Result<()> {
-            for chunk in rx {
-                bytes.clear();
-                for s in &chunk.samples {
-                    bytes.extend_from_slice(&s.to_le_bytes());
-                }
-                pcm.write_all(&bytes)?;
-                writeln!(times, "{:.6} {} {}", chunk.wall, frame, chunk.samples.len())?;
-                frame += chunk.samples.len() as u64;
-                if flushed.elapsed() >= Duration::from_secs(1) {
-                    pcm.flush()?;
-                    times.flush()?;
-                    flushed = Instant::now();
+    Ok(std::thread::Builder::new().name(name).spawn(move || write_segment(rx, pcm, times, &shared, Duration::from_secs(1)))?)
+}
+
+fn write_segment(rx: mpsc::Receiver<Chunk>, mut pcm: impl Grow, mut times: impl Grow, shared: &Shared, every: Duration) {
+    let (mut samples, mut arrivals) = (Vec::<u8>::new(), Vec::<u8>::new());
+    let mut frame = 0u64;
+    let mut failing = false;
+    // The samples first: arrival times never speak of samples that are not there.
+    let mut flush = |samples: &mut Vec<u8>, arrivals: &mut Vec<u8>| {
+        let written = (|| -> std::io::Result<()> {
+            for (file, waiting) in [(&mut pcm as &mut dyn Grow, samples), (&mut times as &mut dyn Grow, arrivals)] {
+                if !waiting.is_empty() {
+                    file.append(waiting)?;
+                    waiting.clear();
                 }
             }
-            pcm.flush()?;
-            times.flush()
+            Ok(())
         })();
-        if let Err(e) = result {
-            shared.set_problem(Some(format!("could not write the recording: {e}")));
+        match written {
+            Ok(()) if failing => {
+                failing = false;
+                shared.set_problem(None);
+            }
+            Ok(()) => {}
+            Err(e) => {
+                failing = true;
+                shared.set_problem(Some(format!("could not write the recording: {e}")));
+            }
         }
-    })?)
+    };
+    let mut flushed = Instant::now();
+    for chunk in rx {
+        // Left out when there is no room for it anywhere; it becomes a silence on the timeline.
+        if samples.len() < MOST_UNWRITTEN {
+            samples.extend(chunk.samples.iter().flat_map(|s| s.to_le_bytes()));
+            arrivals.extend(format!("{:.6} {} {}\n", chunk.wall, frame, chunk.samples.len()).into_bytes());
+            frame += chunk.samples.len() as u64;
+        }
+        if flushed.elapsed() >= every {
+            flush(&mut samples, &mut arrivals);
+            flushed = Instant::now();
+        }
+    }
+    flush(&mut samples, &mut arrivals);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1673,6 +1779,49 @@ fn read_arrivals(path: &Path) -> Result<Vec<Arrival>> {
         out.push(Arrival { wall, start, frames });
     }
     Ok(out)
+}
+
+/// Segments in the folder that `recording.json` does not list: it could not be written when they
+/// were opened (a full disk, a virus scanner holding the file) or the app crashed just then.
+/// Their sample rate follows from the arrival times.
+fn unlisted_segments(dir: &Path, track: &TrackMeta) -> Vec<SegmentMeta> {
+    let listed = track.segments.len() as u32;
+    if listed == 0 {
+        return Vec::new(); // from before there were segments
+    }
+    (listed + 1..)
+        .map(|i| track.track.segment_stem(i))
+        .take_while(|stem| dir.join(format!("{stem}.pcm")).exists())
+        .filter_map(|stem| {
+            let rate = guess_rate(&read_arrivals(&dir.join(format!("{stem}.times"))).ok()?)?;
+            Some(SegmentMeta { stem, device: String::new(), rate })
+        })
+        .collect()
+}
+
+/// The usual sample rate closest to the speed at which the buffers came in (`None` for less
+/// than half a second, which says too little).
+fn guess_rate(arrivals: &[Arrival]) -> Option<u32> {
+    const USUAL: [u32; 10] = [8_000, 11_025, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000, 88_200, 96_000];
+    // Per second or so, and the middle one of those: a silence without buffers slows a few down.
+    let mut speeds = Vec::new();
+    let mut from = arrivals.first()?;
+    for a in arrivals {
+        if a.wall - from.wall >= 1.0 {
+            speeds.push(((a.start + a.frames) - (from.start + from.frames)) as f64 / (a.wall - from.wall));
+            from = a;
+        }
+    }
+    if speeds.is_empty() {
+        let last = arrivals.last()?;
+        if last.wall - from.wall < 0.5 {
+            return None;
+        }
+        speeds.push(((last.start + last.frames) - (from.start + from.frames)) as f64 / (last.wall - from.wall));
+    }
+    speeds.sort_by(f64::total_cmp);
+    let speed = speeds[speeds.len() / 2].max(1.0);
+    USUAL.into_iter().min_by(|&a, &b| (a as f64 / speed).ln().abs().total_cmp(&(b as f64 / speed).ln().abs()))
 }
 
 /// Reads a segment's samples front to back, keeping a few seconds behind the read position.
@@ -1814,7 +1963,8 @@ pub fn render(dir: &Path, mut sink: impl FnMut(&[i16]) -> Result<()>) -> Result<
     let meta = read_meta(dir)?;
     let mut placed: Vec<PlacedTrack> = Vec::new();
     for t in &meta.tracks {
-        let segs = t.effective_segments();
+        let mut segs = t.effective_segments();
+        segs.extend(unlisted_segments(dir, t));
         let mut placed_segs = Vec::new();
         for seg in &segs {
             if seg.rate == 0 {
@@ -2336,6 +2486,141 @@ mod tests {
         let gap = &out[(3.88 * OUTPUT_RATE as f64) as usize * 2..(4.05 * OUTPUT_RATE as f64) as usize * 2];
         assert!(gap.iter().step_by(2).all(|&s| s == 0));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `recording.json` could not be written when the second microphone was opened.
+    #[test]
+    fn a_segment_missing_from_the_metadata_is_rendered_too() {
+        let dir = std::env::temp_dir().join(format!("pt-rec-unlisted-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        write_synth_segment(&dir, "microphone_001", 48_000.0, &[(0.0, 4.0)], &[2.0]);
+        write_synth_segment(&dir, "microphone_002", 16_000.0, &[(4.2, 12.0)], &[9.0]);
+        write_synth_segment(&dir, "microphone_003", 44_100.0, &[(12.3, 20.0)], &[15.0]);
+        let first = SegmentMeta { stem: "microphone_001".into(), device: "Mic".into(), rate: 48_000 };
+        let track = TrackMeta { track: Track::Microphone, device: "Mic".into(), rate: 48_000, segments: vec![first] };
+        write_json(&dir.join(META), &Meta { started_ms: 0, tracks: vec![track], stopped: false, context: serde_json::Value::Null }).unwrap();
+        let mut out = Vec::new();
+        let r = render(&dir, |b| {
+            out.extend_from_slice(b);
+            Ok(())
+        })
+        .unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert!((r.seconds - 20.0).abs() < 0.05, "only {} s of 20 s", r.seconds);
+        let loudest = |from: usize, to: usize| {
+            let rate = OUTPUT_RATE as usize;
+            (from * rate..to * rate).max_by_key(|&i| out[i].unsigned_abs()).unwrap() as f64 / rate as f64
+        };
+        assert!((loudest(5, 11) - 9.012).abs() < 0.003, "{}", loudest(5, 11));
+        assert!((loudest(13, 19) - 15.012).abs() < 0.003, "{}", loudest(13, 19));
+    }
+
+    #[test]
+    fn the_sample_rate_follows_from_the_arrival_times() {
+        for rate in [8_000u32, 16_000, 24_000, 44_100, 48_000] {
+            assert_eq!(guess_rate(&arrivals(30.0, rate as f64 * 1.000_1, rate as u64 / 100, 0.02, 0.03)), Some(rate));
+        }
+        assert_eq!(guess_rate(&arrivals(0.7, 48_000.0, 480, 0.02, 0.01)), Some(48_000));
+        assert_eq!(guess_rate(&arrivals(0.2, 48_000.0, 480, 0.02, 0.01)), None);
+        assert_eq!(guess_rate(&[]), None);
+    }
+
+    /// The disk was full for a while: nothing may be lost, and the message must go away.
+    #[test]
+    fn a_recording_goes_on_after_the_disk_was_full() {
+        #[derive(Clone, Default)]
+        struct Disk(Arc<Mutex<(Vec<u8>, bool)>>);
+        impl Grow for Disk {
+            fn append(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+                let mut disk = self.0.lock().unwrap();
+                if disk.1 {
+                    return Err(std::io::ErrorKind::StorageFull.into());
+                }
+                disk.0.extend_from_slice(bytes);
+                Ok(())
+            }
+        }
+        let (pcm, times) = (Disk::default(), Disk::default());
+        let shared = Arc::new(Shared::new(Track::Microphone, String::new(), String::new(), None, DeviceTransport::Other, 48_000));
+        let (tx, rx) = mpsc::channel::<Chunk>();
+        let writer = {
+            let (pcm, times, shared) = (pcm.clone(), times.clone(), shared.clone());
+            std::thread::spawn(move || write_segment(rx, pcm, times, &shared, Duration::ZERO))
+        };
+        let problem = |want: bool| {
+            let t = Instant::now();
+            while shared.info.lock().unwrap().problem.is_some() != want {
+                assert!(t.elapsed() < Duration::from_secs(5), "problem shown: {}", !want);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let say = |i: i16| tx.send(Chunk { wall: i as f64 * 0.01, samples: vec![i; 480] }).unwrap();
+        (0..10).for_each(say);
+        pcm.0.lock().unwrap().1 = true;
+        (10..20).for_each(say);
+        problem(true);
+        pcm.0.lock().unwrap().1 = false;
+        (20..30).for_each(say);
+        problem(false);
+        drop(tx);
+        writer.join().unwrap();
+        let written: Vec<i16> = pcm.0.lock().unwrap().0.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        assert_eq!(written, (0..30).flat_map(|i| vec![i; 480]).collect::<Vec<i16>>());
+        let lines = String::from_utf8(times.0.lock().unwrap().0.clone()).unwrap();
+        assert_eq!((lines.lines().count(), lines.lines().last()), (30, Some("0.290000 13920 480")));
+    }
+
+    /// Windows, with music on the speakers and the call on a headset: packets of 10 ms from both,
+    /// half a packet apart, looked at every 15.6 ms (the usual timer).
+    #[test]
+    fn two_outputs_playing_at_once_stay_whole_and_in_time() {
+        let (mut mixer, mut out, mut all) = (Mixer::new(2), Vec::new(), Vec::new());
+        let mut packets = [0usize; 2];
+        let seconds = 60.0;
+        let mut wall = 0f64;
+        while wall < seconds {
+            wall += 0.0156;
+            for (k, phase) in [0.0, 0.005].into_iter().enumerate() {
+                let have = ((wall - phase) / 0.01).max(0.0) as usize;
+                mixer.push(k, &vec![[0.25, 0.5][k]; 480 * (have - packets[k])], wall);
+                packets[k] = have;
+            }
+            mixer.mix(wall, &mut out);
+            all.extend_from_slice(&out);
+        }
+        let expected = seconds * OUTPUT_RATE as f64;
+        assert!((all.len() as f64 - expected).abs() < 0.05 * OUTPUT_RATE as f64, "{} instead of {expected} samples", all.len());
+        assert!(all[4_800..].iter().all(|v| *v == 0.75), "a voice was interrupted");
+        // One of them stops: the other goes on, and a single output is passed on as it comes.
+        mixer.push(1, &[0.5; 480], wall + 0.1);
+        mixer.mix(wall + 0.1, &mut out);
+        assert!(out.len() >= 480 && mixer.playing(wall + 0.1) && !mixer.playing(wall + 0.2));
+    }
+
+    #[test]
+    fn an_output_that_cannot_be_opened_is_told_from_another_output() {
+        assert!(only_missing("speakers", "speakers|headset"));
+        assert!(!only_missing("speakers", "headset"));
+        assert!(!only_missing("speakers|headset", "speakers"));
+        assert!(!only_missing("speakers", "speakers"));
+    }
+
+    #[test]
+    fn a_segment_is_written_to_disk() {
+        let dir = std::env::temp_dir().join(format!("pt-rec-write-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let shared = Arc::new(Shared::new(Track::Microphone, String::new(), String::new(), None, DeviceTransport::Other, 48_000));
+        let (tx, rx) = mpsc::channel::<Chunk>();
+        let writer = spawn_writer(&dir, "microphone_001", rx, shared).unwrap();
+        for i in 0..5 {
+            tx.send(Chunk { wall: 0.01 * (i + 1) as f64, samples: vec![i; 480] }).unwrap();
+        }
+        drop(tx);
+        writer.join().unwrap();
+        assert_eq!(fs::metadata(dir.join("microphone_001.pcm")).unwrap().len(), 5 * 960);
+        let arrivals = read_arrivals(&dir.join("microphone_001.times")).unwrap();
+        assert_eq!((arrivals.len(), arrivals[4]), (5, Arrival { wall: 0.05, start: 1_920, frames: 480 }));
         let _ = fs::remove_dir_all(&dir);
     }
 

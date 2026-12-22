@@ -4,7 +4,7 @@
 //! virtual audio enhancers are never double-captured), topology change watching across both
 //! roles, device transport classification and free disk space checks.
 
-use super::{Chunk, DeviceTransport, Shared, OUTPUT_RATE};
+use super::{Chunk, DeviceTransport, Mixer, Shared, OUTPUT_RATE};
 use crate::fsutil::f32_to_i16;
 use anyhow::{anyhow, bail, Context, Result};
 use cpal::traits::DeviceTrait;
@@ -468,25 +468,6 @@ impl LinearResampler {
     }
 }
 
-/// Mixes one or more endpoint buffers ending at the same wall timestamp (right-aligned).
-fn mix_right_aligned(bufs: &[Vec<f32>], out: &mut Vec<f32>) {
-    let max_len = bufs.iter().map(|b| b.len()).max().unwrap_or(0);
-    out.clear();
-    if max_len == 0 {
-        return;
-    }
-    out.resize(max_len, 0.0);
-    for buf in bufs {
-        if buf.is_empty() {
-            continue;
-        }
-        let offset = max_len - buf.len();
-        for (dst, &src) in out[offset..].iter_mut().zip(buf.iter()) {
-            *dst += src;
-        }
-    }
-}
-
 struct ActiveEndpoint {
     client: IAudioClient,
     capture: IAudioCaptureClient,
@@ -679,7 +660,7 @@ impl EndpointLoopback {
                 let mut clock_offset_sec: f64 = 0.0;
                 let mut clock_synced = false;
                 let mut mixed: Vec<f32> = Vec::new();
-                let mut bufs: Vec<Vec<f32>> = Vec::with_capacity(endpoints.len());
+                let mut mixer = Mixer::new(endpoints.len());
                 let mut fatal: Option<String> = None;
 
                 loop {
@@ -693,29 +674,22 @@ impl EndpointLoopback {
                     }
 
                     let active_recording = started.get().is_some();
-                    bufs.clear();
                     for ep in &mut endpoints {
                         if let Err(e) = ep.drain(active_recording) {
                             fatal = Some(e.to_string());
                             break;
                         }
-                        bufs.push(std::mem::take(&mut ep.out_buf));
                     }
                     if fatal.is_some() {
                         break;
                     }
-                    let Some(t0) = started.get() else {
-                        for (ep, b) in endpoints.iter_mut().zip(bufs.drain(..)) {
-                            ep.out_buf = b;
-                        }
-                        continue;
-                    };
+                    let Some(t0) = started.get() else { continue };
                     let wall = t0.elapsed().as_secs_f64();
 
-                    mix_right_aligned(&bufs, &mut mixed);
-                    for (ep, b) in endpoints.iter_mut().zip(bufs.drain(..)) {
-                        ep.out_buf = b;
+                    for (k, ep) in endpoints.iter().enumerate() {
+                        mixer.push(k, &ep.out_buf, wall);
                     }
+                    mixer.mix(wall, &mut mixed);
 
                     if !mixed.is_empty() {
                         let mut samples = Vec::with_capacity(mixed.len());
@@ -738,7 +712,7 @@ impl EndpointLoopback {
                         shared.frames.fetch_add(samples.len() as u64, Ordering::Relaxed);
                         last_audio_ms.store((wall * 1000.0) as u64, Ordering::Relaxed);
                         let _ = tx.send(Chunk { wall, samples });
-                    } else {
+                    } else if !mixer.playing(wall) {
                         // All endpoints are idle (no audio playing). Pad digital silence slightly
                         // behind wall time so short pauses between apps or between eConsole and
                         // eCommunications stay aligned to the common clock without stretching.
@@ -962,19 +936,6 @@ mod tests {
         decode_mono(&raw_i24, 1, fmt_i24, &mut out);
         assert_eq!(out.len(), 1);
         assert!((out[0] - (-0.5)).abs() < 1e-6);
-    }
-
-    #[test]
-    fn mix_right_aligned_sums_distinct_lengths_at_tail() {
-        let mut out = Vec::new();
-        let a = vec![0.1, 0.2, 0.3, 0.4];
-        let b = vec![0.5, 0.5];
-        mix_right_aligned(&[a, b], &mut out);
-        assert_eq!(out.len(), 4);
-        assert!((out[0] - 0.1).abs() < 1e-6);
-        assert!((out[1] - 0.2).abs() < 1e-6);
-        assert!((out[2] - 0.8).abs() < 1e-6);
-        assert!((out[3] - 0.9).abs() < 1e-6);
     }
 
     #[test]

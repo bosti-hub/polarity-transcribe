@@ -96,8 +96,9 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     api.recoverRecordings().then(
-      (made) => {
+      ({ made, failed }) => {
         const { toast, go, bumpLibrary, settings } = useApp.getState();
+        for (const msg of failed) toast(translate(settings.uiLanguage, "record.notRecovered", { msg }), "error");
         for (const p of made) {
           toast(translate(settings.uiLanguage, "record.recovered", { name: p.name }), "ok", {
             label: translate(settings.uiLanguage, "record.open"),

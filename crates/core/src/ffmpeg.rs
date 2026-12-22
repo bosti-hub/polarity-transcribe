@@ -257,6 +257,14 @@ pub fn probe(path: &Path) -> Result<Probe> {
     Ok(parse_probe(&String::from_utf8_lossy(&out.stderr)))
 }
 
+/// Length of the first audio track in seconds, `None` without one. Recordings made in a browser
+/// or cut short (WebM, MKV) do not state their length: those are decoded to find out.
+pub fn audio_duration(path: &Path) -> Option<f64> {
+    let probe = probe(path).ok().filter(|p| p.has_audio)?;
+    let counted = || decode_stream(path, &DecodeOpts::mono(Channel::Left), |_| true).ok().map(|n| n as f64 / ANALYSIS_RATE as f64);
+    probe.duration.or_else(counted)
+}
+
 /// Decode a (range of a) file fully into memory as mono f32.
 pub fn decode_mono(path: &Path, opts: &DecodeOpts) -> Result<Vec<f32>> {
     assert_eq!(opts.channels.len(), 1);

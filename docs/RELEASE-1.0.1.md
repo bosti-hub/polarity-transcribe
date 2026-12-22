@@ -21,6 +21,12 @@ the download part). Written for students and researchers, not developers.
   the study's name and file names, and an interview you take out of a study keeps the study's pseudonyms.
 - **Reads more files correctly:** plain text saved by Word on Windows, Word for the web, and projects from
   ATLAS.ti, MAXQDA, NVivo and QualCoder with Windows line ends.
+- **No words lost between turns.** In interviews with a microphone or track per speaker (all online
+  recordings), the last word before a silence could be missing, and long speech without a pause could
+  give a doubled word. Interviews you transcribed before stay as they are; transcribe them again to
+  benefit.
+- **Recordings are safer:** recording goes on after a full disk, and a soft microphone beside a loud call is
+  no longer taken for silence.
 - **Stopping a second transcription** leaves your corrected transcript as it was.
 - **Fixes** for quotes with beeped names as .m4a, corrected Word files, agreement and kappa with a
   language model as second coder, codes such as "Trust +" and "Trust -", and batch transcription.

@@ -5,6 +5,7 @@
 //! long silences (they add nothing and invite hallucinations). Each chunk keeps a piece map so
 //! word times can be translated back to the track timeline exactly.
 
+use crate::activity::covered_seconds;
 use crate::vad::{Span, VAD_FRAME_SEC};
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +45,21 @@ impl Chunk {
             last = p;
         }
         last.src.start + (t - last.at).clamp(0.0, last.src.len())
+    }
+    /// The part of a word (track timeline) that was in this chunk's audio. A word's recognised
+    /// end is often only where the next word starts: when a long silence was cut out in between,
+    /// the word would span all of that silence. It was heard in one piece: the one with most of
+    /// the speaker's `speech` under the word (or simply most of the word).
+    pub fn within_piece(&self, start: f64, end: f64, speech: &[Span]) -> (f64, f64) {
+        self.pieces
+            .iter()
+            .map(|p| (start.max(p.src.start), end.min(p.src.end)))
+            .filter(|(a, b)| a <= b)
+            .max_by(|x, y| {
+                let cover = |&(a, b): &(f64, f64)| covered_seconds(speech, a, b);
+                cover(x).total_cmp(&cover(y)).then((x.1 - x.0).total_cmp(&(y.1 - y.0)))
+            })
+            .unwrap_or((start, end))
     }
     /// Copy this chunk's audio out of a full-track sample buffer.
     pub fn extract(&self, track: &[f32], rate: u32) -> Vec<f32> {
@@ -206,6 +222,22 @@ mod tests {
         assert!((ch.to_source(0.2) - 1.0).abs() < 1e-9);
         // 0.4 s into the second piece is where the second span starts.
         assert!((ch.to_source(2.6 + 0.4) - 10.0).abs() < 1e-9);
+    }
+
+    /// "…overleg met de arts." [silence cut out] "Het moeilijkste…": the end of "arts." is where
+    /// "Het" starts, seconds later on the track.
+    #[test]
+    fn a_word_stays_on_its_side_of_a_silence_that_was_cut_out() {
+        let speech = [s(8.38, 20.80), s(24.67, 36.54)];
+        let c = plan(&speech, 50.0, None, &ChunkOpts::default());
+        assert_eq!((c.len(), c[0].pieces.len()), (1, 2));
+        let clip = |a, b| c[0].within_piece(a, b, &speech);
+        let near = |(a, b): (f64, f64), x: f64, y: f64| (a - x).abs() < 1e-6 && (b - y).abs() < 1e-6;
+        assert!(near(clip(20.64, 24.30), 20.64, 21.20), "{:?}", clip(20.64, 24.30));
+        // The first word after the silence, recognised a little early.
+        assert!(near(clip(21.10, 24.90), 24.27, 24.90), "{:?}", clip(21.10, 24.90));
+        // Inside one piece nothing changes.
+        assert!(near(clip(10.0, 10.4), 10.0, 10.4));
     }
 
     #[test]

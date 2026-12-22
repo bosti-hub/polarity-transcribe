@@ -25,6 +25,15 @@ commits "QA: ..." say what was fixed. What is worth remembering:
   another window). A batch run goes on, because every progress event wakes the page, but the watched
   folder looks every 15 seconds with a timer and stood still: a new recording was not taken in 75 s.
   With `backgroundThrottling` off in `tauri.conf.json` (macOS 14 and later) it was taken after 26 s.
+- **Whisper's word ends are not where a word ends.** Often the end is where the next word starts. When
+  a silence was cut out in between, "arts." ran over all of it, and with two tracks the filter for the
+  other speaker's voice dropped the word: the last word of a turn. Words are now held within the
+  piece of audio they were heard in (`Chunk::within_piece`). On the demo as two channels "the hard part"
+  lost its last word before and keeps it now; five minutes of Dutch on one track came out the same,
+  889 words.
+- **"Oké." for 20 seconds of speech:** the style prompt can make the recogniser answer a whole chunk
+  with one word. A chunk with 5 s or more of speech without a word is tried again, at last without
+  the prompt.
 - **Speed on an idle GPU** (Apple M5): 43 s of audio in 8.5 s for the whole job, short as it is.
 - **Large study** (60 interviews of 90 minutes, 9,000 passages, in the built app): Codes opens in 1.1 s,
   Analysis in 0.9 s (4.7 s before the passages were drawn 400 at a time), the matrix at once. One of

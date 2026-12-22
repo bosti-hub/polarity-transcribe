@@ -271,6 +271,8 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
     } catch (e) {
       // Recorder may already have stopped (e.g. recording < 1 s or render error): do not trap the user.
       const still = await api.recordingStatus().catch(() => null);
+      const msg = errorMessage(e);
+      const kept = !still && !msg.includes("the recording is empty") && !msg.includes("no recording is running");
       if (still) {
         setStatus(still);
         setPhase("recording");
@@ -278,7 +280,7 @@ export function RecordScreen({ studyId }: { studyId: string | null }) {
         setStatus(null);
         setPhase("setup");
       }
-      useApp.getState().toast(errorMessage(e), "error");
+      useApp.getState().toast(kept ? t("record.notFinished", { msg }) : msg, "error");
     }
   };
 

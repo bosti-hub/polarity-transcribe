@@ -71,10 +71,22 @@ const PASS1: f32 = 0.3;
 /// Import `path` into slot `slot` of the project stored in `dir`.
 ///
 /// `progress` receives 0..1. Setting `cancel` aborts and removes partial files.
-pub fn import_source(
+pub fn import_source(dir: &Path, slot: usize, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f32)) -> Result<Source> {
+    import(dir, slot, path, false, cancel, progress)
+}
+
+/// Import a recording made in the app with a speaker on each channel: both are kept, also when
+/// one is so much softer than the other (a soft microphone beside loud call audio) that a file
+/// from elsewhere would count as mono and lose the soft channel.
+pub fn import_two_tracks(dir: &Path, slot: usize, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f32)) -> Result<Source> {
+    import(dir, slot, path, true, cancel, progress)
+}
+
+fn import(
     dir: &Path,
     slot: usize,
     path: &Path,
+    two_tracks: bool,
     cancel: &AtomicBool,
     mut progress: impl FnMut(f32),
 ) -> Result<Source> {
@@ -134,10 +146,10 @@ pub fn import_source(
     // Speech in one channel sounds the same at half the bit rate, and takes half the space.
     let mono = probe.audio.as_deref().is_some_and(|a| a.split(',').any(|f| f.trim() == "mono"));
     let encode = Some(if mono { 64 } else { 128 });
-    let mut out = decode_caches(dir, slot, path, gain, total, if copy { None } else { encode }, cancel, &mut progress);
+    let mut out = decode_caches(dir, slot, path, two_tracks, gain, total, if copy { None } else { encode }, cancel, &mut progress);
     if copy && out.is_err() && !cancel.load(Ordering::Relaxed) {
         // A track FFmpeg cannot copy after all: encode it.
-        out = decode_caches(dir, slot, path, gain, total, encode, cancel, &mut progress);
+        out = decode_caches(dir, slot, path, two_tracks, gain, total, encode, cancel, &mut progress);
     }
     let out = out?;
     let pcm_l = dir.join(format!("{}.part", files::pcm(slot, false)));
@@ -163,6 +175,9 @@ pub fn import_source(
             let _ = fs::remove_file(dir.join(files::peaks(slot, true)));
         }
         fs::rename(&preview_part, dir.join(files::preview(slot))).context("could not store the preview audio")?;
+        // An interrupted transcription was of the recording that was here before. The job cannot
+        // tell: a cleaned-up version saved over the old file has the same name and length.
+        let _ = fs::remove_dir_all(crate::pipeline::job_dir(dir));
 
         Ok(Source {
             file_name: path.file_name().and_then(|n| n.to_str()).unwrap_or("audio").to_string(),
@@ -217,6 +232,7 @@ fn decode_caches(
     dir: &Path,
     slot: usize,
     path: &Path,
+    two_tracks: bool,
     gain: f32,
     total: f64,
     preview_kbps: Option<u32>,
@@ -301,7 +317,8 @@ fn decode_caches(
         drop((w_l, w_r));
         peaks_l.flush();
         peaks_r.flush();
-        Ok(Decoded { frames, verdict: analyzer.finish(), peaks_l: peaks_l.out, peaks_r: peaks_r.out, copied: copy })
+        let verdict = if two_tracks { analyzer.finish_two_tracks() } else { analyzer.finish() };
+        Ok(Decoded { frames, verdict, peaks_l: peaks_l.out, peaks_r: peaks_r.out, copied: copy })
     })();
     if done.is_err() {
         for p in [&pcm_l, &pcm_r, &preview_part] {
@@ -321,5 +338,34 @@ pub fn remove_source(dir: &Path, slot: usize) {
         files::preview(slot),
     ] {
         let _ = fs::remove_file(dir.join(name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs FFmpeg (PT_FFMPEG or on the path); without it the test does nothing.
+    #[test]
+    fn importing_again_forgets_the_interrupted_transcription() {
+        if std::process::Command::new(ffmpeg::ffmpeg_path()).arg("-version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("pt-import-{}", uuid::Uuid::new_v4()));
+        let job = crate::pipeline::job_dir(&dir);
+        fs::create_dir_all(&job).unwrap();
+        fs::write(job.join("job.json"), "{}").unwrap();
+        // Two seconds of a tone, 16 kHz mono.
+        let samples: Vec<u8> = (0..32_000).flat_map(|i| (((i as f32 * 0.2).sin() * 8_000.0) as i16).to_le_bytes()).collect();
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data".to_vec();
+        wav.extend((samples.len() as u32).to_le_bytes());
+        wav.extend(&samples);
+        let riff = (wav.len() as u32 - 8).to_le_bytes();
+        wav[4..8].copy_from_slice(&riff);
+        fs::write(dir.join("tone.wav"), wav).unwrap();
+        let source = import_source(&dir, 0, &dir.join("tone.wav"), &AtomicBool::new(false), |_| {}).unwrap();
+        assert!((source.duration - 2.0).abs() < 0.01);
+        assert!(!job.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

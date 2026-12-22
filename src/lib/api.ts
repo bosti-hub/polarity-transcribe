@@ -174,7 +174,7 @@ export const api = {
   stopRecording: () => invoke<Project>("stop_recording"),
   discardRecording: () => invoke<void>("discard_recording"),
   /** Recordings cut short by a crash or by closing the app, made into interviews. */
-  recoverRecordings: () => invoke<Project[]>("recover_recordings"),
+  recoverRecordings: () => invoke<{ made: Project[]; failed: string[] }>("recover_recordings"),
 };
 
 /** Where an interview's exports start: the folder of its first recording, while it is still there. */

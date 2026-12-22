@@ -1642,6 +1642,8 @@ const nl = {
     problem: "Probleem met {track}: {msg}",
     notifyTitle: "Polarity Transcribe — Opname",
     recovered: "Een opname die niet was afgerond, staat nu bij je interviews: {name}",
+    notFinished: "De opname is nog niet verwerkt, maar wel bewaard: de app probeert het opnieuw als je haar de volgende keer opent. Is de schijf vol, maak dan eerst ruimte. ({msg})",
+    notRecovered: "Een eerdere opname kon nog niet worden verwerkt. Ze is bewaard; de app probeert het de volgende keer opnieuw. Is de schijf vol, maak dan eerst ruimte. ({msg})",
     open: "Openen",
   },
   watch: {
@@ -3308,6 +3310,8 @@ const en: Dict = {
     problem: "Problem with {track}: {msg}",
     notifyTitle: "Polarity Transcribe — Recording",
     recovered: "A recording that was not finished is now among your interviews: {name}",
+    notFinished: "The recording has not been processed yet, but it is safe: the app tries again the next time you open it. If the disk is full, free up space first. ({msg})",
+    notRecovered: "An earlier recording could not be processed yet. It is safe, and the app tries again next time. If the disk is full, free up space first. ({msg})",
     open: "Open",
   },
   watch: {

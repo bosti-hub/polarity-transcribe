@@ -790,7 +790,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       recording = null;
       return;
     case "recover_recordings":
-      return [];
+      return { made: [], failed: [] };
     case "list_media": {
       // A chosen folder holds a term of lectures, one of them in a subfolder and one broken.
       const out: { path: string; root: string | null }[] = [];

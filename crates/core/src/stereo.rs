@@ -112,6 +112,22 @@ impl StereoAnalyzer {
         self.carry.drain(..pos);
     }
 
+    /// The verdict for a recording known to have a microphone on each channel (made in the app):
+    /// both are kept as long as something happens on the softer one, however soft it is. Nothing
+    /// but hiss (a muted microphone) still counts as silence.
+    pub fn finish_two_tracks(self) -> StereoVerdict {
+        let mut soft = if self.sum_ll < self.sum_rr { self.left_db.clone() } else { self.right_db.clone() };
+        soft.sort_by(|a, b| a.total_cmp(b));
+        let at = |share: usize| soft.get(soft.len() * share / 100).copied().unwrap_or(-120.0);
+        let both = at(99) > at(20) + 8.0;
+        let mut verdict = self.finish();
+        if both {
+            verdict.kind = StereoKind::SplitSpeakers;
+            verdict.mono_channel = crate::ffmpeg::Channel::Mix;
+        }
+        verdict
+    }
+
     pub fn finish(self) -> StereoVerdict {
         use crate::ffmpeg::Channel;
         let n = self.n.max(1) as f64;
@@ -177,7 +193,11 @@ impl StereoAnalyzer {
         let quieter = if median >= 0.0 { Channel::Right } else { Channel::Left };
         let louder_clip = if median >= 0.0 { clipped_left } else { clipped_right };
 
-        let (kind, confidence, mono_channel) = if correlation > 0.9 && spread < 4.0 {
+        let (kind, confidence, mono_channel) = if correlation < -0.9 && spread < 4.0 {
+            // The same sound with one channel upside down (a balanced microphone cable in a
+            // stereo input): added up, the two cancel out and nothing is left.
+            (StereoKind::Mono, -correlation, louder)
+        } else if correlation > 0.9 && spread < 4.0 {
             if median.abs() > 2.0 {
                 // Prefer the main track unless it clips noticeably; then the safety track is cleaner.
                 let ch = if louder_clip > 0.0005 { quieter } else { louder };
@@ -270,6 +290,36 @@ mod tests {
         let r: Vec<f32> = a.iter().zip(&b).map(|(a, b)| b + 0.15 * a).collect();
         let v = analyse(&l, &r);
         assert_eq!(v.kind, StereoKind::SplitSpeakers, "{v:?}");
+    }
+
+    /// A soft microphone (two short questions) beside loud call audio: more than 40 dB apart over
+    /// the whole interview, which in a file from elsewhere means that one channel is silent.
+    #[test]
+    fn a_soft_microphone_track_is_not_taken_for_silence() {
+        let call = speechy(1, 960_000, 0);
+        let hiss = speechy(3, 960_000, 0).iter().map(|v| v.clamp(-0.002, 0.002) * 0.05).collect::<Vec<f32>>();
+        let mic: Vec<f32> = hiss.iter().zip(&speechy(2, 960_000, 24_000)).enumerate().map(|(i, (h, v))| h + if (400_000..460_000).contains(&i) { 0.02 * v } else { 0.0 }).collect();
+        let two = |l: &[f32], r: &[f32]| {
+            let mut a = StereoAnalyzer::new();
+            a.push(&l.iter().zip(r).flat_map(|(a, b)| [*a, *b]).collect::<Vec<f32>>());
+            a.finish_two_tracks()
+        };
+        assert_eq!(analyse(&mic, &call).kind, StereoKind::Mono);
+        assert_eq!(two(&mic, &call).kind, StereoKind::SplitSpeakers);
+        // A muted microphone: the call alone, whose voices are then told apart by sound.
+        let muted = two(&hiss, &call);
+        assert_eq!((muted.kind, muted.mono_channel), (StereoKind::Mono, Channel::Right), "{muted:?}");
+    }
+
+    #[test]
+    fn one_channel_upside_down_is_mono_and_never_mixed() {
+        let s = speechy(1, 160_000, 0);
+        let noise = speechy(7, 160_000, 5_000);
+        let flipped: Vec<f32> = s.iter().zip(&noise).map(|(v, n)| -0.9 * v + 0.01 * n).collect();
+        let v = analyse(&s, &flipped);
+        assert_eq!((v.kind, v.mono_channel), (StereoKind::Mono, Channel::Left), "{v:?}");
+        let v = analyse(&flipped, &s);
+        assert_eq!((v.kind, v.mono_channel), (StereoKind::Mono, Channel::Right), "{v:?}");
     }
 
     #[test]

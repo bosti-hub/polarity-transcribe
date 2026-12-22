@@ -6,7 +6,7 @@
 
 use crate::activity::{self, covered_seconds, BleedReport, Levels};
 use crate::asr::{build_prompt, verbatim_primer, AsrModel, AsrParams, ChunkOutput};
-use crate::assemble::{assemble, assign_speakers, drop_cross_talk, drop_stray_bleed, refine_times, AssembleOpts, SpokenWord};
+use crate::assemble::{assemble, assign_speakers, drop_cross_talk, drop_stray_bleed, refine_times, settle_seam, AssembleOpts, SpokenWord};
 use crate::chunker::{self, Chunk, ChunkOpts};
 use crate::diarize::{self, Embedder, VoiceReport};
 use crate::ffmpeg::{self, Channel, ANALYSIS_RATE};
@@ -143,6 +143,20 @@ pub fn decide_language(chosen: crate::asr::Language, probs: &[(crate::asr::Langu
     let p_chosen = probs.iter().find(|(l, _)| *l == chosen).map_or(0.0, |(_, p)| *p);
     let (other, p_other) = probs.iter().filter(|(l, _)| *l != chosen).copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
     (p_other > SWITCH_MIN_PROBABILITY && p_other > SWITCH_MIN_RATIO * p_chosen).then_some((other, p_other))
+}
+
+/// The app's own words (tags, speaker names) stay in the language they were in.
+fn switch_language(project: &mut Project, to: crate::asr::Language) {
+    project.tag_language = Some(project.tags());
+    project.language = to;
+}
+
+/// The language an interrupted job went on in, when it found another one than was `chosen` and was
+/// cut off (a crash, an empty battery) before the interview could be saved with it. `is_of` says
+/// whether the job is this interview's in that language.
+fn found_language(job: &Path, chosen: crate::asr::Language, is_of: impl Fn(crate::asr::Language) -> bool) -> Option<crate::asr::Language> {
+    let switch: LanguageSwitch = read_json(&job.join("language.json")).ok()?;
+    (switch.from == chosen && is_of(switch.to)).then_some(switch.to)
 }
 
 /// How words are attributed to speakers.
@@ -447,6 +461,22 @@ fn too_sparse(words: usize, speech_seconds: f64) -> bool {
     speech_seconds >= SPARSE_MIN_SECONDS && (words as f64) < SPARSE_WORDS_PER_SECOND * speech_seconds
 }
 
+/// Between two words of running speech less than 1.5 s of speech goes by. A stretch this long
+/// without a word was skipped, also when the rest of the chunk has words enough: 18 words for
+/// 15.5 s of speech, of which the first 8 s had none.
+const SKIPPED_SECONDS: f64 = 5.0;
+
+/// The longest stretch of `speech` (seconds, track timeline) in `chunk` in which no word starts.
+fn longest_wordless(chunk: &Chunk, starts: impl Iterator<Item = f64>, speech: &[Span]) -> f64 {
+    let span = chunk.span();
+    let (mut from, mut longest) = (span.start, 0f64);
+    for at in starts.chain([span.end]) {
+        longest = longest.max(covered_seconds(speech, from, at));
+        from = from.max(at);
+    }
+    longest
+}
+
 /// Sparse passages in timeline order, with touching or overlapping ones (the two speakers'
 /// streams) joined.
 fn merge_sparse(mut spans: Vec<SparseSpan>) -> Vec<SparseSpan> {
@@ -586,7 +616,14 @@ fn run_inner(
     let fingerprint = fingerprint_for(project.language)?;
     let job = job_dir(dir);
     let job_file = job.join("job.json");
-    let same = fs::read_to_string(&job_file).map(|s| s == fingerprint).unwrap_or(false);
+    let saved = fs::read_to_string(&job_file).unwrap_or_default();
+    let mut same = saved == fingerprint;
+    if !same {
+        if let Some(to) = found_language(&job, project.language, |to| fingerprint_for(to).is_ok_and(|f| f == saved)) {
+            switch_language(project, to);
+            same = true;
+        }
+    }
     if !same {
         // Made for other trims or recordings.
         let _ = fs::remove_dir_all(&job);
@@ -878,6 +915,14 @@ fn run_inner(
             }
             Err(e) => return Err(e),
         };
+        // The model can fit in the graphics memory and its working memory not (other programs use
+        // it too): the processor needs neither.
+        if model.device.is_some() {
+            if let Err(e) = model.session() {
+                eprintln!("the GPU cannot run the model ({e:#}); using the CPU");
+                model = AsrModel::load(&cfg.model, false)?;
+            }
+        }
 
         // Integrated graphics that have not been tried before race the processor once, on the
         // first chunk still to do. The graphics run comes second, after a short warm-up,
@@ -901,15 +946,25 @@ fn run_inner(
                 if cancelled() {
                     return Ok(Outcome::Cancelled);
                 }
-                let (gpu, cpu) = (gpu?, cpu?);
-                let use_gpu = crate::gpu::record_check(&device, gpu, cpu, cfg.threads);
-                eprintln!(
-                    "speed check on {:.1} s of audio: {} {gpu:.1} s, processor ({} threads) {cpu:.1} s: using the {}",
-                    sample.len() as f64 / RATE,
-                    device.name,
-                    cfg.threads,
-                    if use_gpu { "graphics chip" } else { "processor" }
-                );
+                let cpu = cpu?;
+                let use_gpu = match gpu {
+                    Ok(gpu) => {
+                        let use_gpu = crate::gpu::record_check(&device, gpu, cpu, cfg.threads);
+                        eprintln!(
+                            "speed check on {:.1} s of audio: {} {gpu:.1} s, processor ({} threads) {cpu:.1} s: using the {}",
+                            sample.len() as f64 / RATE,
+                            device.name,
+                            cfg.threads,
+                            if use_gpu { "graphics chip" } else { "processor" }
+                        );
+                        use_gpu
+                    }
+                    // It lost the race by not finishing; not remembered, it may do better later.
+                    Err(e) => {
+                        eprintln!("{} failed the speed check ({e:#}); using the processor", device.name);
+                        false
+                    }
+                };
                 if !use_gpu {
                     model = cpu_model;
                 }
@@ -945,9 +1000,7 @@ fn run_inner(
                         project.language, project.language
                     );
                     language_switch = Some(LanguageSwitch { from: project.language, to, probability });
-                    // The app's own words (tags, speaker names) stay in the language they were in.
-                    project.tag_language = Some(project.tags());
-                    project.language = to;
+                    switch_language(project, to);
                     // A resumed job must keep the language it started with.
                     write_atomic(&job_file, fingerprint_for(to)?.as_bytes())?;
                     write_json(&job.join("language.json"), &language_switch)?;
@@ -1002,12 +1055,21 @@ fn run_inner(
                     break;
                 }
             }
-            // Far fewer words than speech: try once more with beam search, which does not stop
-            // early the way greedy decoding can, and keep whichever found more.
+            // Far fewer words than speech, or a long stretch skipped: try again with beam search,
+            // which does not stop early the way greedy decoding can, and then without the style
+            // prompt, which can make the decoder answer 20 s of fluent speech with "Oké.". Keep
+            // whichever found most.
             let speech: f64 = chunk.pieces.iter().map(|p| p.src.len()).sum();
-            let mut sparse = !suspicious && too_sparse(out.words.len(), speech);
-            if sparse {
-                let params = AsrParams { prompt: build_prompt(lang, &glossary, None), beam_size: 5, ..base.clone() };
+            let missed = |out: &ChunkOutput| {
+                let starts = out.words.iter().map(|w| chunk.to_source(w.start as f64));
+                too_sparse(out.words.len(), speech) || longest_wordless(chunk, starts, &stream_spans[*speaker]) >= SKIPPED_SECONDS
+            };
+            let mut sparse = !suspicious && missed(&out);
+            for prompt in [build_prompt(lang, &glossary, None), String::new()] {
+                if !sparse {
+                    break;
+                }
+                let params = AsrParams { prompt, beam_size: 5, ..base.clone() };
                 let retry = match session.transcribe(&samples, &params) {
                     Ok(out) => out,
                     Err(_) if cancelled() => return Ok(Outcome::Cancelled),
@@ -1025,7 +1087,7 @@ fn run_inner(
                 if usable && retry.words.len() > out.words.len() {
                     out = retry;
                 }
-                sparse = too_sparse(out.words.len(), speech);
+                sparse = missed(&out);
             }
             let words: Vec<SpokenWord> = out
                 .words
@@ -1045,7 +1107,8 @@ fn run_inner(
             log.write_all(json.as_bytes())?;
             log.sync_data()?;
 
-            if !suspicious {
+            // Not after a chunk that went wrong: a lone "Oké." as context invites the next one.
+            if !suspicious && !sparse {
                 tails[*speaker] = tail_of(&line.words).or(tails[*speaker].take());
             }
             let preview = line.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
@@ -1082,8 +1145,20 @@ fn run_inner(
             .collect(),
     );
     let mut per_stream: Vec<Vec<SpokenWord>> = vec![Vec::new(); stream_spans.len()];
+    let mut chunk_end = vec![f64::NEG_INFINITY; stream_spans.len()];
     for line in done.into_iter().flatten() {
-        per_stream[line.speaker].extend(line.words);
+        let (chunk, speech) = (&plan[line.i].chunk, &stream_spans[line.speaker]);
+        let place = |w: SpokenWord| {
+            let (start, end) = chunk.within_piece(w.start, w.end, speech);
+            SpokenWord { start, end, ..w }
+        };
+        let mut words: Vec<SpokenWord> = line.words.into_iter().map(place).collect();
+        let (so_far, span) = (&mut per_stream[line.speaker], chunk.span());
+        if chunk_end[line.speaker] > span.start {
+            settle_seam(so_far, &mut words, (chunk_end[line.speaker] + span.start) / 2.0);
+        }
+        chunk_end[line.speaker] = span.end;
+        so_far.extend(words);
     }
     for (k, words) in per_stream.iter_mut().enumerate() {
         words.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -1392,6 +1467,22 @@ mod tests {
         assert_eq!(decide_language(nl, &probs(0.02, 0.03, 0.04)), None);
     }
 
+    /// The app was killed after an English interview set to Dutch had switched: starting it again
+    /// threw everything away that was recognised so far.
+    #[test]
+    fn a_job_cut_off_after_a_language_switch_goes_on() {
+        let (nl, en) = (crate::asr::Language::Nl, crate::asr::Language::En);
+        let job = std::env::temp_dir().join(format!("pt-language-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&job).unwrap();
+        assert_eq!(found_language(&job, nl, |_| true), None);
+        write_json(&job.join("language.json"), &LanguageSwitch { from: nl, to: en, probability: 0.99 }).unwrap();
+        assert_eq!(found_language(&job, nl, |to| to == en), Some(en));
+        // Another recording or trim, or another language chosen since: a new job.
+        assert_eq!(found_language(&job, nl, |_| false), None);
+        assert_eq!(found_language(&job, en, |_| true), None);
+        let _ = fs::remove_dir_all(&job);
+    }
+
     #[test]
     fn sparse_chunks_are_recognised() {
         assert!(too_sparse(3, 15.7));
@@ -1400,6 +1491,22 @@ mod tests {
         assert!(!too_sparse(1, 6.0));
         // Slow but real speech is not flagged.
         assert!(!too_sparse(10, 15.0));
+    }
+
+    /// "Een kleine misstap op een trap…": 18 words, but the first 8 s of the chunk had none.
+    #[test]
+    fn a_skipped_stretch_of_speech_is_noticed() {
+        let speech = [Span::new(0.0, 35.0)];
+        let chunk = chunker::plan(&speech, 35.0, None, &ChunkOpts::default()).remove(0);
+        let from = chunk.span().start;
+        let words = |first: f64| (0..18).map(move |i| from + first + 0.2 * i as f64);
+        assert!(longest_wordless(&chunk, words(chunk.span().len() - 3.6), &speech) >= SKIPPED_SECONDS);
+        // The same number of words over the whole chunk, and a real silence, are fine.
+        let even = chunk.span().len() / 18.0;
+        assert!(longest_wordless(&chunk, (0..18).map(|i| from + even * i as f64), &speech) < SKIPPED_SECONDS);
+        let quiet = [Span::new(0.0, 2.0), Span::new(20.0, 22.0)];
+        let chunk = chunker::plan(&quiet, 30.0, None, &ChunkOpts::default()).remove(0);
+        assert!(longest_wordless(&chunk, [0.1, 1.0, 20.1, 21.0].into_iter(), &quiet) < 1.5);
     }
 
     #[test]

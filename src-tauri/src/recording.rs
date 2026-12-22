@@ -223,29 +223,55 @@ fn discard_slot(slot: &mut RecorderSlot) -> Option<(Recorder, Option<keepawake::
     }
 }
 
+/// What became of the recordings that were cut short.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recovered {
+    /// The interviews made.
+    made: Vec<ProjectView>,
+    /// Why others could not be made into one; they are kept and tried again at the next start.
+    failed: Vec<String>,
+}
+
 /// Recordings that were cut short (the app closed or crashed while recording) become
-/// interviews after all. Returns the interviews made.
+/// interviews after all.
 #[tauri::command]
-pub async fn recover_recordings(app: AppHandle) -> CmdResult<Vec<ProjectView>> {
+pub async fn recover_recordings(app: AppHandle) -> CmdResult<Recovered> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let active = state.recorder.lock().unwrap().active_dir().map(Path::to_path_buf);
-        let mut out = Vec::new();
+        let mut out = Recovered { made: Vec::new(), failed: Vec::new() };
         for dir in record::leftovers(&state.recordings_dir()) {
             if Some(&dir) == active.as_ref() {
                 continue;
             }
             match finish(&state, &dir) {
-                Ok(Some(p)) => out.push(view(&state, p)?),
+                Ok(Some(p)) => out.made.push(view(&state, p)?),
                 Ok(None) => {}
                 // Left for the next start; the recordings that did work still come back.
-                Err(e) => eprintln!("could not recover the recording in {}: {e}", dir.display()),
+                Err(e) => {
+                    eprintln!("could not recover the recording in {}: {e}", dir.display());
+                    out.failed.push(e);
+                }
             }
         }
         Ok(out)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The interview a recording goes into. Until the recording is in it, it is marked like a file of
+/// a batch run: hidden, and removed at the next start when the app is closed or crashes now. The
+/// recording itself is still in its folder then and becomes an interview after all.
+fn begin_interview(state: &AppState, context: &RecordingContext) -> CmdResult<pt_core::project::Project> {
+    let name = if context.name.trim().is_empty() { "Interview" } else { &context.name };
+    // A study that has since been deleted: the interview goes to the library.
+    let study = context.study_id.as_deref().filter(|id| state.studies.load(id).is_ok());
+    let mut p = new_project(state, name, context.language, study, false)?;
+    p.batch = true;
+    state.store.save(&mut p).map_err(err)?;
+    Ok(p)
 }
 
 /// Make an interview of a stopped (or cut short) recording folder: render the tracks into one
@@ -258,10 +284,7 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
         language: Language::Nl,
         study_id: None,
     });
-    let name = if context.name.trim().is_empty() { "Interview".to_string() } else { context.name.clone() };
-    // A study that has since been deleted: the interview goes to the library.
-    let study = context.study_id.as_deref().filter(|id| state.studies.load(id).is_ok());
-    let mut p = new_project(state, &name, context.language, study, false)?;
+    let mut p = begin_interview(state, &context)?;
     let project_dir = state.store.dir(&p.id).map_err(err)?;
     let made = (|| -> CmdResult<bool> {
         let file = project_dir.join(RECORDING_FILE);
@@ -269,18 +292,26 @@ fn finish(state: &AppState, dir: &Path) -> CmdResult<Option<pt_core::project::Pr
         if rendered.seconds < 1.0 {
             return Ok(false);
         }
-        let mut source = import::import_source(&project_dir, 0, &file, &AtomicBool::new(false), |_| {}).map_err(err)?;
+        // Split stereo only when both channels actually captured audible sound; if the computer's
+        // sound track stayed silent, fall back to single-channel speaker diarisation on the live
+        // channel so the transcript still separates voices instead of assigning an empty track.
+        let split = should_split_stereo(&rendered);
+        let never = AtomicBool::new(false);
+        let imported = if split {
+            import::import_two_tracks(&project_dir, 0, &file, &never, |_| {})
+        } else {
+            import::import_source(&project_dir, 0, &file, &never, |_| {})
+        };
+        let mut source = imported.map_err(err)?;
         // The date of the interview is the day it was recorded. Clear original_path so export
         // dialogs do not default to saving files inside the internal project folder (copying the
         // original still finds the file: `commands::original_file`).
         source.modified_ms = Some(meta.started_ms);
         source.original_path.clear();
         p.sources = vec![Some(source), None];
-        // Split stereo only when both channels actually captured audible sound; if the computer's
-        // sound track stayed silent, fall back to single-channel speaker diarisation on the live
-        // channel so the transcript still separates voices instead of assigning an empty track.
-        p.split_stereo = Some(should_split_stereo(&rendered));
+        p.split_stereo = Some(split);
         p.speaker_count = 2;
+        p.batch = false;
         state.store.save(&mut p).map_err(err)?;
         Ok(true)
     })();
@@ -367,6 +398,53 @@ mod tests {
         assert!(state.store.list().is_empty());
         assert!(state.studies.load(&study.id).unwrap().participants.is_empty());
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Needs FFmpeg (PT_FFMPEG or on the path); without it the test does nothing.
+    #[test]
+    fn a_soft_microphone_beside_loud_call_audio_keeps_its_track() {
+        if std::process::Command::new(pt_core::ffmpeg::ffmpeg_path()).arg("-version").output().is_err() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("pt-recording-soft-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let dir = state.recordings_dir().join("rec-soft");
+        std::fs::create_dir_all(&dir).unwrap();
+        // 20 s: a question of one second into a soft microphone, the other person the rest of it.
+        let tone = |loud: fn(usize) -> f32| -> Vec<u8> {
+            (0..20 * 48_000).flat_map(|i| ((loud(i / 48_000) * (i as f32 * 0.05).sin() * 32_767.0) as i16).to_le_bytes()).collect()
+        };
+        let times: String = (0..200).map(|i| format!("{:.6} {} 4800\n", (i + 1) as f64 / 10.0, i * 4_800)).collect();
+        for (stem, pcm) in [("microphone", tone(|s| if s == 9 { 0.012 } else { 0.0 })), ("system", tone(|s| if s == 9 { 0.0 } else { 0.8 }))] {
+            std::fs::write(dir.join(format!("{stem}.pcm")), pcm).unwrap();
+            std::fs::write(dir.join(format!("{stem}.times")), &times).unwrap();
+        }
+        let track = |track| record::TrackMeta { track, device: String::new(), rate: 48_000, segments: Vec::new() };
+        let meta = record::Meta {
+            started_ms: 1_700_000_000_000,
+            tracks: vec![track(record::Track::Microphone), track(record::Track::System)],
+            stopped: true,
+            context: serde_json::Value::Null,
+        };
+        pt_core::fsutil::write_json(&dir.join("recording.json"), &meta).unwrap();
+
+        let p = finish(&state, &dir).unwrap().unwrap();
+        assert_eq!(p.layout(), pt_core::project::Layout::SplitStereo);
+        assert_eq!(p.sources[0].as_ref().unwrap().channels, 2);
+        assert!(!p.batch && !dir.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn closing_the_app_while_a_recording_is_processed_leaves_no_empty_interview() {
+        let root = std::env::temp_dir().join(format!("pt-recording-half-{}", pt_core::study::new_id()));
+        let state = AppState::new(root.clone()).unwrap();
+        let context = RecordingContext { name: "P03".into(), language: Language::Nl, study_id: None };
+        begin_interview(&state, &context).unwrap();
+        // The next start.
+        state.store.sweep();
+        assert!(state.store.list().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

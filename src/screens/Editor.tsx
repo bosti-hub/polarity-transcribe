@@ -1060,17 +1060,20 @@ function EditorScreen({ project, transcript, extras: initialExtras, report, at, 
   );
   const sparse = report?.sparse ?? [];
   const sparseKey = `pt.sparseSeen.${project.id}`;
-  const [sparseSeen, setSparseSeen] = useState(() => {
+  // Which passages were seen: a new transcription can have others.
+  const sparseMark = sparse.map((s) => s.start.toFixed(1)).join(" ");
+  const [sparseDismissed, setSparseDismissed] = useState(() => {
     try {
-      return localStorage.getItem(sparseKey) === "1";
+      return localStorage.getItem(sparseKey);
     } catch {
-      return false;
+      return null;
     }
   });
+  const sparseSeen = sparseDismissed === sparseMark;
   const dismissSparse = () => {
-    setSparseSeen(true);
+    setSparseDismissed(sparseMark);
     try {
-      localStorage.setItem(sparseKey, "1");
+      localStorage.setItem(sparseKey, sparseMark);
     } catch {
       // Remembering is a convenience only.
     }

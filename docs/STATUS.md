@@ -64,7 +64,9 @@ Not yet tried by hand in 1.0.1:
 
 - on Windows: everything new, first of all a normal start (the window is now made after the data is
   open), the startup message, transcribing again, and the update from 1.0.0;
-- recording, with a real microphone, on both systems;
+- recording, with a real microphone, on both systems. On Windows also a call on a headset while
+  something else plays on the speakers: the mixing of two outputs is new (`Mixer`) and was only
+  simulated;
 - a coded .qdpx opened in MAXQDA and NVivo, and real projects from them read back in (only files
   imitating theirs were tested). QualCoder adds a character per line for MAXQDA, so check there that
   the codes are on the right words;

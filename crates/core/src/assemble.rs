@@ -119,6 +119,38 @@ fn same_word(a: &str, b: &str) -> Option<bool> {
     (affix || edit_distance(&ca, &cb) as f64 <= 0.3 * long as f64).then_some(false)
 }
 
+/// Join the words of two chunks where running speech was cut at `cut`. Both chunks hear a little
+/// past the cut, so what is said there is in both: broken off at the end of the first one ("We
+/// zagen..."), whole at the start of the second ("We zouden ze veel beter…").
+pub fn settle_seam(before: &mut Vec<SpokenWord>, after: &mut Vec<SpokenWord>, cut: f64) {
+    // Words begun after the cut are the second chunk's, if it heard anything there.
+    if after.first().is_some_and(|w| w.start < cut + SAME_SOUND) {
+        let keep = before.partition_point(|w| w.start < cut);
+        before.truncate(keep);
+    }
+    // Words begun before it, or right on it, may still be in both.
+    for run in (1..=3).rev() {
+        if run > before.len() || run > after.len() {
+            continue;
+        }
+        let from = before.len() - run;
+        let twice = before[from..]
+            .iter()
+            .zip(after.iter())
+            .all(|(x, y)| (x.start - y.start).abs() < SAME_SOUND && same_word(&x.text, &y.text).is_some());
+        if twice {
+            // The longer spelling of the word on the cut is the whole one.
+            let length = |w: &SpokenWord| normalize(&w.text).chars().count();
+            if length(&after[run - 1]) > length(&before[before.len() - 1]) {
+                before.truncate(from);
+            } else {
+                after.drain(..run);
+            }
+            return;
+        }
+    }
+}
+
 /// Drop words that a microphone only picked up as bleed: the same words appear at the same
 /// time on the other speaker's track, and that speaker owns the passage.
 ///
@@ -824,6 +856,29 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Speech without a pause is cut every 20-odd seconds, with 0.2 s to spare on both sides.
+    #[test]
+    fn words_on_the_cut_between_two_chunks_come_once() {
+        let join = |mut a: Vec<SpokenWord>, mut b: Vec<SpokenWord>, cut: f64| {
+            settle_seam(&mut a, &mut b, cut);
+            a.iter().chain(&b).map(|w| w.text.clone()).collect::<Vec<_>>().join(" ")
+        };
+        // As recognised from a synthetic monologue.
+        let a = vec![w(0, "ze", 63.9, 64.1), w(0, "weg.", 64.1, 64.28), w(0, "We", 64.5, 64.5), w(0, "zagen...", 64.5, 64.5)];
+        let b = vec![w(0, "We", 64.46, 64.6), w(0, "zouden", 64.6, 64.86), w(0, "ze", 64.86, 65.06)];
+        assert_eq!(join(a.clone(), b, 64.34), "ze weg. We zouden ze");
+        // The second chunk heard nothing near the cut: the first one's words stay.
+        assert_eq!(join(a, vec![w(0, "beter", 66.0, 66.3)], 64.34), "ze weg. We zagen... beter");
+        // Begun just before the cut and heard by both: once, in its longer form.
+        let whole = vec![w(0, "het", 10.0, 10.2), w(0, "ziekenhuis", 10.3, 10.6)];
+        assert_eq!(join(whole, vec![w(0, "ziekenhuis", 10.35, 10.6), w(0, "in", 10.7, 10.8)], 10.4), "het ziekenhuis in");
+        let broken = vec![w(0, "het", 10.0, 10.2), w(0, "zieken...", 10.3, 10.6)];
+        assert_eq!(join(broken, vec![w(0, "ziekenhuis", 10.35, 10.8), w(0, "in", 10.9, 11.0)], 10.4), "het ziekenhuis in");
+        // A word said twice stays twice.
+        let stutter = vec![w(0, "Ik,", 9.9, 10.1)];
+        assert_eq!(join(stutter, vec![w(0, "ik", 10.5, 10.6), w(0, "denk", 10.6, 10.9)], 10.3), "Ik, ik denk");
     }
 
     #[test]

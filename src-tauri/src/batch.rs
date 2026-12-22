@@ -87,7 +87,7 @@ pub async fn list_media(paths: Vec<String>, recursive: bool, extensions: Vec<Str
 /// Length of a recording in seconds, if FFmpeg can tell (None for a file without sound).
 #[tauri::command]
 pub async fn media_duration(path: String) -> Option<f64> {
-    tauri::async_runtime::spawn_blocking(move || ffmpeg::probe(Path::new(&path)).ok().filter(|p| p.has_audio).and_then(|p| p.duration))
+    tauri::async_runtime::spawn_blocking(move || ffmpeg::audio_duration(Path::new(&path)))
         .await
         .ok()
         .flatten()
