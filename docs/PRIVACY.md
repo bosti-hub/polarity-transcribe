@@ -319,17 +319,17 @@ language model and the pseudonymisation rules. For a single interview from a stu
 rules of the study, with real names from its other interviews. The application warns about this
 before it saves the file.
 
-**Disguised voices.** The neutral voice and the whisper are built anew from the speech sounds: the
-pitch, the intonation and the fine detail of the voice are left out of the file, so they cannot be
-restored from it. Steady noise is reduced, but other sounds and voices in the background stay
-audible. The TV voice keeps the speaker's intonation on another
-pitch; undoing it is hard but not impossible. In all three, the words, the pronunciation, the tempo
-and the pauses stay, by which someone who knows the speaker may recognise them. Speaker
-recognition software with another recording of the speaker can sometimes match a disguised voice as
-well; in the maker's own test the neutral voice was matched more often than the TV voice and the
-whisper. The random settings
-of a fragment are not stored. Listening to a voice before exporting happens in memory; no file is
-written.
+**Disguised voices.** The neutral voice and the whisper are built anew from the speech sounds. The
+pitch is not in the file, and what moves along with it is taken out of the sound, so the pitch and
+the intonation cannot be restored from it; only with very high voices, such as children's, can a
+trace of the melody still be guessed. Steady noise is reduced, but other sounds and voices in the
+background stay audible. The TV voice keeps the speaker's intonation on another pitch; undoing it is
+hard but not impossible. In all three, the words, the pronunciation, the loudness, the tempo and the
+pauses stay, by which someone who knows the speaker may recognise them. Speaker recognition software
+with another recording of the speaker can match a disguised voice as well: in the maker's own test
+with eight computer voices it did so for six with the neutral voice, three with the TV voice and two
+with the whisper. The random settings of a fragment are not stored. Listening to a voice before
+exporting happens in memory; no file is written.
 
 Once exported, those files are outside the application's control and are not removed when a
 project is deleted.

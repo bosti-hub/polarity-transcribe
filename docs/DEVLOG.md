@@ -3,6 +3,37 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 23 December 2026, later: the disguised voices easier to follow
+
+The researcher listened to build 210 on their own recordings: the TV voice too heavy, the neutral voice and
+the whisper too hard to follow to be of use. The figures below had not shown that: a recogniser guesses
+from context. So a harder test: sixteen sentences that make no sense ("De natte klok fietst over een
+dunne kaas"), five computer voices, and once more with pink noise over the *result* (3 dB below it).
+
+| Words wrong | Quiet | With noise |
+|---|---|---|
+| original | 3.8% | 20.8% |
+| TV of 1.0 / build 210 / **now** | 4.3 / 6.2 / **4.5%** | 15.0 / 14.2 / **9.0%** |
+| neutral, build 210 / **now** | 8.5 / **6.8%** | 20.7 / **13.7%** |
+| whisper of 1.0 / build 210 / **now** | 7.2 / 7.7 / **5.8%** | 28.7 / 20.5 / **14.5%** |
+
+(With noise the disguised voices do better than the original because they are made evenly loud and
+brighter.) Every step was switched on alone to see what it cost, from 24.7% with noise for the bare
+rebuilt voice: one level below 560 Hz made it 41%, 24 bands 34%, averaging over 25 ms 29%. All three are
+gone.
+
+- **The melody** is now taken out by what is known instead of by blurring: of every band, the part that
+  goes with the pitch of that moment (and its square) is subtracted (`without_melody`). The attack below,
+  with squares of the bands added, then finds 0.08 or less from 110 to 220 Hz and 0.25 at 280 Hz
+  (0.56 without this step).
+- **Stress** in the neutral voice follows the loudness, which is in the file anyway. On natural speech
+  its pitch does not go with the real one (correlation between -0.41 and 0.23, 0.0 on average).
+- **TV:** pitch a little less far, mouth 14 to 18% instead of 23 to 32%, the second voice softer.
+- **The price** is in recognisability by the voice model: TV 0.39 (3 of 8 found), neutral 0.43 (6 of 8),
+  whisper 0.33 (2 of 8). A mouth change of 6 to 10% instead of 15% was no clearer and found 7 or 8 of 8.
+
+The numbers in the next section are those of build 210.
+
 ## 23 December 2026: disguised voices that cannot be turned back, and a TV voice that sounds like one
 
 **Why.** The TV voice of 1.0 lowered pitch and formants together by 12 to 20% (FFmpeg `asetrate`). That

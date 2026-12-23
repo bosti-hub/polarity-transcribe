@@ -25,8 +25,8 @@ When {ui:quoteExport.audio} is switched on, the app cuts a separate sound file (
 - **{ui:quoteExport.voice}.** Choose one of the four voices and click {ui:quoteExport.listen} to hear your first quote that way:
   - {ui:quoteExport.voiceOriginal}: the recording as it is.
   - {ui:quoteExport.voiceTv}: a clearly distorted voice, as on television. With {ui:quoteExport.tvAuto} a low voice goes up and a high one down; you can also choose {ui:quoteExport.tvLow} or {ui:quoteExport.tvHigh} yourself. The intonation stays, so undoing it is hard but not impossible.
-  - {ui:quoteExport.voiceNeutral}: one made-up voice for everyone. The real pitch and intonation are not in the file and cannot be brought back. Sounds flat, but is easy to follow.
-  - {ui:quoteExport.voiceWhisper}: a whisper built from noise. Just as irreversible, a little harder to follow.
+  - {ui:quoteExport.voiceNeutral}: one made-up voice for everyone. The real pitch and intonation are not in the file and cannot be brought back. Sounds a little like a computer voice, but is easy to follow.
+  - {ui:quoteExport.voiceWhisper}: a whisper built from noise. Just as irreversible, a little harder to follow, and the least recognisable.
 - **Pseudonyms.** When pseudonymisation rules exist, {ui:quoteExport.pseudonymiseText} and {ui:quoteExport.bleep} are on by default; the second places a short beep over every name on your list using its word timings. A name you typed yourself over misheard words, or where nothing was recognised, has no timing of its own: the beep then covers the gap up to the words around it.
 
 ::: beginner Quotes versus codes
@@ -34,12 +34,12 @@ Quotes are meant for quickly collecting illustrative passages for a report or pr
 :::
 
 ::: expert Details of quote export
-- **How the voices work.** The app takes speech apart into pitch, sound and breath and builds a new voice from that. For the neutral voice and the whisper the pitch and the fine detail of the sound are left out, and every speaker gets the same average timbre. Steady noise gets softer, but other sounds and voices in the background stay audible. Each fragment gets its own random shifts, which are not kept anywhere. When a low and a high voice talk in one fragment, you can still tell them apart.
+- **How the voices work.** The app takes speech apart into pitch, sound and breath and builds a new voice from that. For the neutral voice and the whisper the pitch is left out, what moves along with the pitch is taken out of the sound, and every speaker gets the same average timbre and another mouth shape. Only with very high voices, such as children's, can a trace of the melody still be guessed. How loud someone speaks does stay audible. Steady noise gets softer, but other sounds and voices in the background stay audible. Each fragment gets its own random shifts, which are not kept anywhere. When a low and a high voice talk in one fragment, you can still tell them apart.
 - When {ui:quoteExport.audio} is enabled, {ui:quoteExport.numbered} is locked on so every sound file matches its number in the document.
 - Quotes taken from an imported transcript without a recording produce text only, with no audio clip.
 - In a study, quotes are sorted by participant, interview date and time, carrying the code of the participant who said it: the speaker's code when speakers are named by their codes, the interview's one participant otherwise. A quote by the interviewer carries the interviewer's label, and in a group interview whose speakers are not named by code it carries all the interview's codes. Outside a study it carries the speaker name.
 :::
 
 ::: privacy Always listen to clips before sharing
-Even with {ui:quoteExport.voiceNeutral} or {ui:quoteExport.voiceWhisper} and {ui:quoteExport.bleep} switched on, spoken details that are not on your pseudonym list remain audible. "Cannot be undone" is not the same as "cannot be recognised" either: someone who knows the speaker can recognise them by word choice, accent and pace. Software that compares voices and has another recording of the speaker can sometimes find a match too, with the neutral voice more often than with the whisper. Listen to every clip before sharing it, and share audio only where your ethics approval allows it.
+Even with {ui:quoteExport.voiceNeutral} or {ui:quoteExport.voiceWhisper} and {ui:quoteExport.bleep} switched on, spoken details that are not on your pseudonym list remain audible. "Cannot be undone" is not the same as "cannot be recognised" either: someone who knows the speaker can recognise them by word choice, accent and pace. Software that compares voices and has another recording of the speaker can find a match too, often with the neutral voice and less with the whisper. When you have to protect the speaker as well as possible, choose {ui:quoteExport.voiceWhisper}, or share only the text. Listen to every clip before sharing it, and share audio only where your ethics approval allows it.
 :::

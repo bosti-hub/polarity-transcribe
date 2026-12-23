@@ -10,14 +10,17 @@
 //! - [`Disguise::Neutral`]: built on a made-up pitch, the same for everyone. As irreversible as
 //!   the whisper, and easier to follow.
 //! - [`Disguise::Tv`]: the processed voice of television. The speaker's own intonation stays, on
-//!   another pitch and in a mouth past what people have, with a second voice under it. Clear, but
-//!   the melody is still the speaker's: hard to undo, not impossible.
+//!   another pitch and in another mouth, with a second voice softly under it. Clear, but the melody
+//!   is still the speaker's: hard to undo, not impossible.
 //!
 //! In the first two the speaker's average sound (the timbre, and the microphone) is replaced by
-//! that of average speech, the fine shape of the spectrum is left out, and the vocal tract gets
-//! another length, so voices end up close together instead of each being moved somewhere else.
-//! What always stays: the words, the pronunciation, the tempo and the pauses. Someone who knows
-//! the speaker can still recognise those: "cannot be turned back" is not "cannot be recognised".
+//! that of average speech, what moves along with the pitch is taken out of the sound, and the vocal
+//! tract gets another length, so voices end up closer together. What always stays: the words, the
+//! pronunciation, the loudness, the tempo and the pauses. Someone who knows the speaker can still
+//! recognise those: "cannot be turned back" is not "cannot be recognised".
+//!
+//! Clear speech comes first: a voice nobody can follow is not used. What was tried and cost too much
+//! of it (few bands, a flat bottom, long averaging) is in docs/DEVLOG.md.
 
 use anyhow::{bail, Result};
 use rustfft::{num_complex::Complex, Fft, FftPlanner};
@@ -37,12 +40,9 @@ const F0_MAX: f64 = 480.0;
 const F0_NONE: f64 = 500.0;
 /// Between a low voice (most men) and a high one (most women).
 const MIDDLE: f64 = 160.0;
-/// The envelope keeps this many cepstral numbers in the irreversible voices: everything slower
-/// than a period of 1/480 s, so the pitch cannot hide in it.
-const SMOOTH_QUEFRENCY: usize = 30;
-/// And is then described with this many levels, evenly spaced to the ear: enough to follow every
-/// word, too few for the fine shape by which a voice is recognised.
-const BANDS: usize = 24;
+/// The envelope keeps this many cepstral numbers in the irreversible voices: no ripple of the
+/// harmonics of a voice below 300 Hz fits in it.
+const SMOOTH_QUEFRENCY: usize = 52;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Disguise {
@@ -406,12 +406,11 @@ fn without_background(frames: &mut [Frame], s: &mut Spectra) {
     floor = s.smoothed(&floor, 40);
     for f in frames.iter_mut() {
         for (e, n) in f.env.iter_mut().zip(&floor) {
-            // The quietest moments are below its average, so three times that is taken off.
-            *e += (1.0 - 3.0 * (n - *e).exp()).max(0.01).ln();
+            *e += (1.0 - (n - *e).exp()).max(0.01).ln();
         }
     }
     // What is left between the words goes down further: the voices are made evenly loud afterwards,
-    // which would lift it again. Speech is within 25 dB of its loudest moments.
+    // which would lift it again. The softest sounds of speech are within 40 dB of its loudest moments.
     let loudness = |f: &Frame| f.env.iter().map(|e| e.exp()).sum::<f64>().max(1e-14).ln();
     const DB: f64 = std::f64::consts::LN_10 / 10.0;
     let mut all: Vec<f64> = frames.iter().map(loudness).collect();
@@ -420,7 +419,7 @@ fn without_background(frames: &mut [Frame], s: &mut Spectra) {
     all.sort_by(f64::total_cmp);
     let loud = all[all.len() * 9 / 10];
     for f in frames.iter_mut() {
-        let under = (loud - loudness(f)) / DB - 25.0;
+        let under = (loud - loudness(f)) / DB - 40.0;
         if under > 0.0 {
             f.env.iter_mut().for_each(|e| *e -= under.min(25.0) * DB);
         }
@@ -598,15 +597,17 @@ fn registers(frames: &[Frame]) -> Vec<f64> {
 }
 
 /// Average over neighbouring steps, so nothing as fast as the pitch is left in the loudness: over
-/// two periods of a slow (creaking) voice, and 25 ms otherwise.
+/// two periods of a slow (creaking) voice, and 10 ms of any other. Sounds without a voice (p, t, s)
+/// have no pitch to hide, and live by their sudden start: those stay as they are.
 fn calmed(env: Vec<Vec<f64>>, frames: &[Frame]) -> Vec<Vec<f64>> {
     let n = env.len();
     let steps = FS / HOP as f64;
-    let own: Vec<usize> = frames.iter().map(|f| if f.f0 > 0.0 { ((steps / f.f0).ceil() as usize).saturating_sub(1).max(2) } else { 2 }).collect();
+    let own: Vec<usize> = frames.iter().map(|f| if f.f0 > 0.0 { ((steps / f.f0).ceil() as usize).saturating_sub(1).max(1) } else { 0 }).collect();
     (0..n)
         .map(|i| {
             // Also just beside a slow stretch.
-            let reach = own[i.saturating_sub(4)..(i + 5).min(n)].iter().copied().max().unwrap_or(2);
+            let near = own[i.saturating_sub(4)..(i + 5).min(n)].iter().copied().max().unwrap_or(0);
+            let reach = if near > 2 { near } else { own[i] };
             let (a, b) = (i.saturating_sub(reach), (i + reach + 1).min(n));
             let mut sum = vec![0f64; BINS];
             let mut total = 0.0;
@@ -698,53 +699,56 @@ fn level(x: &mut [f64], squeeze: f64) {
 
 // ------------------------------------------------------------------ the voices
 
-/// The hills of the envelope a little higher and its valleys a little deeper: makes up for what the
-/// bands flatten, and vowels are told apart by their hills.
-fn sharpened(env: &[f64], s: &mut Spectra) -> Vec<f64> {
-    let broad = s.smoothed(env, 5);
-    let sharp: Vec<f64> = env.iter().zip(&broad).map(|(e, b)| b + (e - b) * 1.25).collect();
-    // As loud as it was.
-    let loud = |v: &[f64]| v.iter().map(|x| x.exp()).sum::<f64>().max(1e-14).ln();
-    let gain = loud(env) - loud(&sharp);
-    sharp.iter().map(|v| v + gain).collect()
-}
-
-/// The lowest part of the envelope as one level. Below about 560 Hz it is measured at only one or two
-/// harmonics of a high voice, and follows them up and down: a trace of the melody.
-fn level_bottom(env: &mut [f64]) {
-    const TOP: usize = 36;
-    let mean = (env[..TOP].iter().map(|e| e.exp()).sum::<f64>() / TOP as f64 + 1e-14).ln();
-    env[..TOP].fill(mean);
-}
-
-/// The envelope in `n` bands, evenly spaced to the ear, with nothing finer left.
-fn banded(env: &[f64], n: usize) -> Vec<f64> {
-    let mel = |hz: f64| 2595.0 * (1.0 + hz / 700.0).log10();
-    let hz = |m: f64| 700.0 * (10f64.powf(m / 2595.0) - 1.0);
-    let bin = |b: f64| hz(mel(FS / 2.0) * b / (n - 1) as f64) * FFT as f64 / FS;
-    let level: Vec<f64> = (0..n)
-        .map(|b| {
-            let (a, c, z) = (bin(b as f64 - 1.0).max(0.0), bin(b as f64), bin(b as f64 + 1.0));
-            let (mut sum, mut total) = (0.0, 1e-12);
-            for (i, e) in env.iter().enumerate() {
-                let i = i as f64;
-                let w = if i <= c { 1.0 - (c - i) / (c - a).max(1.0) } else { 1.0 - (i - c) / (z - c).max(1.0) };
-                if w > 0.0 {
-                    sum += w * e.exp();
-                    total += w;
+/// Take out of the envelopes what moves along with the pitch. With a high voice the harmonics are so
+/// far apart that the envelope follows them up and down, most of all at the bottom, and stress makes
+/// a voice higher and louder at once: a trace of the melody. The pitch is known here, so exactly the
+/// part of every band that goes with it (straight or bent) is taken off; the vowels stay.
+fn without_melody(frames: &mut [Frame], own: &[f64]) {
+    let mut voices: Vec<f64> = own.to_vec();
+    voices.sort_by(f64::total_cmp);
+    voices.dedup();
+    for voice in voices {
+        let at: Vec<usize> = (0..frames.len()).filter(|&i| own[i] == voice && frames[i].f0 > 0.0).collect();
+        if at.len() < 40 {
+            continue;
+        }
+        let n = at.len() as f64;
+        let centre = |v: &mut Vec<f64>| {
+            let m = v.iter().sum::<f64>() / n;
+            v.iter_mut().for_each(|x| *x -= m);
+        };
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        // The melody and its square, at right angles.
+        let mut line: Vec<f64> = at.iter().map(|&i| frames[i].f0.ln()).collect();
+        centre(&mut line);
+        let mut bent: Vec<f64> = line.iter().map(|x| x * x).collect();
+        centre(&mut bent);
+        let size = dot(&line, &line).max(1e-9);
+        let lean = dot(&bent, &line) / size;
+        bent.iter_mut().zip(&line).for_each(|(b, l)| *b -= lean * l);
+        for basis in [line, bent] {
+            // A flat voice has no melody to take out.
+            let size = dot(&basis, &basis) + n * 1e-5;
+            for b in 0..BINS {
+                // Up to 1.6 kHz, then less and less: above that there are always several harmonics.
+                let part = ((2240.0 - b as f64 * FS / FFT as f64) / 640.0).clamp(0.0, 1.0);
+                if part == 0.0 {
+                    break;
+                }
+                let along = at.iter().zip(&basis).map(|(&i, x)| frames[i].env[b] * x).sum::<f64>() / size * part;
+                for (&i, x) in at.iter().zip(&basis) {
+                    frames[i].env[b] -= along * x;
                 }
             }
-            (sum / total + 1e-14).ln()
-        })
-        .collect();
-    (0..BINS)
-        .map(|i| {
-            let p = mel(i as f64 * FS / FFT as f64) / mel(FS / 2.0) * (n - 1) as f64;
-            let k = (p as usize).min(n - 2);
-            let t = 0.5 - 0.5 * (std::f64::consts::PI * (p - k as f64).min(1.0)).cos();
-            level[k] + (level[k + 1] - level[k]) * t
-        })
-        .collect()
+        }
+    }
+}
+
+/// The hills of the envelope a little higher and its valleys a little deeper: vowels are told apart
+/// by their hills, and a whisper has only those.
+fn sharpened(env: &[f64], s: &mut Spectra) -> Vec<f64> {
+    let broad = s.smoothed(env, 5);
+    env.iter().zip(&broad).map(|(e, b)| b + (e - b) * 1.2).collect()
 }
 
 fn whisper(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<f64> {
@@ -755,9 +759,9 @@ fn whisper(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
         .iter()
         .zip(&own)
         .map(|(f, own)| {
-            let mut moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
-            level_bottom(&mut moved);
-            let smooth = sharpened(&banded(&s.smoothed(&moved, SMOOTH_QUEFRENCY), BANDS), s);
+            let moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            let smooth = s.smoothed(&moved, SMOOTH_QUEFRENCY);
+            let smooth = sharpened(&smooth, s);
             let mut env = tract.apply(&smooth, *own);
             if f.f0 > 0.0 {
                 // A whispered vowel has less at the bottom and more at the top than a voiced one.
@@ -779,8 +783,9 @@ fn whisper(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
 }
 
 /// The vocal tract the irreversible voices get: shorter for a low voice, longer for a high one, so
-/// men and women pass each other and nobody keeps their own. Never close to 1, and bent by a
-/// random amount, so there is no single number to turn it back with.
+/// men and women pass each other and nobody keeps their own, while the vowels stay those of a
+/// person. Never close to 1, and bent by a random amount, so there is no single number to turn it
+/// back with.
 struct Tract {
     jitter: f64,
     bend: f64,
@@ -788,12 +793,28 @@ struct Tract {
 
 impl Tract {
     fn new(rng: &mut Rng) -> Self {
-        let bend = rng.between(0.2, 0.5) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let bend = rng.between(0.06, 0.15) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
         Tract { jitter: rng.between(0.97, 1.03), bend }
     }
     fn apply(&self, env: &[f64], own: f64) -> Vec<f64> {
-        reshaped(env, self.jitter * if own < MIDDLE { 1.17 } else { 0.85 }, self.bend)
+        reshaped(env, self.jitter * if own < MIDDLE { 1.16 } else { 0.86 }, self.bend)
     }
+}
+
+/// How much louder or softer than its middle the voice is, slowly: about -1..1 per step.
+fn stress(env: &[Vec<f64>], frames: &[Frame]) -> Vec<f64> {
+    let loud: Vec<f64> = env.iter().map(|e| e.iter().map(|v| v.exp()).sum::<f64>().max(1e-14).ln()).collect();
+    let mut voiced: Vec<f64> = loud.iter().zip(frames).filter(|(_, f)| f.f0 > 0.0).map(|(l, _)| *l).collect();
+    voiced.sort_by(f64::total_cmp);
+    let middle = voiced.get(voiced.len() * 6 / 10).copied().unwrap_or(0.0);
+    // 10 dB is a full step; averaged over an eighth of a second, about a syllable.
+    let steps: Vec<f64> = loud.iter().map(|l| ((l - middle) / std::f64::consts::LN_10).clamp(-1.0, 1.0)).collect();
+    (0..steps.len())
+        .map(|i| {
+            let near = &steps[i.saturating_sub(12)..(i + 13).min(steps.len())];
+            near.iter().sum::<f64>() / near.len() as f64
+        })
+        .collect()
 }
 
 fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<f64> {
@@ -804,14 +825,15 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
         .iter()
         .zip(&own)
         .map(|(f, own)| {
-            let mut moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
-            level_bottom(&mut moved);
-            let smooth = sharpened(&banded(&s.smoothed(&moved, SMOOTH_QUEFRENCY), BANDS), s);
+            let moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + m).collect();
+            let smooth = s.smoothed(&moved, SMOOTH_QUEFRENCY);
             tract.apply(&smooth, *own)
         })
         .collect();
-    // A made-up melody: every phrase falls a little, and it wanders. Neither the height nor the
-    // movement comes from the recording; only where there is voice does.
+    // A made-up melody: every phrase falls a little, it wanders, and it goes up where the speech is
+    // louder, or no word has stress. That loudness is in the result anyway; the pitch of the recording
+    // is used for nothing but where there is voice.
+    let stress = stress(&env, frames);
     let base = 150.0 * rng.between(0.96, 1.04);
     // A low and a high voice in one fragment: a question and its answer stay two people. Which of
     // them gets the higher pitch is chance.
@@ -823,8 +845,8 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
     let mut quiet = 0usize;
     let f0 = frames
         .iter()
-        .zip(drift.iter().zip(&own))
-        .map(|(f, (d, own))| {
+        .zip(drift.iter().zip(&own).zip(&stress))
+        .map(|(f, ((d, own), stress))| {
             quiet = if f.f0 > 0.0 { 0 } else { quiet + 1 };
             if quiet > 60 {
                 into = 0;
@@ -832,13 +854,13 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
             into += 1;
             let fall = 1.07 - 0.17 * (into as f64 / 500.0).min(1.0);
             if f.f0 > 0.0 {
-                height(*own) * fall * (1.0 + 0.05 * d)
+                height(*own) * fall * (1.0 + 0.05 * d) * (0.15 * stress).exp()
             } else {
                 0.0
             }
         })
         .collect();
-    let v = Voice { f0, env: calmed(env, frames), breath: vec![(0.03, 0.6); frames.len()] };
+    let v = Voice { f0, env: calmed(env, frames), breath: vec![(0.03, 0.4); frames.len()] };
     let mut out = put_together(&v, len, rng, s);
     pass(&mut out, 90.0, true);
     level(&mut out, 0.3);
@@ -854,18 +876,18 @@ fn tv(frames: &[Frame], direction: Direction, len: usize, rng: &mut Rng, s: &mut
         Direction::Higher => true,
         Direction::Lower => false,
     };
-    // Past where the other sex would be, in pitch and in mouth: a woman who is only made deeper is
-    // an ordinary man, and that is not heard as a disguise. Aimed at a height, not by a fixed step,
-    // so a deep voice does not become mumbling.
+    // Aimed at a height, not by a fixed step, so a deep voice does not become mumbling. The pitch goes
+    // well past the middle and the mouth less far: together they are nobody's ordinary voice, and the
+    // vowels stay clear.
     let ratios: Vec<(f64, f64)> = own
         .iter()
         .map(|&own| {
             let own = if own > 0.0 { own } else { MIDDLE };
             let (from, to, mouth) = match (higher(own), own < MIDDLE) {
-                (true, true) => (205.0, 235.0, 1.32),
-                (true, false) => (290.0, 320.0, 1.20),
-                (false, true) => (76.0, 86.0, 0.86),
-                (false, false) => (92.0, 104.0, 0.77),
+                (true, true) => (180.0, 202.0, 1.18),
+                (true, false) => (265.0, 290.0, 1.14),
+                (false, true) => (82.0, 90.0, 0.90),
+                (false, false) => (105.0, 119.0, 0.86),
             };
             ((from + (to - from) * pick) / own, mouth * tract)
         })
@@ -891,8 +913,8 @@ fn tv(frames: &[Frame], direction: Direction, len: usize, rng: &mut Rng, s: &mut
                 if f.f0 <= 0.0 {
                     return 0.0;
                 }
-                // The melody flattened by a third around the speaker's middle.
-                let bend = (f.f0 / if *own > 0.0 { *own } else { f.f0 }).powf(0.67);
+                // The melody a little flatter around the speaker's middle.
+                let bend = (f.f0 / if *own > 0.0 { *own } else { f.f0 }).powf(0.8);
                 (own.max(60.0) * r.0 * bend * scale * (1.0 + 0.025 * d)).clamp(40.0, 520.0)
             })
             .collect()
@@ -903,10 +925,10 @@ fn tv(frames: &[Frame], direction: Direction, len: usize, rng: &mut Rng, s: &mut
     let under = Voice { f0: melody(0.75), env, breath: frames.iter().map(breath).collect() };
     let second = put_together(&under, len, rng, s);
     for (o, u) in out.iter_mut().zip(&second) {
-        *o += 0.45 * u;
+        *o += 0.25 * u;
     }
     pass(&mut out, 140.0, true);
-    pass(&mut out, 5500.0, false);
+    pass(&mut out, 7000.0, false);
     level(&mut out, 0.45);
     out
 }
@@ -923,6 +945,10 @@ pub fn disguise(samples: &[f32], how: Disguise, seed: [u8; 16]) -> Vec<f32> {
     let mut s = Spectra::new();
     let mut frames = take_apart(&x, &mut s);
     without_background(&mut frames, &mut s);
+    if !matches!(how, Disguise::Tv(_)) {
+        let own = registers(&frames);
+        without_melody(&mut frames, &own);
+    }
     let out = match how {
         Disguise::Whisper => whisper(&frames, x.len(), &mut rng, &mut s),
         Disguise::Neutral => neutral(&frames, x.len(), &mut rng, &mut s),
@@ -1083,10 +1109,10 @@ mod tests {
             // The second voice a fourth lower can be the one that is measured.
             assert!([1.0, 0.75, 0.25].iter().any(|k| got > from * k * 0.93 && got < to * k * 1.07), "{got:.0} Hz, expected {from}..{to}");
         };
-        near(tv(105.0, Direction::Auto), 205.0, 235.0);
-        near(tv(210.0, Direction::Auto), 92.0, 104.0);
-        near(tv(105.0, Direction::Lower), 76.0, 86.0);
-        near(tv(210.0, Direction::Higher), 290.0, 320.0);
+        near(tv(105.0, Direction::Auto), 180.0, 202.0);
+        near(tv(210.0, Direction::Auto), 105.0, 119.0);
+        near(tv(105.0, Direction::Lower), 82.0, 90.0);
+        near(tv(210.0, Direction::Higher), 265.0, 290.0);
     }
 
     #[test]

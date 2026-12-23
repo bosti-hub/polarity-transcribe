@@ -29,7 +29,7 @@ the download part). Written for students and researchers, not developers.
   no longer taken for silence.
 - **Better disguised voices for quotes.** The TV voice now sounds like one, for low and high voices
   alike. New is a neutral voice: the real pitch and intonation are not in the file, so nobody can
-  bring them back, and it is easier to follow than the whisper. Listen to your first quote in a voice
+  bring them back. The whisper is easier to follow than before. Listen to your first quote in a voice
   before you export.
 - **Subtitles inside the video.** For a single interview and in batch: next to the .srt you can get a
   copy of the video with the subtitles in it, to switch on and off in the player.
