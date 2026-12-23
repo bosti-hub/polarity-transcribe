@@ -993,41 +993,44 @@ fn render_clip(
     bleeps: &[(f64, f64)],
     output: impl FnOnce(&mut std::process::Command),
 ) -> CmdResult<Vec<u8>> {
-    use pt_core::{disguise, ffmpeg};
-    let mut cmd = ffmpeg::ffmpeg_command();
-    cmd.arg("-y");
-    // A disguised voice is made here and handed to FFmpeg for the beeps and the file format.
-    let spoken = match voice {
-        Some(voice) => {
-            let how: disguise::Disguise = voice.parse().map_err(err)?;
-            let opts = ffmpeg::DecodeOpts::mono(ffmpeg::Channel::Mix).range(start, end - start);
-            let samples = ffmpeg::decode_mono(source, &opts).map_err(|e| format!("FFmpeg could not cut the passage: {e:#}"))?;
-            cmd.args(["-f", "f32le", "-ar", &disguise::RATE.to_string(), "-ac", "1", "-i", "pipe:0"]);
-            Some(disguise::disguise(&samples, how, pt_core::fsutil::random_bytes()))
-        }
-        None => {
-            cmd.args(["-ss", &format!("{start:.3}")]).arg("-i").arg(source).args(["-t", &format!("{:.3}", end - start)]);
-            None
-        }
+    use pt_core::{clean, disguise, ffmpeg};
+    let how: Option<disguise::Disguise> = voice.map(|v| v.parse().map_err(err)).transpose()?;
+    // The quote as one microphone: two are lined up first, not just added.
+    let listen = |start: f64, seconds: f64| -> CmdResult<Vec<f32>> {
+        let opts = ffmpeg::DecodeOpts {
+            channels: vec![ffmpeg::Channel::Left, ffmpeg::Channel::Right],
+            ..ffmpeg::DecodeOpts::mono(ffmpeg::Channel::Left).range(start, seconds)
+        };
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        ffmpeg::decode_stream(source, &opts, |block| {
+            for pair in block.chunks_exact(2) {
+                left.push(pair[0]);
+                right.push(pair[1]);
+            }
+            true
+        })
+        .map_err(|e| format!("FFmpeg could not cut the passage: {e:#}"))?;
+        Ok(clean::one_microphone(&left, &right))
     };
-    // Down to one channel before the beeps: their filter would otherwise keep only the first of
-    // two microphones.
-    let mut filters: Vec<String> = vec!["aformat=channel_layouts=mono".into()];
-    filters.extend(bleep_filter(bleeps, start, end, voice.is_some()));
-    cmd.arg("-vn").arg("-af").arg(filters.join(","));
+    let mut samples = listen(start, end - start)?;
+    // The original voice stays the recording as it is; a disguise is easier to follow with less noise
+    // under it. What the noise is, is heard in the twenty seconds around the quote.
+    if let Some(how) = how {
+        let from = (start - 20.0).max(0.0);
+        let around = listen(from, end - from + 20.0)?;
+        samples = disguise::disguise(&clean::less_noise(&samples, &around, clean::QUOTE_NOISE), how, pt_core::fsutil::random_bytes());
+    }
+    let mut cmd = ffmpeg::ffmpeg_command();
+    cmd.args(["-y", "-f", "f32le", "-ar", &disguise::RATE.to_string(), "-ac", "1", "-i", "pipe:0"]);
+    let filters = bleep_filter(bleeps, start, end, voice.is_some());
+    if let Some(filters) = filters {
+        cmd.arg("-af").arg(filters);
+    }
     // The filters leave one channel, but aeval (the beeps) passes it on as "1 channels", without
     // saying which, and the AAC encoder (.m4a) refuses that. Naming it here settles it.
     cmd.args(["-ac", "1"]);
     output(&mut cmd);
-    match &spoken {
-        Some(samples) => ffmpeg::feed_mono(cmd, samples).map_err(|e| format!("{e:#}")),
-        None => match cmd.output() {
-            Ok(out) if out.status.success() => Ok(out.stdout),
-            Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
-            Err(e) => Err(format!("could not start FFmpeg: {e}")),
-        },
-    }
-    .map_err(|e| format!("FFmpeg could not cut the passage: {e}"))
+    ffmpeg::feed_mono(cmd, &samples).map_err(|e| format!("FFmpeg could not cut the passage: {e:#}"))
 }
 
 /// How far the beep starts before the word's recognised start, and ends before its recognised

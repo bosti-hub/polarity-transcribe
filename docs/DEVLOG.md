@@ -3,6 +3,40 @@
 Experiments that were tried and not (yet) adopted, with what was measured and why. Newest first.
 Decisions that did make it into the app are in [ROADMAP.md](ROADMAP.md).
 
+## 23 December 2026, evening: a real quote as the yardstick, and what a reading voice would give
+
+The researcher found all three voices still hard to follow and gave the quote they use as a benchmark: 41
+words, a real room, two recorders on a table that both hear everyone; the words are only about 5 dB
+above the gaps between them. Words wrong (Whisper turbo against the researcher's own text; one word is
+2.4 points; pink noise added at 12, 8 and 5 dB below the speech):
+
+| | quiet | 12 dB | 8 dB | 5 dB |
+|---|---|---|---|---|
+| original as exported until now (both microphones added up) | 19 | 22 | 27 | 57 |
+| **original, microphones lined up** | 16 | 16 | 8 | 19 |
+| TV, build 211 | 38 | | | 89 (at 3 dB) |
+| **TV now** / lower / higher | 11 / 11 / 5 | 12 / 8 / 13 | 13 / 10 / 14 | 23 / 11 / 28 |
+| neutral / whisper | 72 / 41 | 70 / 75 | 71 / 70 | 76 / 77 |
+| a system voice reading the text, phrase by phrase in the original rhythm | 3 | 8 | 11 | 19 |
+
+- **Two microphones added up** sound hollow: here the voice reached the second 0.6 ms later. They are
+  lined up per second of sound now, and where they do not hear the same (a microphone each), the one
+  with the speech is followed (`crates/core/src/clean.rs`).
+- **Rebuilding a voice fails in a real room.** Clean computer voices had hidden that. The TV voice is
+  again the recording itself, shifted (WSOLA and resampling), so nothing has to be recognised first.
+- **An irreversible disguise cannot be saved this way.** A sturdier whisper from the short-time
+  spectrum, smoothed until no harmonic is left (300 Hz), had 56% wrong; smoothed over 120 Hz 22%, but
+  that leaves the pitch of higher voices in. The two irreversible voices say now that they need a clear
+  recording.
+- **A reading voice** (text-to-speech of the pseudonymised quote) solves both: nothing of the voice is in
+  it, and it is the clearest of all. Looked into, not built: Supertonic 3 (Dutch and English, ONNX, 398
+  MB, no phonemizer, sets the length of a phrase; weights OpenRAIL-M, upstream archived in September
+  2026), Canora Dutch (Apache-2.0, 164 MB, needs espeak-ng as a separate program), Piper voices (also
+  Flemish; engine GPL). The voices of macOS may not be used outside personal, non-commercial projects.
+- **Voice conversion** (speech in, another voice out, same rhythm) was left: no model with a free
+  licence, ready ONNX files and good Dutch. In a test of August 2026 (arXiv 2608.27360) one system got 17
+  to 23% of Dutch words wrong on clean recordings.
+
 ## 23 December 2026, later: the disguised voices easier to follow
 
 The researcher listened to build 210 on their own recordings: the TV voice too heavy, the neutral voice and

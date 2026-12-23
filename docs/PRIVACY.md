@@ -323,8 +323,8 @@ before it saves the file.
 pitch is not in the file, and what moves along with it is taken out of the sound, so the pitch and
 the intonation cannot be restored from it; only with very high voices, such as children's, can a
 trace of the melody still be guessed. Steady noise is reduced, but other sounds and voices in the
-background stay audible. The TV voice keeps the speaker's intonation on another pitch; undoing it is
-hard but not impossible. In all three, the words, the pronunciation, the loudness, the tempo and the
+background stay audible. The TV voice is the recording itself on another pitch: who makes the
+effort can undo it. In all three, the words, the pronunciation, the loudness, the tempo and the
 pauses stay, by which someone who knows the speaker may recognise them. Speaker recognition software
 with another recording of the speaker can match a disguised voice as well: in the maker's own test
 with eight computer voices it did so for six with the neutral voice, three with the TV voice and two

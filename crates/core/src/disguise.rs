@@ -1,6 +1,6 @@
 //! Making a voice unrecognisable in a quote fragment.
 //!
-//! The recording is taken apart into what speech is made of (after the WORLD vocoder, Morise et
+//! For the first two the recording is taken apart into what speech is made of (after the WORLD vocoder, Morise et
 //! al. 2016): the pitch, the shape of the mouth (the smoothed spectrum, "envelope") and how much
 //! of it is breath. A new voice is then built from the envelope; nothing of the recording itself
 //! is copied into the result.
@@ -9,9 +9,10 @@
 //!   result in any form, so they cannot be brought back.
 //! - [`Disguise::Neutral`]: built on a made-up pitch, the same for everyone. As irreversible as
 //!   the whisper, and easier to follow.
-//! - [`Disguise::Tv`]: the processed voice of television. The speaker's own intonation stays, on
-//!   another pitch and in another mouth, with a second voice softly under it. Clear, but the melody
-//!   is still the speaker's: hard to undo, not impossible.
+//! - [`Disguise::Tv`]: the processed voice of television: the recording itself, higher or lower in
+//!   pitch and mouth together, with a second voice softly under it. By far the clearest where there
+//!   is a room around the speaker, because nothing has to be recognised to rebuild it. It can be
+//!   shifted back by who tries.
 //!
 //! In the first two the speaker's average sound (the timbre, and the microphone) is replaced by
 //! that of average speech, what moves along with the pitch is taken out of the sound, and the vocal
@@ -40,6 +41,9 @@ const F0_MAX: f64 = 480.0;
 const F0_NONE: f64 = 500.0;
 /// Between a low voice (most men) and a high one (most women).
 const MIDDLE: f64 = 160.0;
+/// On television a voice below this goes up. A little higher than the middle: going up is followed
+/// more easily than going down.
+const TV_UP: f64 = 175.0;
 /// The envelope keeps this many cepstral numbers in the irreversible voices: no ripple of the
 /// harmonics of a voice below 300 Hz fits in it.
 const SMOOTH_QUEFRENCY: usize = 52;
@@ -191,8 +195,6 @@ impl Spectra {
 struct Frame {
     /// Hz; 0 without a pitch.
     f0: f64,
-    /// How regular the voice is, 0..1.
-    regular: f64,
     /// Natural log of the power spectrum's envelope.
     env: Vec<f64>,
 }
@@ -385,7 +387,7 @@ fn take_apart(x: &[f64], s: &mut Spectra) -> Vec<Frame> {
     pitch(x)
         .into_iter()
         .enumerate()
-        .map(|(f, (f0, regular))| Frame { f0, regular, env: envelope(x, f * HOP, if f0 > 0.0 { f0.max(65.0) } else { F0_NONE }, s) })
+        .map(|(f, (f0, _))| Frame { f0, env: envelope(x, f * HOP, if f0 > 0.0 { f0.max(65.0) } else { F0_NONE }, s) })
         .collect()
 }
 
@@ -867,68 +869,110 @@ fn neutral(frames: &[Frame], len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<
     out
 }
 
-fn tv(frames: &[Frame], direction: Direction, len: usize, rng: &mut Rng, s: &mut Spectra) -> Vec<f64> {
-    let own = registers(frames);
-    let shift = towards_average(frames, s);
-    let (pick, tract) = (rng.between(0.0, 1.0), rng.between(0.97, 1.03));
-    let higher = |own: f64| match direction {
-        Direction::Auto => own < MIDDLE,
-        Direction::Higher => true,
-        Direction::Lower => false,
-    };
-    // Aimed at a height, not by a fixed step, so a deep voice does not become mumbling. The pitch goes
-    // well past the middle and the mouth less far: together they are nobody's ordinary voice, and the
-    // vowels stay clear.
-    let ratios: Vec<(f64, f64)> = own
-        .iter()
-        .map(|&own| {
-            let own = if own > 0.0 { own } else { MIDDLE };
-            let (from, to, mouth) = match (higher(own), own < MIDDLE) {
-                (true, true) => (180.0, 202.0, 1.18),
-                (true, false) => (265.0, 290.0, 1.14),
-                (false, true) => (82.0, 90.0, 0.90),
-                (false, false) => (105.0, 119.0, 0.86),
-            };
-            ((from + (to - from) * pick) / own, mouth * tract)
-        })
-        .collect();
-    let (slow, sway) = (wander(rng, frames.len(), 1.3), wander(rng, frames.len(), 0.9));
-    let env: Vec<Vec<f64>> = frames
-        .iter()
-        .zip(&ratios)
-        .zip(&sway)
-        .map(|((f, r), d)| {
-            // Halfway to average speech: takes the microphone and much of the timbre along.
-            let moved: Vec<f64> = f.env.iter().zip(&shift).map(|(e, m)| e + 0.6 * m).collect();
-            reshaped(&moved, r.1 * (1.0 + 0.02 * d), 0.0)
-        })
-        .collect();
-    let breath = |f: &Frame| (0.02 + 0.25 * (1.0 - f.regular), 0.5);
-    let melody = |scale: f64| -> Vec<f64> {
-        frames
-            .iter()
-            .zip(&own)
-            .zip(ratios.iter().zip(&slow))
-            .map(|((f, own), (r, d))| {
-                if f.f0 <= 0.0 {
-                    return 0.0;
+/// The recording itself, `speed(i)` times as high in pitch and mouth at sample `i`, at its own pace:
+/// stretched first (by joining pieces where they fit best, WSOLA), then played that much faster.
+fn shifted(x: &[f64], speed: &[f64]) -> Vec<f64> {
+    const PIECE: usize = 640;
+    const STEP: usize = PIECE / 2;
+    const SEEK: isize = 160;
+    let n = x.len();
+    if n < 2 * PIECE {
+        return x.to_vec();
+    }
+    // Where sample i of the result is read in the stretched sound.
+    let mut read = Vec::with_capacity(n);
+    let mut at = 0f64;
+    for s in speed {
+        read.push(at);
+        at += s;
+    }
+    let long = at as usize + PIECE;
+    let sound = |i: isize| if i >= 0 && (i as usize) < n { x[i as usize] } else { 0.0 };
+    let window: Vec<f64> = (0..PIECE).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / PIECE as f64).cos()).collect();
+    let mut wide = vec![0f64; long + PIECE];
+    let mut source = 0usize;
+    let mut last: Option<isize> = None;
+    let mut to = 0usize;
+    while to < long {
+        // The moment of the recording that belongs here.
+        while source + 1 < n && read[source] < to as f64 {
+            source += 1;
+        }
+        let want = source as isize;
+        let from = match last {
+            None => want,
+            Some(last) => {
+                // What would have followed the last piece; the best fit near the right moment.
+                let next = last + STEP as isize;
+                let mut best = (f64::MIN, want);
+                for d in (-SEEK..=SEEK).step_by(2) {
+                    let (mut dot, mut size) = (0.0, 1e-9);
+                    for k in (0..STEP as isize).step_by(2) {
+                        let (a, b) = (sound(next + k), sound(want + d + k));
+                        dot += a * b;
+                        size += b * b;
+                    }
+                    let fit = dot / size.sqrt();
+                    if fit > best.0 {
+                        best = (fit, want + d);
+                    }
                 }
-                // The melody a little flatter around the speaker's middle.
-                let bend = (f.f0 / if *own > 0.0 { *own } else { f.f0 }).powf(0.8);
-                (own.max(60.0) * r.0 * bend * scale * (1.0 + 0.025 * d)).clamp(40.0, 520.0)
+                best.1
+            }
+        };
+        for (k, w) in window.iter().enumerate() {
+            wide[to + k] += w * sound(from + k as isize);
+        }
+        last = Some(from);
+        to += STEP;
+    }
+    // Read faster or slower, between the samples (Catmull-Rom). When it goes up, what would come out
+    // above the highest tone is taken off first.
+    let fastest = speed.iter().copied().fold(1.0, f64::max);
+    if fastest > 1.02 {
+        for _ in 0..2 {
+            pass(&mut wide, 7600.0 / fastest, false);
+        }
+    }
+    read.iter()
+        .map(|p| {
+            let k = *p as usize;
+            let t = p - k as f64;
+            let g = |i: isize| wide.get((k as isize + i).max(0) as usize).copied().unwrap_or(0.0);
+            let (a, b, c, d) = (g(-1), g(0), g(1), g(2));
+            b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+        })
+        .collect()
+}
+
+/// The television voice is the recording itself, shifted: rebuilding it, as the other two are, costs
+/// too much of the words when there is a room around them.
+fn tv(x: &[f64], frames: &[Frame], direction: Direction, rng: &mut Rng) -> Vec<f64> {
+    let own = registers(frames);
+    let pick = rng.between(-1.0, 1.0);
+    let sway = wander(rng, frames.len(), 1.3);
+    let ratio = |own: f64| {
+        let up = match direction {
+            Direction::Auto => own < TV_UP,
+            Direction::Higher => true,
+            Direction::Lower => false,
+        };
+        if up { 1.25 + 0.04 * pick } else { 0.82 - 0.02 * pick }
+    };
+    let speed = |scale: f64| -> Vec<f64> {
+        (0..x.len())
+            .map(|i| {
+                let f = (i / HOP).min(frames.len() - 1);
+                ratio(own[f]) * scale * (1.0 + 0.012 * sway[f])
             })
             .collect()
     };
-    let main = Voice { f0: melody(1.0), env: env.clone(), breath: frames.iter().map(breath).collect() };
-    let mut out = put_together(&main, len, rng, s);
-    // The second voice that makes it sound processed: a fourth lower, softer.
-    let under = Voice { f0: melody(0.75), env, breath: frames.iter().map(breath).collect() };
-    let second = put_together(&under, len, rng, s);
-    for (o, u) in out.iter_mut().zip(&second) {
-        *o += 0.25 * u;
+    let mut out = shifted(x, &speed(1.0));
+    // The second voice that makes it sound processed: a fourth lower, soft.
+    for (o, u) in out.iter_mut().zip(shifted(x, &speed(0.75))) {
+        *o += 0.15 * u;
     }
-    pass(&mut out, 140.0, true);
-    pass(&mut out, 7000.0, false);
+    pass(&mut out, 130.0, true);
     level(&mut out, 0.45);
     out
 }
@@ -952,7 +996,7 @@ pub fn disguise(samples: &[f32], how: Disguise, seed: [u8; 16]) -> Vec<f32> {
     let out = match how {
         Disguise::Whisper => whisper(&frames, x.len(), &mut rng, &mut s),
         Disguise::Neutral => neutral(&frames, x.len(), &mut rng, &mut s),
-        Disguise::Tv(direction) => tv(&frames, direction, x.len(), &mut rng, &mut s),
+        Disguise::Tv(direction) => tv(&x, &frames, direction, &mut rng),
     };
     out.iter().map(|v| if v.is_finite() { v.clamp(-1.0, 1.0) as f32 } else { 0.0 }).collect()
 }
@@ -1101,18 +1145,34 @@ mod tests {
         }
     }
 
-    /// On television a woman must not just become a man, nor a man a mumble.
+    /// On television: up or down, at the same pace.
     #[test]
-    fn the_television_voice_goes_past_an_ordinary_voice() {
-        let tv = |f0, d| middle(&disguise(&speaker(f0, 1.0, 5.0), Disguise::Tv(d), SEED));
-        let near = |got: f64, from: f64, to: f64| {
-            // The second voice a fourth lower can be the one that is measured.
-            assert!([1.0, 0.75, 0.25].iter().any(|k| got > from * k * 0.93 && got < to * k * 1.07), "{got:.0} Hz, expected {from}..{to}");
-        };
-        near(tv(105.0, Direction::Auto), 180.0, 202.0);
-        near(tv(210.0, Direction::Auto), 105.0, 119.0);
-        near(tv(105.0, Direction::Lower), 82.0, 90.0);
-        near(tv(210.0, Direction::Higher), 265.0, 290.0);
+    fn the_television_voice_shifts_and_keeps_time() {
+        let tv = |f0, d| middle(&disguise(&speaker(f0, 1.0, 5.0), Disguise::Tv(d), SEED)) / f0;
+        for (f0, how, from, to) in [
+            (105.0, Direction::Auto, 1.2, 1.3),
+            (210.0, Direction::Auto, 0.79, 0.85),
+            (105.0, Direction::Lower, 0.79, 0.85),
+            (210.0, Direction::Higher, 1.2, 1.3),
+        ] {
+            let ratio = tv(f0, how);
+            assert!(ratio > from * 0.95 && ratio < to * 1.05, "{f0} {how:?}: {ratio:.2}");
+        }
+        // Two clicks a second and a half apart stay where they are.
+        let mut x = vec![0f32; 48_000];
+        for at in [12_000, 36_000] {
+            for (i, v) in x[at..at + 400].iter_mut().enumerate() {
+                *v = 0.5 * (i as f32 * 0.4).sin() * (1.0 - i as f32 / 400.0);
+            }
+        }
+        for how in [Direction::Higher, Direction::Lower] {
+            let y = disguise(&x, Disguise::Tv(how), SEED);
+            for at in [12_000usize, 36_000] {
+                let near = &y[at - 4_000..at + 4_000];
+                let top = near.iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap().0 as isize - 4_000;
+                assert!(top.abs() < 700, "{how:?}: moved by {top} samples");
+            }
+        }
     }
 
     #[test]

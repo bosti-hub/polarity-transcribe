@@ -4,6 +4,7 @@ pub mod activity;
 pub mod asr;
 pub mod assemble;
 pub mod chunker;
+pub mod clean;
 pub mod diarize;
 pub mod disguise;
 pub mod ffmpeg;

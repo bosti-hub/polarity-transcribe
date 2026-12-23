@@ -135,6 +135,9 @@ enum Cmd {
         start: f64,
         #[arg(long, default_value_t = 60.0)]
         duration: f64,
+        /// How far steady noise goes down at most (dB); 0 leaves it.
+        #[arg(long, default_value_t = pt_core::clean::QUOTE_NOISE)]
+        noise: f64,
         /// The same number gives the same shifts (the app takes new ones every time).
         #[arg(long, default_value_t = 1)]
         seed: u64,
@@ -474,10 +477,27 @@ fn main() -> Result<()> {
             let r = record::finish(&dir, &out)?;
             println!("{}: {} channel(s), {:.2}s, rendered in {:.2}s", out.display(), r.channels, r.seconds, t.elapsed().as_secs_f64());
         }
-        Cmd::Disguise { input, out, voice, start, duration, seed } => {
-            let x = ffmpeg::decode_mono(&input, &DecodeOpts::mono(Channel::Mix).range(start, duration))?;
+        Cmd::Disguise { input, out, voice, start, duration, noise, seed } => {
+            // As for a quote: the best microphone, and less noise.
+            let both = |start: f64, duration: f64| -> Result<Vec<f32>> {
+                let opts = DecodeOpts { channels: vec![Channel::Left, Channel::Right], ..DecodeOpts::mono(Channel::Left).range(start, duration) };
+                let (mut l, mut r) = (Vec::new(), Vec::new());
+                ffmpeg::decode_stream(&input, &opts, |b| {
+                    b.chunks_exact(2).for_each(|c| {
+                        l.push(c[0]);
+                        r.push(c[1]);
+                    });
+                    true
+                })?;
+                Ok(pt_core::clean::one_microphone(&l, &r))
+            };
+            let mut x = both(start, duration)?;
+            if noise > 0.0 {
+                let from = (start - 20.0).max(0.0);
+                x = pt_core::clean::less_noise(&x, &both(from, start - from + duration + 20.0)?, noise);
+            }
             let t = Instant::now();
-            let y = pt_core::disguise::disguise(&x, voice.parse()?, (seed as u128).wrapping_mul(0x9E37_79B9_7F4A_7C15_F39C_C060_5CED_C835).to_le_bytes());
+            let y = if voice == "original" { x.clone() } else { pt_core::disguise::disguise(&x, voice.parse()?, (seed as u128).wrapping_mul(0x9E37_79B9_7F4A_7C15_F39C_C060_5CED_C835).to_le_bytes()) };
             eprintln!("{:.1} s in {:.2} s", x.len() as f64 / 16000.0, t.elapsed().as_secs_f64());
             let mut cmd = ffmpeg::ffmpeg_command();
             cmd.args(["-y", "-f", "f32le", "-ar", "16000", "-ac", "1", "-i", "pipe:0", "-c:a", "pcm_s16le"]).arg(&out);
