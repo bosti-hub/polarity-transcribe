@@ -995,6 +995,9 @@ fn render_clip(
 ) -> CmdResult<Vec<u8>> {
     use pt_core::{clean, disguise, ffmpeg};
     let how: Option<disguise::Disguise> = voice.map(|v| v.parse().map_err(err)).transpose()?;
+    // FFmpeg spreads one channel over two at 0.707 each; taken back, so the original stays as loud.
+    let one = ffmpeg::probe(source).ok().and_then(|p| p.audio).is_some_and(|a| a.split(',').any(|f| f.trim() == "mono"));
+    let gain = if one { std::f32::consts::SQRT_2 } else { 1.0 };
     // The quote as one microphone: two are lined up first, not just added.
     let listen = |start: f64, seconds: f64| -> CmdResult<Vec<f32>> {
         let opts = ffmpeg::DecodeOpts {
@@ -1004,8 +1007,8 @@ fn render_clip(
         let (mut left, mut right) = (Vec::new(), Vec::new());
         ffmpeg::decode_stream(source, &opts, |block| {
             for pair in block.chunks_exact(2) {
-                left.push(pair[0]);
-                right.push(pair[1]);
+                left.push(pair[0] * gain);
+                right.push(pair[1] * gain);
             }
             true
         })
@@ -1191,6 +1194,13 @@ mod tests {
                 }
             }
         }
+        // The original of one microphone is as loud as the recording.
+        let single = root.join("single.wav");
+        let made = pt_core::ffmpeg::ffmpeg_command().arg("-i").arg(&source).args(["-af", "pan=mono|c0=c0"]).arg(&single).output().unwrap();
+        assert!(made.status.success());
+        let peak = |wav: &[u8]| wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max().unwrap();
+        let heard = peak(&super::heard(&single, 0.2, 1.8, None, &[]).unwrap());
+        assert!(heard.abs_diff(9000) < 200, "9000 became {heard}");
         // To listen to it first: the same as sound in memory, with no file beside the recording.
         for voice in [None, Some("neutral")] {
             let wav = super::heard(&source, 0.2, 1.8, voice, &[(0.8, 1.2)]).unwrap();

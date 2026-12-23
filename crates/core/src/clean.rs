@@ -11,8 +11,9 @@ pub const QUOTE_NOISE: f64 = 10.0;
 /// Two microphones as one. Simply added up, a voice that reaches one a fraction of a millisecond
 /// after the other sounds hollow. So per second of sound they are lined up first: what both hear
 /// (the speaker) adds up, and what each hears for itself (its noise, the echo of the room) does
-/// not. When they do not hear the same, as with a microphone per person in an online call, each
-/// moment comes from the one in which the speech stands out most.
+/// not. When they do not hear the same, as with a microphone per person in an online call, the
+/// one in which nobody speaks is turned down; one that holds speech itself never is, or a "yes" of
+/// the listener would take words out of the quote.
 pub fn one_microphone(left: &[f32], right: &[f32]) -> Vec<f32> {
     let n = left.len().min(right.len());
     let (left, right) = (&left[..n], &right[..n]);
@@ -23,52 +24,93 @@ pub fn one_microphone(left: &[f32], right: &[f32]) -> Vec<f32> {
     const STEP: usize = RATE / 2;
     /// 10 ms: more than three metres of difference between the two distances.
     const LAGS: isize = 160;
-    let floor = |x: &[f32]| {
-        let mut v: Vec<f64> = x.chunks(RATE / 50).map(|c| power(c)).collect();
-        v.sort_by(f64::total_cmp);
-        v[v.len() / 10].max(1e-10)
-    };
-    let (quiet_l, quiet_r) = (floor(left), floor(right));
-    // Without the rumble, which is much the same at every lag.
+    /// From this much agreement on, they hear the same.
+    const SAME: f64 = 0.25;
+    // Without the rumble: that is much the same at every lag, and a bump on the table is no speech.
     let sharp = |x: &[f32]| -> Vec<f32> { (0..n).map(|i| x[i] - if i > 0 { 0.95 * x[i - 1] } else { 0.0 }).collect() };
     let (sl, sr) = (sharp(left), sharp(right));
+    let levels = |x: &[f32]| {
+        let mut v: Vec<f64> = x.chunks(RATE / 50).map(power).collect();
+        v.sort_by(f64::total_cmp);
+        (v[v.len() / 10], v[v.len() - 1])
+    };
+    let ((quiet_l, top_l), (quiet_r, top_r)) = (levels(&sl), levels(&sr));
+    // A computer's track is digitally silent between turns: measured against that, any rustle would
+    // stand out like a voice. What is 50 dB under the loudest moment counts as silence.
+    let least = (top_l.max(top_r) * 1e-5).max(1e-12);
+    let (quiet_l, quiet_r) = (quiet_l.max(least), quiet_r.max(least));
+    // The same with the low tones, for two that hear the same: which of them is the clearer one.
+    let ((full_l, high_l), (full_r, high_r)) = (levels(left), levels(right));
+    let least = (high_l.max(high_r) * 1e-5).max(1e-12);
+    let (full_l, full_r) = (full_l.max(least), full_r.max(least));
+
+    let windows: Vec<(usize, usize, isize)> = (-(STEP as isize)..n as isize)
+        .step_by(STEP)
+        .map(|from| (from.max(0) as usize, ((from + WINDOW as isize) as usize).min(n), from))
+        .collect();
+    // Per window how well the two agree at best, the right way up and upside down (a microphone or
+    // cable wired the other way round), and at which lag.
+    let found: Vec<[(f64, isize); 2]> = windows
+        .iter()
+        .map(|&(a, b, _)| {
+            let size = (power(&sl[a..b]) * power(&sr[a..b])).sqrt().max(1e-14);
+            let mut best = [(0.0, 0isize); 2];
+            for lag in -LAGS..=LAGS {
+                let (s, e) = ((a as isize).max(-lag), (b as isize).min(n as isize - lag));
+                if e <= s {
+                    continue;
+                }
+                let (s, e) = (s as usize, e as usize);
+                let dot: f64 = sl[s..e].iter().zip(&sr[(s as isize + lag) as usize..]).map(|(x, y)| (*x * *y) as f64).sum();
+                let agree = dot / (e - s) as f64 / size;
+                for (way, best) in [agree, -agree].into_iter().zip(&mut best) {
+                    if way > best.0 {
+                        *best = (way, lag);
+                    }
+                }
+            }
+            best
+        })
+        .collect();
+    // Which way up is the same for the whole recording: one odd second does not turn it over.
+    let votes = |way: usize| found.iter().map(|f| (f[way].0 - SAME).max(0.0)).sum::<f64>();
+    let way = usize::from(votes(1) > votes(0));
+    let sign = if way == 1 { -1.0 } else { 1.0 };
+
     let mut out = vec![0f64; n];
     let mut total = vec![1e-9f64; n];
-    let mut from = -(STEP as isize);
-    while from < n as isize {
-        let (a, b) = (from.max(0) as usize, ((from + WINDOW as isize) as usize).min(n));
-        // How well the two agree at every lag.
+    for (&(a, b, from), found) in windows.iter().zip(&found) {
         let (pl, pr) = (power(&sl[a..b]), power(&sr[a..b]));
-        let mut best = (0.0, 0isize);
-        for lag in -LAGS..=LAGS {
-            let (s, e) = ((a as isize).max(-lag), (b as isize).min(n as isize - lag));
-            if e <= s {
-                continue;
-            }
-            let (s, e) = (s as usize, e as usize);
-            let dot: f64 = sl[s..e].iter().zip(&sr[(s as isize + lag) as usize..]).map(|(x, y)| (*x * *y) as f64).sum();
-            let agree = dot / (e - s) as f64 / (pl * pr).sqrt().max(1e-14);
-            if agree > best.0 {
-                best = (agree, lag);
-            }
-        }
         // How far the speech stands out in each.
-        let (over_l, over_r) = (power(&left[a..b]) / quiet_l, power(&right[a..b]) / quiet_r);
-        let same = best.0 > 0.25;
-        let lag = if same { best.1 } else { 0 };
-        let sharpness = if same { 0.5 } else { 3.0 };
-        let share = over_l.powf(sharpness) / (over_l.powf(sharpness) + over_r.powf(sharpness)).max(1e-30);
+        let (over_l, over_r) = (pl / quiet_l, pr / quiet_r);
+        let (agree, lag) = found[way];
+        let (gain_l, gain_r, lag) = if agree > SAME {
+            let (l, r) = ((power(&left[a..b]) / full_l).sqrt(), (power(&right[a..b]) / full_r).sqrt());
+            let share = l / (l + r).max(1e-30);
+            (share, sign * (1.0 - share), lag)
+        } else {
+            let share = over_l.powi(3) / (over_l.powi(3) + over_r.powi(3)).max(1e-30);
+            // Speech of its own: well above its own silence, and not just the other's voice leaking
+            // in (which is 15 dB softer or more).
+            let speaks = |over: f64, own: f64, other: f64| (over / 30.0).min(1.0) * (own / other.max(1e-14) / 0.03).min(1.0);
+            (share.max(speaks(over_l, pl, pr)), (1.0 - share).max(speaks(over_r, pr, pl)), 0)
+        };
         for i in a..b {
             let t = (i as isize - from) as f64 / WINDOW as f64;
             let w = 0.5 - 0.5 * (std::f64::consts::TAU * t).cos();
             let j = i as isize + lag;
             let r = if j >= 0 && (j as usize) < n { right[j as usize] } else { 0.0 };
-            out[i] += w * (left[i] as f64 * share + r as f64 * (1.0 - share));
+            out[i] += w * (left[i] as f64 * gain_l + r as f64 * gain_r);
             total[i] += w;
         }
-        from += STEP as isize;
     }
-    out.iter().zip(&total).map(|(v, t)| (v / t) as f32).collect()
+    let mut out: Vec<f32> = out.iter().zip(&total).map(|(v, t)| (v / t) as f32).collect();
+    // Two loud voices at once can go past full scale: everything a little softer then.
+    let top = out.iter().fold(0f32, |m, v| m.max(v.abs()));
+    if top > 0.99 {
+        out.iter_mut().for_each(|v| *v *= 0.99 / top);
+    }
+    out
 }
 
 fn power(x: &[f32]) -> f64 {
@@ -200,6 +242,17 @@ mod tests {
         assert!(lined > one + 2.0 && lined > added + 6.0, "added up {added:.1}, one {one:.1}, lined up {lined:.1} dB");
     }
 
+    /// One of the two wired the other way round: added up, the voice would cancel out.
+    #[test]
+    fn a_microphone_that_is_upside_down_is_turned_over() {
+        let n = 5 * RATE;
+        let voice = speech(1, n);
+        let left: Vec<f32> = voice.iter().zip(hiss(5, n, 0.05)).map(|(v, h)| v + h).collect();
+        let right: Vec<f32> = (0..n).map(|i| if i >= 12 { -voice[i - 12] } else { 0.0 }).zip(hiss(9, n, 0.05)).map(|(v, h)| v + h).collect();
+        let (one, both) = (clear(&left, &voice), clear(&one_microphone(&left, &right), &voice));
+        assert!(both > one + 2.0, "one {one:.1}, both {both:.1} dB");
+    }
+
     #[test]
     fn with_a_microphone_each_the_speaker_is_followed() {
         let n = 6 * RATE;
@@ -211,6 +264,31 @@ mod tests {
         let one = one_microphone(&left, &right);
         assert!(clear(&one[..half - RATE], &a[..half - RATE]) > clear(&left[..half - RATE], &a[..half - RATE]) - 1.0);
         assert!(clear(&one[half + RATE..], &b[half + RATE..]) > clear(&right[half + RATE..], &b[half + RATE..]) - 1.0);
+        // The listener says "yes", bumps the table, or a rustle comes in on a track that is digitally
+        // silent: the one who speaks keeps every word. (Gain per quarter second of the speaker's voice.)
+        let kept = |out: &[f32], voice: &[f32]| -> f64 {
+            out.chunks(RATE / 4)
+                .zip(voice.chunks(RATE / 4))
+                .filter(|(_, v)| power(v) > 1e-4)
+                .map(|(o, v)| o.iter().zip(v).map(|(a, b)| (a * b) as f64).sum::<f64>() / v.iter().map(|v| (v * v) as f64).sum::<f64>())
+                .fold(f64::MAX, f64::min)
+        };
+        let speaker: Vec<f32> = a.iter().zip(hiss(5, n, 0.004)).map(|(v, h)| v + h).collect();
+        let at = 3 * RATE;
+        let mut yes = vec![0f32; n];
+        yes[at..at + RATE / 3].copy_from_slice(&b[RATE / 3..2 * (RATE / 3)]);
+        let mut rustle = vec![0f32; n];
+        rustle[at..at + RATE / 3].copy_from_slice(&hiss(7, RATE / 3, 0.005));
+        let bump: Vec<f32> = (0..n).map(|i| if i >= at { let t = (i - at) as f32 / RATE as f32; 0.2 * (220.0 * t).sin() * (-t / 0.05).exp() } else { 0.0 }).collect();
+        for (name, other) in [("yes", yes), ("rustle", rustle), ("bump", bump)] {
+            let left_right = kept(&one_microphone(&speaker, &other), &a);
+            let right_left = kept(&one_microphone(&other, &speaker), &a);
+            assert!(left_right > 0.85 && right_left > 0.85, "{name}: {left_right:.2} {right_left:.2}");
+        }
+        // The other's voice leaking into this microphone, later and 20 dB softer, stays down.
+        let leak: Vec<f32> = (0..n).map(|i| if i >= 1_920 { 0.1 * a[i - 1_920] } else { 0.0 }).zip(hiss(9, n, 0.002)).map(|(v, h)| v + h).collect();
+        let clean = clear(&one_microphone(&leak, &speaker), &a);
+        assert!(clean > 22.0, "echo: {clean:.1} dB");
         // One microphone on both sides stays as it is.
         assert_eq!(one_microphone(&left, &left), left);
         assert!(one_microphone(&[], &[]).is_empty());

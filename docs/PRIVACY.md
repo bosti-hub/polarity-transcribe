@@ -327,8 +327,8 @@ background stay audible. The TV voice is the recording itself on another pitch: 
 effort can undo it. In all three, the words, the pronunciation, the loudness, the tempo and the
 pauses stay, by which someone who knows the speaker may recognise them. Speaker recognition software
 with another recording of the speaker can match a disguised voice as well: in the maker's own test
-with eight computer voices it did so for six with the neutral voice, three with the TV voice and two
-with the whisper. The random settings of a fragment are not stored. Listening to a voice before
+with eight computer voices it did so for six with the neutral voice, for three to five with the TV voice
+(by its direction) and for three with the whisper. The random settings of a fragment are not stored. Listening to a voice before
 exporting happens in memory; no file is written.
 
 Once exported, those files are outside the application's control and are not removed when a

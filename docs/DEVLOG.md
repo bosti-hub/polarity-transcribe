@@ -22,6 +22,13 @@ above the gaps between them. Words wrong (Whisper turbo against the researcher's
 - **Two microphones added up** sound hollow: here the voice reached the second 0.6 ms later. They are
   lined up per second of sound now, and where they do not hear the same (a microphone each), the one
   with the speech is followed (`crates/core/src/clean.rs`).
+  A review before the release build found that this could go wrong with a microphone each: a "yes" of
+  the listener, a bump or a rustle on a silent track took a second of the speaker out. A track with speech
+  of its own is never turned down now, and one that is wired upside down is turned over.
+  Weighing two that do hear the same without their low tones was tried as well: 19 and 21% wrong instead
+  of 15 and 18% (8 and 5 dB, five kinds of noise each), so that stayed as it was.
+- **Recognisability of what is shipped** (the test of below, 8 computer voices): TV 0.37 (3 found), lower
+  0.39 (5), higher 0.38 (4), neutral 0.43 (6), whisper 0.33 (3).
 - **Rebuilding a voice fails in a real room.** Clean computer voices had hidden that. The TV voice is
   again the recording itself, shifted (WSOLA and resampling), so nothing has to be recognised first.
 - **An irreversible disguise cannot be saved this way.** A sturdier whisper from the short-time
@@ -30,8 +37,8 @@ above the gaps between them. Words wrong (Whisper turbo against the researcher's
   recording.
 - **A reading voice** (text-to-speech of the pseudonymised quote) solves both: nothing of the voice is in
   it, and it is the clearest of all. The researcher heard it on the benchmark quote and set it aside:
-  people are used to near-perfect AI voices, so a lesser one would not be used. Looked into, not built: Supertonic 3 (Dutch and English, ONNX, 398
-  MB, no phonemizer, sets the length of a phrase; weights OpenRAIL-M, upstream archived in September
+  people are used to near-perfect AI voices, so a lesser one would not be used. Looked into, not
+  built: Supertonic 3 (Dutch and English, ONNX, 398 MB, no phonemizer, sets the length of a phrase; weights OpenRAIL-M, upstream archived in September
   2026), Canora Dutch (Apache-2.0, 164 MB, needs espeak-ng as a separate program), Piper voices (also
   Flemish; engine GPL). The voices of macOS may not be used outside personal, non-commercial projects.
 - **Voice conversion** (speech in, another voice out, same rhythm) was left: no model with a free
