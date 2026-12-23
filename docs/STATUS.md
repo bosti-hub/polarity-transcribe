@@ -57,9 +57,12 @@ updater: install it by hand there.
 - Batch output detection, QDPX placement, ZIP warnings and agreement guidance. Windows builds
   require Vulkan and retain CPU fallback; use Metal with CPU fallback on macOS.
 
-- *Disguised voices* for quotes are made in the app (`crates/core/src/disguise.rs`): TV (past an
-  ordinary voice, up or down), neutral (new, a made-up pitch) and whisper, with a button to listen
-  first. FFmpeg's voice filters are gone from its build.
+- *Disguised voices* for quotes are made in the app: TV (the recording itself, shifted up or down),
+  neutral (new, a made-up pitch) and whisper, with a button to listen first
+  (`crates/core/src/disguise.rs`). Two microphones are lined up before a quote is cut
+  (`crates/core/src/clean.rs`). The researcher judged the TV voice and the original good enough on their
+  own benchmark quote (23 December); neutral and whisper need a clear recording, and say so. FFmpeg's
+  voice filters are gone from its build.
 - *Subtitles inside a copy of the video* (`crates/core/src/subtitles.rs`), for a batch and for one
   interview. *Batch* is in the sidebar, takes a dropped folder and asks how many people speak.
 - *A codebook on its own* (.qdc) can be imported. The setup warns when the second of two recordings
@@ -80,8 +83,7 @@ Not yet tried by hand in 1.0.1:
   imitating theirs were tested). QualCoder adds a character per line for MAXQDA, so check there that
   the codes are on the right words;
 - downloading a model and updating through a proxy;
-- the disguised voices with real people (measured with computer voices only; how they sound is for a
-  person to judge) and a video with subtitles in the player of Windows, QuickTime and VLC.
+- a video with subtitles in the player of Windows, QuickTime and VLC.
 
 The tag `v1.0.0` was moved on GitHub when the files were replaced. A clone that fetched it before
 still has the old one (ffc55ed instead of 138a494): `git fetch --tags --force` first, and push only
@@ -448,6 +450,9 @@ Results on it are in DEVLOG ("typed transcripts linked to the recording").
 
 - Whether to build the local language model (quote translation first): measured, not built
   (DEVLOG, "a local language model").
+- A reading voice (text-to-speech) for quotes: tried and set aside by the researcher on 23 December 2026
+  (DEVLOG, "a real quote as the yardstick"). Not to be proposed again unless a much better Dutch voice
+  with a free licence turns up.
 - Coding follow-ups in ROADMAP "Later": memos beyond a passage's,
   exporting coded passages to Word. A direct link with the Copilot API is not planned.
 - Coding without copy and paste, looked into 10 December 2026 and set aside for now. Copilot has

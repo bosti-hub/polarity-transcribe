@@ -29,7 +29,8 @@ above the gaps between them. Words wrong (Whisper turbo against the researcher's
   that leaves the pitch of higher voices in. The two irreversible voices say now that they need a clear
   recording.
 - **A reading voice** (text-to-speech of the pseudonymised quote) solves both: nothing of the voice is in
-  it, and it is the clearest of all. Looked into, not built: Supertonic 3 (Dutch and English, ONNX, 398
+  it, and it is the clearest of all. The researcher heard it on the benchmark quote and set it aside:
+  people are used to near-perfect AI voices, so a lesser one would not be used. Looked into, not built: Supertonic 3 (Dutch and English, ONNX, 398
   MB, no phonemizer, sets the length of a phrase; weights OpenRAIL-M, upstream archived in September
   2026), Canora Dutch (Apache-2.0, 164 MB, needs espeak-ng as a separate program), Piper voices (also
   Flemish; engine GPL). The voices of macOS may not be used outside personal, non-commercial projects.
